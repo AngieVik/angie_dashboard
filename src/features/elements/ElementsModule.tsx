@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 
 import { ArrowBigLeft, CopyPlus, Eye, EyeOff, ListCheck, ListPlus, PackageCheck, PackagePlus, ScanBox, ScanText, Trash, Wrench, X } from 'lucide-react'
 import { useViewportInteraction } from '../../layout/ViewportContext'
-import { ModuleSizeContext } from '../../layout/ModuleSizeContext'
+import { ModuleSizeContext, useItemCountSpace } from '../../layout/ModuleSizeContext'
 import type { DocumentStore } from '../document/documentStore'
 import { useDocumentStore } from '../document/documentStore'
 import { createElement, updateElement, updateElements, duplicateElement, deleteElement, togglePinVisibility } from './elementCommands'
@@ -38,9 +38,9 @@ function ElementsContent({ store, selectedId, onSelect, editRequest, isUnit = fa
   const editorWasOpen = useRef(false)
   const editorOpen = Boolean(editor)
   useLayoutEffect(() => {
-    const opening = editorOpen && !editorWasOpen.current
+    if (editorOpen === editorWasOpen.current) return
     editorWasOpen.current = editorOpen
-    if (opening) requestSpace('minimum')
+    requestSpace({ editorOpen })
   }, [editorOpen, requestSpace])
   const [selectionMode, setSelectionMode] = useState(false)
   const [checkedIds, setCheckedIds] = useState<string[]>([])
@@ -55,6 +55,7 @@ function ElementsContent({ store, selectedId, onSelect, editRequest, isUnit = fa
   const addControl = useRef<HTMLButtonElement>(null)
   const selected = document.elements.find(element => element.id === selectedId && element.isUnit === isUnit)
   const elements = document.elements.filter(element => element.isUnit === isUnit)
+  useItemCountSpace(elements.length)
   const checked = elements.filter(element => checkedIds.includes(element.id))
   const actionElements = selectionMode ? checked : selected ? [selected] : []
   const placedElements = actionElements.filter(element => element.position !== null)

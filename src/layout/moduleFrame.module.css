@@ -34,6 +34,8 @@
     --font-size-technical: calc(var(--font-size-technical-base) * var(--module-zoom, 1));
     --text-container-height: calc(var(--text-container-height-base) * var(--module-zoom, 1));
     --toolbar-height: calc(var(--toolbar-height-base) * var(--module-zoom, 1));
+    /* Elementos, Dotaciones e Información: 40px of content plus a 1px border on each side. */
+    --pin-card-height: calc(max(var(--pin-thumbnail-height-base) * var(--module-zoom, 1), 15px * var(--module-zoom, 1) + var(--control-height)) + 2px);
     /* Keep the existing 1px separator inside the scaled toolbar and its controls. */
     --toolbar-padding-block: max(0px, calc((var(--toolbar-height) - var(--control-height) - 1px) / 2));
     --toolbar-padding-inline: calc(var(--toolbar-padding-inline-base) * var(--module-zoom, 1));

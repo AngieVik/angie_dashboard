@@ -4,13 +4,14 @@
     flex-direction: column;
     height: 100%;
     min-height: 0;
-    padding: 0;
+    padding: var(--control-gap);
     overflow-wrap: anywhere;
     overflow-anchor: none;
     font-size: var(--font-size-body);
   }
 
-  :where(.base) :global(.information-card) { position: relative; display: flex; flex: 1 0 auto; flex-direction: column; min-width: 0; min-height: var(--information-card-min-height, min-content); padding: calc(var(--field-padding-base) * var(--module-zoom, 1)); border-bottom: 1px solid var(--color-border); cursor: pointer; }
+  :where(.base) :global(.information-card) { position: relative; display: flex; flex: none; flex-direction: column; min-width: 0; height: var(--pin-card-height); padding: 0; border: 1px solid transparent; border-bottom-color: var(--color-border); overflow: hidden; cursor: pointer; }
+  :where(.base) :global(.information-card)[data-expanded="true"] { height: auto; min-height: var(--pin-card-height); }
   :where(.base) :global(.information-card):not([data-selected="true"]):has(:global(.information-select):enabled):hover { background: var(--surface-button-hover); }
   :where(.base) :global(.information-card)[data-selected="true"] { outline: 1px solid var(--color-active-border); outline-offset: -1px; background: var(--color-selected); box-shadow: inset 2px 0 var(--color-accent-red); }
   :where(.base) :global(.information-heading) { display: flex; flex: none; flex-direction: column; justify-content: flex-start; min-width: 0; }
@@ -23,7 +24,7 @@
   :where(.base) :global(.information-additional) { flex: none; margin-top: var(--section-gap); }
   :where(.base) :global(.information-details) { min-height: 0; }
   :where(.base) :global(.information-text) { margin-top: 4px; white-space: pre-wrap; }
-  :where(.base) :global(.module-empty) { margin: 4px 0; color: var(--color-text-secondary); font-size: var(--font-size-body); }
+  :where(.base) :global(.module-empty) { margin: 0; color: var(--color-text-secondary); font-size: var(--font-size-body); }
   :where(.base) :global(.information-coordinates) { margin: 0; color: var(--color-text-secondary); font-size: var(--font-size-technical); }
 }
 
@@ -35,7 +36,5 @@
   :where(.base) :global(.information-additional)[hidden] { display: none; }
 
   :global(.module-frame)[data-fitting] :global(.module-scaled-content) > .base { display: flex; width: max-content; }
-  :global(.module-frame)[data-fitting] .base :global(.information-card) { flex: none; height: auto; min-height: 0; }
-  :global(.module-scaled-content)[data-measuring="true"] .base :global(.information-card) { flex: none; min-height: 0; }
   :global(.module-scaled-content)[data-measuring="minimum-width"] .base :global(.information-summary) { grid-template-columns: max-content calc(var(--operational-status-width-base) * var(--module-zoom, 1)) var(--control-height); }
 }

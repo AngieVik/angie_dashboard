@@ -1,5 +1,4 @@
-import { useRef, useState } from 'react'
-import type { CSSProperties } from 'react'
+import { useState } from 'react'
 import type { DocumentElement, PlanPin, TimelineEntry } from '../../domain/document/types'
 import type { DocumentStore } from '../document/documentStore'
 import { useDocumentStore } from '../document/documentStore'
@@ -10,6 +9,7 @@ import statusStyles from '../operations/operationalStatus.module.css'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { useViewportInteraction } from '../../layout/ViewportContext'
+import { useItemCountSpace } from '../../layout/ModuleSizeContext'
 import { PinThumbnail } from '../elements/PinThumbnail'
 import pinSummaryStyles from '../elements/pinSummary.module.css'
 import { ListChevronsUpDown, ListChevronsDownUp, Eye, EyeOff } from 'lucide-react'
@@ -17,28 +17,22 @@ import styles from './information.module.css'
 
 export function InformationModule({ store, selectedId, onSelect }: { store: DocumentStore; selectedId: string | null; onSelect: (id: string | null) => void }) {
   const { document } = useDocumentStore(store)
-  const [expansion, setExpansion] = useState<{ id: string; minimumHeights: Record<string, number> } | null>(null)
-  const root = useRef<HTMLDivElement>(null)
-  function toggle(id: string) {
-    if (expansion?.id === id) { setExpansion(null); return }
-    const cards = root.current?.querySelectorAll<HTMLElement>('.information-card') ?? []
-    const minimumHeights = Object.fromEntries(Array.from(cards, card => [card.dataset.elementId!, parseFloat(getComputedStyle(card).height)]))
-    setExpansion({ id, minimumHeights })
-  }
+  const [expandedId, setExpandedId] = useState<string | null>(null)
   const units = document.elements.filter((element): element is Extract<DocumentElement, { isUnit: true }> => element.isUnit)
+  useItemCountSpace(units.length)
   const entries = getTimelineIndex(document.timeline).byId
   const planPins = new Map<string, PlanPin>(document.plan?.pins.map(pin => [pin.elementId.toLowerCase(), pin]))
-  return <div ref={root} data-slot="information-module" className={`${styles.base} information-module`}>
-    {units.length ? units.map(element => <InformationCard key={element.id} element={element} planPin={planPins.get(element.id.toLowerCase())} currentEntry={entries.get(element.operational.currentEntryId?.toLowerCase() ?? '')} selected={element.id === selectedId} onSelect={onSelect} expanded={expansion?.id === element.id} minimumHeight={expansion?.minimumHeights[element.id]} onToggle={() => toggle(element.id)} />) : <p className="module-empty">Sin dotaciones</p>}
+  return <div data-slot="information-module" className={`${styles.base} information-module`}>
+    {units.length ? units.map(element => <InformationCard key={element.id} element={element} planPin={planPins.get(element.id.toLowerCase())} currentEntry={entries.get(element.operational.currentEntryId?.toLowerCase() ?? '')} selected={element.id === selectedId} onSelect={onSelect} expanded={expandedId === element.id} onToggle={() => setExpandedId(current => current === element.id ? null : element.id)} />) : <p className="module-empty">Sin dotaciones</p>}
   </div>
 }
 
-function InformationCard({ element, planPin, currentEntry, selected, onSelect, expanded, minimumHeight, onToggle }: { element: Extract<DocumentElement, { isUnit: true }>; planPin?: PlanPin; currentEntry?: TimelineEntry; selected: boolean; onSelect: (id: string | null) => void; expanded: boolean; minimumHeight?: number; onToggle: () => void }) {
+function InformationCard({ element, planPin, currentEntry, selected, onSelect, expanded, onToggle }: { element: Extract<DocumentElement, { isUnit: true }>; planPin?: PlanPin; currentEntry?: TimelineEntry; selected: boolean; onSelect: (id: string | null) => void; expanded: boolean; onToggle: () => void }) {
   const { blocked, blockedRef } = useViewportInteraction()
   const status = OPERATIONAL_STATUSES.find(item => item.status === element.operational.status)
   const custom = currentEntry?.type === 'status-change' && currentEntry.nextStatus === 'Personalizada' ? currentEntry : undefined
   const hasDetails = Boolean(planPin || status || element.information.trim())
-  return <article className="information-card" aria-label={element.name} data-element-id={element.id} style={{ '--information-card-min-height': minimumHeight === undefined ? undefined : `${minimumHeight}px` } as CSSProperties} data-expanded={expanded} data-selected={selected} data-expandable={hasDetails} onClick={event => {
+  return <article className="information-card" aria-label={element.name} data-element-id={element.id} data-expanded={expanded} data-selected={selected} data-expandable={hasDetails} onClick={event => {
     if (blockedRef.current || !(event.target instanceof Element) || event.target.closest('button,input,textarea,select,a,[role="button"],[contenteditable="true"]')) return
     onSelect(element.id)
   }}>
