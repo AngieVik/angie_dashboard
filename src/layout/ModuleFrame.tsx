@@ -5,7 +5,7 @@ import type { LucideIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { useValidationNotice } from '@/hooks/useValidationNotice'
-import { moduleCollapsedWidth, moduleCompactsInPlace, moduleExpandedMinimumSize, moduleSupportsAutoResize, MODULE_ICONS, MODULE_REGISTRY } from './moduleRegistry'
+import { moduleCollapsedWidth, moduleCompactsInPlace, moduleExpandedMinimumSize, moduleSupportsAutoResize, moduleZoomByControlOnly, MODULE_ICONS, MODULE_REGISTRY } from './moduleRegistry'
 import type { ModuleId, Size } from './layoutTypes'
 import { ModuleSizeContext } from './ModuleSizeContext'
 import type { ContentSizeRequest } from './ModuleSizeContext'
@@ -39,12 +39,15 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
   const sizeMode = id ? MODULE_REGISTRY[id].sizeMode : 'specific'
   const supportsAutoResize = moduleSupportsAutoResize(id)
   const elementList = id === 'elements' || id === 'dotations'
+  // Map, plan and board zoom is theirs: gestures must not change the window zoom.
+  const zoomByControlOnly = moduleZoomByControlOnly(id)
   // Clock keeps distributing extra height; basic height measurement is independent.
   const automaticHeight = supportsAutoResize && id !== 'clock'
   const [initialNavigation] = useState(() => readNavigation(navigationKey))
   const [autoResize, setAutoResize] = useState(supportsAutoResize && initialNavigation.autoResize !== false)
   const currentAutoResize = useRef(supportsAutoResize && initialNavigation.autoResize !== false)
   const [scale, setScale] = useState(initialNavigation.scale)
+  const [statusSlot, setStatusSlot] = useState<HTMLDivElement | null>(null)
   const [collapsedGeneration, setCollapsedGeneration] = useState<number | null>(null)
   const [iconCollapsed, setIconCollapsed] = useState(false)
   const lastToggle = useRef(-Infinity)
@@ -201,10 +204,10 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
     if (!element || !moduleNavigationsRef) return
     const navigations = moduleNavigationsRef.current
     const navigation = { element, get scale() { return currentScale.current }, zoom: changeScale,
-      beginGesture: () => beginGestureRef.current?.() ?? null }
+      beginGesture: () => beginGestureRef.current?.() ?? null, zoomByControlOnly }
     navigations.set(element, navigation)
     return () => { if (navigations.get(element) === navigation) navigations.delete(element) }
-  }, [moduleNavigationsRef, changeScale])
+  }, [moduleNavigationsRef, changeScale, zoomByControlOnly])
   useEffect(() => {
     const node = content.current
     if (!node) return
@@ -217,14 +220,17 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
     if (!node || moduleNavigationsRef) return
     function wheel(event: WheelEvent) {
       if (!event.ctrlKey) return
-      event.preventDefault(); event.stopPropagation()
+      event.preventDefault()
+      // Leaflet keeps Ctrl + wheel for its own zoom; the window zoom stays put.
+      if (zoomByControlOnly) return
+      event.stopPropagation()
       if (blockedRef.current) return
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? node!.clientHeight : 1
       changeScale(currentScale.current * Math.exp(-event.deltaY * unit * .002))
     }
     node.addEventListener('wheel', wheel, { capture: true, passive: false })
     return () => node.removeEventListener('wheel', wheel, true)
-  }, [moduleNavigationsRef, blockedRef, changeScale])
+  }, [moduleNavigationsRef, blockedRef, changeScale, zoomByControlOnly])
   useEffect(() => { if (blocked) drag.current = null }, [blocked])
   useEffect(() => {
     const container = frame.current?.parentElement
@@ -421,11 +427,12 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
         if (dragged.current && event.detail !== 0) { event.preventDefault(); event.stopPropagation(); return }
       }}>
       <div data-slot="module-scaled-content" className="module-scaled-content" data-scale={scale} data-kind={id === 'board' ? 'board' : 'module'} style={{ '--module-zoom': id === 'board' ? 1 : scale } as CSSProperties}>
-        <ModuleZoomContext value={{ scale, changeScale, navigationKey, fitContentRef, beginGestureRef }}><ModuleSizeContext value={requestContentSpace}>{children}</ModuleSizeContext></ModuleZoomContext>
+        <ModuleZoomContext value={{ scale, changeScale, navigationKey, fitContentRef, beginGestureRef, statusSlot }}><ModuleSizeContext value={requestContentSpace}>{children}</ModuleSizeContext></ModuleZoomContext>
       </div>
     </div>
     <div data-slot="module-controls" className="module-controls" hidden={collapsed} data-zoom-hidden={zoomHidden} data-auto-resize-supported={supportsAutoResize}>
       <ZoomControl key={generation} scale={scale} onChange={value => { if (!blockedRef.current) changeScale(value) }} label={'Zoom de ' + name} disabled={blocked || zoomHidden} side="right" />
+      <div ref={setStatusSlot} data-slot="module-status" className="module-status" />
       {supportsAutoResize && <Button data-control="module-auto-resize" className={`${controlStyles.base} module-auto-resize`} aria-label="Redimensionado automático" aria-pressed={autoResize} disabled={blocked || !onFit} onClick={toggleAutoResize}>{autoResize ? <ScanSquare aria-hidden="true" /> : <Scan aria-hidden="true" />}</Button>}
     </div>
     {locateToken > 0 && <div key={locateToken} data-slot="module-locator" className="module-locator" aria-hidden="true" />}

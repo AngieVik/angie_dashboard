@@ -1,13 +1,13 @@
-import { useRef, type Ref } from 'react'
-import { MousePointer, Pointer, Undo, Redo, Pencil, Waypoints, DraftingCompass, Eraser, StickyNote, NotebookPen, ImagePlus, Pin, Layers, SquarePi, SlidersHorizontal } from 'lucide-react'
+import { useRef, useState, type Ref } from 'react'
+import { SquareMousePointer, SplinePointer, Undo, Redo, Pencil, Waypoints, DraftingCompass, Eraser, StickyNote, NotebookPen, ImagePlus, Pin, Group, SquarePi, SlidersHorizontal, Flag, Route } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import toolbar from '@/layout/moduleToolbar.module.css'
 import { DrawingControls } from './DrawingControls'
 import styles from './drawing.module.css'
 
 const tools = [
-  { mode: 'pan', name: 'Desplazar vista', icon: MousePointer },
-  { mode: 'select', name: 'Seleccionar/mover', icon: Pointer },
+  { mode: 'pan', name: 'Desplazar vista', icon: SquareMousePointer },
+  { mode: 'select', name: 'Seleccionar/mover', icon: SplinePointer },
   { mode: 'pen', name: 'Lápiz', icon: Pencil },
   { mode: 'polyline', name: 'Polilínea', icon: Waypoints },
   { mode: 'circle', name: 'Circunferencia', icon: DraftingCompass },
@@ -15,15 +15,27 @@ const tools = [
   { mode: 'label', name: 'Etiqueta de texto', icon: NotebookPen },
 ] as const
 export type DrawingTool = typeof tools[number]['mode']
-const panels = [{ id: 'resources', name: 'Pines', icon: Pin }, { id: 'edit', name: 'Edición', icon: SlidersHorizontal }, { id: 'groups', name: 'Grupos', icon: Layers }, { id: 'src', name: 'SRC', icon: SquarePi }] as const
+const panels = [{ id: 'resources', name: 'Pines', icon: Pin }, { id: 'edit', name: 'Edición', icon: SlidersHorizontal }, { id: 'groups', name: 'Grupos', icon: Group }, { id: 'src', name: 'SRC', icon: SquarePi },
+  // Plan only: the map's markers and GPX open in the same column.
+  { id: 'markers', name: 'Marcadores', icon: Flag, map: true }, { id: 'gpx', name: 'GPX', icon: Route, map: true }] as const
 export type Panel = typeof panels[number]['id']
 export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<typeof DrawingControls> & {
   toolbarRef?: Ref<HTMLDivElement>; module: 'plan' | 'board'; mode: string
   fixed: boolean | null; onFixed: (fixed: boolean) => void
   onMode: (mode: DrawingTool) => void; canUndo: boolean; canRedo: boolean; replay: (dir: 'undo' | 'redo') => void
-  onAddNote: () => void; onImage: (file: File) => void; panels: Panel[]; toggle: (panel: Panel) => void
+  panels: Panel[]; toggle: (panel: Panel) => void
 }) {
-  const file = useRef<HTMLInputElement>(null)
+  // One button for both cursors: the first click picks the last cursor, the next ones switch it.
+  const [lastCursor, setLastCursor] = useState<'pan' | 'select'>(props.mode === 'select' ? 'select' : 'pan')
+  // Any change to a cursor (button, Esc, after placing a pin…) becomes the one the button offers next.
+  if ((props.mode === 'pan' || props.mode === 'select') && props.mode !== lastCursor) setLastCursor(props.mode)
+  const cursor = props.mode === 'pan' || props.mode === 'select' ? props.mode : lastCursor
+  const cursorTool = tools.find(item => item.mode === cursor)!, CursorIcon = cursorTool.icon
+  const cursorActive = props.mode === cursor
+  function chooseCursor() {
+    const next = cursorActive ? (cursor === 'pan' ? 'select' : 'pan') : cursor
+    setLastCursor(next); props.onMode(next)
+  }
   function tool(item: typeof tools[number]) {
     const Icon = item.icon
     const setting = item.mode === 'eraser' ? 'Pasa por encima para borrar; las figuras se borran al tocar su línea' : item.mode === 'pan' ? 'Solo mueve la vista; ignora figuras, pines y notas' : undefined
@@ -41,8 +53,12 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
       buttons[next]?.focus()
     }}>
     <div className={styles.toolGroup} role="group" aria-label="Selección e historial">
-      {tool(tools[0])}
-      {tool(tools[1])}
+      <Button data-board-mode={cursor} aria-label={cursorTool.name} aria-pressed={cursorActive} disabled={props.blocked}
+        title={cursorActive ? `${cursorTool.name} · Otro clic: ${cursor === 'pan' ? 'Seleccionar/mover' : 'Desplazar vista'}` : cursorTool.name}
+        onClick={chooseCursor}><CursorIcon /></Button>
+      {/* Size unit of Trazo, Polilínea and Circunferencia, beside the cursor so both read together. */}
+      <Button variant="icon" className={styles.unit} disabled={props.blocked} aria-label={props.fixed ? 'Unidad: píxeles de pantalla' : 'Unidad: metros a escala'}
+        title={props.fixed ? 'Píxeles de pantalla · Clic: metros a escala' : 'Metros a escala · Clic: píxeles de pantalla'} onClick={() => props.onFixed(!props.fixed)}>{props.fixed ? 'px' : 'm'}</Button>
       <Button disabled={props.blocked || !props.canUndo} aria-label="Deshacer" title="Deshacer" onClick={() => props.replay('undo')}><Undo /></Button>
       <Button disabled={props.blocked || !props.canRedo} aria-label="Rehacer" title="Rehacer" onClick={() => props.replay('redo')}><Redo /></Button>
     </div>
@@ -50,23 +66,26 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
       {tools.slice(2, 6).map(tool)}
       <DrawingControls {...props} />
     </div>
-    <div className={styles.toolGroup} role="group" aria-label="Anotaciones">
-      <Button disabled={props.blocked} aria-label="Nota rápida" title="Nota rápida · Haz clic donde quieras crearla" aria-pressed={props.mode === 'note'}
-        onClick={props.onAddNote}><StickyNote /></Button>
-      {tool(tools[6])}
-      <Button disabled={props.blocked} aria-label="Insertar imagen" title="Insertar imagen" onClick={() => file.current?.click()}><ImagePlus /></Button>
-      <input type="file" hidden ref={file} accept="image/png,image/jpeg" onChange={e => { const image = e.target.files?.[0]; e.target.value = ''; if (image) props.onImage(image) }} />
-    </div>
     <div className={styles.toolGroup} role="group" aria-label="Paneles">
-      {panels.map(({ id, name, icon: Icon }) => <Button key={id} disabled={props.blocked} aria-label={name} title={name} aria-pressed={props.panels.includes(id)}
+      {panels.filter(panel => props.module === 'plan' || !('map' in panel)).map(({ id, name, icon: Icon }) => <Button key={id} disabled={props.blocked} aria-label={name} title={name} aria-pressed={props.panels.includes(id)}
         onClick={() => props.toggle(id)}><Icon /></Button>)}
-    </div>
-    <div className={styles.unitGroup} role="group" aria-label="Tamaño de Trazo, Polilínea y Circunferencia">
-      <Button variant="icon" disabled={props.blocked} aria-pressed={props.fixed === false} aria-label="Metros a escala"
-        title="Metros a escala" onClick={() => props.onFixed(false)}>m</Button>
-      <Button variant="icon" disabled={props.blocked} aria-pressed={props.fixed === true} aria-label="Píxeles de pantalla"
-        title="Píxeles de pantalla" onClick={() => props.onFixed(true)}>px</Button>
     </div>
   </div>
 }
 
+
+// Quick note, text label and image: shown under the «Edición» title of the side column.
+export function AnnotationTools({ mode, onMode, onAddNote, onImage, blocked }: {
+  mode: string; onMode: (mode: DrawingTool) => void; onAddNote: () => void; onImage: (file: File) => void; blocked: boolean
+}) {
+  const file = useRef<HTMLInputElement>(null)
+  const label = tools[6], LabelIcon = label.icon
+  return <div className={styles.actions} role="group" aria-label="Anotaciones">
+    <Button disabled={blocked} aria-label="Nota rápida" title="Nota rápida · Haz clic donde quieras crearla" aria-pressed={mode === 'note'}
+      onClick={onAddNote}><StickyNote /></Button>
+    <Button data-board-mode={label.mode} disabled={blocked} aria-label={label.name} title={label.name} aria-pressed={mode === label.mode}
+      onClick={() => onMode(label.mode)}><LabelIcon /></Button>
+    <Button disabled={blocked} aria-label="Insertar imagen" title="Insertar imagen" onClick={() => file.current?.click()}><ImagePlus /></Button>
+    <input type="file" hidden ref={file} accept="image/png,image/jpeg" onChange={e => { const image = e.target.files?.[0]; e.target.value = ''; if (image) onImage(image) }} />
+  </div>
+}

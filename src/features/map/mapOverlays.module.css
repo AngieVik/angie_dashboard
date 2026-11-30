@@ -1,27 +1,48 @@
 @layer components {
-  .overlays, .layer, .disclosure form, .disclosure form label {
+  /* Fixed-size controls: they never follow the column width or their content. */
+  .overlays {
+    --overlay-field-width: calc(164px * var(--module-zoom, 1));
+    --overlay-info-size: 15px;
+  }
+
+  .overlays, .layer {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     min-width: 0;
     gap: var(--control-gap);
   }
 
-  .heading {
-    display: flex;
-    flex-wrap: wrap;
+  .overlays [data-slot="select"] { width: var(--overlay-field-width); min-width: 0; }
+
+  .title { padding-top: var(--control-gap); }
+  .title:first-child { padding-top: 0; }
+
+  .layer + .layer { padding-top: var(--control-gap); }
+
+  /* Level slider at the left, spanning the three map rows. */
+  .stack {
+    display: grid;
+    grid-template-columns: var(--control-height) auto;
+    grid-template-rows: repeat(3, auto);
+    justify-content: start;
+    column-gap: var(--control-gap);
+    row-gap: var(--control-gap);
+  }
+
+  .stack > .level { grid-column: 1; grid-row: 1 / 4; }
+  /* Caption above; selector and its book button below. */
+  .stack > .layer { grid-column: 2; grid-template-columns: var(--overlay-field-width) var(--overlay-info-size); align-items: center; }
+  .stack > .layer > .caption { grid-column: 1 / -1; }
+
+  .caption { color: var(--color-text-secondary); }
+
+  /* Opacity button, then its control and its book button. */
+  .row {
+    display: grid;
+    grid-template-columns: var(--control-height) var(--overlay-field-width) var(--overlay-info-size);
+    justify-content: start;
     align-items: center;
-    justify-content: space-between;
     gap: var(--control-gap);
-  }
-
-  .heading > span, .opacity output {
-    color: var(--color-text-secondary);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  .layer + .layer {
-    border-top: 1px solid var(--color-border);
-    padding-top: var(--control-gap);
   }
 
   .layer .layerName {
@@ -29,26 +50,19 @@
     align-items: center;
     gap: var(--control-gap);
     min-width: 0;
-    overflow-wrap: anywhere;
   }
 
-  .opacity {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) max-content;
-    align-items: center;
-    gap: var(--control-gap);
-  }
-
-  .opacity output { min-width: 5ch; text-align: end; }
-
-  .disclosure {
+  .layer .layerName > span {
     min-width: 0;
-    border-top: 1px solid var(--color-border);
-    padding-block: var(--control-gap);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
+}
 
-  .disclosure summary { color: var(--color-text); cursor: pointer; }
-  .disclosure[open] > summary { margin-bottom: var(--section-gap); }
-  .disclosure form label { color: var(--color-text-secondary); }
-  .disclosure output { overflow-wrap: anywhere; }
+@layer overrides {
+  /* Book button: icon only, 15 × 15, without border or background, in a fixed column right after the selectors. */
+  .info { flex: none; width: var(--overlay-info-size); min-width: var(--overlay-info-size); height: var(--overlay-info-size); min-height: var(--overlay-info-size); padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--color-text-secondary); }
+  .info:is(:hover:not(:disabled), :focus-visible, [aria-pressed="true"]) { border: 0; background: transparent; box-shadow: none; color: var(--color-text); }
+  .info svg { width: var(--overlay-info-size); height: var(--overlay-info-size); }
 }

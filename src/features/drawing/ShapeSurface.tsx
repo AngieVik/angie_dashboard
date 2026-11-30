@@ -41,7 +41,7 @@ const touchHitRadius = 16
 const touchDragThreshold = 10
 // Where a press on the selection tool is not on empty space.
 const occupied = '[data-shape],[data-ink],[data-move],[data-rotate],[data-flip],[data-handle],.board-pin,.quick-note,.plan-pin,[data-drawing-image],[data-image-action],' +
-  '[data-drawing-label],.board-image-editor,.leaflet-control,button,input,textarea,select,a,form,[role="slider"]'
+  '[data-drawing-label],.board-image-editor,.leaflet-control,.map-marker,.map-poi,.map-selection-pin,button,input,textarea,select,a,form,[role="slider"]'
 const ShapeGraphic = memo(function ShapeGraphic({ shape: s, projection, show, hit, ghost = false }: {
   shape: DrawingShape; projection: Projection; show: boolean; hit: boolean; ghost?: boolean
 }) {
@@ -487,7 +487,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
   const overLast = vertices.length > 1 && hover && distance(screen(vertices.at(-1)!), hover) <= hitRadius
   const ring = snap ?? labelDrag?.ring ?? (hover && drawMagnet(hover))
   const Cursor = held ? null : mode === 'polyline' ? (!vertices.length ? null : overFirst && vertices.length === 1 ? SquareDashedX : overLast || overFirst && vertices.length > 2 ? SquareDashedPlus : SquareDashedMousePointer)
-    : mode === 'circle' && preview ? Diameter : mode === 'circle' && vertices.length ? Radius : mode === 'place' || mode === 'note' ? Crosshair : null
+    : mode === 'circle' && preview ? Diameter : mode === 'circle' && vertices.length ? Radius : mode === 'place' ? Crosshair : null
   function shiftPreview(shift: boolean) {
     const g = drag.current, p = lastPoint.current
     if (g && p && distance(g.start, p) > g.tolerance && (g.initial ? !g.still : performance.now() - g.started >= holdTime)) setPreview(edit(g, p, shift))

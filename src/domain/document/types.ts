@@ -109,7 +109,9 @@ export interface AngieDocument {
   plan?: OperationalPlanDocument
 }
 
-export interface MapMarker { id: string; name: string; latitude: number; longitude: number; color: string }
+export interface MapMarker { id: string; name: string; latitude: number; longitude: number; color: string
+  /** Name label always shown; by default it only appears on hover. */
+  labelVisible?: boolean }
 export interface MapGpxReference {
   id: string
   name: string
@@ -122,8 +124,9 @@ export interface MapGpxReference {
   kilometerInterval: 0.1 | 0.5 | 1 | 5 | 10
 }
 export interface MapOverlay {
-  id: string; name: string; type: 'WMS' | 'XYZ' | 'WMTS'; url: string
+  id: string; name: string; type: 'WMS' | 'XYZ' | 'WMTS' | 'GRID' | 'POINTS'; url: string
   layer?: string; matrix?: string; style?: string; format?: string; opacity: number; active: boolean
+  minZoom?: number; attribution?: string; version?: string
 }
 export interface MapDocument { overlays?: MapOverlay[]; markers: MapMarker[]; gpx: MapGpxReference[] }
 export interface GeographicPosition { latitude: number; longitude: number }

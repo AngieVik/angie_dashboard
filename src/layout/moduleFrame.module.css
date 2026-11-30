@@ -10,6 +10,8 @@
     scrollbar-width: thin;
     scrollbar-color: var(--color-field-border) var(--color-module);
   }
+  :where(.base) :global(.module-status) { display: flex; flex: 1 1 0; align-items: center; min-width: 0; height: 100%; gap: var(--control-gap); overflow: hidden; }
+  :where(.base) :global(.module-status):empty { display: none; }
   :where(.base) :global(.module-auto-resize) { position: absolute; right: 27px; bottom: 0; }
   :where(.base) :global(.module-controls)[data-auto-resize-supported="false"] { padding-right: 27px; }
   :where(.base) :global(.module-controls)[data-zoom-hidden="true"] [data-slot="zoom-control"] { visibility: hidden; }

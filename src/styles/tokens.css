@@ -29,6 +29,7 @@
   --palette-neutral-alpha-50: #D6D6D280;
   --palette-red-alpha-7: rgb(214 58 58 / 7%);
   --palette-yellow: #E3B52F;
+  --palette-blue: #1E5AA8;
   --palette-black-alpha-45: rgb(0 0 0 / 45%);
   --palette-black-alpha-25: rgb(0 0 0 / 25%);
   --palette-black-alpha-35: rgb(0 0 0 / 35%);
@@ -78,6 +79,9 @@
   --color-border: var(--palette-gray-625);
   --color-frame-border: var(--palette-gray-550);
   --color-frame-separator: var(--palette-gray-975);
+  --color-map-night: var(--palette-gray-975);
+  --color-map-grid: var(--palette-gray-50);
+  --color-map-grid-outline: var(--palette-gray-975);
   --color-active-border: var(--color-accent-red);
   --color-selection-border: var(--color-accent-red);
   --color-resize-handle: var(--palette-gray-975);
@@ -113,6 +117,11 @@
   --focus-width: 2px;
   --surface-map-attribution: var(--palette-gray-900-alpha-90);
   --surface-map-scale: var(--palette-gray-900-alpha-85);
+  --surface-map-control: var(--palette-gray-900-alpha-85);
+  --color-map-control-text: var(--palette-gray-50);
+  /* Hospital sign on the map: white H on blue, like the road sign. */
+  --color-poi-hospital: var(--palette-blue);
+  --color-poi-hospital-text: var(--palette-gray-50);
   --shadow-button: inset 0 1px 0 var(--palette-warm-white-alpha-9), 0 1px 3px var(--palette-black-alpha-35);
   --shadow-button-hover: inset 0 1px 0 var(--palette-warm-white-alpha-12);
   --shadow-button-active: inset 0 1px 3px var(--palette-black-alpha-50);

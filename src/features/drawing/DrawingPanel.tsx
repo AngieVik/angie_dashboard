@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { Check, Eye, EyeOff, Focus, MapPin, Plus, Trash2, Square, SquareCheck } from 'lucide-react'
+import { Check, Eye, EyeOff, Focus, Group, MapPin, Trash2, Square, SquareCheck } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
@@ -17,12 +17,21 @@ interface Props {
   place: (id: string, client?: Position) => void; center: (id: string) => void; pins: (ids: string[], visible: boolean | null) => void
   groups: DrawingGroup[]; members: { id: string; name: string }[]; saveGroups: (groups: DrawingGroup[]) => boolean
   fit: (ids: string[]) => void; editor: ReactNode; src: ReactNode; blocked: boolean
+  /** Quick note, label and image tools, right under the «Edición» title. */
+  annotations?: ReactNode
+  /** Narrowest column in unzoomed px; the plan needs room for its SRC fields. */
+  minimum?: number
+  /** Plan: the map portals its layers straight into the SRC section, which then has no title. */
+  srcSection?: (node: HTMLElement | null) => void
+  /** Plan: the map portals its markers and GPX panels into these sections. */
+  markersSection?: (node: HTMLElement | null) => void
+  gpxSection?: (node: HTMLElement | null) => void
 }
 // Narrowest panel: a row of four icon buttons.
 const panelMinimum = 180
 
-export function DrawingPanel(p: Props) {
-  const id = useId()
+export function DrawingPanel({ srcSection, markersSection, gpxSection, ...p }: Props) {
+  const id = useId(), groupFormId = useId()
   const [multi, setMulti] = useState<string[] | null>(null)
   const [name, setName] = useState('')
   const [active, setActive] = useState('')
@@ -38,9 +47,10 @@ export function DrawingPanel(p: Props) {
   const visible = placed.some(key => p.placed.get(key))
   const group = p.groups.find(g => g.id === active)
   return <>
-    <ReportSelectionResize container={p.container} value={p.width} onChange={p.setWidth} controls={id} disabled={p.blocked} label="Cambiar ancho del lienzo" keep={panelMinimum} />
-    <aside className={styles.panel} id={id} aria-label="Panel de dibujo" inert={p.blocked}>
-      {p.panels.includes('edit') && <section aria-label="Edición"><strong>Edición</strong>{p.editor}</section>}
+    <ReportSelectionResize container={p.container} value={p.width} onChange={p.setWidth} controls={id} disabled={p.blocked} label="Cambiar ancho de la columna" keep={p.minimum ?? panelMinimum} pixels />
+    {/* Fixed width in unzoomed px: resizing the window only changes the canvas. */}
+    <aside className={styles.panel} id={id} aria-label="Panel de dibujo" inert={p.blocked} style={{ flex: `0 1 calc(${p.width}px * var(--module-zoom, 1))` }}>
+      {p.panels.includes('edit') && <section aria-label="Edición"><strong>Edición</strong>{p.annotations}{p.editor}</section>}
       {p.panels.includes('resources') && <>
         <section aria-label="Pines"><strong>Pines</strong>
           <div className={styles.actions}>
@@ -85,27 +95,32 @@ export function DrawingPanel(p: Props) {
         </section>
       </>}
       {p.panels.includes('groups') && <section aria-label="Grupos"><strong>Grupos</strong>
-        <form className={styles.inlineForm} onSubmit={event => {
+        {/* Same pattern as Pines: fixed icons first; they act on the selected group (create: on the typed name). */}
+        <div className={styles.actions}>
+          <Button type="submit" form={groupFormId} disabled={!name.trim()} aria-label="Crear grupo" title="Crear grupo con el nombre escrito"><Group /></Button>
+          <Button aria-label={group ? (group.visible ? 'Ocultar ' : 'Mostrar ') + group.name : 'Ocultar grupo'} title={group?.visible === false ? 'Mostrar grupo' : 'Ocultar grupo'} disabled={!group}
+            onClick={() => group && p.saveGroups(p.groups.map(item => item === group ? { ...group, visible: !group.visible } : item))}>{group?.visible === false ? <EyeOff /> : <Eye />}</Button>
+          <Button aria-label={group ? 'Encuadrar ' + group.name : 'Encuadrar grupo'} title="Encuadrar grupo" disabled={!group?.members.length} onClick={() => group && p.fit(group.members)}><Focus /></Button>
+          <Button aria-label={group ? 'Borrar ' + group.name : 'Borrar grupo'} title="Borrar grupo; sus objetos se conservan" disabled={!group} onClick={() => group && toast.warning(`¿Borrar el grupo «${group.name}»? Sus objetos se conservan.`, { id: 'drawing-remove-group', requiredAction: true,
+            action: { label: 'Borrar', onClick: () => { if (p.saveGroups(p.groups.filter(item => item.id !== group.id)) && active === group.id) setActive('') } },
+            cancel: { label: 'Cancelar', onClick: () => {} } })}><Trash2 /></Button>
+        </div>
+        <form id={groupFormId} onSubmit={event => {
           event.preventDefault()
           if (!name.trim()) return
           const item = { id: crypto.randomUUID(), name: name.trim(), visible: true, members: [] }
           if (p.saveGroups([...p.groups, item])) { setName(''); setActive(item.id) }
-        }}><Input aria-label="Nombre del grupo" placeholder="Nombre del grupo" value={name} maxLength={INPUT_BUDGETS.textCharacters} onChange={e => setName(e.target.value)} />
-          <Button type="submit" disabled={!name.trim()} aria-label="Crear grupo" title="Crear grupo"><Plus /></Button></form>
-        {p.groups.map(g => <div className={styles.groupRow} key={g.id}>
-          <Button aria-pressed={g.id === active} onClick={() => setActive(g.id)}>{g.name}</Button>
-          <Button aria-label={(g.visible ? 'Ocultar ' : 'Mostrar ') + g.name} title={g.visible ? 'Ocultar grupo' : 'Mostrar grupo'} onClick={() => p.saveGroups(p.groups.map(item => item === g ? { ...g, visible: !g.visible } : item))}>{g.visible ? <Eye /> : <EyeOff />}</Button>
-          <Button aria-label={'Encuadrar ' + g.name} title="Encuadrar grupo" disabled={!g.members.length} onClick={() => p.fit(g.members)}><Focus /></Button>
-          <Button aria-label={'Borrar ' + g.name} title={'Borrar grupo; sus objetos se conservan'} onClick={() => toast.warning(`¿Borrar el grupo «${g.name}»? Sus objetos se conservan.`, { id: 'drawing-remove-group', requiredAction: true,
-            action: { label: 'Borrar', onClick: () => { if (p.saveGroups(p.groups.filter(item => item.id !== g.id)) && active === g.id) setActive('') } },
-            cancel: { label: 'Cancelar', onClick: () => {} } })}><Trash2 /></Button>
-        </div>)}
-        {group && <fieldset><legend>{group.name}</legend>{p.members.map(m => <label key={m.id}>
+        }}><Input aria-label="Nombre del grupo" placeholder="Nombre del grupo" value={name} maxLength={INPUT_BUDGETS.textCharacters} onChange={e => setName(e.target.value)} /></form>
+        {p.groups.map(g => <Button className={styles.groupName} key={g.id} aria-pressed={g.id === active} onClick={() => setActive(g.id)}>{g.name}</Button>)}
+        {/* The pressed button already names the group: its members follow without a second title. */}
+        {group && p.members.map(m => <label key={m.id}>
           <Checkbox aria-label={m.name} checked={group.members.includes(m.id)} onCheckedChange={checked => p.saveGroups(p.groups.map(item => item === group
             ? { ...group, members: checked ? [...group.members, m.id] : group.members.filter(key => key !== m.id) } : item))} />{m.name}
-        </label>)}</fieldset>}
+        </label>)}
       </section>}
-      {p.panels.includes('src') && <section aria-label="SRC"><strong>SRC</strong>{p.src}</section>}
+      {p.panels.includes('src') && <section aria-label="SRC" ref={srcSection}>{!srcSection && <strong>SRC</strong>}{p.src}</section>}
+      {p.panels.includes('markers') && <section aria-label="Marcadores" ref={markersSection} />}
+      {p.panels.includes('gpx') && <section aria-label="GPX" ref={gpxSection} />}
     </aside>
   </>
 }

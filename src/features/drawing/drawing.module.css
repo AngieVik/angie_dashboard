@@ -7,7 +7,7 @@
   .labelForm { position: absolute; z-index: 680; max-width: 100%; }
   .workspace { display: flex; flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
   .workspace > :global(.map-module) { flex: 1; min-width: 0; }
-  .panel { flex: 1; min-width: 0; overflow: auto; overscroll-behavior: contain; padding: var(--control-gap); border-inline-start: 1px solid var(--color-border); }
+  .panel { flex: 1; min-width: 0; overflow: auto; overscroll-behavior: contain; padding: var(--control-gap); padding-inline-end: 0; border-inline-start: 1px solid var(--color-border); }
   .panel section, .panel fieldset { display: grid; min-width: 0; gap: var(--space-1); margin-bottom: var(--space-2); }
   .panel input, .panel select { min-width: 0; max-width: 100%; }
   .row {
@@ -95,18 +95,17 @@
     outline: 2px dashed var(--color-selection-border); outline-offset: 2px;
   }
   .panel { background: var(--color-module); color: var(--color-text); font-size: var(--control-font-size); }
-  .panel > section + section { padding-top: var(--section-gap); border-top: 1px solid var(--color-border); }
+  .panel > section + section { padding-top: var(--section-gap); }
   .panel fieldset { border: 1px solid var(--color-border); border-radius: var(--radius-field); }
   .panel label:has([data-slot="checkbox"]) { display: flex; align-items: center; }
   .panel > section { gap: var(--control-gap); }
-  .groupRow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--control-gap); }
-  .groupRow > button:first-child { min-width: 0; width: 100%; height: auto; justify-content: flex-start; text-align: start; white-space: normal; overflow-wrap: anywhere; }
+  .groupName { min-width: 0; width: 100%; height: auto; justify-content: flex-start; text-align: start; white-space: normal; overflow-wrap: anywhere; }
   .toolbar .toolGroup { display: flex; flex: none; align-items: center; gap: inherit; }
   .toolGroup + .toolGroup { border-inline-start: 1px solid var(--color-border); padding-inline-start: var(--control-gap); }
   .colorTarget { display: inline-flex; align-items: center; gap: var(--space-1); padding: 1px; border: 1px solid var(--color-field-border); border-radius: var(--radius-control); background: var(--surface-inset); color: var(--color-text-secondary); font: inherit; }
   :is(.row, .colorTarget, .swatches button):focus-visible { outline: 2px solid var(--color-selection-border); outline-offset: -2px; }
   .colorTarget { cursor: pointer; font-family: var(--font-interface); }
-  .unitGroup { display: flex; flex: none; align-items: center; gap: inherit; margin-inline-start: auto; }
+  .toolbar .unit { width: var(--control-height); min-width: var(--control-height); }
   .cursorIcon { color: var(--color-text); filter: drop-shadow(0 0 1px var(--color-background)) drop-shadow(0 0 1px var(--color-background)); }
   .colorTarget span { padding: var(--space-1); }
   .colorTarget [data-current="true"] { color: var(--color-text); background: var(--surface-button); box-shadow: var(--shadow-button); border-radius: var(--radius-control); }
@@ -130,7 +129,7 @@
     .swatches { grid-template-columns: repeat(4, 1fr); }
     .swatches button, .panel .row, .colorTarget { min-height: 40px; }
     .handle::after { content: ''; position: absolute; inset: 50% auto auto 50%; width: max(100%, 32px); height: max(100%, 32px); transform: translate(-50%, -50%); }
-    .draftActions button, .actions button, .groupRow button, .flip button { min-width: 40px; min-height: 40px; }
+    .draftActions button, .actions button, .flip button { min-width: 40px; min-height: 40px; }
     .vertexTarget { transform-box: fill-box; transform-origin: center; transform: scale(2); }
     .shapeHit { stroke-width: max(24px, var(--shape-hit-width, 0px)); }
   }
@@ -156,3 +155,8 @@
   :global(.leaflet-tooltip.drawing-label[data-background]) { background: var(--label-background); text-shadow: none; }
   :global(.leaflet-tooltip.drawing-label)::before { display: none; }
 }
+/* Side column: visible scrollbar on the right, with its space always reserved. */
+:global(.app-shell) :global(.module-frame) .panel { scrollbar-width: thin; scrollbar-color: var(--color-field-border) var(--color-module); scrollbar-gutter: stable; }
+:global(.app-shell) :global(.module-frame) .panel::-webkit-scrollbar { display: block; width: 6px; height: 0; }
+/* Side column scrolls: its content must not raise the window minimum while measuring. */
+:global(.module-scaled-content)[data-measuring] .panel { contain: size; }

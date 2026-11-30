@@ -10,11 +10,11 @@ import type { GeographicCoordinate } from '../coordinates/coordinateTypes'
 import type { DocumentStore } from '../document/documentStore'
 import { useDocumentStore } from '../document/documentStore'
 import { MapModule } from '../map/MapModule'
-import type { MapNotice } from '../map/MapModule'
+import type { MapColumn, MapNotice } from '../map/MapModule'
 import type { DocumentCommand } from '../../domain/document/documentCommand'
 import { PlanDrawing } from './PlanDrawing'
 import { PlanPins } from './PlanPins'
-import { DrawingToolbar, type DrawingTool } from '../drawing/DrawingToolbar'
+import { AnnotationTools, DrawingToolbar, type DrawingTool } from '../drawing/DrawingToolbar'
 import { DrawingPanel } from '../drawing/DrawingPanel'
 import { SelectionEditor } from '../drawing/SelectionEditor'
 import { ImageTools, type ImageMode, type ImageActions } from '../drawing/DrawingImages'
@@ -51,7 +51,10 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
   const [width, setWidth] = useState(3), [newLabel, setNewLabel] = useState<string | null>(null)
   const tools = useDrawingTools()
   const workspace = useRef<HTMLDivElement>(null), canvas = useRef<PlanSurfaceActions>(null), notes = useRef<{ add: (at?: Position) => void }>(null)
-  const [srcPanel, setSrcPanel] = useState<HTMLDivElement | null>(null)
+  const [srcPanel, setSrcPanel] = useState<HTMLElement | null>(null)
+  const [markersPanel, setMarkersPanel] = useState<HTMLElement | null>(null), [gpxPanel, setGpxPanel] = useState<HTMLElement | null>(null)
+  const { show: showPanel, hide: hidePanel } = tools
+  const column = useMemo<MapColumn>(() => ({ markers: markersPanel, gpx: gpxPanel, show: showPanel, close: hidePanel }), [markersPanel, gpxPanel, showPanel, hidePanel])
   const imageActions = useRef<ImageActions>(null), [imageMode, setImageMode] = useState<ImageMode>('move')
   const plan: NonNullable<typeof document.plan> = document.plan ?? EMPTY_PLAN
   const visiblePins = useMemo(() => plan.pins.filter(pin => groupVisible(plan, pin.elementId)), [plan])
@@ -168,11 +171,11 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
   }
   const placed = new Map(plan.pins.map(p => [p.elementId, p.visible]))
   return <div className={`plan-module ${styles.base}`} data-mode={mode} onKeyDown={selectionKeys}>
-    <DrawingToolbar onImage={file => imageActions.current?.insert(file)} module="plan" mode={mode} fixed={shownFixed} onFixed={chooseUnit} panels={tools.panels} toggle={tools.toggle} onMode={chooseTool} replay={replay}
-      canUndo={!!history.undo.length} canRedo={!!history.redo.length} color={shownColor} width={shownWidth} blocked={blocked} onWidth={width => restyle({ width })} onColor={color => restyle({ color })} onAddNote={() => activate(mode === 'note' ? 'select' : 'note')} />
+    <DrawingToolbar module="plan" mode={mode} fixed={shownFixed} onFixed={chooseUnit} panels={tools.panels} toggle={tools.toggle} onMode={chooseTool} replay={replay}
+      canUndo={!!history.undo.length} canRedo={!!history.redo.length} color={shownColor} width={shownWidth} blocked={blocked} onWidth={width => restyle({ width })} onColor={color => restyle({ color })} />
     <div className={drawingStyles.workspace} ref={workspace}>
-    <div className={styles.mapArea} style={tools.panels.length ? { flex: '0 0 ' + tools.panelWidth + '%' } : undefined}>
-    <MapModule srcPanel={srcPanel} navigationKey={'plan.' + navigationKey} store={store} onCoordinateSelect={onCoordinateSelect} onNoticesChange={onNoticesChange} noticeSource="plan" overlay={<>
+    <div className={styles.mapArea}>
+    <MapModule srcPanel={srcPanel} column={column} toolMode={mode} markersInteractive={mode === 'select'} navigationKey={'plan.' + navigationKey} store={store} onCoordinateSelect={onCoordinateSelect} onNoticesChange={onNoticesChange} noticeSource="plan" overlay={<>
       <PlanPins navigationKey={navigationKey} elements={document.elements} pins={visiblePins} mode={mode} selectedId={selectedId}
         onSelect={id => { tools.select(null); onSelect(id) }} onEdit={onEditElement} onMove={(id, point) => apply(document => placePlanPin(document, id, point))}
         onNameMove={(id, nameOffset) => apply(document => updateElement(document, id, { nameOffset }))}
@@ -198,7 +201,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
         onPlace={(id, point) => { if (apply(document => placePlanPin(document, id, point))) { setMode('select'); onCoordinateSelect?.(point) } }} />
     </>} />
     </div>
-    {tools.panels.length > 0 && <DrawingPanel container={workspace} width={tools.panelWidth} setWidth={tools.setPanelWidth} panels={tools.panels} blocked={blocked}
+    {tools.panels.length > 0 && <DrawingPanel minimum={227} container={workspace} width={tools.panelWidth} setWidth={tools.setPanelWidth} panels={tools.panels} blocked={blocked}
       elements={document.elements} selected={selectedId} placed={placed} select={id => { tools.select(null); onSelect(id) }}
       place={(id, client) => {
         if (placed.has(id)) return
@@ -217,7 +220,9 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
         removePin={pin ? () => { if (apply(d => removePlanPin(d, pin.elementId))) selectObject(null) } : undefined} />
         <ImageTools selected={!!plan.images?.some(i => i.id === tools.selected)} mode={imageMode}
         setMode={value => { activate('select'); setImageMode(value) }} remove={() => change({ images: plan.images?.filter(i => i.id !== tools.selected) })} /></>}
-      src={<div ref={setSrcPanel} />} />}
+      annotations={<AnnotationTools mode={mode} onMode={chooseTool} blocked={blocked} onImage={file => imageActions.current?.insert(file)}
+        onAddNote={() => activate(mode === 'note' ? 'select' : 'note')} />}
+      src={null} srcSection={setSrcPanel} markersSection={setMarkersPanel} gpxSection={setGpxPanel} />}
     </div>
     {selected && <div className="plan-selection" aria-label="Recurso seleccionado">
       <strong>{selected.name}</strong>

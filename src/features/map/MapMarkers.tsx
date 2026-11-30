@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { PointerEvent, RefObject } from 'react'
-import { Focus, Palette, Pencil, Plus, Trash, X } from 'lucide-react'
+import { FlagTriangleRight, Focus, Palette, Tag, Trash } from 'lucide-react'
 import * as L from 'leaflet'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -11,7 +11,7 @@ import { INPUT_BUDGETS } from '../../domain/input/inputBudgets'
 import mapStyles from './map.module.css'
 import styles from './MapMarkers.module.css'
 
-export function MapMarkers({ mapRef, navigationKey, markers, blocked, blockedRef, suppressSelection, menuId, open, selectedId, canAdd, onAdd, onClose, onEdit, onRemove, onSelect, onCenter }: {
+export function MapMarkers({ mapRef, navigationKey, markers, blocked, blockedRef, suppressSelection, menuId, open, selectedId, interactive, placing, onPlace, onClose, onEdit, onRemove, onSelect, onCenter }: {
   mapRef: RefObject<L.Map | null>
   navigationKey: string
   markers: MapMarker[]
@@ -21,8 +21,11 @@ export function MapMarkers({ mapRef, navigationKey, markers, blocked, blockedRef
   menuId: string
   open: boolean
   selectedId: string | null
-  canAdd: boolean
-  onAdd: () => void
+  /** Plan: markers react only to the selection tool; the view tool ignores them. */
+  interactive: boolean
+  /** Placing mode: the next click on the map drops a marker. */
+  placing: boolean
+  onPlace: () => void
   onClose: () => void
   onEdit: (id: string, patch: Partial<Omit<MapMarker, 'id'>>) => boolean
   onRemove: (id: string) => void
@@ -32,10 +35,8 @@ export function MapMarkers({ mapRef, navigationKey, markers, blocked, blockedRef
   const callbacks = useRef({ onEdit, onSelect })
   const focusedMarker = useRef<string | null>(null)
   const colorInput = useRef<HTMLInputElement>(null)
-  const [editingId, setEditingId] = useState<string | null>(null)
   const listDrag = useRef<{ node: HTMLUListElement; pointerId: number; startY: number; scrollTop: number; scale: number; moved: boolean } | null>(null)
   const suppressListClick = useRef(false)
-  if (editingId !== null && (selectedId !== editingId || !open)) setEditingId(null)
   useLayoutEffect(() => { callbacks.current = { onEdit, onSelect } }, [onEdit, onSelect])
 
   useEffect(() => {
@@ -73,8 +74,8 @@ export function MapMarkers({ mapRef, navigationKey, markers, blocked, blockedRef
     if (blockedRef.current || !event.isPrimary || event.button !== 0) return
     suppressListClick.current = false
     const node = event.currentTarget
-    // Leave name editing and the native scrollbar to the browser.
-    if (event.target === node || event.target instanceof Element && event.target.closest('input')) return
+    // Leave text selection in the name being edited and the native scrollbar to the browser.
+    if (event.target === node || event.target === document.activeElement) return
     if (node.scrollHeight <= node.clientHeight) return
     event.stopPropagation()
     listDrag.current = { node, pointerId: event.pointerId, startY: event.clientY, scrollTop: node.scrollTop,
@@ -142,18 +143,19 @@ export function MapMarkers({ mapRef, navigationKey, markers, blocked, blockedRef
       flag.append(svg)
       const marker = L.marker([item.latitude, item.longitude], {
         icon: L.divIcon({ className: 'map-marker', html: flag, iconSize: [28, 34], iconAnchor: [5, 31], tooltipAnchor: [9, -25] }),
-        alt: item.name || 'Marcador', keyboard: true, bubblingMouseEvents: false,
+        alt: item.name || 'Marcador', keyboard: interactive, interactive, bubblingMouseEvents: false,
         zIndexOffset: 400,
       }).addTo(group)
       const label = document.createElement('span')
       label.textContent = item.name || 'Marcador'
-      marker.bindTooltip(label, { direction: 'top', className: 'map-marker-label' })
+      marker.bindTooltip(label, { direction: 'top', className: 'map-marker-label', permanent: Boolean(item.labelVisible) })
       marker.on('click', () => {
         if (skipClick) { skipClick = false; return }
         if (!blockedRef.current && !suppressSelection.current) callbacks.current.onSelect(item)
       })
       const element = marker.getElement()
       if (!element) continue
+      if (!interactive) { element.style.pointerEvents = 'none'; disposers.push(() => { marker.unbindTooltip(); marker.off() }); continue }
       element.setAttribute('aria-label', item.name || 'Marcador')
       if (focusedMarker.current === item.id) { element.focus({ preventScroll: true }); focusedMarker.current = null }
       function down(event: globalThis.PointerEvent) {
@@ -211,6 +213,8 @@ export function MapMarkers({ mapRef, navigationKey, markers, blocked, blockedRef
         element.removeEventListener('pointercancel', lost)
         element.removeEventListener('lostpointercapture', lost)
         element.removeEventListener('keydown', key)
+        // Before off(): the tooltip closes through the marker's own remove handler.
+        marker.unbindTooltip()
         marker.off()
       })
     }
@@ -220,7 +224,7 @@ export function MapMarkers({ mapRef, navigationKey, markers, blocked, blockedRef
       disposers.forEach(dispose => dispose())
       group.remove()
     }
-  }, [mapRef, navigationKey, markers, blocked, blockedRef, suppressSelection])
+  }, [mapRef, navigationKey, markers, blocked, blockedRef, suppressSelection, interactive])
 
   const selectedMarker = markers.find(marker => marker.id === selectedId)
   if (!open) return null
@@ -229,11 +233,13 @@ export function MapMarkers({ mapRef, navigationKey, markers, blocked, blockedRef
   }}>
     <div className={`${mapStyles.panelHeading} map-markers-heading`}>
       <span id={`${menuId}-title`}>Marcadores</span>
-      <Button className={mapStyles.panelTool} aria-label="Agregar marcador" disabled={blocked || !canAdd}
-        onClick={onAdd}><Plus aria-hidden="true" /></Button>
-      <Button className={mapStyles.panelTool} aria-label="Cerrar marcadores" disabled={blocked} onClick={onClose}><X aria-hidden="true" /></Button>
     </div>
     <div className={`${mapStyles.panelActions} map-marker-actions`} role="group" aria-label={selectedMarker ? 'Controles de ' + (selectedMarker.name || 'marcador') : 'Controles del marcador seleccionado'}>
+      <Button className={mapStyles.panelTool} aria-label="Agregar marcador" aria-pressed={placing} title="Agregar marcador · Haz clic en el mapa; Esc cancela" disabled={blocked}
+        onClick={onPlace}><FlagTriangleRight aria-hidden="true" /></Button>
+      <Button className={mapStyles.panelTool} aria-label={selectedMarker?.labelVisible ? 'Ocultar etiqueta del marcador' : 'Mostrar etiqueta del marcador'} aria-pressed={Boolean(selectedMarker?.labelVisible)}
+        title={selectedMarker?.labelVisible ? 'Ocultar etiqueta' : 'Mostrar etiqueta'} disabled={blocked || !selectedMarker}
+        onClick={() => { if (selectedMarker) onEdit(selectedMarker.id, { labelVisible: !selectedMarker.labelVisible }) }}><Tag aria-hidden="true" /></Button>
       <span className={`${mapStyles.colorControl} map-color-control`}>
         <Button className={mapStyles.panelTool} aria-label="Elegir color del marcador seleccionado" disabled={blocked || !selectedMarker}
           onClick={() => colorInput.current?.click()}><Palette aria-hidden="true" /></Button>
@@ -253,13 +259,12 @@ export function MapMarkers({ mapRef, navigationKey, markers, blocked, blockedRef
         if (suppressListClick.current && event.detail !== 0) { event.preventDefault(); event.stopPropagation(); suppressListClick.current = false }
       }}>
       {markers.map((marker, index) => <li key={marker.id} className="map-marker-row" data-selected={marker.id === selectedMarker?.id}>
-        {editingId === marker.id ? <Input className="map-marker-name" aria-label={`Nombre del marcador ${index + 1}`} value={marker.name}
-          placeholder="Marcador" maxLength={INPUT_BUDGETS.gpxNameCharacters} disabled={blocked} autoFocus onChange={event => onEdit(marker.id, { name: event.target.value })}
-          onBlur={() => setEditingId(null)} onKeyDown={event => {
+        {/* Names are edited in place; focusing a name selects its marker. */}
+        <Input className="map-marker-name" aria-label={`Nombre del marcador ${index + 1}`} value={marker.name} data-selected={marker.id === selectedMarker?.id}
+          placeholder="Marcador" maxLength={INPUT_BUDGETS.gpxNameCharacters} disabled={blocked} onFocus={() => { if (marker.id !== selectedMarker?.id) onSelect(marker) }}
+          onChange={event => onEdit(marker.id, { name: event.target.value })} onKeyDown={event => {
             if (event.key === 'Enter' || event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); event.currentTarget.blur() }
-          }} /> : <Button appearance="integrated" className="map-marker-select" aria-label={marker.name || 'Marcador'} aria-pressed={marker.id === selectedMarker?.id} disabled={blocked} onClick={() => { setEditingId(null); onSelect(marker) }}><span>{marker.name || 'Marcador'}</span></Button>}
-        <Button type="button" appearance="integrated" className={`${mapStyles.panelTool} map-marker-edit`} aria-label={'Editar ' + (marker.name || 'marcador')} disabled={blocked}
-          onClick={() => { onSelect(marker); setEditingId(marker.id) }}><Pencil aria-hidden="true" /></Button>
+          }} />
       </li>)}
     </ul>
   </aside>

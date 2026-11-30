@@ -1,0 +1,81 @@
+import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { Opacity as OpacityIcon, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Slider } from '@/components/ui/slider'
+import labelStyles from '@/layout/controlValueLabel.module.css'
+import legendStyles from './MapLegend.module.css'
+import styles from './MapInfoPanel.module.css'
+
+/** Position inside `host` (the module frame); `top` is where its content starts, below the module header. */
+export interface InfoPlace { host: HTMLElement; top: number; x: number; y: number }
+
+const MARGIN = 8
+
+/**
+ * Small window with the info of a map or theme. It only closes from its X, can be dragged by its header
+ * inside the module, and its background opacity is set from the header like the themes' opacity.
+ */
+export function MapInfoPanel({ place, onMove, title, onClose, children }: {
+  place: InfoPlace; onMove: (place: InfoPlace) => void; title: string; onClose: () => void; children: ReactNode
+}) {
+  const [background, setBackground] = useState(100)
+  const panel = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ pointer: number; dx: number; dy: number } | null>(null)
+  // Keeps the whole window inside the module.
+  function clamp(x: number, y: number) {
+    const width = panel.current?.offsetWidth ?? 0, height = panel.current?.offsetHeight ?? 0
+    return {
+      x: Math.max(MARGIN, Math.min(x, place.host.clientWidth - width - MARGIN)),
+      y: Math.max(place.top + MARGIN, Math.min(y, place.host.clientHeight - height - MARGIN)),
+    }
+  }
+  // Back inside when it opens, grows or the module shrinks.
+  useLayoutEffect(() => {
+    const element = panel.current
+    if (!element) return
+    const fit = () => {
+      const width = element.offsetWidth, height = element.offsetHeight, { host, top, x, y } = place
+      const next = { x: Math.max(MARGIN, Math.min(x, host.clientWidth - width - MARGIN)), y: Math.max(top + MARGIN, Math.min(y, host.clientHeight - height - MARGIN)) }
+      if (next.x !== x || next.y !== y) onMove({ ...place, ...next })
+    }
+    fit()
+    const observer = new ResizeObserver(fit)
+    observer.observe(element); observer.observe(place.host)
+    return () => observer.disconnect()
+  }, [place, onMove])
+  function start(event: PointerEvent<HTMLDivElement>) {
+    // Only the header itself: events from its opacity popover (portalled elsewhere) also bubble here through React.
+    const target = event.target as Element
+    if (event.button !== 0 || !event.currentTarget.contains(target) || target.closest('button')) return
+    event.preventDefault()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    const shown = clamp(place.x, place.y)
+    drag.current = { pointer: event.pointerId, dx: event.clientX - shown.x, dy: event.clientY - shown.y }
+  }
+  function move(event: PointerEvent<HTMLDivElement>) {
+    const current = drag.current
+    if (current?.pointer !== event.pointerId) return
+    onMove({ ...place, ...clamp(event.clientX - current.dx, event.clientY - current.dy) })
+  }
+  function end(event: PointerEvent<HTMLDivElement>) {
+    if (drag.current?.pointer === event.pointerId) drag.current = null
+  }
+  const style = { '--info-x': `${place.x}px`, '--info-y': `${place.y}px`, '--info-background': `${background}%` } as CSSProperties
+  return createPortal(<div ref={panel} className={styles.base} style={style} role="dialog" aria-label={title}
+    onPointerDown={event => event.stopPropagation()} onKeyDown={event => { if (event.key === 'Escape') event.stopPropagation() }}>
+    <div className={styles.header} onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
+      <strong className={styles.title} title={title}>{title}</strong>
+      <Popover>
+        <PopoverTrigger asChild><Button aria-label="Abrir deslizador: Opacidad del fondo de la ventana" title="Opacidad del fondo"><OpacityIcon aria-hidden="true" /></Button></PopoverTrigger>
+        <PopoverContent hideWhenDetached side="bottom" align="end" aria-label="Opacidad del fondo de la ventana">
+          <div className={labelStyles.base}><span>Opacidad del fondo</span><output>{background} %</output></div>
+          <Slider label="Opacidad del fondo de la ventana" min={0} max={100} step={1} value={background} onValueChange={setBackground} />
+        </PopoverContent>
+      </Popover>
+      <Button aria-label="Cerrar información" title="Cerrar" onClick={onClose}><X aria-hidden="true" /></Button>
+    </div>
+    <div className={`${styles.body} ${legendStyles.base}`} tabIndex={0} role="region" aria-label={'Contenido: ' + title}>{children}</div>
+  </div>, place.host)
+}

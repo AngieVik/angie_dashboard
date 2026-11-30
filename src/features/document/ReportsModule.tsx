@@ -15,6 +15,7 @@ import { DEFAULT_REPORT_PAGE } from './reportPageOptions'
 import type { ReportPageOptions } from './reportPageOptions'
 import styles from './reports.module.css'
 import toolbarStyles from '@/layout/moduleToolbar.module.css'
+import { passEscape } from '@/layout/escapeKey'
 
 export interface ReportsNotice {
   message: string
@@ -171,7 +172,9 @@ export function ReportsModule({ store, getTimerRecords, onNoticesChange }: { sto
         <SheetContent ref={selectionPanel} id={`report-selection-${generation}`} container={sheetContainer} side="left" forceMount showCloseButton={false} className={styles.selectionSheet}
           inert={!selectionOpen} aria-hidden={!selectionOpen || undefined} aria-describedby={undefined}
           onOpenAutoFocus={event => event.preventDefault()} onCloseAutoFocus={event => event.preventDefault()}
-          onInteractOutside={event => event.preventDefault()}>
+          onInteractOutside={event => event.preventDefault()}
+          // Docked in the window: Esc only closes it from inside Informes, not from another window.
+          onEscapeKeyDown={event => { if (!workspace.current?.closest('.module-frame')?.contains(document.activeElement)) passEscape(event) }}>
           <SheetBody className={styles.selectionBody}>
             <SheetHeader><SheetTitle>Contenido del informe</SheetTitle></SheetHeader>
             <div className="reports-sections">

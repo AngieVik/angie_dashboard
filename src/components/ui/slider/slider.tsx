@@ -1,8 +1,8 @@
 import { Slider as Primitive } from 'radix-ui'
 import styles from './slider.module.css'
 
-export function Slider({ value, onValueChange, min, max, step = 1, stepOrigin = min, label, disabled = false, midpoint, valueText, className = '' }: {
-  value: number; onValueChange: (value: number) => void; min: number; max: number; step?: number; stepOrigin?: number; label: string; disabled?: boolean; midpoint?: number; valueText?: string; className?: string
+export function Slider({ value, onValueChange, min, max, step = 1, stepOrigin = min, label, disabled = false, midpoint, valueText, orientation = 'horizontal', className = '' }: {
+  value: number; onValueChange: (value: number) => void; min: number; max: number; step?: number; stepOrigin?: number; label: string; disabled?: boolean; midpoint?: number; valueText?: string; orientation?: 'horizontal' | 'vertical'; className?: string
 }) {
   const centered = midpoint !== undefined && midpoint > min && midpoint < max
   const position = centered ? value <= midpoint ? (value - min) / (midpoint - min) * 50 : 50 + (value - midpoint) / (max - midpoint) * 50 : value
@@ -13,7 +13,7 @@ export function Slider({ value, onValueChange, min, max, step = 1, stepOrigin = 
     onValueChange(Math.min(max, Math.max(min, snapped)))
   }
   return <Primitive.Root data-slot="slider" className={`${styles.base} ${className}`.trim()} value={[position]} onValueChange={values => change(values[0]!)}
-    min={centered ? 0 : min} max={centered ? 100 : max} step={centered ? .01 : step} disabled={disabled}
+    min={centered ? 0 : min} max={centered ? 100 : max} step={centered ? .01 : step} disabled={disabled} orientation={orientation}
     onKeyDownCapture={event => {
       if (!centered || disabled) return
       const increment = step * (event.shiftKey || event.key.startsWith('Page') ? 10 : 1)

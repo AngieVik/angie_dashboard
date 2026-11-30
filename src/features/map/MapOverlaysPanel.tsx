@@ -1,87 +1,144 @@
 import { useEffect, useState, type RefObject } from 'react'
 import type * as L from 'leaflet'
-import proj4 from 'proj4'
+import { BookOpen, Opacity as OpacityIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
 import styles from './mapOverlays.module.css'
+import labelStyles from '@/layout/controlValueLabel.module.css'
 import type { MapOverlay } from '@/domain/document/types'
-import { INPUT_BUDGETS } from '@/domain/input/inputBudgets'
-import { MAP_OVERLAYS, overlayLayer, validateOverlay } from './mapOverlays'
+import { overlayLayer } from './mapOverlays'
+import { PointsLayer, type MapPoint } from './mapPoints'
+import { MAP_BACKGROUNDS, type MapBackground } from './mapBackgrounds'
+import { MAP_LEVEL_MAX, stackOpacities, type MapStack } from './mapNavigation'
+import { MapInfo, ThemeInfo } from './MapLegend'
+import { MapInfoPanel, type InfoPlace } from './MapInfoPanel'
 
-export function ActiveOverlay({ mapRef, source, onError }: { mapRef: RefObject<L.Map | null>; source: MapOverlay; onError: (name: string) => void }) {
-  const { id, type, name, url, layer, matrix, style, format, opacity } = source
-  const [tiles, setTiles] = useState<L.TileLayer | null>(null)
+export function ActiveOverlay({ mapRef, source, onError, interactive = false, selectedPoint = null, onSelectPoint }: {
+  mapRef: RefObject<L.Map | null>; source: MapOverlay; onError: (name: string, kind?: 'points' | 'backup') => void
+  /** Points of interest only: clickable, the selected one, and what a click selects. */
+  interactive?: boolean; selectedPoint?: string | null; onSelectPoint?: (source: string, point: MapPoint) => void
+}) {
+  const { id, type, name, url, layer, matrix, style, format, opacity, minZoom, attribution, version } = source
+  const [tiles, setTiles] = useState<ReturnType<typeof overlayLayer> | null>(null)
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
-    const tile = overlayLayer(map, { id, name, type, url, layer, matrix, style, format, opacity: 100, active: true })
+    const tile = overlayLayer(map, { id, name, type, url, layer, matrix, style, format, minZoom, attribution, version, opacity: 100, active: true })
     const failed = () => onError(name)
-    tile.once('tileerror', failed).addTo(map)
+    const pointsFailed = () => onError(name, 'points'), backup = () => onError(name, 'backup')
+    tile.once('tileerror', failed).on('pointserror', pointsFailed).on('pointsbackup', backup).addTo(map)
     setTiles(tile)
-    return () => { tile.off('tileerror', failed); tile.remove() }
-  }, [mapRef, id, type, url, layer, name, matrix, style, format, onError])
+    return () => { tile.off('tileerror', failed).off('pointserror', pointsFailed).off('pointsbackup', backup); tile.remove() }
+  }, [mapRef, id, type, url, layer, name, matrix, style, format, minZoom, attribution, version, onError])
   useEffect(() => { tiles?.setOpacity(opacity / 100) }, [tiles, opacity])
+  useEffect(() => {
+    if (!(tiles instanceof PointsLayer)) return
+    tiles.setInteractive(interactive).setSelected(selectedPoint)
+    const select = (event: L.LeafletEvent) => { const { source, point } = event as unknown as { source: string; point: MapPoint }; onSelectPoint?.(source, point) }
+    tiles.on('pointselect', select)
+    return () => { tiles.off('pointselect', select) }
+  }, [tiles, interactive, selectedPoint, onSelectPoint])
   return null
 }
-const blank = { name: '', url: '', layer: '', matrix: 'GoogleMapsCompatible', style: '', format: 'image/png' }
-export function MapOverlaysPanel({ sources, save }: { sources: readonly MapOverlay[]; save: (sources: MapOverlay[]) => boolean }) {
-  const [type, setType] = useState<MapOverlay['type']>('WMS'), [draft, setDraft] = useState(blank), [error, setError] = useState('')
-  const update = (id: string, patch: Partial<MapOverlay>) => save(sources.map(source => source.id === id ? { ...source, ...patch } : source))
-  function field(key: keyof typeof blank, title: string, required = false) {
-    return <label>{title}<Input value={draft[key]} required={required} maxLength={INPUT_BUDGETS.coordinateCharacters}
-      onChange={e => setDraft({ ...draft, [key]: e.target.value })} /></label>
+
+const NONE = 'none'
+const maps = Object.keys(MAP_BACKGROUNDS) as MapBackground[]
+
+// The opacity slider opens from a fixed button beside each control, so rows never change size.
+function Opacity({ label, value, onChange, disabled }: { label: string; value: number; onChange: (value: number) => void; disabled: boolean }) {
+  return <Popover>
+    <PopoverTrigger asChild><Button aria-label={'Abrir deslizador: Opacidad de ' + label} title="Opacidad" disabled={disabled}><OpacityIcon aria-hidden="true" /></Button></PopoverTrigger>
+    <PopoverContent hideWhenDetached side="bottom" aria-label={'Opacidad de ' + label}>
+      <div className={labelStyles.base}><span>Opacidad</span><output>{value} %</output></div>
+      <Slider label={'Opacidad de ' + label} min={0} max={100} step={1} value={value} onValueChange={onChange} />
+    </PopoverContent>
+  </Popover>
+}
+
+/** Where a new window opens: beside the column of its book button (right if it fits, else left), inside the module. */
+function infoPlace(trigger: HTMLElement): InfoPlace | null {
+  const host = trigger.closest<HTMLElement>('.module-frame')
+  if (!host) return null
+  const frame = host.getBoundingClientRect(), button = trigger.getBoundingClientRect()
+  const column = (trigger.closest('aside') ?? trigger).getBoundingClientRect()
+  const width = 300 * (parseFloat(getComputedStyle(trigger).getPropertyValue('--module-zoom')) || 1)
+  const right = column.right - frame.left + 8
+  const top = host.querySelector<HTMLElement>('.module-content')?.offsetTop ?? 0
+  return { host, top, x: right + width + 8 <= frame.width ? right : column.left - frame.left - width - 8, y: button.top - frame.top }
+}
+
+type MapSlot = 'overlayMap' | 'background' | 'underlayMap'
+const SLOT_NAMES: Record<MapSlot, string> = { overlayMap: 'Superpuesto', background: 'Base', underlayMap: 'Subyacente' }
+
+// Book button at the right of each selector: opens (or closes) its info window.
+function InfoButton({ label, open, onToggle }: { label: string; open: boolean; onToggle: (trigger: HTMLElement) => void }) {
+  return <Button className={styles.info} aria-label={'Información de ' + label} title="Información" aria-pressed={open}
+    onClick={event => onToggle(event.currentTarget)}><BookOpen aria-hidden="true" /></Button>
+}
+
+// Overlay, base and underlay maps (top to bottom) beside one level slider that fades them in from the bottom,
+// then transparent themes on top. Each one has a book button for its info window.
+export function MapOverlaysPanel({ stack, onStack, themes, saveThemes, zoom }: {
+  stack: MapStack; onStack: (patch: Partial<MapStack>) => void; themes: readonly MapOverlay[]; saveThemes: (themes: MapOverlay[]) => boolean
+  zoom: number
+}) {
+  const [info, setInfo] = useState<{ id: string; place: InfoPlace } | null>(null)
+  // One window at a time: another book button changes its content and keeps it where it is.
+  const toggleInfo = (id: string, trigger: HTMLElement) => {
+    if (info?.id === id) { setInfo(null); return }
+    const place = info?.place ?? infoPlace(trigger)
+    if (place) setInfo({ id, place })
   }
+  const slotButton = (slot: MapSlot) => <InfoButton label={'mapa ' + SLOT_NAMES[slot].toLowerCase()} open={info?.id === slot}
+    onToggle={trigger => toggleInfo(slot, trigger)} />
+  const information = themes.some(theme => theme.id === 'ign-toponimia' && theme.active)
+  const openSlot = info && info.id in SLOT_NAMES ? info.id as MapSlot : null
+  const slotMap = openSlot && stack[openSlot]
+  const openTheme = info && !openSlot ? themes.find(theme => theme.id === info.id) : undefined
+  const update = (id: string, patch: Partial<MapOverlay>) => saveThemes(themes.map(theme => theme.id === id ? { ...theme, ...patch } : theme))
+  const choices = (exclude: (MapBackground | null)[]) => [{ value: NONE, label: 'Ninguno' },
+    ...maps.filter(id => !exclude.includes(id)).map(id => ({ value: id, label: MAP_BACKGROUNDS[id].name }))]
+  const pick = (value: string) => value === NONE ? null : value as MapBackground
+  const opacities = stackOpacities(stack)
   return <div className={styles.overlays}>
-    <div className={styles.heading}><strong>Superposiciones</strong><span>EPSG:3857</span></div>
-    {sources.map(source => <div className={styles.layer} key={source.id}>
-      <div className={styles.heading}>
-        <label className={styles.layerName}><Checkbox aria-label={source.name} checked={source.active} onCheckedChange={active => update(source.id, { active })} />{source.name}</label>
-        {!MAP_OVERLAYS.some(item => item.id === source.id) && <Button aria-label={'Retirar ' + source.name} onClick={() => save(sources.filter(item => item !== source))}>Retirar</Button>}
+    <strong className={styles.title}>Mapas</strong>
+    <div className={styles.stack}>
+      <Slider className={styles.level} orientation="vertical" label="Opacidad de los mapas" min={0} max={MAP_LEVEL_MAX} step={1}
+        value={stack.mapLevel} onValueChange={mapLevel => onStack({ mapLevel })}
+        valueText={`Base ${Math.round(opacities.base * 100)} %, superpuesto ${Math.round(opacities.overlay * 100)} %`} />
+      <div className={styles.layer}>
+        <span className={styles.caption}>Superpuesto</span>
+        <Select aria-label="Mapa superpuesto" value={stack.overlayMap ?? NONE} onValueChange={value => onStack({ overlayMap: pick(value) })}
+          options={choices([stack.background, stack.underlayMap])} />
+        {slotButton('overlayMap')}
       </div>
-      {source.active && <div className={styles.opacity}>
-        <Slider label={'Opacidad de ' + source.name} min={0} max={100} step={1} value={source.opacity} onValueChange={opacity => update(source.id, { opacity })} />
-        <output aria-label={'Opacidad de ' + source.name}>{source.opacity} %</output>
-      </div>}
+      <div className={styles.layer}>
+        <span className={styles.caption}>Base</span>
+        <Select aria-label="Mapa base" value={stack.background} onValueChange={value => onStack({ background: value as MapBackground })}
+          options={maps.map(id => ({ value: id, label: MAP_BACKGROUNDS[id].name }))} />
+        {slotButton('background')}
+      </div>
+      <div className={styles.layer}>
+        <span className={styles.caption}>Subyacente</span>
+        <Select aria-label="Mapa subyacente" value={stack.underlayMap ?? NONE} onValueChange={value => onStack({ underlayMap: pick(value) })}
+          options={choices([stack.background, stack.overlayMap])} />
+        {slotButton('underlayMap')}
+      </div>
+    </div>
+    <strong className={styles.title}>Temas</strong>
+    {themes.map(theme => <div className={`${styles.layer} ${styles.row}`} key={theme.id}>
+      <Opacity label={theme.name} value={theme.opacity} disabled={!theme.active} onChange={opacity => update(theme.id, { opacity })} />
+      <label className={styles.layerName} title={theme.minZoom ? `${theme.name}: visible desde el zoom ${theme.minZoom}` : theme.name}>
+        <Checkbox aria-label={theme.name} checked={theme.active} onCheckedChange={active => update(theme.id, { active })} /><span>{theme.name}</span></label>
+      <InfoButton label={theme.name} open={info?.id === theme.id} onToggle={trigger => toggleInfo(theme.id, trigger)} />
     </div>)}
-    <details className={styles.disclosure}><summary>Añadir servicio</summary><form onSubmit={event => {
-      event.preventDefault()
-      const source = { ...draft, url: draft.url.trim(), id: crypto.randomUUID(), type, opacity: 100, active: true }
-      try { validateOverlay(source); if (save([...sources, source])) { setDraft(blank); setError('') } }
-      catch (failure) { setError(failure instanceof Error ? failure.message : 'Servicio no válido.') }
-    }}>
-      <label>Servicio<Select aria-label="Tipo de servicio" value={type} onValueChange={value => setType(value as MapOverlay['type'])}
-        options={['WMS', 'XYZ', 'WMTS'].map(value => ({ value, label: value }))} /></label>
-      {field('name', 'Nombre', true)}{field('url', 'URL o plantilla', true)}
-      {type !== 'XYZ' && <>{field('layer', 'Capa', type === 'WMS')}{field('style', 'Estilo')}{field('format', 'Formato de imagen')}</>}
-      {type === 'WMTS' && field('matrix', 'Matriz Web Mercator')}
-      <Button type="submit">Añadir</Button>{error && <span role="alert">{error}</span>}
-    </form></details></div>
+    {info && (openSlot || openTheme) && <MapInfoPanel place={info.place} onMove={place => setInfo(current => current && { ...current, place })} onClose={() => setInfo(null)}
+      title={openSlot ? `${SLOT_NAMES[openSlot]} · ${slotMap ? MAP_BACKGROUNDS[slotMap].name : 'Ninguno'}` : openTheme!.name}>
+      {openSlot ? slotMap ? <MapInfo background={slotMap} information={information} zoom={zoom} /> : <p>No hay mapa elegido en esta capa.</p>
+        : <ThemeInfo name={openTheme!.id} minZoom={openTheme!.minZoom} />}
+    </MapInfoPanel>}
+  </div>
 }
-
-export function CoordinateTransform() {
-  const [from, setFrom] = useState('4326'), [to, setTo] = useState('3857'), [x, setX] = useState(''), [y, setY] = useState('')
-  const [result, setResult] = useState('')
-  function definition(value: string) {
-    const code = value.trim().toUpperCase().replace(/^EPSG:/, '')
-    if (/^258(?:2[89]|3[0-2])$/.test(code)) return '+proj=utm +zone=' + code.slice(-2) + ' +ellps=GRS80 +units=m +no_defs'
-    return 'EPSG:' + code
-  }
-  return <details className={styles.disclosure}><summary>Transformar coordenadas</summary><form onSubmit={e => {
-    e.preventDefault()
-    try {
-      const pair = [Number(x), Number(y)]
-      if (!x.trim() || !y.trim() || !pair.every(Number.isFinite)) throw new Error()
-      const output = proj4(definition(from), definition(to), pair)
-      if (!output.every(Number.isFinite)) throw new Error()
-      setResult(output.map(n => Number(n.toFixed(7))).join(', '))
-    } catch { setResult('Comprueba los códigos EPSG y las coordenadas.') }
-  }}>
-    {([['EPSG de origen', from, setFrom], ['EPSG de destino', to, setTo], ['X / longitud', x, setX], ['Y / latitud', y, setY]] as const)
-      .map(([name, value, set]) => <label key={name}>{name}<Input required maxLength={INPUT_BUDGETS.coordinateCharacters} value={value} onChange={e => { set(e.target.value); setResult('') }} /></label>)}
-    <Button type="submit">Convertir</Button><output>{result}</output>
-  </form></details>
-}
-

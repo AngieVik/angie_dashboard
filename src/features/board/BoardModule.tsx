@@ -16,7 +16,7 @@ import { useBoardViewportGestures } from './useBoardViewportGestures'
 import { transformBoardImage } from './boardImageGeometry'
 import type { BoardImageLayout, ImageAction } from './boardImageGeometry'
 import { drawingHistory, recordDrawingEdit, replayDrawingEdit } from '../drawing/drawingHistory'
-import { DrawingToolbar, type DrawingTool } from '../drawing/DrawingToolbar'
+import { AnnotationTools, DrawingToolbar, type DrawingTool } from '../drawing/DrawingToolbar'
 import { DrawingPanel } from '../drawing/DrawingPanel'
 import { SelectionEditor } from '../drawing/SelectionEditor'
 import { DrawingImages, ImageTools, type ImageActions, type ImageMode } from '../drawing/DrawingImages'
@@ -390,12 +390,12 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
   const committed = !blocked && (state.mode === 'eraser' || state.mode === 'select') ? inkPreview ?? board.strokes : board.strokes
   const strokes = state.draft && !blocked ? [...committed, state.draft] : committed
   return <div className={`board-module ${styles.base}`} data-mode={state.mode} onKeyDown={selectionKeys}>
-    <DrawingToolbar onImage={file => imageActions.current?.insert(file)} module="board" toolbarRef={toolbar} mode={state.mode} fixed={shownFixed} onFixed={chooseUnit} panels={tools.panels} toggle={tools.toggle} onMode={chooseTool}
-      canUndo={!!history.undo.length} canRedo={!!history.redo.length} replay={replay} onAddNote={() => dispatch({ type: 'mode', mode: state.mode === 'note' ? 'select' : 'note' })} background={board.backgroundColor}
+    <DrawingToolbar module="board" toolbarRef={toolbar} mode={state.mode} fixed={shownFixed} onFixed={chooseUnit} panels={tools.panels} toggle={tools.toggle} onMode={chooseTool}
+      canUndo={!!history.undo.length} canRedo={!!history.redo.length} replay={replay} background={board.backgroundColor}
       onBackground={color => dispatch({ type: 'background', color })} color={shownColor} onColor={color => restyle({ color })} width={shownWidth} onWidth={width => restyle({ width })} blocked={blocked} />
     <input ref={imageInputRef} hidden type="file" accept="image/png,image/jpeg" onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void imageSession.load(file) }} />
     <div className={drawingStyles.workspace} ref={workspace}>
-    <div ref={area} className="board-area" style={tools.panels.length ? { flex: '0 0 ' + tools.panelWidth + '%' } : undefined}>
+    <div ref={area} className="board-area">
       <div ref={noteMeasure} className={`quick-note-measure ${noteStyles.base} ${noteStyles.measurement}`} aria-hidden="true">
         <div className="quick-note-header" /><Textarea rows={1} className="quick-note-text" tabIndex={-1} readOnly />
       </div>
@@ -500,6 +500,8 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
         <ImageTools selected={imageSelected} mode={imageMode} setMode={value => { activate('select'); setImageMode(value) }}
         remove={() => change({ images: board.images?.filter(i => i.id !== tools.selected) })} />
         {image && <><Button onClick={() => dispatch({ type: 'mode', mode: 'image' })}>Mover imagen de fondo</Button><Button onClick={imageSession.clear}>Retirar imagen de fondo</Button></>}</>}
+      annotations={<AnnotationTools mode={state.mode} onMode={chooseTool} blocked={blocked} onImage={file => imageActions.current?.insert(file)}
+        onAddNote={() => dispatch({ type: 'mode', mode: state.mode === 'note' ? 'select' : 'note' })} />}
       src={<><Button onClick={() => dispatch({ type: 'mode', mode: 'origin' })}>Fijar origen</Button>
         {board.origin && localPoint && <output>Posición local: {((localPoint.x - board.origin.x) * (board.metersPerUnit ?? 1)).toFixed(2)}, {((board.origin.y - localPoint.y) * (board.metersPerUnit ?? 1)).toFixed(2)} {board.metersPerUnit ? 'm' : 'unidades'}</output>}
         <Button onClick={() => { setCalibration([]); setMeters(''); dispatch({ type: 'mode', mode: 'calibrate' }) }}>Calibrar escala</Button>

@@ -1,12 +1,9 @@
 import { useId, useState } from 'react'
-import { Maximize2, Minimize2, X } from 'lucide-react'
+import { Maximize2, Minimize2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import type { MapBackground } from './mapBackgrounds'
+import { MAP_BACKGROUNDS, type MapBackground } from './mapBackgrounds'
 import { getTopographicLegend, IGN_ORTHO_LEGEND, IGN_ORTHO_LEGEND_IMAGE, MTN25_LEGEND_REFERENCE, OSM_LEGEND_ENTRIES, OSM_LEGEND_REFERENCE } from './mapLegendData'
-import type { LegendRow, OsmLegendEntry } from './mapLegendData'
-import styles from './MapLegend.module.css'
+import { BASE_LEGENDS, MAP_INFO, THEME_INFO, type BaseLegend, type LayerInfo, type LegendRow, type OsmLegendEntry } from './mapLegendData'
 
 function LegendImage({ src, alt, width }: { src: string; alt: string; width?: number }) {
   const [failedSource, setFailedSource] = useState<string | null>(null)
@@ -71,10 +68,11 @@ function IgnSample({ sample }: { sample: LegendRow['sample'] }) {
 
 function OsmSample({ entry }: { entry: OsmLegendEntry }) {
   if (entry.image) return <LegendImage src={entry.image} alt={'Símbolo de ' + entry.name} />
+  if (entry.badge) return <span className="map-legend-badge" aria-hidden="true">{entry.badge}</span>
   return <svg viewBox="0 0 56 20" width="56" height="20" aria-hidden="true">
     {entry.line ? <>
-      {entry.fill && <path d="M2 10H54" stroke={entry.fill} strokeWidth="4" />}
-      <path d="M2 10H54" stroke={entry.stroke} strokeWidth="1.5" strokeDasharray={entry.dash} />
+      {entry.fill && <path d="M2 10H54" stroke={entry.fill} strokeWidth={entry.casing ?? 4} />}
+      <path d="M2 10H54" stroke={entry.stroke} strokeWidth={entry.width ?? 1.5} strokeDasharray={entry.dash} />
     </> : <rect x="2" y="5" width="52" height="10" fill={entry.fill} stroke={entry.stroke} />}
   </svg>
 }
@@ -83,38 +81,46 @@ function ReferenceLink({ href, children }: { href: string; children: string }) {
   return <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>
 }
 
-function LegendContent({ background, information, zoom }: { background: MapBackground; information: boolean; zoom: number }) {
+export function LegendContent({ background, information, zoom }: { background: MapBackground; information: boolean; zoom: number }) {
   if (background === 'osm') return <>
     <p className="map-legend-source">OSM Carto · estilo estándar</p>
-    <p>Leyenda resumida · muestras de detalle. La aparición de símbolos depende del zoom.</p>
     <ul className="map-legend-osm">
       {OSM_LEGEND_ENTRIES.map(entry => <li key={entry.name}>
         <span className="map-legend-sample"><OsmSample entry={entry} /></span><span>{entry.name}</span>
       </li>)}
     </ul>
-    <p>Fuente: OpenStreetMap, selección de su leyenda original.</p>
     <ReferenceLink href={OSM_LEGEND_REFERENCE}>Referencia completa de OSM Carto</ReferenceLink>
   </>
   if (background === 'pnoa') return information ? <>
     <p className="map-legend-source">PNOA + IGNBaseOrto</p>
-    <p>Leyenda oficial · IGN / Sistema Cartográfico Nacional</p>
     <ImageLegend key={IGN_ORTHO_LEGEND_IMAGE} src={IGN_ORTHO_LEGEND_IMAGE} alt="Leyenda oficial de IGNBaseOrto, callejero para imagen" />
     <ReferenceLink href={IGN_ORTHO_LEGEND}>Abrir leyenda completa de IGNBaseOrto</ReferenceLink>
   </> : <>
     <p className="map-legend-source">Foto aérea PNOA</p>
-    <p>Fotografía aérea sin simbología adicional</p>
-    <ReferenceLink href="https://pnoa.ign.es/">Referencia PNOA</ReferenceLink>
   </>
+  if (background !== 'ign') {
+    const legend: BaseLegend | undefined = (BASE_LEGENDS as Record<string, BaseLegend>)[background]
+    if (!legend) return <>
+      <p className="map-legend-source">{MAP_BACKGROUNDS[background].name}</p>
+      <p>Sin leyenda en la app.</p>
+    </>
+    return <>
+      <p className="map-legend-source">{legend.title}</p>
+      {legend.entries.length > 0 && <ul className="map-legend-osm" data-invert={legend.invert || undefined}>
+        {legend.entries.map(entry => <li key={entry.name}>
+          <span className="map-legend-sample"><OsmSample entry={entry} /></span><span>{entry.name}</span>
+        </li>)}
+      </ul>}
+      {legend.reference && <ReferenceLink href={legend.reference}>{`Referencia de ${MAP_BACKGROUNDS[background].name}`}</ReferenceLink>}
+    </>
+  }
   const legend = getTopographicLegend(zoom)
   return <>
     <p className="map-legend-source">{legend.title}</p>
-    <p>Zoom geográfico {zoom} · series del IGN en España</p>
     {legend.image ? <>
-      <p>Leyenda oficial · IGN CC BY 4.0</p>
       <ImageLegend key={legend.image} src={legend.image} alt={'Leyenda oficial de ' + legend.title} />
       <ReferenceLink href={MTN25_LEGEND_REFERENCE}>Abrir leyenda completa</ReferenceLink>
     </> : <>
-      <p>Leyenda resumida · muestras esquemáticas</p>
       <ul className="map-legend-ign">
         {legend.rows?.map(row => <li key={row.symbol}>
           <span className="map-legend-sample"><IgnSample sample={row.sample} /></span>
@@ -126,29 +132,43 @@ function LegendContent({ background, information, zoom }: { background: MapBackg
   </>
 }
 
-function LegendIcon() {
-  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <circle cx="5" cy="5" r="2" />
-    <path d="M11 5h10M3 12h4M11 12h10M11 19h10" />
-    <rect x="3" y="17" width="4" height="4" rx=".5" />
-  </svg>
+/** One line: source | kind | from which zoom it is visible (themes only). */
+function InfoFacts({ info, from }: { info: LayerInfo; from?: number | null }) {
+  const rest = [info.kind, from === undefined ? undefined : from ? `Zoom ${from}` : 'Visible'].filter(Boolean)
+  const source = info.source && (info.reference ? <ReferenceLink href={info.reference}>{info.source}</ReferenceLink> : info.source)
+  if (!source && !rest.length) return null
+  return <p className="map-legend-meta">{source}{source && rest.length > 0 && ' | '}{rest.join(' | ')}</p>
 }
 
-export function MapLegend({ background, information, zoom, disabled }: {
-  background: MapBackground; information: boolean; zoom: number; disabled: boolean
-}) {
-  const [open, setOpen] = useState(false)
-  const titleId = useId()
-  return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger asChild><Button className={`map-legend-trigger ${styles.trigger}`} aria-label="Leyenda" aria-pressed={open} disabled={disabled}><LegendIcon /></Button></PopoverTrigger>
-    <PopoverContent className={`map-legend-popover ${styles.base}`} side="bottom" align="end" aria-labelledby={titleId}>
-      <div className="map-legend-heading">
-        <span id={titleId}>Leyenda</span>
-        <Button aria-label="Cerrar leyenda" onClick={() => setOpen(false)}><X aria-hidden="true" /></Button>
-      </div>
-      <div className="map-legend-scroll" tabIndex={0} role="region" aria-label="Contenido de la leyenda">
-        <LegendContent background={background} information={information} zoom={zoom} />
-      </div>
-    </PopoverContent>
-  </Popover>
+/** Description, source and legend of the map chosen in a slot. */
+export function MapInfo({ background, information, zoom }: { background: MapBackground; information: boolean; zoom: number }) {
+  const info: LayerInfo = MAP_INFO[background]
+  return <>
+    <p>{info.description}</p>
+    <InfoFacts info={info} />
+    <LegendContent background={background} information={information} zoom={zoom} />
+  </>
+}
+
+/** Description, source, legend and reference of a theme. */
+export function ThemeInfo({ name, minZoom }: { name: string; minZoom?: number }) {
+  return <ThemeInfoContent info={THEME_INFO[name]} minZoom={minZoom} />
+}
+
+function ThemeInfoContent({ info, minZoom }: { info: LayerInfo | undefined; minZoom?: number }) {
+  if (!info) return <p>Sin información en la app.</p>
+  const from = minZoom ?? info.minZoom ?? null
+  return <>
+    <p>{info.description}</p>
+    <InfoFacts info={info} from={from} />
+    {info.image && <ImageLegend key={info.image} src={info.image} alt="Leyenda oficial" />}
+    {info.entries && <>
+      <ul className="map-legend-osm">
+        {info.entries.map(entry => <li key={entry.name}>
+          <span className="map-legend-sample"><OsmSample entry={entry} /></span><span>{entry.name}</span>
+        </li>)}
+      </ul>
+    </>}
+    {info.note && <p>{info.note}</p>}
+  </>
 }

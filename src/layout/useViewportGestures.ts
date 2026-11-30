@@ -136,8 +136,9 @@ export function useViewportGestures(state: ViewportState, size: Size, bounds: Si
       if (gestureOwner.current === 'module') {
         const owner = moduleGesture.current
         if (!owner || moduleNavigationsRef.current.get(owner.navigation.element) !== owner.navigation) { gestureOwner.current = 'cancel'; return }
-        const scale = owner.scale * next.distance / old.distance
-        owner.navigation.zoom(scale, { x: old.midpoint.x + origin.current.left, y: old.midpoint.y + origin.current.top })
+        // Two fingers still pan the module's content, without changing its window zoom.
+        const scale = owner.navigation.zoomByControlOnly ? owner.scale : owner.scale * next.distance / old.distance
+        if (!owner.navigation.zoomByControlOnly) owner.navigation.zoom(scale, { x: old.midpoint.x + origin.current.left, y: old.midpoint.y + origin.current.top })
         owner.update?.(scale, translation)
         return
       }
@@ -193,7 +194,7 @@ export function useViewportGestures(state: ViewportState, size: Size, bounds: Si
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? settings.size.height : 1
       const factor = Math.exp(-event.deltaY * unit * .002)
       const navigation = findModuleNavigation(event.target, node, moduleNavigationsRef.current)
-      if (navigation) { navigation.zoom(navigation.scale * factor, { x: event.clientX, y: event.clientY }); return }
+      if (navigation) { if (!navigation.zoomByControlOnly) navigation.zoom(navigation.scale * factor, { x: event.clientX, y: event.clientY }); return }
       current.current = zoomAt(current.current, current.current.scale * factor, { x: 0, y: 0 }, settings.size, settings.bounds)
       settings.onChange(current.current)
     }

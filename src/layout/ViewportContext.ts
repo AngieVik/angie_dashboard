@@ -9,6 +9,8 @@ export interface ModuleNavigation {
   scale: number
   zoom: (scale: number, point: Position) => void
   beginGesture?: () => ModuleGesture | null
+  /** Window zoom changes only through its zoom control; gestures keep the module's own navigation. */
+  zoomByControlOnly?: boolean
 }
 
 export const ViewportContext = createContext<{ blocked: boolean; blockedRef: RefObject<boolean>; moduleNavigationsRef?: RefObject<Map<HTMLElement, ModuleNavigation>> }>({ blocked: false, blockedRef: { current: false } })

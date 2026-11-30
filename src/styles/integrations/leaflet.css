@@ -9,16 +9,40 @@
   }
 
   .map-canvas { background: var(--color-map-background); }
+  /* Night map: the grey IGN map inverted. Black map: local tiles, no requests. */
+  .map-canvas .map-tiles-night { filter: invert(1) contrast(1.15); }
+  .map-canvas .map-tile-blank { background: var(--color-map-night); }
+  /* UTM grid: 1 px lines alternating white and black, values on the top and left edges. */
+  .map-canvas .map-grid-line { stroke: var(--color-map-grid); fill: none; }
+  .map-canvas .map-grid-halo { stroke: var(--color-map-grid-outline); fill: none; }
+  .map-canvas .map-grid-label { overflow: visible; font-variant-numeric: tabular-nums; color: var(--color-map-grid); font-size: var(--font-size-technical); line-height: 1; white-space: nowrap; text-shadow: 1px 0 var(--color-map-grid-outline), -1px 0 var(--color-map-grid-outline), 0 1px var(--color-map-grid-outline), 0 -1px var(--color-map-grid-outline); }
+  .map-canvas .map-grid-label-top { transform-origin: 0 0; translate: -50% 2px; }
+  .map-canvas .map-grid-label-left { translate: 2px -50%; }
   .map-canvas.leaflet-container.leaflet-grab { cursor: default; }
   .leaflet-dragging .map-canvas.leaflet-container.leaflet-grab,
   .leaflet-dragging .map-canvas.leaflet-container.leaflet-grab .leaflet-interactive { cursor: grabbing; }
   .map-canvas.leaflet-container .leaflet-control-attribution { background: var(--surface-map-attribution); color: var(--color-text); font-size: var(--font-size-technical); }
   .map-canvas.leaflet-container .leaflet-control-attribution a { color: var(--color-text); }
+  .map-canvas.leaflet-container .leaflet-control-attribution[hidden] { display: none; }
+  /* Attribution in the module's bottom bar: one line, cut with an ellipsis. */
+  .module-status .map-attribution { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--color-text-secondary); font-size: var(--font-size-technical); text-overflow: ellipsis; white-space: nowrap; }
+  :is(.module-status .map-attribution, .map-attribution-full) a { color: inherit; text-decoration: none; }
+  :is(.module-status .map-attribution, .map-attribution-full) a:is(:hover, :focus-visible) { color: var(--color-accent-red); }
+  :is(.module-status .map-attribution, .map-attribution-full) svg { vertical-align: baseline; }
+  .map-attribution-full { max-width: 280px; margin: 0; color: var(--color-text); font-size: var(--font-size-technical); overflow-wrap: anywhere; }
   .map-canvas.leaflet-container .leaflet-control-attribution a:is(:hover, :focus-visible) { color: var(--color-accent-red); }
-  .map-canvas.leaflet-container .leaflet-control-scale-line { background: var(--surface-map-scale); border-color: var(--color-text-secondary); color: var(--color-text); text-shadow: none; }
+  /* Zoom level and scale sit in the floating column with the zoom buttons. */
+  .map-zoom .map-zoom-level { display: grid; place-items: center; box-sizing: border-box; width: 25px; height: 25px; border: 0; background: var(--surface-map-control); color: var(--color-text); font: var(--font-size-technical-base) / 1 var(--font-interface); font-variant-numeric: tabular-nums; }
+  .map-zoom .leaflet-control-scale { margin: 0; float: none; }
+  .map-zoom .leaflet-control-scale-line { background: var(--surface-map-scale); border-color: var(--color-text-secondary); color: var(--color-text); text-shadow: none; }
 
-  .map-canvas.leaflet-container .map-selection-pin { background: transparent; border: 0; pointer-events: none; filter: var(--filter-map-selection-pin); }
+  .map-canvas.leaflet-container .map-selection-pin { background: transparent; border: 0; cursor: pointer; filter: var(--filter-map-selection-pin); }
   .map-canvas.leaflet-container .map-selection-pin svg { display: block; width: 100%; height: 100%; }
+  /* Points of interest (DEA, hospitals): fixed-size icons; clickable only where markers are. */
+  .map-canvas.leaflet-container .map-poi { filter: var(--filter-map-marker-flag); }
+  .map-canvas.leaflet-container .map-poi:not(.leaflet-interactive) { pointer-events: none; }
+  .map-canvas.leaflet-container .map-poi[data-selected="true"] { outline: 2px solid var(--color-map-control-text); outline-offset: 2px; border-radius: 3px; }
+  .map-canvas.leaflet-container .map-poi-hospital { box-sizing: border-box; display: grid; place-items: center; border: 1px solid var(--color-poi-hospital-text); border-radius: 3px; background: var(--color-poi-hospital); color: var(--color-poi-hospital-text); font: 700 12px/1 var(--font-interface); }
   .map-canvas.leaflet-container .map-marker { background: transparent; border: 0; touch-action: none; cursor: pointer; }
   .map-canvas.leaflet-container .map-marker-flag,
   .map-canvas.leaflet-container .map-marker-flag svg { display: block; width: 100%; height: 100%; pointer-events: none; }

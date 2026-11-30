@@ -1,12 +1,13 @@
 @layer components {
-  .panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+  .panel { display: flex; flex-direction: column; gap: var(--control-gap); min-width: 0; min-height: 0; overflow: hidden; }
   .gpxPanel { flex: 0 1 auto; }
-  .panelHeading, .panelActions { display: flex; flex: none; align-items: center; gap: 1px; padding: 1px 2px; border-bottom: 1px solid var(--color-border); }
-  .panelHeading { font-size: var(--control-font-size); }
+  /* No separators: spacing alone splits the panels, as in the drawing column. */
+  .panelHeading, .panelActions { display: flex; flex: none; align-items: center; gap: 1px; padding: 0; }
+  .panelHeading { font-size: var(--control-font-size); font-weight: 700; }
   .panelHeading > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .colorControl { position: relative; display: flex; flex: none; }
   .base {
-    --map-panel-width: calc(160px * var(--module-zoom, 1));
+    --map-panel-width: calc(218px * var(--module-zoom, 1));
     position: relative;
     display: flex;
     flex-direction: column;
@@ -16,25 +17,28 @@
     overflow: hidden;
   }
 
-  :where(.base) :global(.map-toolbar) { display: flex; flex: 0 0 var(--toolbar-height); align-items: center; box-sizing: border-box; height: var(--toolbar-height); min-height: var(--toolbar-height); padding-right: min(var(--map-panel-width), 60%); border-bottom: 1px solid var(--color-border); background: var(--surface-toolbar); overflow-x: auto; overflow-y: hidden; }
-  :where(.base) :global(.map-toolbar) form { display: flex; align-items: center; flex: 1; box-sizing: border-box; min-width: 0; gap: calc(var(--control-gap) * var(--module-zoom, 1)); padding: var(--toolbar-padding-block) var(--toolbar-padding-inline); }
+  /* Floating controls over the map: buttons column top left, search bar to its right, panel toggles top right (map module). */
+  :where(.base) :global(.map-area) { --map-float-gap: 8px; --map-float-left: calc(var(--map-float-gap) + var(--control-height) + 4px); --map-float-right: var(--map-float-gap); }
+  :where(.base) :global(.map-area):has(> :global(.map-panel-toggles)) { --map-float-right: calc(var(--map-float-gap) + 3 * var(--control-height) + 2 * 2px + 4px); }
+  /* Fixed width; it only narrows when the map is smaller than that. */
+  :where(.base) :global(.map-toolbar) { position: absolute; top: var(--map-float-gap); left: var(--map-float-left); z-index: 1001; display: flex; align-items: center; box-sizing: border-box; width: calc(300px * var(--module-zoom, 1)); max-width: calc(100% - var(--map-float-left) - var(--map-float-right)); min-width: 0; }
+  :where(.base) :global(.map-toolbar) form { display: flex; align-items: center; flex: 1; box-sizing: border-box; min-width: 0; }
   :where(.base) :global(.map-toolbar)[hidden] { display: none; }
-  :where(.base) :global(.map-panel-toggles) { position: absolute; top: 0; right: 0; z-index: 1001; display: flex; align-items: center; justify-content: space-evenly; box-sizing: border-box; width: var(--map-panel-width); max-width: 60%; height: var(--toolbar-height); min-height: var(--toolbar-height); padding: var(--toolbar-padding-block) var(--toolbar-padding-inline); border-bottom: 1px solid var(--color-border); background: var(--surface-toolbar); }
-  :where(.base) :global(.map-search-results) { position: absolute; top: 5px; left: 5px; right: 5px; z-index: 1001; box-sizing: border-box; max-height: 60%; overflow: auto; border: 1px solid var(--color-border); border-radius: var(--radius-field); background: var(--color-module); color: var(--color-text); font-size: var(--control-font-size); }
+  :where(.base) :global(.map-panel-toggles) { position: absolute; top: var(--map-float-gap); right: var(--map-float-gap); z-index: 1001; display: flex; align-items: center; gap: 2px; }
+  :where(.base) :global(.map-search-results) { position: absolute; top: calc(var(--map-float-gap) + var(--control-height) + 4px); left: var(--map-float-left); width: calc(300px * var(--module-zoom, 1)); max-width: calc(100% - var(--map-float-left) - var(--map-float-right)); z-index: 1001; box-sizing: border-box; max-height: 60%; overflow: auto; border: 1px solid var(--color-border); border-radius: var(--radius-field); background: var(--color-module); color: var(--color-text); font-size: var(--control-font-size); }
   :where(.base) :global(.map-search-results) ul { list-style: none; margin: 0; padding: 0; }
   :where(.base) :global(.map-search-results) li + li { border-top: 1px solid var(--color-border); }
   :where(.base) :global(.map-search-results) [data-slot="button"] > span { color: var(--color-text-secondary); }
   :where(.base) :global(.map-search-coordinate) { font-family: var(--font-interface); }
   :where(.base) :global(.map-notice) { flex: none; margin: 0; padding: 3px 5px; font-size: var(--control-font-size); }
   :where(.base) :global(.map-workspace) { display: flex; flex: 1; min-width: 0; min-height: 50px; }
-  :where(.base) :global(.map-sidepanels) { display: flex; flex-direction: column; flex: none; box-sizing: border-box; width: var(--map-panel-width); max-width: 60%; min-width: 0; min-height: 0; overflow: hidden; border-left: 1px solid var(--color-border); background: var(--color-module); }
+  :where(.base) :global(.map-sidepanels) { display: flex; flex-direction: column; flex: none; box-sizing: border-box; width: var(--map-panel-width); max-width: 60%; min-width: 0; min-height: 0; overflow: hidden; gap: var(--section-gap); padding: var(--control-gap); border-left: 1px solid var(--color-border); background: var(--color-module); }
   :where(.base) :global(.map-sidepanels)[hidden] { display: none; }
-  .base[data-coordinates-open="false"] :global(.map-sidepanels) { padding-top: var(--toolbar-height); }
-  :where(.base) :global(.map-sidepanels) > aside + aside { border-top: 1px solid var(--color-border); }
+  :where(.base) :global(.map-overlays-menu) > fieldset { flex: 1 1 auto; min-height: 0; overflow: auto; margin: 0; padding: 0; border: 0; }
   :where(.base) :global(.map-area) { position: relative; flex: 1; min-width: 0; min-height: 50px; isolation: isolate; }
   :where(.base) :global(.map-canvas) { width: 100%; height: 100%; }
   :where(.base) :global(.map-zoom) { position: absolute; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; top: 8px; left: 8px; z-index: 1000; }
-  :where(.gpxPanel) :global(.map-files) { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; overflow: auto; list-style: none; margin: 0; padding: 0 2px; }
+  :where(.gpxPanel) :global(.map-files) { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; overflow: auto; gap: var(--control-gap); list-style: none; margin: 0; padding: 0; }
   :where(.gpxPanel) :global(.map-files) li { display: flex; flex: none; align-items: center; gap: 1px; min-width: 0; padding: 0; }
   :where(.pkPopover) :global(.map-pk-heading) { display: flex; align-items: center; gap: var(--space-2); font-size: var(--control-font-size); }
   :where(.pkPopover) :global(.map-pk-heading) output { margin-left: auto; font-family: var(--font-interface); }
@@ -56,17 +60,28 @@
   :where(.gpxPanel) :global(.map-file-name) { display: block; box-sizing: border-box; flex: 1; width: 0; min-width: 0; height: var(--control-height); min-height: var(--control-height); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
   :where(.gpxPanel) :global(.map-file-name) > [data-slot="button-label"] { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   :where(.gpxPanel) :global(.map-file-name)[data-visible="false"] { color: var(--color-text-secondary); }
-  :where(.gpxPanel) :global(.map-file-name)[aria-pressed="true"] { border-color: var(--color-selection-border); background: var(--color-selected); }
   :where(.base) :global(.map-coordinate-field) { flex: 1; align-items: center; }
-  :where(.base) :global(.map-coordinate-field) :global(.map-coordinate-action) { width: var(--control-height); }
+  :where(.base) :global(.map-coordinate-field) { background: var(--surface-map-control); }
+  :where(.base) :global(.map-coordinate-field) :global(.map-coordinate-action) { width: var(--control-height); color: var(--color-map-control-text); }
   :where(.base) :is(:global(.map-panel-toggles), :global(.map-zoom)) [data-slot="button"] { flex: none; width: var(--control-height); min-width: var(--control-height); height: var(--control-height); min-height: var(--control-height); }
-  :where(.base) :global(.map-panel-toggles) [data-slot="button"] { flex-shrink: 1; min-width: 0; }
-  :where(.base) :global(.map-panel-toggles) [data-slot="button"][aria-pressed="true"] { background: var(--color-selected); color: var(--color-text); }
+  :where(.base) :is(:global(.map-panel-toggles), :global(.map-zoom)) [data-slot="button"][aria-pressed="true"] { background: var(--color-selected); color: var(--color-text); }
+  /* Format selector inside the search field, at a fixed width. */
+  :where(.base) :global(.map-coordinate-field) > :global(.map-coordinate-format) { flex: none; width: calc(58px * var(--module-zoom, 1)); height: calc(var(--field-height) - 2px); min-height: 0; border: 0; border-radius: var(--radius-field) 0 0 var(--radius-field); background: transparent; }
   :where(.base) :global(.map-search-results) [data-slot="button"] { display: flex; flex-direction: column; align-items: stretch; gap: var(--control-gap); box-sizing: border-box; width: 100%; min-width: 0; height: auto; padding: calc(var(--button-padding-base) * var(--module-zoom, 1)); line-height: normal; text-align: left; white-space: normal; overflow-wrap: anywhere; }
   :where(.base) :global(.map-search-results) strong { font-size: var(--font-size-title); }
-  :where(.base) :global(.map-zoom) [data-slot="button"]:not(:hover:enabled, :active:enabled) { background: var(--color-module); }
+  :where(.base) :global(.map-panel-toggles) [data-slot="button"]:not(:hover:enabled, :active:enabled, [aria-pressed="true"]) { background: var(--color-module); }
+  /* Floating map controls: translucent dark background and light icons. */
+  :where(.base) :global(.map-zoom) [data-slot="button"]:not(:hover:enabled, :active:enabled, [aria-pressed="true"]) { background: var(--surface-map-control); }
+  :where(.base) :global(.map-zoom) [data-slot="button"] { color: var(--color-map-control-text); }
 }
 
 /* Keep window measurement and canvas overflow precedence over legacy integrations. */
 :global(.module-frame):has(.base) > :global(.module-content) { overflow: hidden; }
 :global(.module-frame)[data-fitting] .base { width: 600px; height: 400px; }
+/* Placing a marker: flag cursor over the whole map, above the plan's own cursors. */
+:where(.base) :global(.map-area)[data-placing="true"], :where(.base) :global(.map-area)[data-placing="true"] * { cursor: var(--cursor-place-marker, crosshair) !important; }
+/* Side column scrolls: its content must not raise the window minimum while measuring. */
+:global(.module-scaled-content)[data-measuring] :where(.base) :global(.map-sidepanels) { contain: size; }
+/* Layers panel: visible scrollbar on the right, with its space always reserved. */
+:global(.app-shell) :global(.module-frame) :where(.base) :global(.map-overlays-menu) > fieldset { scrollbar-width: thin; scrollbar-color: var(--color-field-border) var(--color-module); scrollbar-gutter: stable; }
+:global(.app-shell) :global(.module-frame) :where(.base) :global(.map-overlays-menu) > fieldset::-webkit-scrollbar { display: block; width: 6px; height: 0; }

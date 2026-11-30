@@ -84,6 +84,11 @@ export interface OsmLegendEntry {
   dash?: string
   image?: string
   line?: boolean
+  /** Line samples: width of the line and of its casing (drawn with `fill`). */
+  width?: number
+  casing?: number
+  /** Point of interest drawn as a small text badge, like the map icon. */
+  badge?: string
 }
 
 // Selection of the provider's original mapnik legend, using detail-level
@@ -114,3 +119,132 @@ export const OSM_LEGEND_ENTRIES: OsmLegendEntry[] = [
   { name: 'Cumbre', image: osmSummitImage },
 ]
 
+
+/** Hand-drawn legend of a base map without an official one in the app. Samples are schematic. */
+export interface BaseLegend {
+  title: string
+  note: string
+  entries: OsmLegendEntry[]
+  reference?: string
+  /** Samples drawn with inverted colours, like the map itself. */
+  invert?: boolean
+}
+
+const GRAY_ENTRIES: OsmLegendEntry[] = [
+  { name: 'Autopista o autovía', fill: '#4d4d4d', stroke: '#bdbdbd', line: true },
+  { name: 'Carretera', stroke: '#808080', line: true },
+  { name: 'Calle', stroke: '#b3b3b3', line: true },
+  { name: 'Ferrocarril', stroke: '#7a7a7a', dash: '6 3', line: true },
+  { name: 'Zona urbana', fill: '#e6e6e6', stroke: '#cccccc' },
+  { name: 'Agua', fill: '#c9d3dc', stroke: '#a9b6c2' },
+]
+const RELIEF_ENTRIES: OsmLegendEntry[] = [
+  { name: 'Ladera iluminada (luz del noroeste)', fill: '#e8e8e8' },
+  { name: 'Terreno llano', fill: '#b4b4b4' },
+  { name: 'Ladera en sombra', fill: '#6e6e6e' },
+]
+
+// Colours written by hand from each service's usual style (see docs leyendas-mapas.md); check them against the map.
+export const BASE_LEGENDS = {
+  gray: { title: 'IGN Base en grises', reference: 'https://www.ign.es/', entries: GRAY_ENTRIES,
+    note: 'Muestra aproximada. Los nombres de poblaciones, calles y lugares van en gris oscuro.' },
+  night: { title: 'IGN Base en grises · colores invertidos', reference: 'https://www.ign.es/', entries: GRAY_ENTRIES, invert: true,
+    note: 'Es el callejero gris con los colores invertidos por la app: fondo oscuro, vías y textos claros.' },
+  black: { title: 'Fondo negro', entries: [],
+    note: 'Fondo liso sin datos, para ver solo los temas, los dibujos y los GPX.' },
+  relief: { title: 'Relieve sombreado · MDT', reference: 'https://www.idee.es/', entries: RELIEF_ENTRIES,
+    note: 'Solo indica la forma del terreno; no lleva colores de altitud.' },
+  lidar: { title: 'Mapa LiDAR · PNOA', reference: 'https://www.idee.es/', entries: RELIEF_ENTRIES,
+    note: 'Sombreado muy detallado del vuelo LiDAR: se distinguen taludes, caminos, cauces y bancales. Muestra aproximada.' },
+  topo: { title: 'OpenTopoMap', reference: 'https://opentopomap.org/about', entries: [
+    { name: 'Autopista o carretera principal', fill: '#8a3b1d', stroke: '#e8743b', line: true },
+    { name: 'Carretera secundaria o local', fill: '#7a6a3a', stroke: '#f7e27a', line: true },
+    { name: 'Pista', stroke: '#8b5a2b', dash: '6 4', line: true },
+    { name: 'Sendero o camino', stroke: '#222222', dash: '3 3', line: true },
+    { name: 'Ferrocarril', fill: '#222222', stroke: '#ffffff', dash: '6', line: true },
+    { name: 'Curva de nivel (cada 20 m)', stroke: '#b08a5a', line: true },
+    { name: 'Bosque', fill: '#b5d29a' },
+    { name: 'Agua', fill: '#a9d3f0', stroke: '#3c8dd0' },
+    { name: 'Zona urbana', fill: '#e8d6d6' },
+  ], note: 'Muestra aproximada. Relieve sombreado de fondo; las cumbres llevan un triángulo negro con su cota.' },
+} satisfies Record<string, BaseLegend>
+
+
+/** What a map or theme is, shown in its info window (book icon): a short description and one line of facts. */
+export interface LayerInfo {
+  description: string
+  source?: string
+  /** How it is served: Teselas, WMTS, WMS, Puntos. */
+  kind?: string
+  /** Theme only: from which zoom it appears, when the catalogue does not say. */
+  minZoom?: number
+  entries?: OsmLegendEntry[]
+  image?: string
+  note?: string
+  reference?: string
+}
+
+export const MAP_INFO = {
+  osm: { description: 'Calles, caminos, edificios y servicios.', source: 'OpenStreetMap', kind: 'Teselas', reference: 'https://www.openstreetmap.org/' },
+  pnoa: { description: 'Ortofoto del vuelo más reciente de cada zona.', source: 'IGN · PNOA', kind: 'Teselas', reference: 'https://pnoa.ign.es/' },
+  ign: { description: 'Mapa topográfico nacional; la serie cambia con el zoom.', source: 'IGN', kind: 'Teselas', reference: 'https://www.ign.es/' },
+  gray: { description: 'Callejero en grises.', source: 'IGN · IGN Base', kind: 'WMTS', reference: 'https://www.ign.es/' },
+  night: { description: 'Callejero en grises con colores invertidos.', source: 'IGN · IGN Base', kind: 'WMTS', reference: 'https://www.ign.es/' },
+  black: { description: 'Fondo liso sin datos.' },
+  relief: { description: 'Sombreado del terreno.', source: 'IGN · MDT', kind: 'WMTS', reference: 'https://www.idee.es/' },
+  lidar: { description: 'Sombreado del terreno del vuelo LiDAR.', source: 'IGN · PNOA LiDAR', kind: 'WMS', reference: 'https://pnoa.ign.es/' },
+  topo: { description: 'Topográfico con curvas de nivel.', source: 'OpenTopoMap · OSM', kind: 'Teselas', reference: 'https://opentopomap.org/about' },
+} satisfies Record<string, LayerInfo>
+
+const IDEE_HOME = 'https://www.idee.es/'
+const MITECO_PAGES = 'https://www.miteco.gob.es/es/biodiversidad/temas/'
+const trailLevels = (kind: string): OsmLegendEntry[] => [
+  { name: kind + ' internacional (p. ej. E)', stroke: '#d40000', width: 3, line: true },
+  { name: kind + ' nacional (p. ej. GR)', stroke: '#0050d4', width: 3, line: true },
+  { name: kind + ' regional (p. ej. PR)', stroke: '#e08a00', width: 3, line: true },
+  { name: kind + ' local (p. ej. SL)', stroke: '#9a00c8', width: 3, line: true },
+]
+
+// Samples are hand-drawn from each service's usual style, except the UTM grid, IGN Base Orto and the points (see docs leyendas-temas.md).
+export const THEME_INFO: Record<string, LayerInfo> = {
+  'utm-grid': { description: 'Cuadrícula UTM del huso del centro del mapa.', source: 'Core', minZoom: 6,
+    entries: [{ name: 'Línea de la cuadrícula', fill: '#000000', casing: 1.5, stroke: '#ffffff', width: 1, dash: '6 6', line: true }] },
+  'ign-toponimia': { description: 'Nombres de calles y poblaciones, vías y límites.', source: 'IGN · IGN Base Orto', kind: 'Teselas',
+    image: IGN_ORTHO_LEGEND_IMAGE, reference: IGN_ORTHO_LEGEND },
+  roads: { description: 'Tramos de carretera.', source: 'IGN · IDEE', kind: 'WMS',
+    entries: [{ name: 'Carretera', stroke: '#000000', width: 2, line: true }], reference: IDEE_HOME },
+  rail: { description: 'Tramos de ferrocarril.', source: 'IGN · IDEE', kind: 'WMS',
+    entries: [{ name: 'Ferrocarril', stroke: '#000000', width: 2, dash: '6 3', line: true }], reference: IDEE_HOME },
+  hiking: { description: 'Rutas de senderismo.', source: 'Waymarked Trails · OSM', kind: 'Teselas',
+    entries: trailLevels('Sendero'), reference: 'https://hiking.waymarkedtrails.org/' },
+  mtb: { description: 'Rutas de BTT.', source: 'Waymarked Trails · OSM', kind: 'Teselas',
+    entries: trailLevels('Ruta'), reference: 'https://mtb.waymarkedtrails.org/' },
+  'drove-roads': { description: 'Cañadas, cordeles, veredas y coladas.', source: 'MITECO', kind: 'WMS',
+    entries: [{ name: 'Vía pecuaria', stroke: '#a0522d', width: 2.5, line: true }], reference: MITECO_PAGES + 'vias-pecuarias.html' },
+  water: { description: 'Ríos, arroyos, lagos y embalses.', source: 'IGN · IDEE', kind: 'WMS', entries: [
+    { name: 'Río o arroyo', stroke: '#2b7bd6', width: 2, line: true },
+    { name: 'Embalse o lago', fill: '#9cc9f0', stroke: '#2b7bd6' },
+  ], reference: IDEE_HOME },
+  contours: { description: 'Curvas de nivel.', source: 'IGN · IDEE', kind: 'WMS',
+    entries: [{ name: 'Curva de nivel', stroke: '#b8743c', width: 1, line: true }], reference: IDEE_HOME },
+  'ign-limites': { description: 'Límites municipales, provinciales y autonómicos.', source: 'IGN', kind: 'WMS', entries: [
+    { name: 'Límite autonómico', stroke: '#000000', width: 2.5, dash: '10 3 2 3', line: true },
+    { name: 'Límite provincial', stroke: '#000000', width: 2, dash: '8 3', line: true },
+    { name: 'Límite municipal', stroke: '#000000', width: 1, dash: '4 3', line: true },
+  ], reference: 'https://www.ign.es/' },
+  'public-forests': { description: 'Montes de propiedad pública (2025).', source: 'MITECO', kind: 'WMS',
+    entries: [{ name: 'Monte público', fill: '#6aa84f80', stroke: '#38761d' }], reference: MITECO_PAGES + 'inventarios-nacionales.html' },
+  'flood-100': { description: 'Zonas inundables con periodo de retorno de 100 años.', source: 'MITECO · SNCZI', kind: 'WMS',
+    entries: [{ name: 'Zona inundable T100', fill: '#5b9bd580', stroke: '#2e75b6' }],
+    reference: 'https://www.miteco.gob.es/es/agua/temas/gestion-de-los-riesgos-de-inundacion/snczi.html' },
+  protected: { description: 'Parques, reservas, monumentos naturales y otros espacios protegidos.', source: 'MITECO', kind: 'WMS',
+    entries: [{ name: 'Espacio natural protegido', fill: '#93c47d80', stroke: '#38761d' }], reference: MITECO_PAGES + 'espacios-protegidos.html' },
+  natura: { description: 'ZEC (hábitats) y ZEPA (aves).', source: 'MITECO', kind: 'WMS', entries: [
+    { name: 'ZEC', fill: '#b6d7a880', stroke: '#6aa84f' },
+    { name: 'ZEPA', fill: '#f6b26b80', stroke: '#e69138' },
+  ], reference: MITECO_PAGES + 'espacios-protegidos/red-natura-2000.html' },
+  aed: { description: 'Desfibriladores de acceso público.', source: 'OpenAEDMap · OSM', kind: 'Puntos',
+    entries: [{ name: 'Desfibrilador', image: '/assets/pins/elementos/icon_dae.svg' }], reference: 'https://openaedmap.org/' },
+  hospitals: { description: 'Hospitales.', source: 'OpenStreetMap', kind: 'Puntos',
+    entries: [{ name: 'Hospital', badge: 'H' }], reference: 'https://www.openstreetmap.org/' },
+}
