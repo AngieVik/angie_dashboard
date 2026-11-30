@@ -1,21 +1,20 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent, ReactNode } from 'react'
-import { FileText, Proportions, Scan, ScanSquare, X } from 'lucide-react'
+import { FileText, Proportions, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { useValidationNotice } from '@/hooks/useValidationNotice'
-import { moduleCollapsedWidth, moduleCompactsInPlace, moduleExpandedMinimumSize, moduleSupportsAutoResize, moduleZoomByControlOnly, MODULE_ICONS, MODULE_REGISTRY } from './moduleRegistry'
+import { moduleCollapsedWidth, moduleCompactsInPlace, moduleExpandedMinimumSize, MODULE_ICONS, MODULE_REGISTRY } from './moduleRegistry'
 import type { ModuleId, Size } from './layoutTypes'
 import { ModuleSizeContext } from './ModuleSizeContext'
 import type { ContentSizeRequest } from './ModuleSizeContext'
 import { ModuleZoomContext } from './ModuleZoomContext'
-import { ZoomControl } from './ZoomControl'
+import { registerModuleZoom } from './moduleZoomStore'
 import { useViewportInteraction } from './ViewportContext'
 import type { ModuleGesture } from './ViewportContext'
 import { readNavigation, writeNavigation } from './navigationStorage'
 import { constrainWindowContentSize, measureModuleAutoSize, measureModuleBaseSize } from './windowContentSize'
-import { keyboardResizeDelta } from './keyboardResize'
 import styles from './moduleFrame.module.css'
 import controlStyles from './controlButton.module.css'
 
@@ -29,43 +28,32 @@ export type ModuleActions = (action: ModuleAction) => Size | undefined
 
 interface ScrollAxis { element: HTMLElement; offset: number; ratio: number; maximum: number }
 
-export function ModuleFrame({ id, title, icon, active, onClose, onFit, children, generation = 0, contentSizeRevision = 0, locateToken = 0, height, width, navigationKey, resetSizeOnMount = false, restoreRevision = 0, onFront, onPark, onReset, onActions }: {
+export function ModuleFrame({ id, title, icon, active, onClose, onFit, children, generation = 0, locateToken = 0, height, width, navigationKey, resetSizeOnMount = false, restoreRevision = 0, onFront, onPark, onReset, onActions }: {
   id?: ModuleId; title?: string; icon?: LucideIcon; active: boolean; onClose: () => void; onFit?: (size: Size) => void; children?: ReactNode
-  generation?: number; contentSizeRevision?: number; locateToken?: number; height?: number; width?: number; navigationKey?: string; resetSizeOnMount?: boolean; restoreRevision?: number
+  generation?: number; locateToken?: number; height?: number; width?: number; navigationKey?: string; resetSizeOnMount?: boolean; restoreRevision?: number
   onFront?: () => void; onPark?: (size: Size) => void; onReset?: () => void
   onActions?: (id: ModuleId, actions: ModuleActions | null) => void
 }) {
   const name = title ?? (id ? MODULE_REGISTRY[id].name : ''), Icon = icon ?? (id ? MODULE_ICONS[id] : FileText)
   const sizeMode = id ? MODULE_REGISTRY[id].sizeMode : 'specific'
-  const supportsAutoResize = moduleSupportsAutoResize(id)
   const elementList = id === 'elements' || id === 'dotations'
-  // Map, plan and board zoom is theirs: gestures must not change the window zoom.
-  const zoomByControlOnly = moduleZoomByControlOnly(id)
-  // Clock keeps distributing extra height; basic height measurement is independent.
-  const automaticHeight = supportsAutoResize && id !== 'clock'
+  const hasStatusBar = id === 'map' || id === 'plan' || id === 'coordinates'
   const [initialNavigation] = useState(() => readNavigation(navigationKey))
-  const [autoResize, setAutoResize] = useState(supportsAutoResize && initialNavigation.autoResize !== false)
-  const currentAutoResize = useRef(supportsAutoResize && initialNavigation.autoResize !== false)
   const [scale, setScale] = useState(initialNavigation.scale)
   const [statusSlot, setStatusSlot] = useState<HTMLDivElement | null>(null)
   const [collapsedGeneration, setCollapsedGeneration] = useState<number | null>(null)
   const [iconCollapsed, setIconCollapsed] = useState(false)
   const lastToggle = useRef(-Infinity)
   const [, setActionError] = useValidationNotice(null, generation)
-  const [zoomHidden, setZoomHidden] = useState(false)
   const fitContentRef = useRef<(() => Size) | null>(null)
   const beginGestureRef = useRef<(() => ModuleGesture | null) | null>(null)
   const dialogExpandedSize = useRef<Size | undefined>(undefined)
   const initialSizePending = useRef(resetSizeOnMount)
-  const restoringSize = useRef(false)
-  const preserveManualSize = useRef(false)
   const savedScrolls = useRef(initialNavigation.scrolls ?? {})
   const previousScale = useRef(scale)
   useLayoutEffect(() => {
     if (!restoreRevision) return
     initialSizePending.current = false
-    preserveManualSize.current = true
-    restoringSize.current = true
   }, [restoreRevision])
   const collapsed = height === undefined ? iconCollapsed || collapsedGeneration === generation : height <= 29
   const collapseLabel = (collapsed ? 'Expandir ' : 'Colapsar ') + name
@@ -77,18 +65,8 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
   const iconPointer = useRef<{ id: number; x: number; y: number } | null>(null)
   const iconDragged = useRef(false)
   const persist = useCallback(() => {
-    writeNavigation(navigationKey, { ...readNavigation(navigationKey), scale: currentScale.current, offsetX: 0, offsetY: 0, scrolls: savedScrolls.current, autoResize: currentAutoResize.current })
+    writeNavigation(navigationKey, { ...readNavigation(navigationKey), scale: currentScale.current, offsetX: 0, offsetY: 0, scrolls: savedScrolls.current })
   }, [navigationKey])
-  function toggleAutoResize() {
-    if (!supportsAutoResize || blockedRef.current || !onFit) return
-    const next = !currentAutoResize.current
-    currentAutoResize.current = next
-    if (next) {
-      restoringSize.current = false
-      preserveManualSize.current = false
-    }
-    setAutoResize(next); persist()
-  }
   function expandedSize() {
     return id ? measureModuleBaseSize(frame.current, id) : dialogExpandedSize.current ?? { width: 360, height: 180 }
   }
@@ -98,8 +76,6 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
     dialogExpandedSize.current = { width: section.offsetWidth, height: section.offsetHeight }
   }
   function restore() {
-    restoringSize.current = true
-    preserveManualSize.current = true
     const size = expandedSize()
     setCollapsedGeneration(null); setIconCollapsed(false)
     onFit?.(size)
@@ -145,7 +121,7 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
       const header = section.querySelector<HTMLElement>('.module-header')!
       const minimum = moduleExpandedMinimumSize(id)
       const size = { width: Math.max(minimum.width, Math.ceil(Math.max(measured.width, header.scrollWidth) + 2)),
-        height: Math.max(minimum.height, Math.ceil(measured.height + header.offsetHeight + (controls?.offsetHeight ?? 25) + 2)) }
+        height: Math.max(minimum.height, Math.ceil(measured.height + header.offsetHeight + (controls?.offsetHeight ?? 0) + 2)) }
       setCollapsedGeneration(null); setIconCollapsed(false)
       onFit(size); persist()
     } finally {
@@ -168,14 +144,11 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
   useLayoutEffect(() => {
     if (!initialSizePending.current || !id || !frame.current || blockedRef.current || !onFit) return
     initialSizePending.current = false
-    restoringSize.current = true
-    preserveManualSize.current = true
     onFit(measureModuleBaseSize(frame.current, id))
   }, [id, blockedRef, onFit])
   const changeScale = useCallback((requested: number) => {
     if (!Number.isFinite(requested)) return
     const next = Math.min(2, Math.max(.25, requested))
-    preserveManualSize.current = false
     currentScale.current = next
     setScale(next)
   }, [])
@@ -203,11 +176,11 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
     const element = frame.current?.closest<HTMLElement>('[data-module]') ?? frame.current
     if (!element || !moduleNavigationsRef) return
     const navigations = moduleNavigationsRef.current
-    const navigation = { element, get scale() { return currentScale.current }, zoom: changeScale,
-      beginGesture: () => beginGestureRef.current?.() ?? null, zoomByControlOnly }
+    const navigation = { element,
+      beginGesture: () => beginGestureRef.current?.() ?? null }
     navigations.set(element, navigation)
     return () => { if (navigations.get(element) === navigation) navigations.delete(element) }
-  }, [moduleNavigationsRef, changeScale, zoomByControlOnly])
+  }, [moduleNavigationsRef])
   useEffect(() => {
     const node = content.current
     if (!node) return
@@ -218,54 +191,16 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
   useEffect(() => {
     const node = frame.current
     if (!node || moduleNavigationsRef) return
-    function wheel(event: WheelEvent) {
-      if (!event.ctrlKey) return
-      event.preventDefault()
-      // Leaflet keeps Ctrl + wheel for its own zoom; the window zoom stays put.
-      if (zoomByControlOnly) return
-      event.stopPropagation()
-      if (blockedRef.current) return
-      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? node!.clientHeight : 1
-      changeScale(currentScale.current * Math.exp(-event.deltaY * unit * .002))
-    }
-    node.addEventListener('wheel', wheel, { capture: true, passive: false })
+    // Ctrl + wheel stays with the browser's page zoom (Leaflet must not take it).
+    function wheel(event: WheelEvent) { if (event.ctrlKey) event.stopPropagation() }
+    node.addEventListener('wheel', wheel, { capture: true, passive: true })
     return () => node.removeEventListener('wheel', wheel, true)
-  }, [moduleNavigationsRef, blockedRef, changeScale, zoomByControlOnly])
+  }, [moduleNavigationsRef])
   useEffect(() => { if (blocked) drag.current = null }, [blocked])
   useEffect(() => {
-    const container = frame.current?.parentElement
-    if (!container || !supportsAutoResize) return
-    const preserve = (event: globalThis.PointerEvent | globalThis.KeyboardEvent) => {
-      const resizing = 'key' in event ? keyboardResizeDelta(event) !== null : event.button === 0
-      if (resizing && !blockedRef.current && event.target instanceof Element && event.target.closest('.react-resizable-handle')) {
-        preserveManualSize.current = true
-        currentAutoResize.current = false
-        setAutoResize(false)
-        persist()
-      }
-    }
-    container.addEventListener('pointerdown', preserve, true)
-    container.addEventListener('keydown', preserve, true)
-    return () => {
-      container.removeEventListener('pointerdown', preserve, true)
-      container.removeEventListener('keydown', preserve, true)
-    }
-  }, [supportsAutoResize, blockedRef, persist])
-  useLayoutEffect(() => {
-    const controls = frame.current?.querySelector<HTMLElement>('.module-controls')
-    const zoom = controls?.querySelector<HTMLElement>('[data-slot="zoom-control"]')
-    if (collapsed || !controls || !zoom) return
-    const measure = () => {
-      const style = getComputedStyle(controls)
-      const available = controls.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
-      setZoomHidden(zoom.offsetWidth > available)
-    }
-    measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(measure)
-    observer.observe(controls); observer.observe(zoom)
-    return () => observer.disconnect()
-  }, [collapsed, generation, supportsAutoResize])
+    if (!id) return
+    return registerModuleZoom(id, { scale, change: value => { if (!blockedRef.current) changeScale(value) } })
+  }, [id, scale, changeScale, blockedRef])
   // The dashboard menu uses the current frame actions without moving local controls.
   useLayoutEffect(() => {
     if (!id) return
@@ -317,16 +252,6 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
     if (start.horizontal) { const axis = start.horizontal; axis.element.scrollLeft = Math.max(0, Math.min(axis.maximum, axis.offset - dx / axis.ratio)) }
     if (start.vertical) { const axis = start.vertical; axis.element.scrollTop = Math.max(0, Math.min(axis.maximum, axis.offset - dy / axis.ratio)) }
   }
-  const requestSpace = useCallback((measured?: Size) => {
-    const section = frame.current
-    if (!supportsAutoResize || !currentAutoResize.current || blockedRef.current || collapsed || !section || !onFit || section.closest('.resizing')) return
-    if (preserveManualSize.current) return
-    // RGL synchronizes the restored box after the module props have changed.
-    if (width !== undefined && Math.abs(section.offsetWidth - width) > 1) return
-    const size = measured ?? measureModuleAutoSize(section, id)
-    if (size.width !== section.offsetWidth || size.height !== section.offsetHeight) onFit(size)
-  }, [id, supportsAutoResize, width, blockedRef, collapsed, onFit])
-  const measuredSpace = useRef(requestSpace)
   const requestContentSpace = useCallback((request: ContentSizeRequest) => {
     const section = frame.current
     if (blockedRef.current || collapsed || !section || !onFit || section.closest('.resizing')) return
@@ -340,62 +265,24 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
       return
     }
     if (request !== 'minimum') {
+      // Clock: the window gains or loses exactly the height of the timer added or removed.
       if (id !== 'clock') return
-      if (currentAutoResize.current) {
-        preserveManualSize.current = false
-        requestSpace()
-      } else {
-        const size = constrainWindowContentSize(section, { width: section.offsetWidth, height: section.offsetHeight + request.timerHeightDelta }, sizeMode)
-        if (size.height !== section.offsetHeight) onFit({ width: section.offsetWidth, height: size.height })
-      }
+      const size = constrainWindowContentSize(section, { width: section.offsetWidth, height: section.offsetHeight + request.timerHeightDelta }, sizeMode)
+      if (size.height !== section.offsetHeight) onFit({ width: section.offsetWidth, height: size.height })
       return
     }
     if (!elementList && id !== 'calendar') return
     if (id === 'calendar') {
+      // RGL applies a new size one render later: measuring the old box would undo the opening size.
       if (width !== undefined && Math.abs(section.offsetWidth - width) > 1) return
+      if (height !== undefined && Math.abs(section.offsetHeight - height) > 1) return
       const size = constrainWindowContentSize(section, { width: section.offsetWidth, height: section.offsetHeight }, sizeMode)
       if (size.width !== section.offsetWidth || size.height !== section.offsetHeight) onFit(size)
       return
     }
-    preserveManualSize.current = false
     onFit(measureModuleAutoSize(section, id))
-  }, [requestSpace, elementList, blockedRef, collapsed, onFit, id, width, sizeMode])
-  // Keep the observer stable when the parent's resize callback changes.
-  useLayoutEffect(() => { measuredSpace.current = requestSpace }, [requestSpace])
-  useLayoutEffect(() => {
-    const node = content.current?.firstElementChild as HTMLElement | null
-    if (!supportsAutoResize || !autoResize || collapsed || blocked || !node) return
-    const restoring = restoringSize.current
-    restoringSize.current = false
-    let preserveRestoredSize = restoring
-    let previousSize: Size | undefined
-    const measure = () => {
-      const section = frame.current, expectedWidth = section?.parentElement?.dataset.width
-      if (!section || section.closest('.resizing') || (expectedWidth && Math.abs(section.offsetWidth - Number(expectedWidth)) > 1)) return
-      const size = measureModuleAutoSize(section, id)
-      if (preserveRestoredSize) { previousSize = size; preserveRestoredSize = false; return }
-      if (preserveManualSize.current) { previousSize = size; return }
-      if (size.width === previousSize?.width && size.height === previousSize.height) return
-      previousSize = size
-      measuredSpace.current(size)
-    }
-    // Keep the measured basic size until the content actually changes.
-    measure()
-    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure)
-    observer?.observe(node)
-    for (const child of Array.from(node.firstElementChild?.children ?? [])) observer?.observe(child)
-    for (const child of node.querySelectorAll('.timeline-entries ol,.timeline-add')) observer?.observe(child)
-    const mutations = new MutationObserver(records => {
-      // Width probing restores this node's inline style; do not measure those writes again.
-      const changes = records.filter(record => record.type !== 'attributes' || record.attributeName !== 'style' || record.target !== node)
-      if (!changes.length) return
-      if (changes.some(record => record.type !== 'attributes' || record.attributeName !== 'style')) preserveManualSize.current = false
-      measure()
-    })
-    mutations.observe(node, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['style', 'hidden', 'data-expanded', 'src'] })
-    return () => { observer?.disconnect(); mutations.disconnect() }
-  }, [supportsAutoResize, autoResize, id, collapsed, blocked, contentSizeRevision, scale])
-  return <section ref={frame} data-slot="module-frame" className={`${styles.base} module-frame`} data-active={active} data-auto-height={autoResize && automaticHeight && !elementList} data-scroll-side={sizeMode === 'feed' ? (id === 'information' || id === 'timeline' ? 'right' : 'left') : sizeMode === 'editable' ? 'right' : undefined} data-collapsed={collapsed} data-icon-only={width === undefined ? iconCollapsed : width <= 29 && collapsed} role="region" aria-label={name}>
+  }, [elementList, blockedRef, collapsed, onFit, id, width, height, sizeMode])
+  return <section ref={frame} data-slot="module-frame" className={`${styles.base} module-frame`} data-active={active} data-scroll-side={sizeMode === 'feed' ? (id === 'information' || id === 'timeline' ? 'right' : 'left') : sizeMode === 'editable' ? 'right' : undefined} data-collapsed={collapsed} data-icon-only={width === undefined ? iconCollapsed : width <= 29 && collapsed} role="region" aria-label={name}>
     <header data-slot="module-header" className="module-header">
       <Button data-control="module-icon" className={`${controlStyles.base} module-icon`} aria-label={'Recoger o restaurar ' + name} aria-pressed={active} aria-expanded={!(width === undefined ? iconCollapsed : width <= 29 && collapsed)} disabled={blocked || !onFit}
         onPointerDownCapture={event => {
@@ -414,7 +301,6 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
       <Button key={generation} data-control="module-close" className={`${controlStyles.base} module-close`} aria-label={'Cerrar ' + name} disabled={blocked} onClick={onClose}><X aria-hidden="true" /></Button>
     </header>
     <div ref={content} data-slot="module-content" className="module-content" hidden={collapsed}
-      onInputCapture={() => { preserveManualSize.current = false }}
       onScrollCapture={event => {
         const root = content.current, node = event.target
         if (!root || id === 'timeline' || !(node instanceof HTMLElement)) return
@@ -430,11 +316,10 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
         <ModuleZoomContext value={{ scale, changeScale, navigationKey, fitContentRef, beginGestureRef, statusSlot }}><ModuleSizeContext value={requestContentSpace}>{children}</ModuleSizeContext></ModuleZoomContext>
       </div>
     </div>
-    <div data-slot="module-controls" className="module-controls" hidden={collapsed} data-zoom-hidden={zoomHidden} data-auto-resize-supported={supportsAutoResize}>
-      <ZoomControl key={generation} scale={scale} onChange={value => { if (!blockedRef.current) changeScale(value) }} label={'Zoom de ' + name} disabled={blocked || zoomHidden} side="right" />
+    {/* Only these modules keep a bottom bar, for the status their content writes there. */}
+    {hasStatusBar && <div data-slot="module-controls" className="module-controls" hidden={collapsed}>
       <div ref={setStatusSlot} data-slot="module-status" className="module-status" />
-      {supportsAutoResize && <Button data-control="module-auto-resize" className={`${controlStyles.base} module-auto-resize`} aria-label="Redimensionado automático" aria-pressed={autoResize} disabled={blocked || !onFit} onClick={toggleAutoResize}>{autoResize ? <ScanSquare aria-hidden="true" /> : <Scan aria-hidden="true" />}</Button>}
-    </div>
+    </div>}
     {locateToken > 0 && <div key={locateToken} data-slot="module-locator" className="module-locator" aria-hidden="true" />}
   </section>
 }

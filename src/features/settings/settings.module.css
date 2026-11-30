@@ -21,6 +21,9 @@
   .general .noticeMessage { align-items: flex-start; gap: var(--control-gap); min-width: 0; }
   .noticeMessage [data-slot="checkbox"] { flex: none; }
   .noticeMessage > span { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .coordinateRows { display: flex; flex-direction: column; gap: var(--control-gap); margin: 0; padding: 0; list-style: none; }
+  .coordinateRows li { display: grid; grid-template-columns: 14ch var(--control-height) var(--control-height); align-items: center; gap: var(--control-gap); }
+  .general .coordinateRows label { margin: 0; }
   .initialModules { display: flex; flex-direction: column; gap: var(--section-gap); }
   .initialModules label { display: flex; align-items: center; gap: var(--control-gap); }
   .initialView { display: flex; flex-direction: column; gap: var(--section-gap); }
@@ -44,6 +47,7 @@
   .savedViewActions { display: flex; align-items: center; gap: var(--control-gap); }
   .panel { flex: 1; min-height: 0; min-width: 0; overflow: auto; }
   .panel[hidden] { display: none; }
+  .moduleZoom { margin-bottom: var(--section-gap); }
   .location, .form { display: flex; flex-direction: column; gap: var(--section-gap); min-width: 0; }
   .search { display: flex; flex: none; width: 32ch; max-width: 100%; }
   .form label { display: flex; flex-direction: column; gap: var(--control-gap); min-width: 0; color: var(--color-text-secondary); }

@@ -79,6 +79,9 @@ function createSettingsStore(repository: SettingsStorage) {
     async updateFormats(patch: Partial<AppSettings['formats']>) {
       return this.save({ ...state.settings, formats: { ...state.settings.formats, ...patch } }, state.revision)
     },
+    async updateCoordinates(coordinates: AppSettings['coordinates']) {
+      return this.save({ ...state.settings, coordinates }, state.revision)
+    },
     async saveDesktopView(name: string, desktop: DesktopViewState) {
       if (!state.ready || state.loading || state.saving) return null
       const id = crypto.randomUUID()

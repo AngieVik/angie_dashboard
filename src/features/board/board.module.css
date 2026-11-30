@@ -1,5 +1,6 @@
 @layer components {
   .base { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; }
+  :where(.base) :global(.module-zoom-scope) { flex: none; min-width: 0; }
   :where(.base) :global(.board-area) { flex: 1; min-width: 0; position: relative; min-height: var(--control-height); overflow: hidden; background: var(--color-field); touch-action: none; }
   :where(.base) :global(.board-surface) { position: absolute; inset: 0; overflow: hidden; touch-action: none; }
   .base :global(.board-surface):has(> [data-slot="drawing-cursor"]:not([hidden])) { cursor: none; }

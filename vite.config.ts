@@ -23,7 +23,8 @@ export default defineConfig({
         skipWaiting: false,
         // Controla también la primera instalación; el hecho de reclamarla no elimina el tiempo de espera.
         clientsClaim: true,
-        globPatterns: ['**/*.{js,css,html}', 'assets/*.{png,jpg,jpeg,svg,webp,avif,wasm}'],
+        // .gsb: rejillas NTv2 del IGN para pasar de ED50 a ETRS89 (Coordenadas), también sin conexión.
+        globPatterns: ['**/*.{js,css,html}', 'assets/*.{png,jpg,jpeg,svg,webp,avif,wasm,gsb}'],
         // La base de datos geográfica de zonas horarias sin conexión es un recurso WASM independiente de 4,3 MB.
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         // Los recursos públicos reciben sus actualizaciones a través de includeAssets.

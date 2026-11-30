@@ -1,0 +1,8 @@
+Rejillas NTv2 de cambio de datum ED50 → ETRS89
+
+Archivos: PENR2009.gsb (Península) y BALR2009.gsb (Islas Baleares).
+Productor: Instituto Geográfico Nacional (IGN), Centro Nacional de Información Geográfica.
+Licencia: CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/
+Atribución: PENR2009 y BALR2009 CC-BY 4.0 ign.es
+Se usan sin modificar en el módulo Coordenadas (fila UTM ED50).
+Fuera de su cobertura (por ejemplo, Canarias) se aplica el cambio de 3 parámetros de EPSG:1133.

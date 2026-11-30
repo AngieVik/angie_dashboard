@@ -52,27 +52,28 @@ Base de campos y botones de texto: altura 25px, padding `0 2px`, borde 1px y rad
 
 ## Ventanas
 
-Los tiradores de módulos y diálogos son botones accesibles por Tab. Con el foco en el tirador, izquierda/derecha reducen/amplían el ancho y arriba/abajo reducen/amplían el alto, en pasos de 10px lógicos; Mayús aumenta el paso a 50px. El nombre identifica la acción, las instrucciones están disponibles como descripción accesible y tooltip, y un estado accesible anuncia el tamaño resultante. Las ventanas recogidas no muestran el tirador. Los límites y la confirmación se describen en [Ventanas y navegación](architecture.md#ventanas-y-navegación).
+Los módulos tienen dos tiradores, abajo a la izquierda (mueve el borde izquierdo, icono reflejado) y abajo a la derecha; los diálogos solo el derecho. Cada tirador es solo el icono de 10 × 10px a 1px de la esquina, sin caja de botón, con opacidad 50 % y cursor diagonal; una zona de agarre invisible y redonda se extiende 4px alrededor (8px en pantallas táctiles). Son botones accesibles por Tab. Con el foco en el tirador, izquierda/derecha reducen/amplían el ancho (en el izquierdo, izquierda amplía) y arriba/abajo reducen/amplían el alto, en pasos de 10px lógicos; Mayús aumenta el paso a 50px. El nombre identifica la acción, las instrucciones están disponibles como descripción accesible y tooltip, y un estado accesible anuncia el tamaño resultante. Las ventanas recogidas no muestran el tirador. Los límites y la confirmación se describen en [Ventanas y navegación](architecture.md#ventanas-y-navegación).
 
 | Zona                  | Medidas y acabado                                                                                                                     |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | Marco (`ModuleFrame`) | Borde 1px `--color-frame-border`, radio 3px, padding 0. |
 | Título | 27px alto, padding `0 2px`, fondo `--surface-header`, separador 1px `--color-frame-separator`. |
 | Herramientas | 32px alto, padding `3px 5px`, fondo `--surface-toolbar`, separador 1px hacia contenido. |
-| Barra inferior        | 25px alto y fondo de ventana. Padding `0 54px 0 2px` con Autoajuste o `0 27px 0 2px` sin él; reserva derecha para acciones y tirador. |
+| Barra inferior        | Solo Mapa, Plano operativo y Coordenadas (atribución y estado). 25px alto y fondo de ventana; padding `0 10px` para los tiradores. El resto de módulos y diálogos no tiene barra: los tiradores quedan sobre las esquinas inferiores del contenido. |
 
 | Módulos                                   | Apertura        | Autoajuste de altura                             | Herramientas      |
 | ----------------------------------------- | --------------- | ------------------------------------------------ | ----------------- |
 | Pizarra, Mapa, Plano operativo, Informes  | 510 × 420       | Según capacidad actual: sin autoajuste continuo. | Sí                |
 | Calculadora                               | 240 × contenido | Sin autoajuste continuo.                         | Sí                |
-| Elementos, Dotaciones, Registro, Cuaderno | 240 × contenido | Hasta 500px.                                     | Sí                |
-| Información, Reloj                        | 240 × contenido | Hasta 500px.                                     | Sin barra propia. |
+| Elementos, Dotaciones, Registro           | 240 × contenido | Pendiente: tamaños naturales (paso 5).           | Sí                |
+| Información, Reloj                        | 240 × contenido | Pendiente: tamaños naturales (paso 5).           | Sin barra propia. |
 | Coordenadas, Calendario                   | 240 × contenido | Sin autoajuste continuo.                         | Sin barra propia. |
 | Operativo                                 | 150 × contenido | Sin autoajuste continuo.                         | Sin barra propia. |
+| Cuaderno                                  | 240 × contenido | Sin autoajuste continuo.                         | Sí                |
 
 Crear, reabrir o expandir desde barra/icono recupera el tamaño de apertura. La altura por contenido incluye estructura, herramientas y datos presentes; vacío conserva estructura/herramientas. Es independiente del autoajuste continuo. Colapsar conserva ancho de apertura y altura de título; contraer usa 27 × 27px.
 
-El ajuste manual puede superar el ancho base y el máximo automático. Desactiva Autoajuste hasta reactivarlo. [Reloj](#reloj) adapta la altura a los cambios en el número de temporizadores también en modo manual. Al reducir, conserva acceso a herramientas y desplazamiento del contenido; Operativo puede bajar de su ancho de apertura hasta el mínimo medido. Al ampliar, listas, textos y superficies reciben espacio y los controles de una línea conservan su altura. El algoritmo de colocación y los mínimos técnicos están en [Arquitectura](architecture.md#ventanas-y-navegación).
+El ajuste manual puede superar el ancho base y el máximo automático. No hay Autoajuste continuo. [Reloj](#reloj) suma o resta a la ventana la altura exacta de cada temporizador que se crea o elimina. Al reducir, conserva acceso a herramientas y desplazamiento del contenido; Operativo puede bajar de su ancho de apertura hasta el mínimo medido. Al ampliar, listas, textos y superficies reciben espacio y los controles de una línea conservan su altura. El algoritmo de colocación y los mínimos técnicos están en [Arquitectura](architecture.md#ventanas-y-navegación).
 
 Recoger todos usa columnas contiguas, omitiendo módulos cerrados y columnas vacías, desde el origen y con el zoom actual. Una columna que no cabe a la derecha continúa debajo de la fila previa:
 
@@ -136,6 +137,7 @@ Orden lateral: General, Avisos, Pizarra, Mapa, Plano operativo, Informes, Calcul
 | General                   | Formatos y Limpieza más Restablecer los valores predeterminados. Limpieza mantiene el grupo vacío; la selección se realiza en su confirmación.                                                                                                                                                                           |
 | Formatos / Accesibilidad  | Tres Select en columna, con ancho estable según opciones. Los valores pertenecen a [Arquitectura](architecture.md#formatos-y-accesibilidad).                                                                                                                                                                             |
 | Zoom                      | Zoom inicial únicamente aquí y paso porcentual; inputs compactos para tres dígitos, flechas nativas y padding, independientes del ancho de etiqueta.                                                                                                                                                                     |
+| Secciones de módulo       | Primero «Zoom de la ventana»: campo de porcentaje y botón con slider; desactivado con el módulo cerrado. Coordenadas añade debajo sus filas.                                                                                                                                                                             |
 | Vistas                    | Grupo Vista inicial con casilla por módulo en orden lateral y Select de disposición con ancho por opción más larga. Grupo Disposiciones guardadas con Nombre/Vista guardada de igual ancho fijo estimado de 24ch, limitado al disponible; Guardar alineado con Nombre, Cargar/Eliminar con Vista guardada.               |
 | Iman                      | Casilla de activación inicial, distancia compacta de tres dígitos y casilla de alineación, en columna.                                                                                                                                                                                                                   |
 | Avisos                    | Visibilidad con selección única y aspecto de casilla; Registro separado igual que el padding izquierdo/inferior del grupo. Duración numérica, niveles con casillas y salto de línea; mensajes como casilla más texto completo de lectura multilínea. Los grupos parciales usan marca horizontal mediante `CheckboxMark`. |

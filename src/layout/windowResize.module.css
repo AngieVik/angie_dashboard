@@ -1,28 +1,32 @@
 @layer components {
   .base {
     position: absolute;
-    right: 0;
-    bottom: 0;
+    right: 1px;
+    bottom: 1px;
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    width: 24px;
-    min-width: 24px;
-    height: 24px;
-    min-height: 24px;
+    width: 10px;
+    min-width: 10px;
+    height: 10px;
+    min-height: 10px;
     padding: 0;
-    border: 1px solid transparent;
-    border-radius: var(--radius-control);
+    border: 0;
+    border-radius: 0;
+    opacity: .5;
     background: transparent;
     color: var(--color-text-secondary);
     box-shadow: none;
-    cursor: pointer;
+    cursor: nwse-resize;
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
   }
-  .base svg { width: 15px; height: 15px; pointer-events: none; }
+  .base svg { width: 10px; height: 10px; pointer-events: none; }
+  /* Invisible round grab area, 4px around the icon (8px on touch screens). */
+  .base::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; }
+  @media (pointer: coarse) { .base::before { inset: -8px; } }
   .base:hover:not(:disabled) { border-color: transparent; background: transparent; box-shadow: none; color: var(--color-text); }
 }
 

@@ -23,6 +23,7 @@ import { DashboardGrid } from '../layout/DashboardGrid'
 import type { OpenModule } from '../layout/DashboardGrid'
 import { MobileViewport } from '../layout/MobileViewport'
 import { findModulePlacement } from '../layout/findModulePlacement'
+import { ZoomFeedback } from '../layout/ZoomFeedback'
 import { getWorkspaceBounds } from '../layout/adaptiveLayout'
 import type { ModuleId, ModuleLayout } from '../layout/layoutTypes'
 import { clamp, fit, resizeViewport, zoomAt } from '../layout/viewportMath'
@@ -173,7 +174,6 @@ export function App() {
   const [magnet, setMagnet] = useState<boolean | null>(null)
   if (preferences.ready && magnet === null) setMagnet(preferences.settings.magnetByDefault)
   const [moduleRevisions, setModuleRevisions] = useState<Partial<Record<ModuleId, number>>>({})
-  const [sizePreservation, setSizePreservation] = useState<{ generation: number; revisions: Partial<Record<ModuleId, number>> }>({ generation: documentGeneration, revisions: {} })
   const [cleanupRequest, setCleanupRequest] = useState<CleanupRequest | null>(null)
   const cleanupTimerCount = useSyncExternalStore(timers.subscribe, () => timers.getSnapshot().timers.length)
   const cleanupPlan = useMemo(() => cleanupRequest?.generation === documentGeneration
@@ -358,12 +358,6 @@ export function App() {
       if (plan.runtime.has('board-image')) { boardImage.clear(); setSelectionReset(value => value + 1) }
       if (plan.runtime.has('coordinate-input')) rememberCoordinateInput('')
       if (plan.runtime.has('element-selection')) selectElement(null)
-      // Los datos compartidos también pueden modificar otras ventanas; desactiva el redimensionamiento automático hasta la siguiente interacción con el contenido.
-      setSizePreservation(previous => {
-        const revisions: Partial<Record<ModuleId, number>> = previous.generation === documentGeneration ? { ...previous.revisions } : {}
-        for (const id of new Set([...open.map(module => module.id), ...ids])) revisions[id] = (revisions[id] ?? 0) + 1
-        return { generation: documentGeneration, revisions }
-      })
       setModuleRevisions(previous => {
         const next = { ...previous }
         for (const id of ids) next[id] = (next[id] ?? 0) + 1
@@ -468,7 +462,7 @@ export function App() {
 
         <div data-slot="app-workspace-content" className={styles.content} inert={replacing}>
         <MobileViewport state={viewport.state} size={viewport.size} bounds={sceneBounds} headerHeight={36} onChange={state => setViewport(previous => ({ ...previous, state }))}>
-          <DashboardGrid onActions={registerModuleActions} revisions={moduleRevisions} locationHighlight={locationHighlight?.generation === documentGeneration ? locationHighlight : undefined} contentSizeRevisions={sizePreservation.generation === documentGeneration ? sizePreservation.revisions : undefined} viewOrigin={{ x: Math.max(0, -viewport.state.offsetX / viewport.state.scale), y: Math.max(0, -viewport.state.offsetY / viewport.state.scale) }} navigationKey={document.document.id} magnet={magnet ?? false}
+          <DashboardGrid onActions={registerModuleActions} revisions={moduleRevisions} locationHighlight={locationHighlight?.generation === documentGeneration ? locationHighlight : undefined} viewOrigin={{ x: Math.max(0, -viewport.state.offsetX / viewport.state.scale), y: Math.max(0, -viewport.state.offsetY / viewport.state.scale) }} navigationKey={document.document.id} magnet={magnet ?? false}
             magnetOptions={{ distance: preferences.settings.magnetDistance, alignEdges: preferences.settings.magnetAlignEdges }} generation={documentGeneration} modules={open} bounds={sceneBounds} visible={visibleBounds} layers={layers} scale={viewport.state.scale} active={active} onActive={activate} onClose={close} onLayout={saveLayout} onGrow={grow} onGrowEnd={endGrowth}
             onRetry={retryModule} renderModule={id => id === 'board' ? <BoardModule selectionReset={selectionReset} key={documentGeneration} store={store} imageSession={boardImage} imageInputRef={boardImageInput} selectedId={selectedId} onSelect={selectElement}
               onEditElement={elementId => {
@@ -507,6 +501,6 @@ export function App() {
         </MobileViewport>
         </div>
       </main>
-    </div><Toaster scale={viewport.state.scale} /></>
+    </div><Toaster /><ZoomFeedback scale={viewport.state.scale} /></>
   )
 }

@@ -2,7 +2,6 @@ import type { ViewportState } from './layoutTypes'
 import { VIEWPORT_ZOOM_MAX, VIEWPORT_ZOOM_MIN } from './viewportMath'
 
 interface NavigationState extends ViewportState {
-  autoResize?: boolean
   scrolls?: Record<string, { left: number; top: number }>
 }
 const navigation = new Map<string, NavigationState>()

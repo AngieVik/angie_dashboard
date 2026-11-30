@@ -160,7 +160,8 @@ export function PlanDrawing({ navigationKey, mode, color, width, fixed, strokes,
     }
     function lost(event: globalThis.PointerEvent) { if (gesture?.pointerId === event.pointerId) cancel() }
     function key(event: KeyboardEvent) { if (event.key === 'Escape') cancel() }
-    function wheel(event: WheelEvent) { event.preventDefault(); event.stopPropagation() }
+    // The drawing layer covers the map: the wheel always zooms the map underneath.
+    function wheel(event: WheelEvent) { event.preventDefault(); event.stopPropagation(); map!.getContainer().dispatchEvent(new WheelEvent('wheel', event)) }
     document.addEventListener('pointerdown', track, true)
     document.addEventListener('pointerup', release, true)
     document.addEventListener('pointercancel', release, true)

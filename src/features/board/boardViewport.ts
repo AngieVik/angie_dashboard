@@ -52,7 +52,8 @@ export function panBoard(view: BoardViewportState, dx: number, dy: number, _size
   return { ...view, offsetX: Math.max(-bounds.right * view.scale, Math.min(0, view.offsetX + dx)),
     offsetY: Math.max(-bounds.bottom * view.scale, Math.min(0, view.offsetY + dy)) }
 }
-export function zoomBoardAt(view: BoardViewportState, requestedScale: number, _point: Position, _size: Size, _bounds: BoardBounds): BoardViewportState {
+// `point` (canvas pixels) stays still while zooming.
+export function zoomBoardAt(view: BoardViewportState, requestedScale: number, point: Position, _size: Size, _bounds: BoardBounds): BoardViewportState {
   const scale = Number.isFinite(requestedScale) ? Math.max(.25, Math.min(2, requestedScale)) : view.scale, ratio = scale / view.scale
-  return { scale, offsetX: Math.min(0, view.offsetX * ratio), offsetY: Math.min(0, view.offsetY * ratio) }
+  return { scale, offsetX: Math.min(0, point.x - (point.x - view.offsetX) * ratio), offsetY: Math.min(0, point.y - (point.y - view.offsetY) * ratio) }
 }

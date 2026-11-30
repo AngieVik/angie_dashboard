@@ -489,6 +489,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "La configuración de coordenadas no es válida.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "La configuración de formatos no es válida.",
     "levels": [
       "error"

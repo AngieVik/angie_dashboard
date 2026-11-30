@@ -1,0 +1,10 @@
+Cuadrículas de hojas MTN50 y MTN25 (ediciones actuales, ETRS89)
+Productor: Instituto Geográfico Nacional (IGN).
+Licencia: CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/
+Atribución: Cuadrículas MTN50 y MTN25 CC-BY 4.0 ign.es
+Se usan en la barra inferior del módulo Coordenadas para indicar la hoja del punto (número y nombre).
+
+World Magnetic Model 2025 (WMM2025)
+Productores: NOAA National Centers for Environmental Information y British Geological Survey.
+Dominio público (obra del Gobierno de EE. UU.). Válido de 2025 a 2030.
+Se usa para calcular la declinación magnética sin conexión.

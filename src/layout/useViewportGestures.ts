@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, PointerEvent, RefObject, TouchEvent as ReactTouchEvent } from 'react'
 import type { Size, ViewportState } from './layoutTypes'
 import { pan, zoomAt } from './viewportMath'
+import { getSettingsStore } from '@/features/settings/settingsStore'
 import type { ModuleGesture, ModuleNavigation } from './ViewportContext'
 
 interface Point { x: number; y: number }
@@ -25,7 +26,7 @@ export function useViewportGestures(state: ViewportState, size: Size, bounds: Si
   const moduleNavigationsRef = useRef(new Map<HTMLElement, ModuleNavigation>())
   const initialNavigation = useRef<ModuleNavigation | null>(null)
   const gestureOwner = useRef<'main' | 'module' | 'cancel' | null>(null)
-  const moduleGesture = useRef<{ navigation: ModuleNavigation; scale: number; update: ModuleGesture | null } | null>(null)
+  const moduleGesture = useRef<{ navigation: ModuleNavigation; update: ModuleGesture | null } | null>(null)
   const blockedRef = useRef(false)
   const suppressClick = useRef(false)
   const nativeTouches = useRef<Touch[]>([])
@@ -86,7 +87,7 @@ export function useViewportGestures(state: ViewportState, size: Size, bounds: Si
       setBlocked(true)
       if (entering) {
         const navigation = initialNavigation.current
-        moduleGesture.current = navigation ? { navigation, scale: navigation.scale, update: navigation.beginGesture?.() ?? null } : null
+        moduleGesture.current = navigation ? { navigation, update: navigation.beginGesture?.() ?? null } : null
         gestureOwner.current = navigation ? 'module' : 'main'
       } else {
         gestureOwner.current = 'cancel'
@@ -136,10 +137,8 @@ export function useViewportGestures(state: ViewportState, size: Size, bounds: Si
       if (gestureOwner.current === 'module') {
         const owner = moduleGesture.current
         if (!owner || moduleNavigationsRef.current.get(owner.navigation.element) !== owner.navigation) { gestureOwner.current = 'cancel'; return }
-        // Two fingers still pan the module's content, without changing its window zoom.
-        const scale = owner.navigation.zoomByControlOnly ? owner.scale : owner.scale * next.distance / old.distance
-        if (!owner.navigation.zoomByControlOnly) owner.navigation.zoom(scale, { x: old.midpoint.x + origin.current.left, y: old.midpoint.y + origin.current.top })
-        owner.update?.(scale, translation)
+        // The window zoom never changes here; a module may use the pinch for its own content (Pizarra's canvas).
+        owner.update?.(next.distance / old.distance, translation)
         return
       }
       const settings = config.current
@@ -168,35 +167,37 @@ export function useViewportGestures(state: ViewportState, size: Size, bounds: Si
     function cancelPointer(pointerId: number) {
       node!.dispatchEvent(new window.PointerEvent('pointercancel', { bubbles: true, pointerId }))
     }
+    // Ctrl + wheel belongs to the browser's page zoom: no map, canvas or module may take it.
+    function zoomWheel(event: WheelEvent) { if (event.ctrlKey) event.stopPropagation() }
+    // Ctrl + / Ctrl − zoom the desktop by the configured step, instead of the browser page.
+    function zoomKey(event: KeyboardEvent) {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return
+      const zoomIn = event.key === '+' || event.key === '=' || event.code === 'NumpadAdd'
+      if (!zoomIn && event.key !== '-' && event.key !== '_' && event.code !== 'NumpadSubtract') return
+      event.preventDefault()
+      if (blockedRef.current || pointers.current.size) return
+      const settings = latest.current, step = getSettingsStore().getSnapshot().settings.zoomStep / 100
+      const percent = Math.round((current.current.scale + (zoomIn ? step : -step)) * 100) / 100
+      current.current = zoomAt(current.current, percent, { x: 0, y: 0 }, settings.size, settings.bounds)
+      settings.onChange(current.current)
+    }
     function wheel(event: WheelEvent) {
       if (event.target instanceof Element && event.target.closest('[data-map-surface]')) return
-      if (!event.ctrlKey) {
-        // Modules and the viewport scrollbars keep their native scrolling.
-        if (event.target instanceof Element && event.target.closest('[data-module],[data-slot="module-frame"],.viewport-scrollbar')) return
-        event.preventDefault(); event.stopPropagation()
-        if (blockedRef.current || pointers.current.size) return
-        const settings = latest.current
-        const unit = event.deltaMode === 1 ? 16 : 1
-        // Some browsers already convert Shift + wheel into deltaX.
-        const horizontal = event.shiftKey && event.deltaX === 0
-        const dx = (horizontal ? event.deltaY : event.deltaX) * (event.deltaMode === 2 ? settings.size.width : unit)
-        const dy = horizontal ? 0 : event.deltaY * (event.deltaMode === 2 ? settings.size.height : unit)
-        const next = pan(current.current, -dx, -dy, settings.size, settings.bounds)
-        if (next.offsetX !== current.current.offsetX || next.offsetY !== current.current.offsetY) {
-          current.current = next
-          settings.onChange(next)
-        }
-        return
-      }
+      // Modules and the viewport scrollbars keep their native scrolling.
+      if (event.target instanceof Element && event.target.closest('[data-module],[data-slot="module-frame"],.viewport-scrollbar')) return
       event.preventDefault(); event.stopPropagation()
-      if (blockedRef.current || pointers.current.size || !event.deltaY) return
+      if (blockedRef.current || pointers.current.size) return
       const settings = latest.current
-      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? settings.size.height : 1
-      const factor = Math.exp(-event.deltaY * unit * .002)
-      const navigation = findModuleNavigation(event.target, node, moduleNavigationsRef.current)
-      if (navigation) { if (!navigation.zoomByControlOnly) navigation.zoom(navigation.scale * factor, { x: event.clientX, y: event.clientY }); return }
-      current.current = zoomAt(current.current, current.current.scale * factor, { x: 0, y: 0 }, settings.size, settings.bounds)
-      settings.onChange(current.current)
+      const unit = event.deltaMode === 1 ? 16 : 1
+      // Some browsers already convert Shift + wheel into deltaX.
+      const horizontal = event.shiftKey && event.deltaX === 0
+      const dx = (horizontal ? event.deltaY : event.deltaX) * (event.deltaMode === 2 ? settings.size.width : unit)
+      const dy = horizontal ? 0 : event.deltaY * (event.deltaMode === 2 ? settings.size.height : unit)
+      const next = pan(current.current, -dx, -dy, settings.size, settings.bounds)
+      if (next.offsetX !== current.current.offsetX || next.offsetY !== current.current.offsetY) {
+        current.current = next
+        settings.onChange(next)
+      }
     }
     function blur() { for (const pointerId of pointers.current.keys()) cancelPointer(pointerId) }
     function releaseOutside(event: globalThis.PointerEvent) {
@@ -212,12 +213,16 @@ export function useViewportGestures(state: ViewportState, size: Size, bounds: Si
       const released = active ? !(event.buttons & (active.button === 1 ? 4 : 1)) : event.buttons === 0
       if (event.pointerType === 'mouse' && released && pointers.current.has(event.pointerId)) cancelPointer(event.pointerId)
     }
+    node.ownerDocument.addEventListener('wheel', zoomWheel, { capture: true, passive: true })
+    node.ownerDocument.addEventListener('keydown', zoomKey)
     node.addEventListener('wheel', wheel, { capture: true, passive: false })
     window.addEventListener('blur', blur)
     node.ownerDocument.addEventListener('pointermove', release, true)
     node.ownerDocument.addEventListener('pointerup', releaseOutside, true)
     node.ownerDocument.addEventListener('pointercancel', releaseOutside, true)
     return () => {
+      node.ownerDocument.removeEventListener('wheel', zoomWheel, true)
+      node.ownerDocument.removeEventListener('keydown', zoomKey)
       node.removeEventListener('wheel', wheel, true)
       window.removeEventListener('blur', blur)
       node.ownerDocument.removeEventListener('pointermove', release, true)

@@ -15,4 +15,6 @@
     font-size: var(--control-font-size-base);
     line-height: 1.4;
   }
+  /* Slider popovers: a light panel that only frames the value and the slider. */
+  .compact { width: 160px; padding: 2px 6px; box-shadow: none; }
 }

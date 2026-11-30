@@ -23,7 +23,6 @@
 
   :global(.module-frame)[data-fitting] .base :global(.notebook-list) { flex: none; height: auto; min-height: 0; overflow: visible; }
   :global(.module-scaled-content)[data-measuring="true"] .base :global(.notebook-list) { height: auto; min-height: 0; }
-  :global(.module-frame)[data-auto-height="true"] .base :global(.notebook-list) { overflow-y: visible; }
 }
 
 /* Preserve scrollbar precedence while the shared window rules remain unlayered. */

@@ -163,7 +163,7 @@ export function MapModule({ navigationKey, store, overlay, srcPanel, column, too
   const relinkTarget = useRef<string | null>(null)
   const touches = useRef(new Set<number>()), cancelledTouch = useRef(false), suppressSelection = useRef(false)
   const { blocked, blockedRef } = useViewportInteraction()
-  const { fitContentRef, statusSlot } = useModuleZoom()
+  const { scale: moduleZoom, fitContentRef, statusSlot } = useModuleZoom()
   const [input, setInput] = useState('')
   const [error, setError] = useValidationNotice(null, documentGeneration, null)
   const [busy, setBusy] = useState(false)
@@ -576,11 +576,12 @@ export function MapModule({ navigationKey, store, overlay, srcPanel, column, too
   useLayoutEffect(() => {
     const map = mapRef.current
     if (!map) return
-    const control = L.control.scale({ metric: formats.units === 'metric', imperial: formats.units === 'imperial' }).addTo(map)
+    // The bar grows with the window zoom (Leaflet's default 100 px) and still measures a round distance.
+    const control = L.control.scale({ maxWidth: Math.round(100 * moduleZoom), metric: formats.units === 'metric', imperial: formats.units === 'imperial' }).addTo(map)
     // Leaflet keeps updating the scale; it is shown under the zoom buttons.
     scaleHost.current?.append(control.getContainer()!)
     return () => { control.remove() }
-  }, [formats.units, navigationKey, documentGeneration])
+  }, [formats.units, navigationKey, documentGeneration, moduleZoom])
 
   const reportTiles = useCallback((role: StackRole) => (failing: boolean) =>
     setTileErrors(current => current[role] === failing ? current : { ...current, [role]: failing }), [])

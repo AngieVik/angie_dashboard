@@ -14,6 +14,8 @@ import { AccessibilitySettings } from './AccessibilitySettings'
 import { NoticeSettings } from './NoticeSettings'
 import { InitialViewSettings } from './InitialViewSettings'
 import { ZoomSettings } from './ZoomSettings'
+import { CoordinateSettings } from './CoordinateSettings'
+import { ModuleZoomSetting } from './ModuleZoomSetting'
 import { SavedViewsSettings } from './SavedViewsSettings'
 import type { DesktopViewsController } from './savedDesktopViews'
 import { SETTINGS_MODULE_IDS } from './settingsModuleOrder'
@@ -144,6 +146,11 @@ export function SettingsDialog({ initialSection = 'general', onClose, onCloseFoc
             <GeneralSettings store={store} onReset={resetDefaults} />
             {snapshot.error && <Button disabled={snapshot.loading || snapshot.saving} onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" />Recargar configuración</Button>}
           </section>
+          {SETTINGS_MODULE_IDS.map(id => <section key={id} className={styles.panel} hidden={section !== id} aria-label={MODULE_REGISTRY[id].name}>
+            <ModuleZoomSetting id={id} />
+            {id === 'coordinates' && <CoordinateSettings store={store} />}
+            {id === 'coordinates' && snapshot.error && <Button disabled={snapshot.loading || snapshot.saving} onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" />Recargar configuración</Button>}
+          </section>)}
           <section className={styles.panel} hidden={section !== 'magnet'} aria-label="Iman">
             <MagnetSettings store={store} />
             {snapshot.error && <Button disabled={snapshot.loading || snapshot.saving} onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" />Recargar configuración</Button>}

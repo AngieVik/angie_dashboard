@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import type { PointerEvent, RefObject } from 'react'
 import type { Position } from '../../domain/document/types'
 import type { Size } from '../../layout/layoutTypes'
@@ -28,9 +28,9 @@ export function useBoardViewportGestures(view: BoardViewportState, size: Size, b
       const initial = current.current, config = settings.current
       // Each update uses the same view and screen-to-canvas ratio, even when
       // the two pointer events arrive separately or the zoom hits a limit.
-      return (scale: number, translation: Position) => {
+      return (ratio: number, translation: Position) => {
         if (surfaceRef.current !== node) return
-        const zoomed = zoomBoardAt(initial, scale, { x: 0, y: 0 }, config.size, config.bounds)
+        const zoomed = zoomBoardAt(initial, initial.scale * ratio, { x: 0, y: 0 }, config.size, config.bounds)
         apply(panBoard(zoomed, translation.x * config.size.width / rect.width,
           translation.y * config.size.height / rect.height, config.size, config.bounds))
       }
@@ -38,7 +38,30 @@ export function useBoardViewportGestures(view: BoardViewportState, size: Size, b
     beginGestureRef.current = begin
     return () => { if (beginGestureRef.current === begin) beginGestureRef.current = null }
   }, [beginGestureRef, surfaceRef, apply])
-  return {
+  // Canvas zoom: factor around a screen point, or around the visible centre.
+  const zoomBy = useCallback((factor: number, client?: Position) => {
+    const node = surfaceRef.current, config = settings.current
+    if (!node || blockedRef.current) return
+    const rect = node.getBoundingClientRect()
+    const point = pixel(client ?? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 })
+    apply(zoomBoardAt(current.current, current.current.scale * factor, point, config.size, config.bounds))
+  }, [surfaceRef, blockedRef, pixel, apply])
+  useEffect(() => {
+    const node = surfaceRef.current
+    if (!node) return
+    // The wheel zooms the canvas (Ctrl + wheel stays with the desktop zoom).
+    function wheel(event: WheelEvent) {
+      if (event.ctrlKey || !event.deltaY) return
+      const text = event.target instanceof Element ? event.target.closest('textarea') : null
+      if (text && text.scrollHeight > text.clientHeight) return
+      event.preventDefault(); event.stopPropagation()
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? node!.clientHeight : 1
+      zoomBy(Math.exp(-event.deltaY * unit * .002), { x: event.clientX, y: event.clientY })
+    }
+    node.addEventListener('wheel', wheel, { passive: false })
+    return () => node.removeEventListener('wheel', wheel)
+  }, [surfaceRef, zoomBy])
+  const handlers = {
     onPointerDownCapture: (event: PointerEvent<HTMLDivElement>) => {
       suppressClick.current = false
       if (blockedRef.current || (event.button !== 1 && (!allowDrag || event.button !== 0))) return
@@ -70,4 +93,5 @@ export function useBoardViewportGestures(view: BoardViewportState, size: Size, b
       if (suppressClick.current && event.detail !== 0) { event.preventDefault(); event.stopPropagation() }
     },
   }
+  return { handlers, zoomBy }
 }

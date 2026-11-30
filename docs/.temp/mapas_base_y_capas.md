@@ -46,3 +46,8 @@
 - Espacios naturales protegidos
 - Montes públicos
 - Nombres geográficos
+
+
+**Ortofotos históricas** borrar
+**OpenFreeMap Dark** en la app se llama Noche IGN
+**Híbrido IGN** es el topografico¿

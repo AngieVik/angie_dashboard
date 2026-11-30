@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { GitCommitHorizontal, GitCommitVertical } from 'lucide-react'
+import { GitCommitHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Slider } from '@/components/ui/slider'
@@ -10,8 +10,10 @@ import labelStyles from './controlValueLabel.module.css'
 import { VIEWPORT_ZOOM_MAX, VIEWPORT_ZOOM_MIN, ZOOM_STEP_DEFAULT } from './viewportMath'
 import { useSettings } from '@/features/settings/useSettings'
 
-export function ZoomControl({ scale, onChange, label, disabled = false, side = 'bottom' }: {
-  scale: number; onChange: (scale: number) => void; label: string; disabled?: boolean; side?: 'bottom' | 'right'
+export function ZoomControl({ scale, onChange, label, disabled = false, showValue = true }: {
+  scale: number; onChange: (scale: number) => void; label: string; disabled?: boolean
+  /** false leaves only the button that opens the slider (app header). */
+  showValue?: boolean
 }) {
   const inputId = useId()
   const { settings } = useSettings()
@@ -34,7 +36,6 @@ export function ZoomControl({ scale, onChange, label, disabled = false, side = '
     node.addEventListener('beforeinput', prepare)
     return () => node.removeEventListener('beforeinput', prepare)
   }, [])
-  const Icon = side === 'right' ? GitCommitHorizontal : GitCommitVertical
   useEffect(() => {
     if (!open) return
     function check() {
@@ -75,11 +76,11 @@ export function ZoomControl({ scale, onChange, label, disabled = false, side = '
       }} /><span aria-hidden="true">%</span>
   </>
   return <div data-slot="zoom-control" className={`${styles.base} technical-data`}>
-    {side !== 'right' && percentage}
+    {showValue && percentage}
     <Popover open={open && !disabled} onOpenChange={setOpen}>
       <PopoverTrigger asChild><Button ref={trigger} className={controlStyles.base} disabled={disabled}
-        aria-label={`Abrir deslizador: ${label}`}><Icon aria-hidden="true" /></Button></PopoverTrigger>
-      <PopoverContent side={side} aria-label={label}
+        aria-label={`Abrir deslizador: ${label}`}><GitCommitHorizontal aria-hidden="true" /></Button></PopoverTrigger>
+      <PopoverContent compact side="bottom" aria-label={label}
         onPointerDownCapture={() => { sliderPointer.current = true }}
         onPointerUpCapture={() => { sliderPointer.current = false }}
         onPointerCancelCapture={() => { sliderPointer.current = false }}
@@ -92,6 +93,5 @@ export function ZoomControl({ scale, onChange, label, disabled = false, side = '
         }} />
       </PopoverContent>
     </Popover>
-    {side === 'right' && percentage}
   </div>
 }

@@ -11,12 +11,15 @@ import { useValidationNotice } from '@/hooks/useValidationNotice'
 import { useViewportInteraction } from '../../layout/ViewportContext'
 import { copyText } from '../../platform/clipboard'
 import { COORDINATE_INPUT_LENGTH_ERROR, MAX_COORDINATE_INPUT_LENGTH, parseCoordinate } from './parseCoordinate'
-import { convertCoordinate, toGeographic } from './convertCoordinate'
+import { convertCoordinate, loadEd50Grids, toGeographic } from './convertCoordinate'
 import { createGoogleMapsLink } from './googleMapsLink'
 import { createOsmAndLink } from './osmandLink'
 import { createPlusCode } from './plusCode'
 import type { GeographicCoordinate } from './coordinateTypes'
 import styles from './coordinates.module.css'
+import { useSettings } from '../settings/useSettings'
+import { useModuleZoom } from '../../layout/ModuleZoomContext'
+import { CoordinatesStatus } from './CoordinatesStatus'
 
 export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputChange, radar }: { generation?: number; selectedCoordinate?: GeographicCoordinate; onInputChange?: (input: string, point: GeographicCoordinate | null) => void; radar: RadarControl }) {
   const id = useId(), revision = useRef(0)
@@ -39,6 +42,25 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
   } else if (entry.selection !== selectedCoordinate || entry.automatic !== automatic) {
     setEntry({ ...entry, selection: selectedCoordinate, automatic, input: automatic && selectedCoordinate ? selectedInput : input })
     if (automatic && selectedCoordinate) setError(null)
+  }
+  // UTM ED50 row: typed there, converted into the main field. It shows its text only while the main field still holds what it produced.
+  const { settings } = useSettings()
+  const { statusSlot } = useModuleZoom()
+  const [ed50, setEd50] = useState({ text: '', base: '' })
+  useEffect(() => { void loadEd50Grids() }, [])
+  const ed50Text = ed50.base === input ? ed50.text : ''
+  function enterEd50(text: string) {
+    if (blockedRef.current) return
+    const parsed = parseCoordinate(text)
+    let next = input
+    if (parsed.ok && parsed.coordinate.format === 'UTM') {
+      try {
+        const point = toGeographic(parsed.coordinate, 'ED50')
+        next = `${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}`
+      } catch { /* Not a valid UTM yet: keep the main field as it is. */ }
+    }
+    if (next !== input) { revision.current++; setInput(next) }
+    setEd50({ text, base: next })
   }
   const result = useMemo(() => {
     const parsed = parseCoordinate(input)
@@ -155,10 +177,14 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
     const conversion = result?.conversions.find(item => item.format === format)
     return { format, value: conversion?.ok ? conversion.text : null }
   })
+  rows.splice(rows.findIndex(row => row.format === 'UTM') + 1, 0, { format: 'UTM ED50', value: null })
   rows.push({ format: 'Plus Code', value: result?.plusCode ?? null, url: result ? `https://plus.codes/${result.plusCode}` : undefined },
     { format: 'Maps', value: result?.link ?? null, url: result?.link, preview: 'www.google.com/maps/...' },
     { format: 'OsmAnd', value: result?.osmandLink ?? null, url: result?.osmandLink, preview: 'osmand.net/map/...' })
+  // Order and visibility chosen in Configuración › Coordenadas.
+  const shown = settings.coordinates.rows.filter(row => row.visible).flatMap(({ id }) => rows.filter(row => row.format === id))
   return <div data-slot="coordinates-module" className={`${styles.base} coordinates-module`}>
+    <CoordinatesStatus slot={statusSlot} point={result?.coordinate ?? null} />
     <form onSubmit={event => { event.preventDefault(); convert() }}>
       <InputGroup>
         <Input id={id + '-input'} aria-label="Coordenadas" className="technical-data" value={input} disabled={blocked}
@@ -176,7 +202,14 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
 
     </form>
     <dl className="coordinates-results">
-      {rows.map(row => {
+      {shown.map(row => {
+        if (row.format === 'UTM ED50') return <div key={row.format}>
+          <dt><label htmlFor={id + '-ed50'}>{row.format}</label></dt>
+          <dd className="technical-data">
+            <input id={id + '-ed50'} className="coordinates-ed50" value={ed50Text} placeholder="—" disabled={blocked}
+              maxLength={MAX_COORDINATE_INPUT_LENGTH} spellCheck={false} autoComplete="off" onChange={event => enterEd50(event.target.value)} />
+          </dd>
+        </div>
         const available = row.value !== null
         return <div key={row.format} role={available ? 'button' : undefined}
           tabIndex={available && !blocked ? 0 : undefined} aria-label={available ? 'Copiar ' + row.format : undefined}

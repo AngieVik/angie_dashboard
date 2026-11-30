@@ -43,14 +43,18 @@ export function snapModulePosition(layout: ModuleLayout, others: readonly Module
   return layout
 }
 
-export function snapModuleSize(layout: ModuleLayout, others: readonly ModuleLayout[], scale: number, options: Readonly<MagnetOptions> = DEFAULT_MAGNET_OPTIONS): ModuleLayout {
+/** `fromLeft`: the left edge moves (bottom-left handle) and the right edge stays. */
+export function snapModuleSize(layout: ModuleLayout, others: readonly ModuleLayout[], scale: number, options: Readonly<MagnetOptions> = DEFAULT_MAGNET_OPTIONS, fromLeft = false): ModuleLayout {
   const threshold = options.distance / scale
   const horizontal = others.flatMap(other => options.alignEdges ? [other.x, other.x + other.width / 2, other.x + other.width] : [other.x + other.width / 2])
   const vertical = others.flatMap(other => options.alignEdges ? [other.y, other.y + other.height / 2, other.y + other.height] : [other.y + other.height / 2])
   const nearest = (edge: number, origin: number, candidates: number[]) => candidates
     .filter(value => value > origin && Math.abs(value - edge) <= threshold)
     .sort((a, b) => Math.abs(a - edge) - Math.abs(b - edge))[0] ?? edge
+  const right = layout.x + layout.width
+  const left = horizontal.filter(value => value < right && Math.abs(value - layout.x) <= threshold)
+    .sort((a, b) => Math.abs(a - layout.x) - Math.abs(b - layout.x))[0] ?? layout.x
   return { ...layout,
-    width: nearest(layout.x + layout.width, layout.x, horizontal) - layout.x,
+    width: fromLeft ? right - left : nearest(right, layout.x, horizontal) - layout.x,
     height: nearest(layout.y + layout.height, layout.y, vertical) - layout.y }
 }

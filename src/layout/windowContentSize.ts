@@ -95,7 +95,7 @@ export function measureModuleBaseSize(frame: HTMLElement | null, id: ModuleId): 
     clock?.setAttribute('data-sizing', 'true')
     const style = getComputedStyle(frame)
     const chrome = (frame.querySelector<HTMLElement>('.module-header')?.offsetHeight ?? 27)
-      + (controls?.offsetHeight ?? 25) + (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.borderBottomWidth) || 0)
+      + (controls?.offsetHeight ?? 0) + (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.borderBottomWidth) || 0)
     return { width: size.width, height: Math.min(contentHeightLimit(body, moduleAutoHeightLimit(id)), Math.max(size.height, Math.ceil(timeline.contentHeight() + chrome))) }
   } finally {
     frame.style.width = width; frame.style.height = height
@@ -145,7 +145,7 @@ export function constrainWindowContentSize(frame: HTMLElement | null | undefined
     w = Math.max(w, Math.ceil(Math.max(content.scrollWidth + scrollbarWidth, headerWidth) + 2))
     content.setAttribute('data-measuring', 'true'); content.style.width = Math.max(0, w - 2 - scrollbarWidth) + 'px'
     const chrome = (header?.offsetHeight ?? 27)
-      + (frame.querySelector<HTMLElement>('.module-controls')?.offsetHeight ?? 25) + 2
+      + (frame.querySelector<HTMLElement>('.module-controls')?.offsetHeight ?? 0) + 2
     calendar?.update({ width: w, height: h })
     let minimumHeight = timeline.contentHeight()
     // Forms and the calendar can scroll; their first control block defines the minimum viewport.

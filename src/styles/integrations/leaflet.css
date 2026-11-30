@@ -32,9 +32,9 @@
   .map-attribution-full { max-width: 280px; margin: 0; color: var(--color-text); font-size: var(--font-size-technical); overflow-wrap: anywhere; }
   .map-canvas.leaflet-container .leaflet-control-attribution a:is(:hover, :focus-visible) { color: var(--color-accent-red); }
   /* Zoom level and scale sit in the floating column with the zoom buttons. */
-  .map-zoom .map-zoom-level { display: grid; place-items: center; box-sizing: border-box; width: 25px; height: 25px; border: 0; background: var(--surface-map-control); color: var(--color-text); font: var(--font-size-technical-base) / 1 var(--font-interface); font-variant-numeric: tabular-nums; }
+  .map-zoom .map-zoom-level { display: grid; place-items: center; box-sizing: border-box; width: var(--control-height); height: var(--control-height); border: 0; background: var(--surface-map-control); color: var(--color-text); font: var(--font-size-technical) / 1 var(--font-interface); font-variant-numeric: tabular-nums; }
   .map-zoom .leaflet-control-scale { margin: 0; float: none; }
-  .map-zoom .leaflet-control-scale-line { background: var(--surface-map-scale); border-color: var(--color-text-secondary); color: var(--color-text); text-shadow: none; }
+  .map-zoom .leaflet-control-scale-line { padding: calc(2px * var(--module-zoom, 1)) calc(5px * var(--module-zoom, 1)) calc(1px * var(--module-zoom, 1)); font-size: var(--font-size-technical); background: var(--surface-map-scale); border-color: var(--color-text-secondary); color: var(--color-text); text-shadow: none; }
 
   .map-canvas.leaflet-container .map-selection-pin { background: transparent; border: 0; cursor: pointer; filter: var(--filter-map-selection-pin); }
   .map-canvas.leaflet-container .map-selection-pin svg { display: block; width: 100%; height: 100%; }

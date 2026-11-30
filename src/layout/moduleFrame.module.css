@@ -4,7 +4,8 @@
     flex: 0 0 var(--control-height-base);
     align-items: center;
     gap: var(--control-gap);
-    padding: 0 54px 0 2px;
+    /* Room for both resize handles. */
+    padding: 0 10px;
     overflow: hidden;
     background: var(--color-module);
     scrollbar-width: thin;
@@ -12,9 +13,6 @@
   }
   :where(.base) :global(.module-status) { display: flex; flex: 1 1 0; align-items: center; min-width: 0; height: 100%; gap: var(--control-gap); overflow: hidden; }
   :where(.base) :global(.module-status):empty { display: none; }
-  :where(.base) :global(.module-auto-resize) { position: absolute; right: 27px; bottom: 0; }
-  :where(.base) :global(.module-controls)[data-auto-resize-supported="false"] { padding-right: 27px; }
-  :where(.base) :global(.module-controls)[data-zoom-hidden="true"] [data-slot="zoom-control"] { visibility: hidden; }
   :where(.base) :global(.module-scaled-content) {
     container-type: inline-size;
     width: 100%;
@@ -22,6 +20,9 @@
     min-width: 0;
     min-height: 0;
     font-size: var(--font-size-body);
+  }
+  /* Zoomed sizes; Pizarra applies them only to its toolbar (module-zoom-scope). */
+  :where(.base) :is(:global(.module-scaled-content), :global(.module-zoom-scope)) {
     --control-height: calc(var(--control-height-base) * var(--module-zoom, 1));
     --field-height: var(--control-height);
     --icon-size: calc(var(--icon-size-base) * var(--module-zoom, 1));
@@ -134,7 +135,7 @@
 :global(.app-shell) .base ::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .base[data-collapsed="true"]:not([data-fitting]) :global(.module-header) { flex-basis: 25px; border-bottom: 0; }
 .base[data-icon-only="true"]:not([data-fitting]) :global(.module-header) > :not(:global(.module-icon)) { display: none; }
-:where(.base) :global(.module-scaled-content)[data-kind="module"] :global(.lucide) { flex-shrink: 0; width: calc(var(--icon-size-base) * var(--module-zoom)); height: calc(var(--icon-size-base) * var(--module-zoom)); }
+:where(.base) :is(:global(.module-scaled-content)[data-kind="module"], :global(.module-zoom-scope)) :global(.lucide) { flex-shrink: 0; width: calc(var(--icon-size-base) * var(--module-zoom)); height: calc(var(--icon-size-base) * var(--module-zoom)); }
 :where(.base) :global(.module-scaled-content)[data-measuring="minimum-width"] { width: min-content !important; container-type: normal; }
 :where(.base) :global(.module-scaled-content)[data-measuring="true"] { height: auto; min-height: 0; }
 :where(.base) :global(.module-scaled-content)[data-measuring="true"] > * { height: auto; min-height: 0; }
@@ -148,7 +149,5 @@
 .base[data-fitting][data-icon-only="true"] :global(.module-header) h2 { display: block; }
 .base[data-fitting][data-icon-only="true"] :global(.module-header) :is(:global(.module-fit), :global(.module-close)) { display: grid; }
 
-/* Labels and automatic height retain their precedence within the window. */
+/* Labels retain their precedence within the window. */
 :global(.logical-workspace) .base :global(.module-content) label { font-size: var(--field-font-size); }
-.base[data-auto-height="true"] :global(.module-scaled-content):not(:has(> :is(:global(.timeline-module), :global(.information-module)))),
-.base[data-auto-height="true"] :global(.module-scaled-content) > :not(:global(.timeline-module), :global(.information-module)) { height: auto; min-height: 0; }

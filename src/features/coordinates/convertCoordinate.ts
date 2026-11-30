@@ -1,14 +1,48 @@
 import proj4 from 'proj4'
 import type { Coordinate, CoordinateFormat, FormattedCoordinate, GeographicCoordinate } from './coordinateTypes'
 import { UTM_BANDS } from './coordinateTypes'
+import penrUrl from './grids/PENR2009.gsb?url'
+import balrUrl from './grids/BALR2009.gsb?url'
 
-function projection(zone: number, band: string) {
-  // S is a latitude band, not the southern-hemisphere flag.
-  const south = UTM_BANDS.indexOf(band) < UTM_BANDS.indexOf('N')
-  return `+proj=utm +zone=${zone}${south ? ' +south' : ''} +datum=WGS84 +units=m +no_defs`
+/** UTM datum: WGS84 (also valid for ETRS89 at map scale) or the old Spanish ED50. */
+export type UtmDatum = 'WGS84' | 'ED50'
+// ED50 → ETRS89: official IGN NTv2 grids (PENR2009 peninsula, BALR2009 Balearic Islands; CC BY 4.0 ign.es),
+// or, outside them or before they load, the EPSG 3-parameter shift (EPSG:1133, a few metres).
+const ED50_GRIDS = '+ellps=intl +nadgrids=@PENR2009,@BALR2009'
+const DATUMS: Record<UtmDatum, string> = { WGS84: '+datum=WGS84', ED50: '+ellps=intl +towgs84=-87,-98,-121,0,0,0,0' }
+let gridsReady = false, gridsLoading: Promise<boolean> | null = null
+
+/** Loads the ED50 grids once (precached for offline use). Resolves false if they could not be read. */
+export function loadEd50Grids(): Promise<boolean> {
+  gridsLoading ??= Promise.all([penrUrl, balrUrl].map(async url => {
+    const response = await fetch(url)
+    if (!response.ok) throw new Error(url)
+    return response.arrayBuffer()
+  })).then(([peninsula, balearic]) => {
+    proj4.nadgrid('PENR2009', peninsula!); proj4.nadgrid('BALR2009', balearic!)
+    gridsReady = true
+    return true
+  }).catch(() => { gridsLoading = null; return false })
+  return gridsLoading
 }
 
-export function toGeographic(coordinate: Coordinate): GeographicCoordinate {
+function projection(zone: number, band: string, datum: UtmDatum | 'grids' = 'WGS84') {
+  // S is a latitude band, not the southern-hemisphere flag.
+  const south = UTM_BANDS.indexOf(band) < UTM_BANDS.indexOf('N')
+  return `+proj=utm +zone=${zone}${south ? ' +south' : ''} ${datum === 'grids' ? ED50_GRIDS : DATUMS[datum]} +units=m +no_defs`
+}
+
+function inverseUtm(zone: number, band: string, datum: UtmDatum, point: [number, number]) {
+  if (datum === 'ED50' && gridsReady) {
+    try {
+      const result = proj4(projection(zone, band, 'grids'), 'EPSG:4326', point)
+      if (result.every(Number.isFinite)) return result
+    } catch { /* Outside both grids (e.g. Canary Islands): 3-parameter shift below. */ }
+  }
+  return proj4(projection(zone, band, datum), 'EPSG:4326', point)
+}
+
+export function toGeographic(coordinate: Coordinate, datum: UtmDatum = 'WGS84'): GeographicCoordinate {
   let latitude: number, longitude: number
   if (coordinate.format === 'UTM') {
     const { zone, band, easting, northing } = coordinate
@@ -17,7 +51,7 @@ export function toGeographic(coordinate: Coordinate): GeographicCoordinate {
     if (band.length !== 1 || index < 0) throw new Error('Banda UTM: usa C–X, excepto I y O.')
     if (!Number.isFinite(easting) || easting < 100000 || easting > 900000) throw new Error('Este UTM: debe estar entre 100000 y 900000 m.')
     if (!Number.isFinite(northing) || northing < 0 || northing > 10000000) throw new Error('Norte UTM: debe estar entre 0 y 10000000 m.')
-    const point = proj4(projection(zone, band), 'EPSG:4326', [easting, northing])
+    const point = inverseUtm(zone, band, datum, [easting, northing])
     longitude = point[0]!
     latitude = point[1]!
     const lower = -80 + index * 8, upper = band === 'X' ? 84 : lower + 8
@@ -49,7 +83,7 @@ function angular(value: number, latitude: boolean, format: 'DMS' | 'DMM') {
   return `${degrees}°${String(minutes).padStart(2, '0')}'${seconds.toFixed(1).padStart(4, '0')}"${hemisphere}`
 }
 
-function geographicZone(latitude: number, longitude: number) {
+export function geographicZone(latitude: number, longitude: number) {
   let zone = Math.min(60, Math.floor((longitude + 180) / 6) + 1)
   // Standard UTM exceptions in Norway and Svalbard.
   if (latitude >= 56 && latitude < 64 && longitude >= 3 && longitude < 12) zone = 32
