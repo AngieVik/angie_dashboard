@@ -3,13 +3,13 @@ import { createContext, useContext, useLayoutEffect, useRef } from 'react'
 export type ContentSizeRequest = 'minimum' | 'items' | { editorOpen: boolean } | { timerHeightDelta: number } | { agendaDelta: { width: number; height: number } }
 export const ModuleSizeContext = createContext<(request: ContentSizeRequest) => void>(() => {})
 
-/** Asks the window to follow its natural height when the number of listed items changes. */
-export function useItemCountSpace(count: number) {
+/** Asks the window to follow its natural height when the listed content changes (items, expanded card). */
+export function useContentSpace(key: string | number) {
   const requestSpace = useContext(ModuleSizeContext)
-  const previous = useRef(count)
+  const previous = useRef(key)
   useLayoutEffect(() => {
-    if (previous.current === count) return
-    previous.current = count
+    if (previous.current === key) return
+    previous.current = key
     requestSpace('items')
-  }, [count, requestSpace])
+  }, [key, requestSpace])
 }

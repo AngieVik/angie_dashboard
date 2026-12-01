@@ -34,8 +34,10 @@
     --font-size-technical: calc(var(--font-size-technical-base) * var(--module-zoom, 1));
     --text-container-height: calc(var(--text-container-height-base) * var(--module-zoom, 1));
     --toolbar-height: calc(var(--toolbar-height-base) * var(--module-zoom, 1));
-    /* Elementos, Dotaciones e Información: 40px of content plus a 1px border on each side. */
-    --pin-card-height: calc(max(var(--pin-thumbnail-height-base) * var(--module-zoom, 1), 15px * var(--module-zoom, 1) + var(--control-height)) + 2px);
+    /* Elementos, Dotaciones e Información: 40px cards, 1px border included. */
+    --pin-card-height: max(var(--pin-thumbnail-height-base) * var(--module-zoom, 1), 13px * var(--module-zoom, 1) + var(--control-height));
+    /* 240px window minus its 2px border, the 8px scrollbar reserve and the 2×2px list padding. */
+    --pin-card-width: calc(226px * var(--module-zoom, 1));
     /* Keep the existing 1px separator inside the scaled toolbar and its controls. */
     --toolbar-padding-block: max(0px, calc((var(--toolbar-height) - var(--control-height) - 1px) / 2));
     --toolbar-padding-inline: calc(var(--toolbar-padding-inline-base) * var(--module-zoom, 1));
@@ -139,12 +141,14 @@
 .base[data-icon-only="true"]:not([data-fitting]) :global(.module-header) > :not(:global(.module-icon)) { display: none; }
 :where(.base) :is(:global(.module-scaled-content)[data-kind="module"], :global(.module-zoom-scope)) :global(.lucide) { flex-shrink: 0; width: calc(var(--icon-size-base) * var(--module-zoom)); height: calc(var(--icon-size-base) * var(--module-zoom)); }
 :where(.base) :global(.module-scaled-content)[data-measuring="minimum-width"] { width: min-content !important; container-type: normal; }
+/* Generated lists do not set the minimum width: they scroll sideways instead. */
+:where(.base) :global(.module-scaled-content)[data-measuring="minimum-width"] :is(:global(.elements-list), :global(.information-module), :global(.timeline-entries), :global(.timer-list)) { contain: inline-size; }
 :where(.base) :global(.module-scaled-content)[data-measuring="true"] { height: auto; min-height: 0; }
 :where(.base) :global(.module-scaled-content)[data-measuring="true"] > * { height: auto; min-height: 0; }
 :global(.app-shell) .base[data-scroll-side] :global(.module-content) { overflow-y: auto; scrollbar-width: thin; }
-:global(.app-shell) .base[data-scroll-side] :global(.module-content)::-webkit-scrollbar { display: block; width: 8px; height: 0; }
+:global(.app-shell) .base[data-scroll-side] :global(.module-content)::-webkit-scrollbar { display: block; width: 8px; height: 8px; }
 :global(.app-shell) .base :global(.elements-list) { scrollbar-width: thin; }
-:global(.app-shell) .base :global(.elements-list)::-webkit-scrollbar { display: block; width: 8px; height: 0; }
+:global(.app-shell) .base :global(.elements-list)::-webkit-scrollbar { display: block; width: 8px; height: 8px; }
 .base[data-fitting] { height: auto; }
 .base[data-fitting] :global(.module-content) { flex: none; height: auto; overflow: visible; }
 .base[data-fitting][data-icon-only="true"] :global(.module-header) { padding: 0; gap: 0; }

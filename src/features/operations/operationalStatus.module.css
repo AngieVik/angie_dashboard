@@ -17,7 +17,7 @@
     line-height: 1.4;
     text-align: left;
   }
-  .control[aria-pressed="true"], .control[data-current="true"] {
+  .control[aria-pressed="true"] {
     border-color: var(--color-active-border);
     background: var(--color-selected);
     box-shadow: inset 2px 0 var(--color-accent-red);

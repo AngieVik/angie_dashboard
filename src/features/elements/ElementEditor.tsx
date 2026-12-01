@@ -6,7 +6,7 @@ import type { AssetId, DocumentElement, ElementVisual, PinAnchor, PinNameColor, 
 import type { CreateElementInput, ElementBatchPatch } from './elementTypes'
 import { getIconIds, getPinBox, ICON_CATALOG } from './iconCatalog'
 import { ASSET_SCALE_RANGE, assetScaleFromValue, assetScaleToValue, clampAssetScale } from './elementCommands'
-import { getPinAnchorFromPoint, getPinAnchorPoint, getRotatedPinBox, PIN_NAME_COLORS, pinTransform } from './pinPresentation'
+import { getPinAnchorFromPoint, getPinAnchorPoint, getRotatedPinBox, PIN_NAME_COLORS, pinListName, pinTransform } from './pinPresentation'
 import { Button } from '@/components/ui/button'
 import { AArrowDown, AArrowUp, Crosshair, Eye, EyeOff, RotateCcw, RotateCw, SwatchBook, TrianglesCenterlineDashedHorizontal, TrianglesCenterlineDashedVertical } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -40,7 +40,7 @@ export function ElementEditor({ element, onSave, onSaveBatch, onSizeChange, batc
       cancelAnchorGesture()
     }
   }, [blocked, cancelAnchorGesture])
-  const [name, setName] = useState(element?.name ?? '')
+  const [name, setName] = useState(pinListName(element?.name ?? ''))
   const [nameFontSize, setNameFontSize] = useState(element?.nameFontSize ?? 16)
   const [nameSizeText, setNameSizeText] = useState<string | null>(null)
   const setNameSize = (value: number) => {
@@ -239,7 +239,7 @@ export function ElementEditor({ element, onSave, onSaveBatch, onSizeChange, batc
     <fieldset disabled={blocked}>
       {onSaveBatch && <p className="element-batch-summary">{batchCount} pines · Solo controles modificados</p>}
       <div className="element-editor-top">
-        {!onSaveBatch && <Input id={nameId} placeholder="Nombre" aria-label="Nombre" autoFocus value={name} onChange={event => setName(event.target.value)} />}
+        {!onSaveBatch && <Input id={nameId} placeholder="Nombre" aria-label="Nombre" autoFocus value={name} onChange={event => setName(pinListName(event.target.value))} />}
         <span className="element-value-control" role="group" aria-label="Tamaño de letra del nombre">
           <Input type="number" inputMode="decimal" aria-label="Tamaño de letra del nombre" min={8} max={72} step="any" required value={nameSizeText ?? nameFontSize} onChange={event => {
             if (blockedRef.current) return

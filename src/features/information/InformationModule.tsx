@@ -9,9 +9,10 @@ import statusStyles from '../operations/operationalStatus.module.css'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { useViewportInteraction } from '../../layout/ViewportContext'
-import { useItemCountSpace } from '../../layout/ModuleSizeContext'
+import { useContentSpace } from '../../layout/ModuleSizeContext'
 import { PinThumbnail } from '../elements/PinThumbnail'
 import pinSummaryStyles from '../elements/pinSummary.module.css'
+import { pinListName } from '../elements/pinPresentation'
 import { ListChevronsUpDown, ListChevronsDownUp, Eye, EyeOff } from 'lucide-react'
 import styles from './information.module.css'
 
@@ -19,7 +20,7 @@ export function InformationModule({ store, selectedId, onSelect }: { store: Docu
   const { document } = useDocumentStore(store)
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const units = document.elements.filter((element): element is Extract<DocumentElement, { isUnit: true }> => element.isUnit)
-  useItemCountSpace(units.length)
+  useContentSpace(units.length + ':' + expandedId)
   const entries = getTimelineIndex(document.timeline).byId
   const planPins = new Map<string, PlanPin>(document.plan?.pins.map(pin => [pin.elementId.toLowerCase(), pin]))
   return <div data-slot="information-module" className={`${styles.base} information-module`}>
@@ -41,9 +42,9 @@ function InformationCard({ element, planPin, currentEntry, selected, onSelect, e
       <Button appearance="integrated" className="information-select" aria-label={'Seleccionar ' + element.name} aria-pressed={selected} disabled={blocked} onClick={() => { if (!blockedRef.current) onSelect(element.id) }}>
         <PinThumbnail visual={element.visual} />
       </Button>
-      <strong className={`${pinSummaryStyles.name} information-name`}>{element.name}</strong>
+      <strong className={`${pinSummaryStyles.name} information-name`} title={pinListName(element.name) === element.name ? undefined : element.name}>{pinListName(element.name)}</strong>
       <span className="information-pin" aria-label={element.pinVisible ? 'Pin visible' : 'Pin oculto'}>{element.pinVisible ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}</span>
-      <Badge className={`${statusStyles.control} information-status`} data-current={selected && Boolean(status || custom)} aria-label="Estado operativo">
+      <Badge className={`${statusStyles.control} information-status`} aria-label="Estado operativo">
         {custom ? <><OperationalStatusIcon color={custom.customColor ?? 'transparent'} /><span className="information-status-name">{custom.customLabel || 'Personalizado'}</span></> : status ? <><OperationalStatusIcon icon={status.icon} /><span className="information-status-name">{status.status}</span></> : <><OperationalStatusIcon /><span className="information-status-name">Sin estado</span></>}
       </Badge>
       {hasDetails && <Button className="information-expand" aria-label={(expanded ? 'Contraer ' : 'Expandir ') + element.name} aria-expanded={expanded} aria-controls={'information-details-' + element.id} disabled={blocked} onClick={() => { if (!blockedRef.current) { onSelect(element.id); onToggle() } }}>

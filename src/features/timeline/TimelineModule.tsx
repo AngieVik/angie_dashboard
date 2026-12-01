@@ -14,7 +14,7 @@ import { ArrowLeft, PenLine, Save, Trash, X } from 'lucide-react'
 import { getTimelineEntryLabel, isTimelineEntryDeleted, isTimelineEntryCorrected, isCurrentTimelineEntry } from '../../domain/operations/timelineProjection'
 import { useViewportInteraction } from '../../layout/ViewportContext'
 import { useModuleZoom } from '../../layout/ModuleZoomContext'
-import { useItemCountSpace } from '../../layout/ModuleSizeContext'
+import { useContentSpace } from '../../layout/ModuleSizeContext'
 import { addManualTimelineEntry, deleteTimelineEntry, reviseTimelineText, formatTimelineTime } from './timelineCommands'
 import styles from './timeline.module.css'
 import toolbarStyles from '@/layout/moduleToolbar.module.css'
@@ -47,7 +47,7 @@ function TimelineContent({ store }: { store: DocumentStore }) {
   const previousLatest = useRef<string | undefined>(undefined)
   const previousScale = useRef(scale)
   const entries = document.timeline.filter(entry => !isTimelineEntryDeleted(entry))
-  useItemCountSpace(entries.length)
+  useContentSpace(entries.length)
   const checked = entries.filter(entry => checkedIds.includes(entry.id))
   const actionEntries = selectionMode ? checked : entries.filter(entry => entry.id === selectedId)
   const editingOpen = editing !== null

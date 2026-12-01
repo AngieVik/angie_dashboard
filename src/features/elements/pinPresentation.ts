@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import type { DocumentElement, ElementVisual, PinAnchor, PinNameColor, Position } from '../../domain/document/types'
 import { getPinBox } from './iconCatalog'
+import { limitPinText } from './pinText'
 
 // A shared reference keeps equal pin scales equal regardless of placement zoom.
 export const PIN_REFERENCE_ZOOM = 16
@@ -54,9 +55,13 @@ export function getRotatedPinBox(visual: ElementVisual) {
   return { width: box.width * cos + box.height * sin, height: box.width * sin + box.height * cos }
 }
 
+/** Names have one line of up to 10 characters (lists, pins and the editor field). */
+export function pinListName(name: string) {
+  return limitPinText(name.replace(/[\r\n]+/g, ' '))
+}
+
 export function pinNameLines(name: string) {
-  const characters = [...name.replace(/[\r\n]+/g, ' ')]
-  return [characters.slice(0, 9).join(''), ...(characters.length > 9 ? [characters.slice(9, 18).join('')] : [])]
+  return [pinListName(name)]
 }
 
 type PinNameElement = Pick<DocumentElement, 'visual' | 'nameFontSize' | 'nameOffset' | 'nameColor'> & { name?: string }

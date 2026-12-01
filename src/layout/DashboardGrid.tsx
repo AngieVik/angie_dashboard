@@ -12,7 +12,7 @@ import { ModuleFrame } from './ModuleFrame'
 import { ModuleErrorBoundary } from '../app/recovery/ModuleErrorBoundary'
 import type { ModuleActions } from './ModuleFrame'
 import { MODULE_REGISTRY, moduleCollapsedWidth, moduleExpandedMinimumSize } from './moduleRegistry'
-import { constrainWindowContentSize } from './windowContentSize'
+import { constrainWindowContentSize, measureModuleContentFit } from './windowContentSize'
 import type { ModuleId, ModuleLayout, Size } from './layoutTypes'
 import { useViewportInteraction } from './ViewportContext'
 import { HandleBottomRight } from './HandleBottomRight'
@@ -110,8 +110,14 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
       : { width: w, height: h }
     // Use the requested size so nearby module edges cannot pull a compact bar off its detents.
     const collapsedWidth = moduleCollapsedWidth(item.i as ModuleId)
-    return { w: collapsed && Math.abs(w - collapsedWidth) <= threshold ? collapsedWidth : next.width,
-      h: collapsed && h <= 50 ? 27 : next.height }
+    if (collapsed) return { w: Math.abs(w - collapsedWidth) <= threshold ? collapsedWidth : next.width, h: h <= 50 ? 27 : next.height }
+    // Magnet resistance where the generated content fits exactly, before it is clipped or leaves empty space.
+    const fit = magnet && !iconOnly
+      ? measureModuleContentFit(grid.current?.querySelector<HTMLElement>('[data-module="' + item.i + '"] .module-frame') ?? null, item.i as ModuleId, w)
+      : null
+    const contentThreshold = magnetOptions.distance / scale
+    return { w: fit?.width !== undefined && Math.abs(w - fit.width) <= contentThreshold ? fit.width : next.width,
+      h: fit?.height !== undefined && Math.abs(h - fit.height) <= contentThreshold ? fit.height : next.height }
   } }
   const contentMinimum: LayoutConstraint = { name: 'module-content-minimum', constrainSize: (item, w, h) => {
     if (blockedRef.current) return { w, h }

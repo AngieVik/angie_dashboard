@@ -55,4 +55,4 @@
 
 /* Preserve scrollbar precedence over the shared window rules. */
 :global(.app-shell) :global(.module-frame)[data-scroll-side="right"] :where(.base) :global(.timer-list) { scrollbar-width: thin; }
-:global(.app-shell) :global(.module-frame)[data-scroll-side="right"] :where(.base) :global(.timer-list)::-webkit-scrollbar { display: block; width: 8px; height: 0; }
+:global(.app-shell) :global(.module-frame)[data-scroll-side="right"] :where(.base) :global(.timer-list)::-webkit-scrollbar { display: block; width: 8px; height: 8px; }

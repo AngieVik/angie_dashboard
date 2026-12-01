@@ -70,8 +70,9 @@ function holdCalendarLayout(frame: HTMLElement, content: HTMLElement) {
   }
 }
 
-export function measureModuleBaseSize(frame: HTMLElement | null, id: ModuleId): Size {
-  const size = moduleBaseSize(id)
+/** `atWidth`: measure the whole content at that width, without the opening size or the automatic cap. */
+export function measureModuleBaseSize(frame: HTMLElement | null, id: ModuleId, atWidth?: number): Size {
+  const size = atWidth === undefined ? moduleBaseSize(id) : { width: atWidth, height: 0 }
   if (!frame || MODULE_REGISTRY[id].baseHeight === 'fixed') return size
   const content = frame.querySelector<HTMLElement>('.module-content')
   const body = frame.querySelector<HTMLElement>('.module-scaled-content')
@@ -96,7 +97,8 @@ export function measureModuleBaseSize(frame: HTMLElement | null, id: ModuleId): 
     const style = getComputedStyle(frame)
     const chrome = (frame.querySelector<HTMLElement>('.module-header')?.offsetHeight ?? 27)
       + (controls?.offsetHeight ?? 0) + (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.borderBottomWidth) || 0)
-    return { width: size.width, height: Math.min(contentHeightLimit(body, moduleAutoHeightLimit(id)), Math.max(size.height, Math.ceil(timeline.contentHeight() + chrome))) }
+    const limit = atWidth === undefined ? contentHeightLimit(body, moduleAutoHeightLimit(id)) : Infinity
+    return { width: size.width, height: Math.min(limit, Math.max(size.height, Math.ceil(timeline.contentHeight() + chrome))) }
   } finally {
     frame.style.width = width; frame.style.height = height
     if (collapsed === null) frame.removeAttribute('data-collapsed'); else frame.setAttribute('data-collapsed', collapsed)
@@ -161,14 +163,18 @@ export function constrainWindowContentSize(frame: HTMLElement | null | undefined
     if (!Number.isFinite(heightLimit) && (sizeMode === 'editable' || sizeMode === 'feed' || content.querySelector('.operations-cards'))) {
       const viewport = content.querySelector<HTMLElement>('.elements-list,.information-module,.timeline-entries,.notebook-list,.timer-list,.operations-cards')
       const row = viewport?.querySelector<HTMLElement>('.element-row,.information-card,.timeline-entries li,.notebook-block,.timer-row,.operations-state')
-      if (viewport && row && !clock) {
+      if (viewport && row && (!clock || viewport.matches('.timer-list'))) {
         const style = getComputedStyle(viewport), rowStyle = getComputedStyle(row)
         const firstRowHeight = row.offsetHeight + (parseFloat(rowStyle.marginTop) || 0) + (parseFloat(rowStyle.marginBottom) || 0)
           + (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0)
           + (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.borderBottomWidth) || 0)
         const viewportHeight = viewport.classList.contains('timeline-entries')
           ? viewport.firstElementChild?.scrollHeight ?? viewport.offsetHeight : viewport.offsetHeight
-        minimumHeight -= Math.max(0, viewportHeight - firstRowHeight)
+        // Generated lists do not count: their windows shrink to the permanent chrome and scroll.
+        const keptHeight = viewport.matches('.elements-list,.information-module,.timeline-entries,.timer-list')
+          ? firstRowHeight - row.offsetHeight - (parseFloat(rowStyle.marginTop) || 0) - (parseFloat(rowStyle.marginBottom) || 0)
+          : firstRowHeight
+        minimumHeight -= Math.max(0, viewportHeight - keptHeight)
       }
       minimumHeight = Math.ceil(minimumHeight + chrome)
     } else minimumHeight = Math.ceil(minimumHeight + chrome)
@@ -194,4 +200,23 @@ export function measureModuleAutoSize(frame: HTMLElement, id?: ModuleId): Size {
   const minimum = id ? moduleBaseSize(id) : { width: 27, height: 30 }
   const sizeMode = id ? MODULE_REGISTRY[id].sizeMode : 'specific'
   return constrainWindowContentSize(frame, minimum, sizeMode, moduleAutoHeightLimit(id))
+}
+
+/**
+ * Size at which a generated list fits exactly at the given width, for the magnet resistance.
+ * Width only applies to fixed-width cards; Registro rows follow the window width.
+ */
+export function measureModuleContentFit(frame: HTMLElement | null, id: ModuleId, width: number): Partial<Size> | null {
+  const list = frame?.querySelector<HTMLElement>('.elements-list,.information-module,.timeline-entries:not([hidden]),.timer-list')
+  if (!frame || !list) return null
+  const height = measureModuleBaseSize(frame, id, width).height
+  const card = list.querySelector<HTMLElement>('.element-row,.information-card')
+  const scroller = list.classList.contains('information-module') ? frame.querySelector<HTMLElement>('.module-content') : list
+  if (!card || !scroller) return { height }
+  const scrollerBox = scroller.getBoundingClientRect(), cardBox = card.getBoundingClientRect()
+  // Client rectangles include the desktop zoom; layout sizes do not.
+  const ratio = scroller.offsetWidth ? scrollerBox.width / scroller.offsetWidth : 1
+  const style = getComputedStyle(list)
+  const contentRight = (cardBox.right - scrollerBox.left) / ratio + scroller.scrollLeft + (parseFloat(style.paddingRight) || 0)
+  return { width: Math.ceil(frame.offsetWidth - scroller.clientWidth + contentRight), height }
 }

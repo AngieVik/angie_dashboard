@@ -77,3 +77,7 @@
   :global(.module-scaled-content)[data-measuring="true"] > .base[data-measured-agenda="right"] .layout { grid-template-areas: "toolbar ." "navigation ." "dates agenda"; grid-template-columns: minmax(min-content, 1fr) max-content; }
   :global(.module-scaled-content)[data-measuring="true"] > .base[data-measured-agenda="right"] .agenda { border-left: 1px solid var(--color-border); padding-left: var(--space-2); }
 }
+
+/* Dates and agenda show their scrollbar whenever they are clipped. */
+:global(.app-shell) :global(.module-frame) :is(.dates, .agenda) { scrollbar-width: thin; scrollbar-color: var(--color-field-border) var(--color-module); }
+:global(.app-shell) :global(.module-frame) :is(.dates, .agenda)::-webkit-scrollbar { display: block; width: 8px; height: 8px; }

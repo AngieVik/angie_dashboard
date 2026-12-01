@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 
 import { ArrowBigLeft, CopyPlus, Eye, EyeOff, ListCheck, ListPlus, PackageCheck, PackagePlus, ScanBox, ScanText, Trash, Wrench, X } from 'lucide-react'
 import { useViewportInteraction } from '../../layout/ViewportContext'
-import { ModuleSizeContext, useItemCountSpace } from '../../layout/ModuleSizeContext'
+import { ModuleSizeContext, useContentSpace } from '../../layout/ModuleSizeContext'
 import type { DocumentStore } from '../document/documentStore'
 import { useDocumentStore } from '../document/documentStore'
 import { createElement, updateElement, updateElements, duplicateElement, deleteElement, togglePinVisibility } from './elementCommands'
@@ -13,7 +13,7 @@ import type { DocumentCommand } from '../../domain/document/documentCommand'
 import { useValidationNotice } from '@/hooks/useValidationNotice'
 import { ElementEditor } from './ElementEditor'
 import { PinThumbnail } from './PinThumbnail'
-import { pinNameLines } from './pinPresentation'
+import { pinListName } from './pinPresentation'
 import styles from './elements.module.css'
 import pinSummaryStyles from './pinSummary.module.css'
 import toolbarStyles from '@/layout/moduleToolbar.module.css'
@@ -55,7 +55,7 @@ function ElementsContent({ store, selectedId, onSelect, editRequest, isUnit = fa
   const addControl = useRef<HTMLButtonElement>(null)
   const selected = document.elements.find(element => element.id === selectedId && element.isUnit === isUnit)
   const elements = document.elements.filter(element => element.isUnit === isUnit)
-  useItemCountSpace(elements.length)
+  useContentSpace(elements.length)
   const checked = elements.filter(element => checkedIds.includes(element.id))
   const actionElements = selectionMode ? checked : selected ? [selected] : []
   const placedElements = actionElements.filter(element => element.position !== null)
@@ -260,7 +260,7 @@ function ElementsContent({ store, selectedId, onSelect, editRequest, isUnit = fa
                   } else lastCardTap.current = { id: element.id, time, x: event.clientX, y: event.clientY }
                 }} onPointerCancel={cancelHold} onPointerLeave={() => { if (cardPointer.current?.elementId === element.id) cancelHold() }}>
                 <span className="element-row-visual"><PinThumbnail visual={element.visual} /></span>
-                <span className={`${pinSummaryStyles.name} element-row-text`}><strong>{pinNameLines(element.name).map((line, index) => <span key={index}>{line}</span>)}</strong></span>
+                <span className={`${pinSummaryStyles.name} element-row-text`} title={pinListName(element.name) === element.name ? undefined : element.name}><strong>{pinListName(element.name)}</strong></span>
               </Button>
             </div>
           })}</div>

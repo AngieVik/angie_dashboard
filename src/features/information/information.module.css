@@ -4,19 +4,20 @@
     flex-direction: column;
     height: 100%;
     min-height: 0;
-    padding: var(--control-gap);
+    gap: var(--card-list-gap);
+    padding: var(--card-list-gap);
     overflow-wrap: anywhere;
     overflow-anchor: none;
     font-size: var(--font-size-body);
   }
 
-  :where(.base) :global(.information-card) { position: relative; display: flex; flex: none; flex-direction: column; min-width: 0; height: var(--pin-card-height); padding: 0; border: 1px solid transparent; border-bottom-color: var(--color-border); overflow: hidden; cursor: pointer; }
+  :where(.base) :global(.information-card) { position: relative; display: flex; flex: none; flex-direction: column; width: var(--pin-card-width); min-width: 0; height: var(--pin-card-height); padding: 0; border: 1px solid transparent; overflow: hidden; cursor: pointer; }
   :where(.base) :global(.information-card)[data-expanded="true"] { height: auto; min-height: var(--pin-card-height); }
   :where(.base) :global(.information-card):not([data-selected="true"]):has(:global(.information-select):enabled):hover { background: var(--surface-button-hover); }
-  :where(.base) :global(.information-card)[data-selected="true"] { outline: 1px solid var(--color-active-border); outline-offset: -1px; background: var(--color-selected); box-shadow: inset 2px 0 var(--color-accent-red); }
+  :where(.base) :global(.information-card)[data-selected="true"] { border-color: var(--color-selection-border); background: var(--color-selected); }
   :where(.base) :global(.information-heading) { display: flex; flex: none; flex-direction: column; justify-content: flex-start; min-width: 0; }
   :where(.base) :global(.information-summary) { flex: none; }
-  :where(.base) :global(.information-pin) { grid-column: 3; grid-row: 1; display: flex; justify-content: center; align-items: center; height: calc(15px * var(--module-zoom, 1)); color: var(--color-text-secondary); }
+  :where(.base) :global(.information-pin) { grid-column: 3; grid-row: 1; display: flex; justify-content: center; align-items: center; height: 100%; color: var(--color-text-secondary); }
   :where(.base) :global(.information-status-name) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   :where(.base) :global(.information-phase) { flex: none; margin: var(--control-gap) 0 0; color: var(--color-text-secondary); font-size: var(--font-size-technical); }
   :where(.base) :global(.information-phase) span { color: var(--color-text); font-weight: 650; }
@@ -29,7 +30,7 @@
 }
 
 @layer overrides {
-  :where(.base) :global(.information-status) { grid-column: 2; grid-row: 2; justify-self: start; }
+  :where(.base) :global(.information-summary) :global(.information-status) { grid-column: 2; grid-row: 2; justify-self: start; margin: 0; padding: calc(var(--field-padding-base) * var(--module-zoom, 1)) calc(var(--field-padding-base) * var(--module-zoom, 1)) 0; }
   :where(.base) :global(.information-select) { grid-column: 1; grid-row: 1 / 3; align-self: start; display: flex; justify-content: center; width: max-content; min-width: max-content; max-width: none; height: auto; min-height: 0; margin: 0; padding: 0; color: var(--color-text); text-align: left; }
   :where(.base) :global(.information-expand) { width: var(--control-height); min-width: var(--control-height); height: var(--control-height); min-height: var(--control-height); }
   :where(.base) :global(.information-expand) { grid-column: 3; grid-row: 2; }
@@ -37,4 +38,9 @@
 
   :global(.module-frame)[data-fitting] :global(.module-scaled-content) > .base { display: flex; width: max-content; }
   :global(.module-scaled-content)[data-measuring="minimum-width"] .base :global(.information-summary) { grid-template-columns: max-content calc(var(--operational-status-width-base) * var(--module-zoom, 1)) var(--control-height); }
+}
+
+@layer overrides {
+  /* Information scrolls in the window body: keep the scrollbar space so cards never jump. */
+  :global(.module-content):has(> :global(.module-scaled-content) > .base) { overflow-x: auto; scrollbar-gutter: stable; }
 }
