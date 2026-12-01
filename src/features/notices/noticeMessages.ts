@@ -501,6 +501,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "La configuración de Operativo no es válida.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "La copia local no contiene datos válidos de UIBoard.",
     "levels": [
       "error"
@@ -724,12 +730,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "No se pudo analizar el JSON en segundo plano.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se pudo cambiar el estado.",
     "levels": [
       "error"
     ]
