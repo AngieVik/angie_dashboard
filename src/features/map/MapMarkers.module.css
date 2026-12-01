@@ -11,5 +11,5 @@
 }
 
 /* Preserve the list scrollbar priority over shared window rules. */
-:global(.app-shell) :global(.module-frame) :where(.base) :global(.map-markers) { scrollbar-width: thin; scrollbar-color: var(--color-field-border) var(--color-module); }
+:global(.app-shell) :global(.module-frame) :where(.base) :global(.map-markers) { scrollbar-width: var(--module-scrollbar-width); scrollbar-color: var(--module-scrollbar-color); }
 :global(.app-shell) :global(.module-frame) :where(.base) :global(.map-markers)::-webkit-scrollbar { display: block; width: 6px; height: 0; }

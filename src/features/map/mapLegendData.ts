@@ -151,7 +151,7 @@ export const BASE_LEGENDS = {
   night: { title: 'IGN Base en grises · colores invertidos', reference: 'https://www.ign.es/', entries: GRAY_ENTRIES, invert: true,
     note: 'Es el callejero gris con los colores invertidos por la app: fondo oscuro, vías y textos claros.' },
   black: { title: 'Fondo negro', entries: [],
-    note: 'Fondo liso sin datos, para ver solo los temas, los dibujos y los GPX.' },
+    note: 'Fondo liso sin datos, para ver solo los Overlays, los dibujos y los GPX.' },
   relief: { title: 'Relieve sombreado · MDT', reference: 'https://www.idee.es/', entries: RELIEF_ENTRIES,
     note: 'Solo indica la forma del terreno; no lleva colores de altitud.' },
   lidar: { title: 'Mapa LiDAR · PNOA', reference: 'https://www.idee.es/', entries: RELIEF_ENTRIES,

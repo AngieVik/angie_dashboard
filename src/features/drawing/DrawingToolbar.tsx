@@ -1,5 +1,5 @@
 import { useRef, useState, type Ref } from 'react'
-import { SquareMousePointer, SplinePointer, Undo, Redo, Pencil, Waypoints, DraftingCompass, Eraser, StickyNote, NotebookPen, ImagePlus, Pin, Group, SquarePi, SlidersHorizontal, Flag, Route } from 'lucide-react'
+import { Earth, SquareMousePointer, SplinePointer, Undo, Redo, Pencil, Waypoints, DraftingCompass, Eraser, StickyNote, NotebookPen, ImagePlus, Pin, Group, SquarePi, SlidersHorizontal, Flag, Route } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import toolbar from '@/layout/moduleToolbar.module.css'
 import { DrawingControls } from './DrawingControls'
@@ -67,8 +67,12 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
       <DrawingControls {...props} />
     </div>
     <div className={styles.toolGroup} role="group" aria-label="Paneles">
-      {panels.filter(panel => props.module === 'plan' || !('map' in panel)).map(({ id, name, icon: Icon }) => <Button key={id} disabled={props.blocked} aria-label={name} title={name} aria-pressed={props.panels.includes(id)}
-        onClick={() => props.toggle(id)}><Icon /></Button>)}
+      {panels.filter(panel => props.module === 'plan' || !('map' in panel)).map(({ id, name, icon }) => {
+        // In the plan the «src» column holds the map layers: MapEngine.
+        const [label, Icon] = props.module === 'plan' && id === 'src' ? ['MapEngine', Earth] : [name, icon]
+        return <Button key={id} disabled={props.blocked} aria-label={label} title={label} aria-pressed={props.panels.includes(id)}
+          onClick={() => props.toggle(id)}><Icon /></Button>
+      })}
     </div>
   </div>
 }

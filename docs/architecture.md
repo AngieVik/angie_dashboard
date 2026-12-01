@@ -138,7 +138,7 @@ El motor de temporizadores usa tiempo monotónico durante la ejecución y marcas
 
 ## Cartografía, informes y funcionamiento sin conexión
 
-`mapBackgrounds.ts` declara teselas externas y `mapSearch.ts` la búsqueda online. La PWA de `vite.config.ts` precachea App Shell y recursos locales seleccionados tras una carga previa, conservando mapas y servicios externos online. Mantiene actualizaciones en espera mientras existan clientes de la versión anterior.
+`mapBackgrounds.ts` declara teselas externas y `mapSearch.ts` la búsqueda online. El panel MapEngine (Mapa: botón propio; Plano: columna `src`) agrupa GeoView, con las capas TopMap (Mapa de detalle), CoreMap (Mapa base) y BackgroundMap (Mapa de apoyo), que listan todos los mapas en el mismo orden, y Overlays (`mapOverlays.ts`). `mapAttributionText.ts` define los créditos cortos y los combina para la barra inferior. La PWA de `vite.config.ts` precachea App Shell y recursos locales seleccionados tras una carga previa, conservando mapas y servicios externos online. Mantiene actualizaciones en espera mientras existan clientes de la versión anterior.
 
 `ReportsModule.tsx` coordina selección, página, iframe de vista previa, guardado HTML e impresión. `ReportSelectionResize.tsx` gestiona el separador. `documentStore.generateReport` captura una instantánea y carga `reportEngine.ts`; `documentReport.ts` genera HTML y `reportPagination.ts` pagina. Comprueba generación de documento antes de publicar resultados.
 

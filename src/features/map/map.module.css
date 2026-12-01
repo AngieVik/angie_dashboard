@@ -83,5 +83,5 @@
 /* Side column scrolls: its content must not raise the window minimum while measuring. */
 :global(.module-scaled-content)[data-measuring] :where(.base) :global(.map-sidepanels) { contain: size; }
 /* Layers panel: visible scrollbar on the right, with its space always reserved. */
-:global(.app-shell) :global(.module-frame) :where(.base) :global(.map-overlays-menu) > fieldset { scrollbar-width: thin; scrollbar-color: var(--color-field-border) var(--color-module); scrollbar-gutter: stable; }
+:global(.app-shell) :global(.module-frame) :where(.base) :global(.map-overlays-menu) > fieldset { scrollbar-width: var(--module-scrollbar-width); scrollbar-color: var(--module-scrollbar-color); scrollbar-gutter: stable; }
 :global(.app-shell) :global(.module-frame) :where(.base) :global(.map-overlays-menu) > fieldset::-webkit-scrollbar { display: block; width: 6px; height: 0; }

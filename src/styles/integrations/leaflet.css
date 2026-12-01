@@ -25,6 +25,7 @@
   .map-canvas.leaflet-container .leaflet-control-attribution a { color: var(--color-text); }
   .map-canvas.leaflet-container .leaflet-control-attribution[hidden] { display: none; }
   /* Attribution in the module's bottom bar: one line, cut with an ellipsis. */
+  .module-status .map-attribution + button { width: var(--attribution-bar-height); min-width: var(--attribution-bar-height); height: var(--attribution-bar-height); min-height: var(--attribution-bar-height); padding: 0; }
   .module-status .map-attribution { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--color-text-secondary); font-size: var(--font-size-technical); text-overflow: ellipsis; white-space: nowrap; }
   :is(.module-status .map-attribution, .map-attribution-full) a { color: inherit; text-decoration: none; }
   :is(.module-status .map-attribution, .map-attribution-full) a:is(:hover, :focus-visible) { color: var(--color-accent-red); }

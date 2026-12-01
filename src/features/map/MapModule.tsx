@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ChangeEvent, PointerEvent, ReactNode } from 'react'
-import { Copy, Crosshair, Eye, EyeOff, Flag, Focus, FolderOpen, Layers, Minus, Palette, Plus, Route, RouteArrowRight, Search, Trash, X } from 'lucide-react'
+import { Copy, Crosshair, Earth, Eye, EyeOff, Flag, Focus, FolderOpen, Minus, Palette, Plus, Route, RouteArrowRight, Search, Trash, X } from 'lucide-react'
 import { useValidationNotice } from '@/hooks/useValidationNotice'
 import * as L from 'leaflet'
 import { useSettings } from '../settings/useSettings'
@@ -46,6 +46,7 @@ import { replaceMap } from '../document/documentEdits'
 import { MapMarkers } from './MapMarkers'
 import { MapSurfaceContext } from './MapSurfaceContext'
 import { MapAttribution } from './MapAttribution'
+import { composeAttribution, credits, NOMINATIM_CREDIT, OSM_CREDIT } from './mapAttributionText'
 import { classifyMapQuery } from './mapSearch'
 import type { MapPlace } from './mapSearch'
 import { useMapSearch } from './useMapSearch'
@@ -481,7 +482,7 @@ export function MapModule({ navigationKey, store, overlay, srcPanel, column, too
     const renderedGpx = new GpxLayers(map)
     gpxLayers.current = renderedGpx
     map.attributionControl.setPrefix(false)
-    map.attributionControl.addAttribution('Búsqueda: <a href="https://nominatim.org">Nominatim</a> · &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>')
+    map.attributionControl.addAttribution(credits(NOMINATIM_CREDIT, OSM_CREDIT))
     map.on('click', event => {
       if (blockedRef.current || suppressSelection.current) return
       cancelGpxSelection()
@@ -559,7 +560,9 @@ export function MapModule({ navigationKey, store, overlay, srcPanel, column, too
     const container = mapRef.current?.attributionControl?.getContainer()
     if (!container || !statusSlot) return
     container.hidden = true
-    const read = () => setAttribution(container.innerHTML)
+    // Leaflet keeps each active source's string; they are merged here so every credit appears once, in order of importance.
+    const control = mapRef.current?.attributionControl as unknown as { _attributions?: Record<string, number> } | undefined
+    const read = () => setAttribution(composeAttribution(Object.entries(control?._attributions ?? {}).filter(([, count]) => count > 0).map(([text]) => text)))
     read()
     const observer = new MutationObserver(read)
     observer.observe(container, { childList: true, subtree: true, characterData: true })
@@ -790,7 +793,7 @@ export function MapModule({ navigationKey, store, overlay, srcPanel, column, too
         </div>
         {/* Map module only: the plan opens these panels from its own toolbar. */}
         {noticeSource === 'map' && <div className="map-panel-toggles" role="group" aria-label="Paneles del mapa">
-          <Button disabled={blocked} aria-label="Superposiciones cartográficas" aria-pressed={overlaysOpen} onClick={() => setOverlaysOpen(!overlaysOpen)}><Layers /></Button>
+          <Button disabled={blocked} aria-label="MapEngine" title="MapEngine" aria-pressed={overlaysOpen} onClick={() => setOverlaysOpen(!overlaysOpen)}><Earth aria-hidden="true" /></Button>
           <Button ref={markersTrigger} aria-label="Marcadores" aria-expanded={markersOpen}
             aria-controls={markersMenuId} aria-pressed={markersOpen} disabled={blocked} onClick={() => setMarkersOpen(open => !open)}><Flag aria-hidden="true" /></Button>
           <Button ref={gpxTrigger} aria-label="GPX" aria-expanded={gpxOpen}
@@ -822,12 +825,12 @@ export function MapModule({ navigationKey, store, overlay, srcPanel, column, too
         </div>
       </div>
       <div className="map-sidepanels" hidden={column ? !overlaysOpen : !gpxOpen && !markersOpen && !overlaysOpen}>
-      {overlaysOpen && !srcPanel && <aside className={`${styles.panel} map-overlays-menu`} aria-label="Superposiciones" onKeyDown={event => {
+      {overlaysOpen && !srcPanel && <aside className={`${styles.panel} map-overlays-menu`} aria-label="MapEngine" onKeyDown={event => {
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setOverlaysOpen(false) }
       }}>
         <div className={styles.panelHeading}>
-          <span>Superposiciones</span>
-          <Button className={styles.panelTool} aria-label="Cerrar superposiciones" disabled={blocked} onClick={() => setOverlaysOpen(false)}><X aria-hidden="true" /></Button>
+          <span>MapEngine</span>
+          <Button className={styles.panelTool} aria-label="Cerrar MapEngine" disabled={blocked} onClick={() => setOverlaysOpen(false)}><X aria-hidden="true" /></Button>
         </div>
         {overlayPanel}
       </aside>}

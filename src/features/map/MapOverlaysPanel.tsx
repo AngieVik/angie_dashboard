@@ -71,7 +71,9 @@ function infoPlace(trigger: HTMLElement): InfoPlace | null {
 }
 
 type MapSlot = 'overlayMap' | 'background' | 'underlayMap'
-const SLOT_NAMES: Record<MapSlot, string> = { overlayMap: 'Superpuesto', background: 'Base', underlayMap: 'Subyacente' }
+// Each layer has a short title above its selector and a heading for its info window (and future legends).
+const SLOT_TITLES: Record<MapSlot, string> = { overlayMap: 'TopMap', background: 'CoreMap', underlayMap: 'BackgroundMap' }
+const SLOT_NAMES: Record<MapSlot, string> = { overlayMap: 'Mapa de detalle', background: 'Mapa base', underlayMap: 'Mapa de apoyo' }
 
 // Book button at the right of each selector: opens (or closes) its info window.
 function InfoButton({ label, open, onToggle }: { label: string; open: boolean; onToggle: (trigger: HTMLElement) => void }) {
@@ -79,8 +81,8 @@ function InfoButton({ label, open, onToggle }: { label: string; open: boolean; o
     onClick={event => onToggle(event.currentTarget)}><BookOpen aria-hidden="true" /></Button>
 }
 
-// Overlay, base and underlay maps (top to bottom) beside one level slider that fades them in from the bottom,
-// then transparent themes on top. Each one has a book button for its info window.
+// GeoView: detail, base and support maps (top to bottom) beside one level slider that fades them in from the bottom,
+// then the transparent Overlays on top. Each one has a book button for its info window.
 export function MapOverlaysPanel({ stack, onStack, themes, saveThemes, zoom }: {
   stack: MapStack; onStack: (patch: Partial<MapStack>) => void; themes: readonly MapOverlay[]; saveThemes: (themes: MapOverlay[]) => boolean
   zoom: number
@@ -92,43 +94,44 @@ export function MapOverlaysPanel({ stack, onStack, themes, saveThemes, zoom }: {
     const place = info?.place ?? infoPlace(trigger)
     if (place) setInfo({ id, place })
   }
-  const slotButton = (slot: MapSlot) => <InfoButton label={'mapa ' + SLOT_NAMES[slot].toLowerCase()} open={info?.id === slot}
+  const slotButton = (slot: MapSlot) => <InfoButton label={SLOT_NAMES[slot].toLowerCase()} open={info?.id === slot}
     onToggle={trigger => toggleInfo(slot, trigger)} />
   const information = themes.some(theme => theme.id === 'ign-toponimia' && theme.active)
   const openSlot = info && info.id in SLOT_NAMES ? info.id as MapSlot : null
   const slotMap = openSlot && stack[openSlot]
   const openTheme = info && !openSlot ? themes.find(theme => theme.id === info.id) : undefined
   const update = (id: string, patch: Partial<MapOverlay>) => saveThemes(themes.map(theme => theme.id === id ? { ...theme, ...patch } : theme))
-  const choices = (exclude: (MapBackground | null)[]) => [{ value: NONE, label: 'Ninguno' },
-    ...maps.filter(id => !exclude.includes(id)).map(id => ({ value: id, label: MAP_BACKGROUNDS[id].name }))]
+  // The three lists hold every map in the same order; the optional layers start with «Ninguno».
+  const mapOptions = maps.map(id => ({ value: id, label: MAP_BACKGROUNDS[id].name }))
+  const optional = [{ value: NONE, label: 'Ninguno' }, ...mapOptions]
   const pick = (value: string) => value === NONE ? null : value as MapBackground
   const opacities = stackOpacities(stack)
   return <div className={styles.overlays}>
-    <strong className={styles.title}>Mapas</strong>
+    <strong className={styles.title}>GeoView</strong>
     <div className={styles.stack}>
       <Slider className={styles.level} orientation="vertical" label="Opacidad de los mapas" min={0} max={MAP_LEVEL_MAX} step={1}
         value={stack.mapLevel} onValueChange={mapLevel => onStack({ mapLevel })}
-        valueText={`Base ${Math.round(opacities.base * 100)} %, superpuesto ${Math.round(opacities.overlay * 100)} %`} />
+        valueText={`Mapa base ${Math.round(opacities.base * 100)} %, mapa de detalle ${Math.round(opacities.overlay * 100)} %`} />
       <div className={styles.layer}>
-        <span className={styles.caption}>Superpuesto</span>
-        <Select aria-label="Mapa superpuesto" value={stack.overlayMap ?? NONE} onValueChange={value => onStack({ overlayMap: pick(value) })}
-          options={choices([stack.background, stack.underlayMap])} />
+        <span className={styles.caption}>{SLOT_TITLES.overlayMap}</span>
+        <Select aria-label={SLOT_NAMES.overlayMap} value={stack.overlayMap ?? NONE} onValueChange={value => onStack({ overlayMap: pick(value) })}
+          options={optional} />
         {slotButton('overlayMap')}
       </div>
       <div className={styles.layer}>
-        <span className={styles.caption}>Base</span>
-        <Select aria-label="Mapa base" value={stack.background} onValueChange={value => onStack({ background: value as MapBackground })}
-          options={maps.map(id => ({ value: id, label: MAP_BACKGROUNDS[id].name }))} />
+        <span className={styles.caption}>{SLOT_TITLES.background}</span>
+        <Select aria-label={SLOT_NAMES.background} value={stack.background} onValueChange={value => onStack({ background: value as MapBackground })}
+          options={mapOptions} />
         {slotButton('background')}
       </div>
       <div className={styles.layer}>
-        <span className={styles.caption}>Subyacente</span>
-        <Select aria-label="Mapa subyacente" value={stack.underlayMap ?? NONE} onValueChange={value => onStack({ underlayMap: pick(value) })}
-          options={choices([stack.background, stack.overlayMap])} />
+        <span className={styles.caption}>{SLOT_TITLES.underlayMap}</span>
+        <Select aria-label={SLOT_NAMES.underlayMap} value={stack.underlayMap ?? NONE} onValueChange={value => onStack({ underlayMap: pick(value) })}
+          options={optional} />
         {slotButton('underlayMap')}
       </div>
     </div>
-    <strong className={styles.title}>Temas</strong>
+    <strong className={styles.title}>Overlays</strong>
     {themes.map(theme => <div className={`${styles.layer} ${styles.row}`} key={theme.id}>
       <Opacity label={theme.name} value={theme.opacity} disabled={!theme.active} onChange={opacity => update(theme.id, { opacity })} />
       <label className={styles.layerName} title={theme.minZoom ? `${theme.name}: visible desde el zoom ${theme.minZoom}` : theme.name}>

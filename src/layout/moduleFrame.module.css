@@ -1,7 +1,8 @@
 @layer components {
   :where(.base) :global(.module-controls) {
     display: flex;
-    flex: 0 0 var(--control-height-base);
+    /* Mapa and Plano only: a low bar for the credits. */
+    flex: 0 0 var(--attribution-bar-height);
     align-items: center;
     gap: var(--control-gap);
     /* Room for both resize handles. */
@@ -13,6 +14,7 @@
   }
   :where(.base) :global(.module-status) { display: flex; flex: 1 1 0; align-items: center; min-width: 0; height: 100%; gap: var(--control-gap); overflow: hidden; }
   :where(.base) :global(.module-status):empty { display: none; }
+  :where(.base) :global(.module-status) { opacity: var(--attribution-bar-opacity); }
   :where(.base) :global(.module-scaled-content) {
     container-type: inline-size;
     width: 100%;
@@ -149,9 +151,9 @@
 :where(.base) :global(.module-scaled-content)[data-measuring="minimum-width"] :is(:global(.elements-list), :global(.information-module), :global(.timeline-entries), :global(.timer-list)) { contain: inline-size; }
 :where(.base) :global(.module-scaled-content)[data-measuring="true"] { height: auto; min-height: 0; }
 :where(.base) :global(.module-scaled-content)[data-measuring="true"] > * { height: auto; min-height: 0; }
-:global(.app-shell) .base[data-scroll-side] :global(.module-content) { overflow-y: auto; scrollbar-width: thin; }
+:global(.app-shell) .base[data-scroll-side] :global(.module-content) { overflow-y: auto; scrollbar-width: var(--module-scrollbar-width); scrollbar-color: var(--module-scrollbar-color); }
 :global(.app-shell) .base[data-scroll-side] :global(.module-content)::-webkit-scrollbar { display: block; width: 8px; height: 8px; }
-:global(.app-shell) .base :global(.elements-list) { scrollbar-width: thin; }
+:global(.app-shell) .base :global(.elements-list) { scrollbar-width: var(--module-scrollbar-width); scrollbar-color: var(--module-scrollbar-color); }
 :global(.app-shell) .base :global(.elements-list)::-webkit-scrollbar { display: block; width: 8px; height: 8px; }
 .base[data-fitting] { height: auto; }
 .base[data-fitting] :global(.module-content) { flex: none; height: auto; overflow: visible; }
@@ -161,3 +163,10 @@
 
 /* Labels retain their precedence within the window. */
 :global(.logical-workspace) .base :global(.module-content) label { font-size: var(--field-font-size); }
+
+/* Scrollbar look; both ends of every track stay clear so the bar never covers the resize handles. */
+:global(.app-shell) .base ::-webkit-scrollbar-thumb { border: 2px solid var(--color-module); border-radius: 4px; background: var(--color-field-border); }
+:global(.app-shell) .base ::-webkit-scrollbar-track { background: var(--color-module); }
+:global(.app-shell) .base ::-webkit-scrollbar-track:vertical { margin-block: var(--scrollbar-handle-clearance); }
+:global(.app-shell) .base ::-webkit-scrollbar-track:horizontal { margin-inline: var(--scrollbar-handle-clearance); }
+:global(.app-shell) .base ::-webkit-scrollbar-corner { background: transparent; }

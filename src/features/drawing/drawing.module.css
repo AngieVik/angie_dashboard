@@ -156,7 +156,7 @@
   :global(.leaflet-tooltip.drawing-label)::before { display: none; }
 }
 /* Side column: visible scrollbar on the right, with its space always reserved. */
-:global(.app-shell) :global(.module-frame) .panel { scrollbar-width: thin; scrollbar-color: var(--color-field-border) var(--color-module); scrollbar-gutter: stable; }
+:global(.app-shell) :global(.module-frame) .panel { scrollbar-width: var(--module-scrollbar-width); scrollbar-color: var(--module-scrollbar-color); scrollbar-gutter: stable; }
 :global(.app-shell) :global(.module-frame) .panel::-webkit-scrollbar { display: block; width: 6px; height: 0; }
 /* Side column scrolls: its content must not raise the window minimum while measuring. */
 :global(.module-scaled-content)[data-measuring] .panel { contain: size; }

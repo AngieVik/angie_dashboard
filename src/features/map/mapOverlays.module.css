@@ -17,8 +17,6 @@
   .title { padding-top: var(--control-gap); }
   .title:first-child { padding-top: 0; }
 
-  .layer + .layer { padding-top: var(--control-gap); }
-
   /* Level slider at the left, spanning the three map rows. */
   .stack {
     display: grid;

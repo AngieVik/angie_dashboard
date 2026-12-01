@@ -51,6 +51,9 @@
   --duration-fast: 110ms;
   --accessibility-text-scale: 1;
   --control-height-base: max(25px, calc(var(--field-font-size-base) * 1.4 + 4px));
+  /* Map and plan bottom bar: credits only, low and half faded. */
+  --attribution-bar-height: 20px;
+  --attribution-bar-opacity: .5;
   --button-padding-base: 2px;
   --field-padding-base: 2px;
   --icon-size-base: 15px;
@@ -139,6 +142,10 @@
   --section-gap: var(--space-2);
   /* Card lists: padding of the list and space between cards. */
   --card-list-gap: 2px;
+  /* Window scrollbars: thin standard bars, or ::-webkit-scrollbar where available (track clear of the resize handles). */
+  --module-scrollbar-width: thin;
+  --module-scrollbar-color: var(--color-field-border) var(--color-module);
+  --scrollbar-handle-clearance: 14px;
   --radius-field: var(--radius-2);
   --radius-control: var(--radius-2);
   --transition-control: var(--duration-fast);
@@ -160,4 +167,8 @@
   --toolbar-height: var(--toolbar-height-base);
   --toolbar-padding-block: var(--toolbar-padding-block-base);
   --toolbar-padding-inline: var(--toolbar-padding-inline-base);
+}
+
+@supports selector(::-webkit-scrollbar) {
+  :root { --module-scrollbar-width: auto; --module-scrollbar-color: auto; }
 }

@@ -729,12 +729,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "No se pudo aplicar el estado personalizado.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
     "text": "No se pudo cambiar el estado.",
     "levels": [
       "error"

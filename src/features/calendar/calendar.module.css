@@ -77,5 +77,5 @@
 }
 
 /* Dates and agenda show their scrollbar whenever they are clipped. */
-:global(.app-shell) :global(.module-frame) :is(.dates, .agenda) { scrollbar-width: thin; scrollbar-color: var(--color-field-border) var(--color-module); }
+:global(.app-shell) :global(.module-frame) :is(.dates, .agenda) { scrollbar-width: var(--module-scrollbar-width); scrollbar-color: var(--module-scrollbar-color); }
 :global(.app-shell) :global(.module-frame) :is(.dates, .agenda)::-webkit-scrollbar { display: block; width: 8px; height: 8px; }

@@ -12,7 +12,7 @@
     font-size: var(--font-size-body);
   }
 
-  :where(.base) :global(.information-card) { position: relative; display: flex; flex: none; flex-direction: column; width: var(--pin-card-width); min-width: 0; height: var(--pin-card-height); padding: 0; border: 1px solid transparent; border-radius: var(--radius-control); overflow: hidden; cursor: pointer; }
+  :where(.base) :global(.information-card) { position: relative; display: flex; flex: none; flex-direction: column; width: min(var(--pin-card-width), 100%); min-width: max-content; height: var(--pin-card-height); padding: 0; border: 1px solid transparent; border-radius: var(--radius-control); overflow: hidden; cursor: pointer; }
   :where(.base) :global(.information-card)[data-expanded="true"] { height: auto; min-height: var(--pin-card-height); }
   :where(.base) :global(.information-card):not([data-selected="true"]):has(:global(.information-select):enabled):hover { border-color: var(--color-hover-border); background: var(--surface-button-hover); box-shadow: var(--shadow-button-hover); }
   :where(.base) :global(.information-card)[data-selected="true"] { border-color: var(--color-selection-border); background: var(--color-selected); }

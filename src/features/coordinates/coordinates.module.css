@@ -11,26 +11,13 @@
 
   .base > form { flex: none; }
   :where(.base) :global(.coordinates-results) { display: grid; flex: 1; grid-template-columns: max-content minmax(0, 1fr); grid-auto-rows: minmax(min-content, 1fr); column-gap: 1ch; margin: 0; }
-  :where(.base) :global(.coordinates-results) > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-height: calc(20px * var(--module-zoom, 1)); padding: 0; border-bottom: 1px solid var(--color-border); }
+  :where(.base) :global(.coordinates-results) > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-height: calc(20px * var(--module-zoom, 1)); padding: 0 0 0 2px; border-bottom: 1px solid var(--color-border); }
   :where(.base) :global(.coordinates-results) dt { margin: 0; white-space: nowrap; font-family: var(--font-interface); font-size: var(--font-size-technical); line-height: 1.25; font-weight: 700; color: var(--color-text-secondary); }
   :where(.base) :global(.coordinates-results) dd { position: relative; min-width: 0; overflow-x: hidden; white-space: normal; overflow-wrap: anywhere; margin: 0; font-size: var(--font-size-technical); line-height: 1.25; }
   /* UTM ED50: an input that looks like the other rows (no border or background). */
   :where(.base) :global(.coordinates-results) label { cursor: text; }
   :where(.base) :global(.coordinates-ed50) { display: block; box-sizing: border-box; width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; line-height: inherit; }
   :where(.base) :global(.coordinates-ed50)::placeholder { color: inherit; opacity: 1; }
-  /* Bottom bar line: fixed-width fields so nothing moves when the values change. */
-  :global(.coordinates-status) { display: flex; align-items: center; gap: 1.2ch; padding-inline-start: 1ch; min-width: 0; overflow: hidden; color: var(--color-text-secondary); font-size: var(--font-size-technical); white-space: nowrap; }
-  :global(.coordinates-status) > * { flex: none; }
-  /* Clip instead of hide: focusing a sheet button must not scroll the line sideways. */
-  :global(.module-status):has(> :global(.coordinates-status)), :global(.coordinates-status) { overflow: clip; }
-  :global(.coordinates-status-system) { width: 12ch; }
-  :global(.coordinates-status-declination) { width: 12ch; }
-  :global(.coordinates-status-sheet) { width: 11ch; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; }
-  :global(.coordinates-status-sheet):last-child { width: 12ch; }
-  :global(button.coordinates-status-sheet) { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 2px; }
-  /* Fields with a value in white; empty ones stay grey. */
-  :global(.coordinates-status) [data-value] { color: var(--color-text); }
-  :global(.coordinates-status-name) { margin: 0; }
   :where(.base) :global(.coordinates-results) [role="button"] { cursor: pointer; transition: background-color var(--transition-control); }
   :where(.base) :global(.coordinates-results) [role="button"]:not([aria-disabled="true"]):hover { background: var(--color-selected); }
   :where(.base) :global(.coordinates-results) [role="button"]:not([aria-disabled="true"]):active { background: var(--color-module-header); }

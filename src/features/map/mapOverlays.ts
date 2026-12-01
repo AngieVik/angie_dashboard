@@ -3,10 +3,9 @@ import type { MapOverlay } from '@/domain/document/types'
 import { PNOA_INFORMATION } from './mapBackgrounds'
 import { UtmGrid } from './utmGrid'
 import { PointsLayer } from './mapPoints'
+import { credits, MITECO_CREDIT as MITECO, OPENAEDMAP_CREDIT, OSM_CREDIT, OVERPASS_CREDIT, SCNE_CREDIT as IGN, TRAILS_CREDIT } from './mapAttributionText'
 
-const IGN = 'CC BY 4.0 <a href="https://www.scne.es/" target="_blank" rel="noopener noreferrer">SCNE</a>'
-const MITECO = '<a href="https://www.miteco.gob.es/" target="_blank" rel="noopener noreferrer">MITECO</a>'
-const TRAILS = '<a href="https://waymarkedtrails.org/" target="_blank" rel="noopener noreferrer">Waymarked Trails</a> · &copy; OpenStreetMap (CC BY-SA)'
+const TRAILS = credits(OSM_CREDIT, TRAILS_CREDIT)
 const theme = (id: string, name: string, url: string, layer: string | undefined, attribution: string, minZoom?: number): MapOverlay =>
   ({ id, name, type: layer ? 'WMS' : 'XYZ', url, layer, attribution, minZoom, active: false, opacity: 100 })
 
@@ -29,9 +28,9 @@ export const MAP_OVERLAYS: readonly MapOverlay[] = [
   theme('natura', 'Red Natura 2000', 'https://iepnb.gob.es/geoserver/RN2000/rn2000/wms', 'rn2000', MITECO),
   // Points of interest: downloaded whole once, drawn only inside the view (see mapPoints.ts).
   { id: 'aed', name: 'DEA', type: 'POINTS', url: '', minZoom: 11, active: false, opacity: 100,
-    attribution: '<a href="https://openaedmap.org/" target="_blank" rel="noopener noreferrer">OpenAEDMap</a> · &copy; OpenStreetMap (ODbL)' },
+    attribution: credits(OSM_CREDIT, OPENAEDMAP_CREDIT) },
   { id: 'hospitals', name: 'Hospitales', type: 'POINTS', url: '', minZoom: 7, active: false, opacity: 100,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> (ODbL) · Overpass' },
+    attribution: credits(OSM_CREDIT, OVERPASS_CREDIT) },
 ]
 
 export function mapThemes(saved: readonly MapOverlay[] | undefined): MapOverlay[] {

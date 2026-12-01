@@ -37,7 +37,7 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
   const name = title ?? (id ? MODULE_REGISTRY[id].name : ''), Icon = icon ?? (id ? MODULE_ICONS[id] : FileText)
   const sizeMode = id ? MODULE_REGISTRY[id].sizeMode : 'specific'
   const growsWithItems = id === 'elements' || id === 'dotations' || id === 'information' || id === 'timeline'
-  const hasStatusBar = id === 'map' || id === 'plan' || id === 'coordinates'
+  const hasStatusBar = id === 'map' || id === 'plan'
   const [initialNavigation] = useState(() => readNavigation(navigationKey))
   const [scale, setScale] = useState(initialNavigation.scale)
   const [statusSlot, setStatusSlot] = useState<HTMLDivElement | null>(null)
@@ -374,7 +374,7 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
         <ModuleZoomContext value={{ scale, changeScale, navigationKey, fitContentRef, beginGestureRef, statusSlot }}><ModuleSizeContext value={requestContentSpace}>{children}</ModuleSizeContext></ModuleZoomContext>
       </div>
     </div>
-    {/* Only these modules keep a bottom bar, for the status their content writes there. */}
+    {/* Only Mapa and Plano keep a bottom bar, for the map credits. */}
     {hasStatusBar && <div data-slot="module-controls" className="module-controls" hidden={collapsed}>
       <div ref={setStatusSlot} data-slot="module-status" className="module-status" />
     </div>}

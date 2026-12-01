@@ -101,7 +101,7 @@ export interface ModuleLayout { x: number; y: number; width: number; height: num
 /** Working state. Geometry and resources live only for the current session. */
 export interface AngieDocument {
   document: { readonly id: string; title: string; readonly createdAt: string; updatedAt: string }
-  board: DrawingObjects & { origin?: Position; metersPerUnit?: number; backgroundColor: string; strokes: BoardStroke[]; quickNotes: QuickNote[]; backgroundImage?: ReferencedBoardImage }
+  board: DrawingObjects & { metersPerUnit?: number; backgroundColor: string; strokes: BoardStroke[]; quickNotes: QuickNote[]; backgroundImage?: ReferencedBoardImage }
   elements: DocumentElement[]
   notebook: NotebookBlock[]
   timeline: TimelineEntry[]

@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input'
 import { InputGroup } from '@/components/ui/input-group'
 
 import { toast } from '@/components/ui/sonner'
-import { ClipboardPaste, Trash } from 'lucide-react'
+import { ClipboardPaste, Copy, Trash } from 'lucide-react'
 import { RadarButton } from './RadarButton'
 import type { RadarControl } from './RadarButton'
 import { useValidationNotice } from '@/hooks/useValidationNotice'
@@ -18,8 +18,7 @@ import { createPlusCode } from './plusCode'
 import type { GeographicCoordinate } from './coordinateTypes'
 import styles from './coordinates.module.css'
 import { useSettings } from '../settings/useSettings'
-import { useModuleZoom } from '../../layout/ModuleZoomContext'
-import { CoordinatesStatus } from './CoordinatesStatus'
+import { mtnText, systemText, useMtnSheets } from './coordinateReference'
 
 export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputChange, radar }: { generation?: number; selectedCoordinate?: GeographicCoordinate; onInputChange?: (input: string, point: GeographicCoordinate | null) => void; radar: RadarControl }) {
   const id = useId(), revision = useRef(0)
@@ -45,7 +44,6 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
   }
   // UTM ED50 row: typed there, converted into the main field. It shows its text only while the main field still holds what it produced.
   const { settings } = useSettings()
-  const { statusSlot } = useModuleZoom()
   const [ed50, setEd50] = useState({ text: '', base: '' })
   useEffect(() => { void loadEd50Grids() }, [])
   const ed50Text = ed50.base === input ? ed50.text : ''
@@ -173,18 +171,21 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
       action: url ? { label: 'Abrir', onClick: () => window.open(url, '_blank', 'noopener,noreferrer') } : undefined })
     else toast.error('No se pudo copiar.', { notice: 'copyError', id: noticeId })
   }
-  const rows: { format: string; value: string | null; preview?: string; url?: string }[] = (['DD', 'DMS', 'DMM', 'UTM'] as const).map(format => {
+  const sheets = useMtnSheets(result?.coordinate ?? null)
+  const mtn = sheets && mtnText(sheets)
+  const rows: { format: string; value: string | null; preview?: string; url?: string; title?: string }[] = (['DD', 'DMS', 'DMM', 'UTM'] as const).map(format => {
     const conversion = result?.conversions.find(item => item.format === format)
     return { format, value: conversion?.ok ? conversion.text : null }
   })
   rows.splice(rows.findIndex(row => row.format === 'UTM') + 1, 0, { format: 'UTM ED50', value: null })
   rows.push({ format: 'Plus Code', value: result?.plusCode ?? null, url: result ? `https://plus.codes/${result.plusCode}` : undefined },
     { format: 'Maps', value: result?.link ?? null, url: result?.link, preview: 'www.google.com/maps/...' },
-    { format: 'OsmAnd', value: result?.osmandLink ?? null, url: result?.osmandLink, preview: 'osmand.net/map/...' })
+    { format: 'OsmAnd', value: result?.osmandLink ?? null, url: result?.osmandLink, preview: 'osmand.net/map/...' },
+    { format: 'Sistema', value: result ? systemText(result.coordinate) : null, title: 'Sistema geodésico, huso UTM y declinación magnética (WMM2025)' },
+    { format: 'MTN', value: mtn?.text ?? null, title: mtn?.names || undefined })
   // Order and visibility chosen in Configuración › Coordenadas.
   const shown = settings.coordinates.rows.filter(row => row.visible).flatMap(({ id }) => rows.filter(row => row.format === id))
   return <div data-slot="coordinates-module" className={`${styles.base} coordinates-module`}>
-    <CoordinatesStatus slot={statusSlot} point={result?.coordinate ?? null} />
     <form onSubmit={event => { event.preventDefault(); convert() }}>
       <InputGroup>
         <Input id={id + '-input'} aria-label="Coordenadas" className="technical-data" value={input} disabled={blocked}
@@ -196,6 +197,7 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
             setInput(event.target.value)
           }} />
         <RadarButton active={automatic} onToggle={toggleAutomatic} disabled={blocked} />
+        <Button appearance="integrated" aria-label="Copiar coordenadas" title="Copiar" disabled={blocked || !input} onClick={() => { void copyRow(input) }}><Copy aria-hidden="true" /></Button>
         <Button appearance="integrated" aria-label="Pegar coordenadas" disabled={blocked} onClick={() => { void paste() }}><ClipboardPaste aria-hidden="true" /></Button>
         <Button appearance="integrated" aria-label="Borrar coordenadas" disabled={blocked} onClick={clear}><Trash aria-hidden="true" /></Button>
       </InputGroup>
@@ -218,7 +220,7 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
             if (available && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); void copyRow(row.value, row.url) }
           }}>
           <dt>{row.format}</dt>
-          <dd className="technical-data" aria-label={'Resultado ' + row.format}>
+          <dd className="technical-data" aria-label={'Resultado ' + row.format} title={row.title}>
             <span className="coordinates-value">{row.value !== null ? row.preview ?? row.value : '—'}</span>
           </dd>
         </div>

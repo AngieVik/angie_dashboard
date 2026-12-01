@@ -9,7 +9,7 @@
     container: operations / inline-size;
   }
 
-  :where(.base) :global(.operations-cards) { display: grid; flex: 1; grid-template-columns: repeat(auto-fit, minmax(calc(var(--operational-status-width-base) * var(--module-zoom, 1)), 1fr)); grid-auto-rows: var(--control-height); align-content: start; align-items: stretch; gap: 1px; min-width: 0; padding: 1px; }
+  :where(.base) :global(.operations-cards) { display: grid; flex: 1; grid-template-columns: repeat(auto-fit, minmax(calc(var(--operational-status-width-base) * var(--module-zoom, 1)), 1fr)); grid-auto-rows: minmax(var(--control-height), 1fr); align-items: stretch; gap: 1px; min-width: 0; padding: 1px; }
   :where(.base) :global(.operations-states) { display: contents; }
   :where(.base) :global(.operations-state) { container: operations-card / inline-size; }
   :where(.base) :is(:global(.operations-state-name), :global(.operations-state-abbr)) { flex-shrink: 0; min-width: max-content; height: var(--text-container-height); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

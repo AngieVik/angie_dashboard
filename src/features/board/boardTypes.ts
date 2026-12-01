@@ -3,7 +3,7 @@ import type { AngieDocument, BoardStroke, Position, QuickNote } from '../../doma
 export type NoteEdit = { title?: string; text?: string }
 
 export type Board = AngieDocument['board']
-export type BoardMode = import('../drawing/DrawingToolbar').DrawingTool | 'image' | 'place' | 'origin' | 'calibrate' | 'note'
+export type BoardMode = import('../drawing/DrawingToolbar').DrawingTool | 'image' | 'place' | 'calibrate' | 'note'
 export interface BoardState { board: Board; mode: BoardMode; draft: BoardStroke | null; selectedNoteId: string | null }
 export type BoardAction =
   | { type: 'mode'; mode: BoardMode }

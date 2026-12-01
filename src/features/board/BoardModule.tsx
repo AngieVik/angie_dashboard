@@ -79,7 +79,6 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
   const tools = useDrawingTools()
   const workspace = useRef<HTMLDivElement>(null), imageActions = useRef<ImageActions>(null)
   const [imageMode, setImageMode] = useState<ImageMode>('move')
-  const [localPoint, setLocalPoint] = useState<Position | null>(null)
   const [calibration, setCalibration] = useState<Position[]>([]), [meters, setMeters] = useState('')
   const [locate, setLocate] = useState<{ id: string; revision: number } | null>(null)
   const toolbar = useRef<HTMLDivElement>(null), noteMeasure = useRef<HTMLDivElement>(null)
@@ -331,8 +330,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
     for (const p of points) { left = Math.min(left, p.x); right = Math.max(right, p.x); top = Math.min(top, p.y); bottom = Math.max(bottom, p.y) }
     center({ x: (left + right) / 2, y: (top + bottom) / 2 }, Math.max(.25, Math.min(2, (size.width - 32) / Math.max(1, right - left), (size.height - 32) / Math.max(1, bottom - top))))
   }
-  const pick = state.mode === 'origin' ? (p: Position) => { if (change({ origin: p })) activate('select') }
-    : state.mode === 'calibrate' ? (p: Position) => { if (!calibration.length || distance(calibration[0]!, p) > 0) setCalibration([...calibration.slice(0, 1), p]) }
+  const pick = state.mode === 'calibrate' ? (p: Position) => { if (!calibration.length || distance(calibration[0]!, p) > 0) setCalibration([...calibration.slice(0, 1), p]) }
     : state.mode === 'place' && selectedId ? (p: Position) => place(selectedId, p)
     : state.mode === 'note' ? (p: Position) => addNote(p) : undefined
   // The unit buttons show and convert the selected figures and strokes (none pressed when they differ);
@@ -402,7 +400,6 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
         data-content-width={actualBounds.right} data-content-height={actualBounds.bottom} data-extent-width={bounds.right} data-extent-height={bounds.bottom} data-scale={view.scale} data-offset-x={view.offsetX} data-offset-y={view.offsetY} data-viewport-width={size.width} data-viewport-height={size.height}
         {...navigation.handlers}
         onPointerDown={start} onPointerMove={event => {
-          if (tools.panels.includes('src')) setLocalPoint(point(event))
           const gesture = imageGesture.current
           if (gesture?.id === event.pointerId) {
             if (blockedRef.current || gesture.image !== imageSession.image || imageSession.busy) { cancelImage(); return }
@@ -500,8 +497,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
         {image && <><Button onClick={() => dispatch({ type: 'mode', mode: 'image' })}>Mover imagen de fondo</Button><Button onClick={imageSession.clear}>Retirar imagen de fondo</Button></>}</>}
       annotations={<AnnotationTools mode={state.mode} onMode={chooseTool} blocked={blocked} onImage={file => imageActions.current?.insert(file)}
         onAddNote={() => dispatch({ type: 'mode', mode: state.mode === 'note' ? 'select' : 'note' })} />}
-      src={<><Button onClick={() => dispatch({ type: 'mode', mode: 'origin' })}>Fijar origen</Button>
-        {board.origin && localPoint && <output>Posición local: {((localPoint.x - board.origin.x) * (board.metersPerUnit ?? 1)).toFixed(2)}, {((board.origin.y - localPoint.y) * (board.metersPerUnit ?? 1)).toFixed(2)} {board.metersPerUnit ? 'm' : 'unidades'}</output>}
+      src={<>
         <Button onClick={() => { setCalibration([]); setMeters(''); dispatch({ type: 'mode', mode: 'calibrate' }) }}>Calibrar escala</Button>
         {state.mode === 'calibrate' && (calibration.length < 2 ? <span>{calibration.length ? 'Marca el segundo punto' : 'Marca el primer punto'}</span> :
           <form onSubmit={e => { e.preventDefault(); const value = Number(meters) / distance(calibration[0]!, calibration[1]!); if (value > 0 && Number.isFinite(value) && change({ metersPerUnit: value })) activate('select') }}>

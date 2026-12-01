@@ -1,5 +1,5 @@
 /** Result rows of the Coordinates module, in their default order. */
-export const COORDINATE_ROWS = ['DD', 'DMS', 'DMM', 'UTM', 'UTM ED50', 'Plus Code', 'Maps', 'OsmAnd'] as const
+export const COORDINATE_ROWS = ['DD', 'DMS', 'DMM', 'UTM', 'UTM ED50', 'Plus Code', 'Maps', 'OsmAnd', 'Sistema', 'MTN'] as const
 export type CoordinateRow = typeof COORDINATE_ROWS[number]
 /** Order and visibility of the Coordinates module rows. */
 export interface CoordinatePreferences { rows: { id: CoordinateRow; visible: boolean }[] }

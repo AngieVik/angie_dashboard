@@ -118,7 +118,7 @@ export function DrawingPanel({ srcSection, markersSection, gpxSection, ...p }: P
             ? { ...group, members: checked ? [...group.members, m.id] : group.members.filter(key => key !== m.id) } : item))} />{m.name}
         </label>)}
       </section>}
-      {p.panels.includes('src') && <section aria-label="SRC" ref={srcSection}>{!srcSection && <strong>SRC</strong>}{p.src}</section>}
+      {p.panels.includes('src') && <section aria-label={srcSection ? 'MapEngine' : 'SRC'} ref={srcSection}>{!srcSection && <strong>SRC</strong>}{p.src}</section>}
       {p.panels.includes('markers') && <section aria-label="Marcadores" ref={markersSection} />}
       {p.panels.includes('gpx') && <section aria-label="GPX" ref={gpxSection} />}
     </aside>

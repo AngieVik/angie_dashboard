@@ -1,5 +1,5 @@
-const IGN = 'CC BY 4.0 <a href="https://www.ign.es/" target="_blank" rel="noopener noreferrer">IGN</a>'
-const IDEE = 'CC BY 4.0 <a href="https://www.idee.es/" target="_blank" rel="noopener noreferrer">IDEE</a>'
+import { credits, IDEE_CREDIT as IDEE, IGN_BASE_ORTO_CREDIT, IGN_CREDIT as IGN, OPENTOPOMAP_CREDIT, OSM_CREDIT, PNOA_CREDIT } from './mapAttributionText'
+
 // IGN WMTS services answer GetTile by key-value pairs in Web Mercator.
 const wmts = (service: string, layer: string, format: string, style = 'default') =>
   `${service}?service=WMTS&request=GetTile&version=1.0.0&format=image/${format}&layer=${layer}&style=${style}&tilematrixset=GoogleMapsCompatible&TileMatrix={z}&TileRow={y}&TileCol={x}`
@@ -18,12 +18,12 @@ export const MAP_BACKGROUNDS = {
   osm: {
     name: 'OpenStreetMap',
     url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors',
+    attribution: OSM_CREDIT,
   },
   pnoa: {
     name: 'Foto aérea PNOA',
     url: 'https://tms-pnoa-ma.idee.es/1.0.0/pnoa-ma/{z}/{x}/{-y}.jpeg',
-    attribution: 'PNOA CC BY 4.0 <a href="https://www.scne.es/" target="_blank" rel="noopener noreferrer">scne.es</a>',
+    attribution: PNOA_CREDIT,
   },
   ign: {
     name: 'Topográfico IGN',
@@ -59,14 +59,14 @@ export const MAP_BACKGROUNDS = {
   topo: {
     name: 'OpenTopoMap',
     url: 'https://tile.opentopomap.org/{z}/{x}/{y}.png',
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> · SRTM · estilo <a href="https://opentopomap.org/" target="_blank" rel="noopener noreferrer">OpenTopoMap</a> (CC BY-SA)',
+    attribution: credits(OSM_CREDIT, OPENTOPOMAP_CREDIT),
     maxNativeZoom: 17,
   },
 } as const satisfies Record<string, MapSource>
 
 export const PNOA_INFORMATION = {
   url: 'https://tms-ign-base.idee.es/1.0.0/IGNBaseOrto/{z}/{x}/{-y}.png',
-  attribution: 'IGNBaseOrto CC BY 4.0 <a href="https://www.ign.es/" target="_blank" rel="noopener noreferrer">IGN</a>',
+  attribution: IGN_BASE_ORTO_CREDIT,
 } as const
 
 export type MapBackground = keyof typeof MAP_BACKGROUNDS
