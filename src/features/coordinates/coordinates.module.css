@@ -41,8 +41,6 @@
 }
 
 @layer overrides {
-  .base [data-slot="input-group"] { flex-wrap: wrap; }
-  .base [data-slot="input-group"] > [data-slot="input"] { flex: 1 1 8ch; }
   :global(.module-scaled-content)[data-measuring="true"] .base :global(.coordinates-results) { height: auto; min-height: 0; grid-auto-rows: auto; }
 }
 

@@ -4,8 +4,7 @@ import { addDays, addMonths, format, isSameDay, parseISO, startOfWeek } from 'da
 import { es } from 'date-fns/locale'
 import { MonthCaption } from 'react-day-picker'
 import type { DayButtonProps } from 'react-day-picker'
-import { Check, ChevronLeft, ChevronRight, PenLine, Plus, RefreshCw, Trash, X } from 'lucide-react'
-import { Switch } from 'radix-ui'
+import { Check, ChevronLeft, ChevronRight, NotepadText, PenLine, Plus, RefreshCw, Trash, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Calendar, CalendarDayButton } from '@/components/ui/calendar'
 import { Input } from '@/components/ui/input'
@@ -130,16 +129,16 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
             onChange={event => { if (/^\d{4}-\d{2}-\d{2}$/.test(event.target.value)) choose(parseISO(event.target.value)) }} />
           <span aria-hidden="true" data-disabled={disabled}>{formatDateKey(selectedDate, settings.formats.date)}</span>
         </div>
-        <Switch.Root className={styles.eventsSwitch} disabled={blocked} aria-label="Mostrar eventos" checked={showEvents}
-          onCheckedChange={toggleEvents}><Switch.Thumb /></Switch.Root>
+        <Button appearance="integrated" disabled={blocked} aria-label="Mostrar eventos" aria-pressed={showEvents}
+          onClick={() => toggleEvents(!showEvents)}><NotepadText aria-hidden="true" /></Button>
         {error && <Button disabled={busy} aria-label="Recargar agenda" onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" /></Button>}
       </header>
       <div className={styles.views} role="group" aria-label="Navegación y vista del calendario">
-        <Button variant="text" disabled={disabled} aria-label={view === 'month' ? 'Mes anterior' : 'Semana anterior'} onClick={() => navigate(-1)}><ChevronLeft aria-hidden="true" /></Button>
-        <Button disabled={disabled} onClick={() => choose(new Date())}>Hoy</Button>
-        <Button disabled={disabled} aria-pressed={view === 'week'} onClick={() => setView('week')}>Semana</Button>
-        <Button disabled={disabled} aria-pressed={view === 'month'} onClick={() => setView('month')}>Mes</Button>
-        <Button variant="text" disabled={disabled} aria-label={view === 'month' ? 'Mes siguiente' : 'Semana siguiente'} onClick={() => navigate(1)}><ChevronRight aria-hidden="true" /></Button>
+        <Button appearance="integrated" disabled={disabled} aria-label={view === 'month' ? 'Mes anterior' : 'Semana anterior'} onClick={() => navigate(-1)}><ChevronLeft aria-hidden="true" /></Button>
+        <Button appearance="integrated" disabled={disabled} onClick={() => choose(new Date())}>Hoy</Button>
+        <Button appearance="integrated" disabled={disabled} aria-pressed={view === 'week'} onClick={() => setView('week')}>Semana</Button>
+        <Button appearance="integrated" disabled={disabled} aria-pressed={view === 'month'} onClick={() => setView('month')}>Mes</Button>
+        <Button appearance="integrated" disabled={disabled} aria-label={view === 'month' ? 'Mes siguiente' : 'Semana siguiente'} onClick={() => navigate(1)}><ChevronRight aria-hidden="true" /></Button>
       </div>
       <section ref={datesRef} className={styles.dates} aria-label={view === 'month' ? 'Calendario mensual' : 'Calendario semanal'}>
         {view === 'month' ? <EventsContext value={events}>

@@ -199,7 +199,23 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
   useEffect(() => {
     const node = content.current
     if (!node) return
-    const wheel = (event: WheelEvent) => { if (!event.ctrlKey && blockedRef.current) event.preventDefault() }
+    const wheel = (event: WheelEvent) => {
+      if (event.ctrlKey) return
+      if (blockedRef.current) { event.preventDefault(); return }
+      // A list that only overflows sideways scrolls sideways with the plain wheel.
+      const target = event.target instanceof Element ? event.target : null
+      if (!target || event.deltaX || target.closest('[data-map-surface],.board-area')) return
+      let sideways: HTMLElement | null = null
+      for (let element: Element | null = target; element && node.contains(element); element = element.parentElement) {
+        if (!(element instanceof HTMLElement)) continue
+        const style = getComputedStyle(element)
+        if (/auto|scroll/.test(style.overflowY) && element.scrollHeight > element.clientHeight) return
+        if (!sideways && /auto|scroll/.test(style.overflowX) && element.scrollWidth > element.clientWidth) sideways = element
+      }
+      if (!sideways) return
+      event.preventDefault()
+      sideways.scrollLeft += event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 16 : event.deltaY
+    }
     node.addEventListener('wheel', wheel, { passive: false })
     return () => node.removeEventListener('wheel', wheel)
   }, [blockedRef])
@@ -237,14 +253,17 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
   })
   function startPan(event: PointerEvent<HTMLDivElement>) {
     dragged.current = false
-    if (blockedRef.current || event.button !== 0 || !event.isPrimary) return
+    // Middle button: drag-scroll from anywhere in the content, also over fields.
+    const middle = event.button === 1 && event.pointerType === 'mouse'
+    if (blockedRef.current || (event.button !== 0 && !middle) || !event.isPrimary) return
     const target = event.target
     if (!(target instanceof Element)) return
-    const textarea = event.pointerType === 'touch' && target instanceof HTMLTextAreaElement && !target.disabled ? target : undefined
+    if (middle && target.closest('.board-area,[data-map-surface]')) return
+    const textarea = !middle && event.pointerType === 'touch' && target instanceof HTMLTextAreaElement && !target.disabled ? target : undefined
     // Mouse text selection stays native. Touch scrolling starts only after the
     // movement threshold, and an existing text selection keeps its native handles.
     if (textarea && textarea.selectionStart !== textarea.selectionEnd) return
-    if (!textarea && target.closest('input,textarea,select,[data-slot="select"],[role="checkbox"],[role="slider"],[role="radio"],[data-board-mode],[role="separator"][aria-valuenow],[contenteditable="true"],.board-area,.notebook-handle,[data-map-surface]')) return
+    if (!middle && !textarea && target.closest('input,textarea,select,[data-slot="select"],[role="checkbox"],[role="slider"],[role="radio"],[data-board-mode],[role="separator"][aria-valuenow],[contenteditable="true"],.board-area,.notebook-handle,[data-map-surface]')) return
     let horizontal: ScrollAxis | undefined, vertical: ScrollAxis | undefined
     for (let element: Element | null = target; element && event.currentTarget.contains(element); element = element.parentElement) {
       if (!(element instanceof HTMLElement)) continue
@@ -333,7 +352,7 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
         onPointerUp={() => { iconPointer.current = null }}
         onPointerCancel={() => { iconPointer.current = null; iconDragged.current = true }}
         onClick={event => { if (!iconDragged.current || event.detail === 0) toggleIcon() }}><Icon aria-hidden="true" /></Button>
-      <h2 data-slot="module-title">{name}</h2>
+      <h2 data-slot="module-title"><span>{name}</span></h2>
       <Button data-control="module-collapse" className={`${controlStyles.base} module-fit`} aria-label={collapseLabel} aria-expanded={!collapsed} disabled={blocked || !onFit} onClick={event => { if (event.detail < 2) toggleCollapse() }}><Proportions aria-hidden="true" /></Button>
       <Button key={generation} data-control="module-close" className={`${controlStyles.base} module-close`} aria-label={'Cerrar ' + name} disabled={blocked} onClick={onClose}><X aria-hidden="true" /></Button>
     </header>
@@ -343,6 +362,8 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
         if (!root || id === 'timeline' || !(node instanceof HTMLElement)) return
         savedScrolls.current[scrollKey(node, root)] = { left: node.scrollLeft, top: node.scrollTop }; persist()
       }}
+      // The browser's own middle-button autoscroll would fight the drag-scroll.
+      onMouseDownCapture={event => { if (event.button === 1) event.preventDefault() }}
       onPointerDownCapture={startPan} onPointerMoveCapture={movePan}
       onPointerUpCapture={() => { drag.current = null }} onPointerCancelCapture={() => { drag.current = null }}
       onLostPointerCapture={event => { if (event.target === event.currentTarget) drag.current = null }}

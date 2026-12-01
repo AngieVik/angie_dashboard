@@ -160,9 +160,10 @@ export function constrainWindowContentSize(frame: HTMLElement | null | undefined
         + (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0)
       minimumHeight += firstBlockHeight - scrollContent.offsetHeight
     }
-    if (!Number.isFinite(heightLimit) && (sizeMode === 'editable' || sizeMode === 'feed' || content.querySelector('.operations-cards'))) {
-      const viewport = content.querySelector<HTMLElement>('.elements-list,.information-module,.timeline-entries,.notebook-list,.timer-list,.operations-cards')
-      const row = viewport?.querySelector<HTMLElement>('.element-row,.information-card,.timeline-entries li,.notebook-block,.timer-row,.operations-state')
+    // Operativo's states are permanent content: its window always shows every card.
+    if (!Number.isFinite(heightLimit) && (sizeMode === 'editable' || sizeMode === 'feed')) {
+      const viewport = content.querySelector<HTMLElement>('.elements-list,.information-module,.timeline-entries,.notebook-list,.timer-list')
+      const row = viewport?.querySelector<HTMLElement>('.element-row,.information-card,.timeline-entries li,.notebook-block,.timer-row')
       if (viewport && row && (!clock || viewport.matches('.timer-list'))) {
         const style = getComputedStyle(viewport), rowStyle = getComputedStyle(row)
         const firstRowHeight = row.offsetHeight + (parseFloat(rowStyle.marginTop) || 0) + (parseFloat(rowStyle.marginBottom) || 0)

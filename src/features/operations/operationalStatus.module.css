@@ -9,17 +9,12 @@
     min-width: 0;
     max-width: 100%;
     min-height: var(--field-height);
-    margin-block: calc(1px * var(--module-zoom, 1));
-    padding: calc(var(--button-padding-base) * var(--module-zoom, 1));
+    margin: 0;
+    padding: calc(var(--field-padding-base) * var(--module-zoom, 1)) calc(var(--field-padding-base) * var(--module-zoom, 1)) 0;
     font-family: var(--font-interface);
     font-size: var(--control-font-size);
     font-weight: 400;
     line-height: 1.4;
     text-align: left;
-  }
-  .control[aria-pressed="true"] {
-    border-color: var(--color-active-border);
-    background: var(--color-selected);
-    box-shadow: inset 2px 0 var(--color-accent-red);
   }
 }

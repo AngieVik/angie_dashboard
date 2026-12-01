@@ -36,7 +36,7 @@
     --toolbar-height: calc(var(--toolbar-height-base) * var(--module-zoom, 1));
     /* Elementos, Dotaciones e Información: 40px cards, 1px border included. */
     --pin-card-height: max(var(--pin-thumbnail-height-base) * var(--module-zoom, 1), 13px * var(--module-zoom, 1) + var(--control-height));
-    /* 240px window minus its 2px border, the 8px scrollbar reserve and the 2×2px list padding. */
+    /* 240px window minus its 2px border, the 8px scrollbar reserve and 2px of padding on each side. */
     --pin-card-width: calc(226px * var(--module-zoom, 1));
     /* Keep the existing 1px separator inside the scaled toolbar and its controls. */
     --toolbar-padding-block: max(0px, calc((var(--toolbar-height) - var(--control-height) - 1px) / 2));
@@ -80,18 +80,22 @@
     touch-action: none;
     user-select: none;
   }
+  /* A title that does not fit wraps below its empty first item and stays hidden: the icon identifies the window. */
   :where(.base) :global(.module-header) h2 {
+    display: flex;
     flex: 1;
+    flex-wrap: wrap;
     align-self: center;
     min-width: 0;
+    height: 1lh;
     overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
     margin: 0 5px;
     font-size: var(--module-header-font-size);
     font-weight: 500;
     letter-spacing: 0.025em;
   }
+  :where(.base) :global(.module-header) h2::before { content: ''; width: 0; height: 1lh; }
   :where(.base) :global(.module-content)[hidden] { display: none; }
   :where(.base) :global(.module-controls)[hidden] { display: none; }
   :where(.base) :global(.module-content) h3 { font-size: var(--font-size-title); }

@@ -9,7 +9,7 @@
     container: operations / inline-size;
   }
 
-  :where(.base) :global(.operations-cards) { display: grid; flex: 1; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--operational-status-width-base) * var(--module-zoom, 1))), 1fr)); grid-auto-rows: minmax(min-content, 1fr); align-items: stretch; gap: 0; min-width: 0; }
+  :where(.base) :global(.operations-cards) { display: grid; flex: 1; grid-template-columns: repeat(auto-fit, minmax(calc(var(--operational-status-width-base) * var(--module-zoom, 1)), 1fr)); grid-auto-rows: var(--control-height); align-content: start; align-items: stretch; gap: 1px; min-width: 0; padding: 1px; }
   :where(.base) :global(.operations-states) { display: contents; }
   :where(.base) :global(.operations-state) { container: operations-card / inline-size; }
   :where(.base) :is(:global(.operations-state-name), :global(.operations-state-abbr)) { flex-shrink: 0; min-width: max-content; height: var(--text-container-height); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -21,46 +21,10 @@
     :where(.base) :global(.operations-state-abbr) { display: block; }
   }
 
-  :where(.base) :global(.operations-notes) {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 2px;
-    min-width: 0;
-    min-height: var(--field-height);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-control);
-    background: var(--surface-button);
-    color: var(--color-text);
-    box-shadow: inset 0 1px 0 var(--palette-warm-white-alpha-9), 0 1px 3px var(--palette-black-alpha-35);
-    font-size: var(--control-font-size);
-    font-weight: 400;
-    line-height: 1.4;
-    container: operations-card / inline-size;
-    transition: background var(--transition-control), border-color var(--transition-control), color var(--transition-control);
-  }
-  :where(.base) :global(.operations-notes):not([data-disabled="true"], [data-active="true"]):hover { border-color: var(--color-hover-border); background: var(--surface-button-hover); box-shadow: inset 0 1px 0 var(--palette-warm-white-alpha-12); }
-  :where(.base) :global(.operations-custom-row) { display: flex; flex: 1; align-items: center; gap: var(--control-gap); min-width: 0; margin: 0; padding: calc(var(--field-padding-base) * var(--module-zoom, 1)); }
-  :where(.base) :global(.operations-note-color) { position: relative; display: grid; flex: none; place-items: center; width: calc(var(--icon-size-base) * var(--module-zoom, 1)); height: calc(var(--icon-size-base) * var(--module-zoom, 1)); margin: 0; cursor: pointer; }
-  :where(.base) :global(.operations-note-color) input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-  :where(.base) :global(.operations-custom-name) { min-width: 0; height: var(--text-container-height); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 @layer overrides {
   :where(.base) :global(.operations-state) { height: auto; touch-action: pan-y; user-select: none; -webkit-touch-callout: none; }
-  :where(.base) :global(.operations-notes) { margin-block: calc(1px * var(--module-zoom, 1)); }
-  :where(.base) :global(.operations-notes)[data-active="true"] { border-color: var(--color-active-border); background: var(--color-selected); box-shadow: inset 2px 0 var(--color-accent-red); }
-  :where(.base) :global(.operations-notes)[data-disabled="true"][data-editing="false"] :global([data-slot="button"]):disabled { opacity: 1; }
-  :where(.base) :global(.operations-custom-row) :global(.operations-activate) { display: flex; flex: 1; align-self: stretch; justify-content: flex-start; gap: var(--control-gap); min-width: 0; min-height: 0; height: auto; margin: 0; padding: 0; border-radius: 0; color: inherit; font-weight: 400; line-height: 1.4; text-align: left; overflow: hidden; }
-  :where(.base) :global(.operations-edit) { flex: none; align-self: stretch; width: var(--control-height); min-width: 0; height: auto; min-height: var(--icon-size); margin: 0; padding: 0; }
-
-  :where(.base) .annotation {
-    flex: 1;
-    width: 0;
-    height: var(--field-height);
-    margin: 0;
-    overflow: auto;
-  }
 
   .base [hidden] { display: none; }
   :global(.module-scaled-content)[data-measuring="true"] .base :global(.operations-cards) { height: auto; min-height: 0; }

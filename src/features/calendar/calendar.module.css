@@ -2,18 +2,14 @@
   .base { display: flex; flex-direction: column; gap: var(--space-2); height: 100%; min-height: 0; min-width: 0; padding: var(--space-1) 2px; overflow: auto; container: agenda / size; }
   .toolbar { grid-area: toolbar; display: flex; flex: none; flex-wrap: nowrap; align-items: center; justify-content: center; gap: var(--control-gap); min-width: max-content; }
   .selectedDate { --calendar-date-padding: calc(2 * var(--field-padding-base) * var(--module-zoom, 1)); display: grid; flex: none; }
-  .selectedDate input { grid-area: 1 / 1; width: 100%; padding-inline: var(--calendar-date-padding); color: transparent; }
+  /* The visible date text sets the width; the native input only fills it. */
+  .selectedDate input { grid-area: 1 / 1; width: 0; min-width: 100%; padding-inline: var(--calendar-date-padding); color: transparent; }
   .selectedDate input:enabled { cursor: pointer; }
+  /* Same focus as the other fields, also when it is clicked. */
+  .selectedDate input:focus { outline: var(--focus-width) solid var(--focus-color); outline-offset: calc(-1 * var(--focus-width)); box-shadow: var(--shadow-field-focus); }
   .selectedDate input::-webkit-datetime-edit { opacity: 0; }
   .selectedDate > span { grid-area: 1 / 1; align-self: center; z-index: 1; padding: 0 var(--calendar-date-padding); padding-right: calc(var(--icon-size) + var(--calendar-date-padding) + var(--field-padding-base) * var(--module-zoom, 1)); font-size: var(--field-font-size); white-space: nowrap; pointer-events: none; }
   .selectedDate > span[data-disabled="true"] { opacity: .5; }
-  .eventsSwitch { display: inline-grid; flex: none; align-items: center; width: calc(2 * var(--icon-size)); height: var(--control-height); padding: 0; border: 0; background: transparent; cursor: pointer; }
-  .eventsSwitch::before, .eventsSwitch > span { grid-area: 1 / 1; border-radius: var(--control-height); }
-  .eventsSwitch::before { content: ''; height: var(--icon-size); border: 1px solid var(--color-field-border); background: var(--color-field); }
-  .eventsSwitch > span { z-index: 0; width: calc(var(--icon-size) - var(--space-1)); aspect-ratio: 1; margin-inline: var(--field-padding-base); background: var(--color-text-secondary); }
-  .eventsSwitch[data-state="checked"]::before { background: var(--color-active-border); }
-  .eventsSwitch[data-state="checked"] > span { justify-self: end; }
-  .eventsSwitch:disabled { opacity: .5; cursor: default; }
   .views, .actions { display: flex; flex: none; align-items: center; }
   .views { grid-area: navigation; justify-content: center; min-width: max-content; }
   .actions { gap: var(--control-gap); }
@@ -70,7 +66,9 @@
   .views button:not([data-text-button]) { width: var(--control-height); }
   .base[data-agenda-overflow] .layout[data-events-open="true"] { --calendar-agenda-position: below; grid-template-areas: "toolbar" "navigation" "dates" "agenda"; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(min-content, 1fr) auto; }
   .base[data-agenda-overflow] .agenda { height: max-content; min-height: 0; overflow: visible; border-left: 0; padding-left: 0; }
-  .dates :global(.rdp-selected) .day, .week .weekDay[aria-pressed="true"] { border: 1px solid var(--color-accent-red); background: var(--color-accent-red); color: var(--color-text); }
+  /* Selected day: the same black field with red ring and inner glow as a focused field. */
+  .dates :global(.rdp-selected) .day, .week .weekDay[aria-pressed="true"] { border: 1px solid var(--color-field-border); background: var(--color-field); color: var(--color-text); outline: var(--focus-width) solid var(--focus-color); outline-offset: calc(-1 * var(--focus-width)); box-shadow: var(--shadow-field-focus); }
+  .dates :global(.rdp-selected) { font-weight: inherit; font-size: inherit; }
   :global(.module-scaled-content):is([data-measuring="true"], [data-measuring="minimum-width"]) > .base { container-type: normal; }
   :global(.module-scaled-content):is([data-measuring="true"], [data-measuring="minimum-width"]) > .base .layout { grid-template-rows: none; }
   :global(.module-frame)[data-fitting] .base .layout { grid-template-rows: none; }
