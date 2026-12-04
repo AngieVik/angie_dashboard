@@ -19,7 +19,7 @@ import { DrawingPanel } from '../drawing/DrawingPanel'
 import { SelectionEditor } from '../drawing/SelectionEditor'
 import { ImageTools, type ImageMode, type ImageActions } from '../drawing/DrawingImages'
 import { useDrawingTools } from '../drawing/useDrawingTools'
-import { drawingMembers, groupVisible, isFixed, offset, setAnchored, translated, turn, turned, turnedShape, flipped, flippedShape, mirror, withUnit, type Projection } from '../drawing/shapeGeometry'
+import { drawingMembers, groupVisible, isFixed, offset, setAnchored, translated, turn, turned, turnedShape, flipped, flippedShape, mirror, withUnit, selectionCenter, type Projection } from '../drawing/shapeGeometry'
 import { fromPlanInk, planInk } from './planInk'
 import { PlanShapes, type PlanSurfaceActions } from './PlanShapes'
 import { PlanNotes } from './PlanNotes'
@@ -199,6 +199,14 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
       labels: plan.labels?.map(l => l.owner && ids.has(l.owner) ? { ...l, point: projection.world(mirror(projection.screen(l.point), center, axis)) } : l) }),
     p => mirror(p, center, axis))
   }
+  // Edición's flip buttons mirror the selection across the axes of its mark.
+  function flipChosen(axis: 'x' | 'y') {
+    const projection = canvas.current?.projection(), ids = new Set(selection)
+    if (!projection) return
+    const c = selectionCenter(plan.shapes?.filter(s => ids.has(s.id)) ?? [], plan.strokes.filter(s => ids.has(s.id)).map(planInk),
+      pinOutlines(projection).filter(pin => ids.has(pin.id)).map(pin => pin.points), projection)
+    if (c) flipSelection(axis, c)
+  }
   function rotateSelection(center: Position, deg: number) {
     transformSelection((ids, projection) => ({ shapes: plan.shapes?.map(s => ids.has(s.id) ? turnedShape(s, center, deg, projection) : s),
       strokes: plan.strokes.map(s => ids.has(s.id) ? fromPlanInk(s, turned(planInk(s), center, deg, projection)) : s),
@@ -221,7 +229,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
   }
   const placed = new Map(plan.pins.map(p => [p.elementId, p.visible]))
   return <div className={`plan-module ${styles.base}`} data-mode={mode} onKeyDown={selectionKeys}>
-    <DrawingToolbar module="plan" mode={mode} fixed={shownFixed} onFixed={chooseUnit} panels={tools.panels} toggle={tools.toggle} onMode={chooseTool} replay={replay}
+    <DrawingToolbar module="plan" mode={mode} fixed={shownFixed} onFixed={chooseUnit} panels={tools.panels} toggle={tools.toggle} closeColumn={tools.hideAll} onMode={chooseTool} replay={replay}
       canUndo={!!history.undo.length} canRedo={!!history.redo.length} color={shownColor} width={shownWidth} blocked={blocked} onWidth={width => restyle({ width })} onColor={color => restyle({ color })} />
     <div className={drawingStyles.workspace} ref={workspace}>
     <div className={styles.mapArea}>
@@ -237,7 +245,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
       <PlanShapes previewInk={setInkPreview} saveInk={change} objects={plan} suspended={blocked} mode={mode} actions={canvas}
         imageMode={imageMode} imageActions={imageActions} saveImages={images => change({ images })} selectImage={id => { selectObject(id); activate('select') }}
         color={color} width={width} fixed={tools.fixed} selected={tools.selected} select={selectObject}
-        selection={selection} selectMany={chooseMany} pins={pinOutlines} previewPins={previewPins} moveSelection={moveSelection} rotateSelection={rotateSelection} flipSelection={flipSelection} onGhost={setGhost} faded={ghost}
+        selection={selection} selectMany={chooseMany} pins={pinOutlines} previewPins={previewPins} moveSelection={moveSelection} rotateSelection={rotateSelection} onGhost={setGhost} faded={ghost}
         pick={mode === 'note' ? (_, at) => { notes.current?.add(at); setMode('select') } : undefined}
         change={change} onLabel={id => { tools.show('edit'); setNewLabel(id) }} warn={message => toast.error(message, { notice: 'planInput', id: noticeId })} />
       <PlanNotes notes={plan.quickNotes ?? []} enabled={!blocked && mode === 'select'} store={store} generation={documentGeneration} actions={notes}
@@ -251,7 +259,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
         onPlace={(id, point) => { if (apply(document => placePlanPin(document, id, point))) { setMode('select'); onCoordinateSelect?.(point) } }} />
     </>} />
     </div>
-    {tools.panels.length > 0 && <DrawingPanel minimum={227} container={workspace} width={tools.panelWidth} setWidth={tools.setPanelWidth} panels={tools.panels} blocked={blocked}
+    {tools.panels.length > 0 && <DrawingPanel minimum={227} close={tools.hide} container={workspace} width={tools.panelWidth} setWidth={tools.setPanelWidth} panels={tools.panels} blocked={blocked}
       elements={document.elements} selection={tools.selection.length ? tools.selection : selectedId ? [selectedId] : []} placed={placed} select={id => { tools.select(null); onSelect(id) }} choose={chooseMany}
       placing={mode === 'place'} cancelPlace={() => setMode('select')}
       place={(id, client) => {
@@ -265,7 +273,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
       groups={plan.groups ?? []} saveGroups={groups => change({ groups })} fit={ids => canvas.current?.fit(ids)}
       members={[...document.elements.filter(e => placed.has(e.id)).map(e => ({ id: e.id, name: e.name })), ...drawingMembers(plan)]}
       editor={<><SelectionEditor selection={tools.selection} key={tools.selection.join() || selectedId} objects={plan} selected={tools.selected} focusText={!!newLabel && newLabel === tools.selected} textFocused={() => setNewLabel(null)} pin={selected} clear={() => selectObject(null)}
-        change={change}
+        change={change} flip={flipChosen}
         editPin={() => selected && onEditElement(selected.id)} updatePin={patch => !!selected && apply(d => updateElement(d, selected.id, patch))}
         previewPin={patch => { if (selected && !blockedRef.current) store.applyDocumentCommand(d => updateElement(d, selected.id, patch)) }}
         removePin={pin ? () => { if (apply(d => removePlanPin(d, pin.elementId))) selectObject(null) } : undefined} />

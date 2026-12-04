@@ -27,11 +27,28 @@ function editDuration(value: string, start: number, end: number, text: string, d
   return { value: maskedDuration(digits.join('')), caret: digitPositions[slot] ?? 8 }
 }
 
+// Caret index nearest to a screen x, measured with the field's own font (also under the module zoom).
+function caretAt(node: HTMLInputElement, clientX: number) {
+  const style = getComputedStyle(node), rect = node.getBoundingClientRect()
+  const ratio = node.offsetWidth ? rect.width / node.offsetWidth || 1 : 1
+  const context = document.createElement('canvas').getContext('2d')
+  if (!context) return node.value.length
+  context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+  const x = (clientX - rect.left) / ratio - node.clientLeft - parseFloat(style.paddingLeft) + node.scrollLeft
+  let caret = 0
+  for (let index = 1; index <= node.value.length; index++) {
+    if (Math.abs(context.measureText(node.value.slice(0, index)).width - x) < Math.abs(context.measureText(node.value.slice(0, caret)).width - x)) caret = index
+  }
+  return caret
+}
+
 export function DurationInput({ value, disabled, onChange, onBlur, className }: {
   value: string; disabled: boolean; onChange: (value: string) => void; onBlur: () => void; className: string
 }) {
   const input = useRef<HTMLInputElement>(null)
   const [selection, setSelection] = useState<{ caret: number } | null>(null)
+  // x of a press that focuses the field: some browsers (touch above all) first put the caret at the end.
+  const focusPress = useRef<number | null>(null)
   const commit = useCallback((edit: DurationEdit) => {
     onChange(edit.value)
     // A repeated digit still advances the caret even when the text is unchanged.
@@ -62,6 +79,20 @@ export function DurationInput({ value, disabled, onChange, onBlur, className }: 
   return <Input ref={input} aria-label="Duración inicial"
     className={className} inputMode="numeric" autoComplete="off" spellCheck={false} placeholder="00:00:00"
     disabled={disabled} value={value} onBlur={onBlur}
+    onPointerDown={event => { focusPress.current = document.activeElement === event.currentTarget ? null : event.clientX }}
+    onClick={event => {
+      const x = focusPress.current, node = event.currentTarget
+      focusPress.current = null
+      if (x === null) return
+      // After the browser's own caret placement: the caret stays where the press was.
+      const text = node.value
+      setTimeout(() => {
+        // Not over a selection or an edit made in the meantime.
+        if (document.activeElement !== node || node.value !== text || node.selectionStart !== node.selectionEnd) return
+        const caret = caretAt(node, x)
+        node.setSelectionRange(caret, caret)
+      })
+    }}
     onKeyDown={event => {
       if (event.ctrlKey || event.metaKey || event.altKey || event.nativeEvent.isComposing) return
       const start = event.currentTarget.selectionStart ?? 8, end = event.currentTarget.selectionEnd ?? start

@@ -7,6 +7,7 @@ import { useSettings } from '../settings/useSettings'
 import { useReducedMotion } from '../settings/useAccessibilityPreferences'
 import { formatDistance, formatElevation, formatInstant } from '@/platform/formatting'
 import { Button } from '@/components/ui/button'
+import { TitleClose } from '@/components/ui/title-close'
 import { Select } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { InputGroup } from '@/components/ui/input-group'
@@ -522,9 +523,18 @@ export function MapModule({ navigationKey, store, overlay, srcPanel, column, too
       writeMapView(navigationKey, { latitude: Math.max(-MAX_MAP_LATITUDE, Math.min(MAX_MAP_LATITUDE, center.lat)), longitude: center.lng, zoom: map.getZoom() })
     })
     let frame = 0
+    // Growing from the left handle keeps the right edge still: the map stays put and more terrain appears on the left.
+    let edges: { left: number; right: number; width: number } | null = null
     const observer = new ResizeObserver(() => {
       cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => { if (node.clientWidth && node.clientHeight) map.invalidateSize({ pan: false }) })
+      frame = requestAnimationFrame(() => {
+        if (!node.clientWidth || !node.clientHeight) return
+        const rect = node.getBoundingClientRect(), width = node.clientWidth, previous = edges
+        edges = { left: rect.left, right: rect.right, width }
+        map.invalidateSize({ pan: false })
+        if (previous && width !== previous.width && Math.abs(rect.right - previous.right) < 1 && Math.abs(rect.left - previous.left) >= 1)
+          map.panBy([previous.width - width, 0], { animate: false })
+      })
     })
     observer.observe(node)
     return () => {
@@ -854,7 +864,7 @@ export function MapModule({ navigationKey, store, overlay, srcPanel, column, too
       }}>
         <div className={styles.panelHeading}>
           <span>MapEngine</span>
-          <Button className={styles.panelTool} aria-label="Cerrar MapEngine" disabled={blocked} onClick={() => setOverlaysOpen(false)}><X aria-hidden="true" /></Button>
+          <TitleClose label="Cerrar MapEngine" disabled={blocked} onClose={() => setOverlaysOpen(false)} />
         </div>
         {overlayPanel}
       </aside>}
@@ -864,6 +874,7 @@ export function MapModule({ navigationKey, store, overlay, srcPanel, column, too
         <div className={`${styles.panelHeading} map-gpx-heading`}>
           <span id={`${gpxMenuId}-title`}>GPX</span>
           {busy && <Button className={styles.panelTool} aria-label="Cancelar importación GPX" disabled={blocked} onClick={cancelImport}><X aria-hidden="true" /></Button>}
+          <TitleClose label="Cerrar GPX" disabled={blocked} onClose={closeGpx} />
         </div>
         <div className={`${styles.panelActions} map-file-actions`} role="group" aria-label={activeFile ? 'Controles de ' + activeFile.name : 'Controles GPX'}>
           <Button className={styles.panelTool} aria-label="Abrir GPX" title="Abrir GPX" disabled={blocked || busy} onClick={() => chooseFiles()}><RouteArrowRight aria-hidden="true" /></Button>

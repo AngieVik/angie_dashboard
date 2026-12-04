@@ -29,10 +29,14 @@ Guía común para que toda la interfaz sea homogénea. Recoge medidas, colores y
 | Tirador de ventana                                    | icono 10 × 10 px a 1 px de la esquina, 50 % de opacidad; zona de agarre 4 px (8 px táctil)                                                     |
 | Barra de desplazamiento (única en la app)             | agarre `--scrollbar-size`; trazo 4 px que pasa a 6 px al pasar o arrastrar; pista transparente; extremos libres `--scrollbar-handle-clearance` |
 | Separación entre controles / grupos                   | `--control-gap` / `--section-gap`                                                                                                              |
+| Padding                                               | 1 px filas, campos y avisos del mapa; 2 px contenedores (popover, desplegables, diálogos, hojas, avisos, grupos con borde, editores, paneles); 0 px Registro, Operativo y barras de título. Fuera: Nota rápida, Informes impresos, marcas del mapa |
+| Desplegable (select)                                  | flecha lucide `chevron-down`; en la lista, la opción elegida lleva `chevron-right` a la izquierda (las demás reservan su hueco) |
 
 ## Colores
 
 Regla: **nada de rojo ni de colores llamativos en la interfaz**. Solo negro y gris: `--palette-gray-04`, `-08`, `-12`, `-16`, `-20`, `-55`, `-60`, `-84` y `-96`, superficies lisas, sin degradados. Las alarmas, errores, avisos, «hoy» del Calendario y localizar se distinguen con `--color-warning` (blanco), `--font-weight-warning` y su icono, sin color. Quedan fuera porque son datos, no interfaz: estados operativos, rutas GPX, banderas, leyenda del mapa, Nota rápida, Informes y colores de dibujo.
+
+Alarma de temporizador: cifra en `--color-warning` y peso de aviso, campana junto al nombre, y sobre el Reloj la misma capa y brillo del destacado (`--color-highlight-layer`, `--shadow-highlight-inner`, `--shadow-highlight-outer`) parpadeando hasta que se pulsa en cualquier punto del Reloj.
 
 - Foco, selección, ventana activa y checkbox: gris claro; el hover de filas no lleva borde (`--color-accent`, `--color-selection-border`, `--color-active-border`).
 - Texto `--color-text`; texto activo o seleccionado `--color-text-active`.
@@ -86,10 +90,12 @@ Una regla para todos los controles:
 
 - Contenedores sin aspecto de botón: icono en caja de 25×25 y texto en caja de 25 px de alto, 1 px entre ellos y entre filas, 2 px de margen interior del menú. Sin «…» en los nombres.
 - Módulos: icono atenuado si el módulo está cerrado y activo si está abierto.
+- Iconos de módulos abiertos en la cabecera: 1 clic trae al frente y pliega/despliega; 2 clics destacan 4 s (capa blanca al 30 % parpadeando y brillo, `--color-highlight-layer`, `--shadow-highlight-inner`, `--shadow-highlight-outer`); 3 clics lo recogen en barra arriba a la izquierda, encima de otros si no hay hueco.
 
 **Barra de herramientas**
 
 - Primero las acciones del módulo; los botones de paneles o columnas van al final, a la derecha.
+- Columnas laterales (Mapa, Plano, Pizarra): cada grupo lleva una X a la derecha de su título, del alto del título. En Plano, la X del final de la barra cierra la columna entera.
 - Los campos que vivan en la barra tienen ancho fijo.
 
 **Listas**
@@ -118,8 +124,9 @@ Una regla para todos los controles:
 ## Accesibilidad
 
 - `--accessibility-text-scale` agranda texto y controles; las barras de título no cambian.
-- En alto contraste: superficies planas, bordes reforzados y foco amarillo.
-- Con movimiento reducido no hay animaciones.
+- En alto contraste: superficies planas, bordes reforzados y foco gris claro (`--color-selection-border`).
+- Con movimiento reducido no hay animaciones; el destacado y la alarma se ven fijos, sin parpadeo.
+- Todo icono sin texto lleva tooltip con su función y nada más (sin consejos ni atajos ni nombre del módulo). `Button` lo pone solo a partir de `aria-label`. Botones de la barra de título: «Recoger»/«Restaurar», «Plegar»/«Desplegar», «Cerrar».
 
 ## CSS
 

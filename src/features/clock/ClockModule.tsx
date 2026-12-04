@@ -44,7 +44,19 @@ export function ClockModule({ store }: { store: TimerStore }) {
     return () => observer.disconnect()
   }, [timers.length, ready, requestSpace])
   useEffect(() => () => store.alarm.stopPreview(), [store])
-  return <div data-slot="clock-module" data-time-format={settings.formats.time} className={`${styles.base} clock-module`}>
+  // A ringing timer: blinking white layer and glow over the whole clock window, title bar included.
+  const ringing = timers.filter(timer => timer.alertActive)
+  const root = useRef<HTMLDivElement>(null)
+  const ringingIds = ringing.map(timer => timer.id).join(' ')
+  // Any click on the clock window, title bar included, silences and clears the alarm (and does nothing else).
+  useEffect(() => {
+    const frame = root.current?.closest('[data-slot="module-frame"]')
+    if (!frame || !ringingIds) return
+    const silence = (event: Event) => { event.preventDefault(); event.stopPropagation(); ringingIds.split(' ').forEach(id => store.acknowledge(id)) }
+    frame.addEventListener('click', silence, true)
+    return () => frame.removeEventListener('click', silence, true)
+  }, [ringingIds, store])
+  return <div ref={root} data-slot="clock-module" data-time-format={settings.formats.time} className={`${styles.base} clock-module`} data-alarm={ringing.length > 0 || undefined}>
     <ClockDisplay store={store} timeZone={timeZone} timeFormat={settings.formats.time} formatDisabled={!settingsReady || loading || saving}
       disabled={!ready || storageConflict || timers.length >= MAX_TIMER_COUNT} addTimer={addTimer} />
     <div ref={list} className="timer-list">{numberedTimers.map(({ timer, index }) => <TimerRow key={`${recoveryGeneration}:${timer.id}`} timer={timer}

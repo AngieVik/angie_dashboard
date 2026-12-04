@@ -66,7 +66,7 @@ export function ReportSelectionResize({ value, onChange, container, controls, di
     gesture.current = null
     if (current.node.hasPointerCapture(current.id)) current.node.releasePointerCapture(current.id)
   }
-  return <button type="button" role="separator" aria-orientation="vertical" aria-label={label}
+  return <button type="button" role="separator" aria-orientation="vertical" aria-label={label} title={label}
     aria-controls={controls} aria-valuemin={pixels ? keep ?? 0 : MIN_WIDTH} aria-valuemax={pixels ? undefined : MAX_WIDTH} aria-valuenow={Math.round(value)}
     aria-valuetext={`${Math.round(value)} ${pixels ? 'px' : '%'}`} disabled={disabled || blocked} aria-disabled={disabled || blocked}
     className={`${styles.handle} ${className}`} onPointerDown={event => {

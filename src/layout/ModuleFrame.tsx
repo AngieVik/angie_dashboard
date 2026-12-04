@@ -23,7 +23,7 @@ function scrollKey(element: HTMLElement, root: HTMLElement) {
   return [element.tagName, [...element.classList].join('.'), element.getAttribute('aria-label') ?? ''].join('|')
 }
 
-type ModuleAction = 'front' | 'collapse' | 'contract' | 'expand' | 'fit' | 'reset-zoom' | 'clear-close' | 'reset' | 'close'
+type ModuleAction = 'front' | 'toggle' | 'roll' | 'collapse' | 'contract' | 'expand' | 'fit' | 'reset-zoom' | 'clear-close' | 'reset' | 'close'
 export type ModuleActions = (action: ModuleAction) => Size | undefined
 
 interface ScrollAxis { element: HTMLElement; offset: number; ratio: number; maximum: number }
@@ -62,7 +62,15 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
     initialSizePending.current = false
   }, [restoreRevision])
   const collapsed = height === undefined ? iconCollapsed || collapsedGeneration === generation : height <= 29
-  const collapseLabel = (collapsed ? 'Expandir ' : 'Colapsar ') + name
+  // Highlight from the header icon: shown for 4 s, also when the system reduces motion (then it does not blink).
+  const [expiredLocate, setExpiredLocate] = useState(0)
+  useEffect(() => {
+    if (!locateToken) return
+    const timer = setTimeout(() => setExpiredLocate(locateToken), 4000)
+    return () => clearTimeout(timer)
+  }, [locateToken])
+  const locating = locateToken > 0 && expiredLocate !== locateToken
+  const collapseLabel = (collapsed ? 'Desplegar ' : 'Plegar ') + name
   const content = useRef<HTMLDivElement>(null), frame = useRef<HTMLElement>(null)
   const { blocked, blockedRef, moduleNavigationsRef } = useViewportInteraction()
   const currentScale = useRef(scale)
@@ -90,13 +98,14 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
     persist()
     return size
   }
-  function compact(icon: boolean, park = false) {
+  // park 'always': also the modules that otherwise collapse in place (the header icon's triple click).
+  function compact(icon: boolean, park: boolean | 'always' = false) {
     const section = frame.current
     if (blockedRef.current || !section || !onFit) return
     rememberSize()
     setCollapsedGeneration(generation); setIconCollapsed(icon)
     const size = icon ? { width: 27, height: 27 } : { width: moduleCollapsedWidth(id), height: 27 }
-    if (park && onPark && !moduleCompactsInPlace(id)) onPark(size)
+    if (park && onPark && (park === 'always' || !moduleCompactsInPlace(id))) onPark(size)
     else onFit(size)
   }
   function allowToggle() {
@@ -242,6 +251,8 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
       if (blockedRef.current) return
       switch (action) {
         case 'front': onFront?.(); break
+        case 'toggle': toggleCollapse(); break
+        case 'roll': compact(false, 'always'); break
         case 'collapse': compact(false, true); break
         case 'contract': compact(true, true); break
         case 'expand': if (collapsed) return restore(); break
@@ -341,9 +352,9 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
     const size = constrainWindowContentSize(section, { width: section.offsetWidth, height: section.offsetHeight }, sizeMode)
     if (size.width !== section.offsetWidth || size.height !== section.offsetHeight) onFit(size)
   }, [growsWithItems, blockedRef, collapsed, onFit, id, width, height, sizeMode])
-  return <section ref={frame} data-slot="module-frame" className={`${styles.base} module-frame`} data-active={active} data-scroll-side={sizeMode === 'feed' ? (id === 'information' || id === 'timeline' ? 'right' : 'left') : sizeMode === 'editable' ? 'right' : undefined} data-collapsed={collapsed} data-icon-only={width === undefined ? iconCollapsed : width <= 29 && collapsed} role="region" aria-label={name}>
+  return <section ref={frame} data-slot="module-frame" className={`${styles.base} module-frame`} data-active={active} data-locate={locating ? (locateToken % 2 ? 'odd' : 'even') : undefined} data-scroll-side={sizeMode === 'feed' ? (id === 'information' || id === 'timeline' ? 'right' : 'left') : sizeMode === 'editable' ? 'right' : undefined} data-collapsed={collapsed} data-icon-only={width === undefined ? iconCollapsed : width <= 29 && collapsed} role="region" aria-label={name}>
     <header data-slot="module-header" className="module-header">
-      <Button data-control="module-icon" className={`${controlStyles.base} module-icon`} aria-label={'Recoger o restaurar ' + name} aria-pressed={active} aria-expanded={!(width === undefined ? iconCollapsed : width <= 29 && collapsed)} disabled={blocked || !onFit}
+      <Button data-control="module-icon" className={`${controlStyles.base} module-icon`} aria-label={'Recoger o restaurar ' + name} title={(width === undefined ? iconCollapsed : width <= 29 && collapsed) ? 'Restaurar' : 'Recoger'} aria-pressed={active} aria-expanded={!(width === undefined ? iconCollapsed : width <= 29 && collapsed)} disabled={blocked || !onFit}
         onPointerDownCapture={event => {
           iconDragged.current = false
           iconPointer.current = event.button === 0 ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null
@@ -356,8 +367,8 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
         onPointerCancel={() => { iconPointer.current = null; iconDragged.current = true }}
         onClick={event => { if (!iconDragged.current || event.detail === 0) toggleIcon() }}><Icon aria-hidden="true" /></Button>
       <h2 data-slot="module-title"><span>{name}</span></h2>
-      <Button data-control="module-collapse" className={`${controlStyles.base} module-fit`} aria-label={collapseLabel} aria-expanded={!collapsed} disabled={blocked || !onFit} onClick={event => { if (event.detail < 2) toggleCollapse() }}><Proportions aria-hidden="true" /></Button>
-      <Button key={generation} data-control="module-close" className={`${controlStyles.base} module-close`} aria-label={'Cerrar ' + name} disabled={blocked} onClick={onClose}><X aria-hidden="true" /></Button>
+      <Button data-control="module-collapse" className={`${controlStyles.base} module-fit`} aria-label={collapseLabel} title={collapsed ? 'Desplegar' : 'Plegar'} aria-expanded={!collapsed} disabled={blocked || !onFit} onClick={event => { if (event.detail < 2) toggleCollapse() }}><Proportions aria-hidden="true" /></Button>
+      <Button key={generation} data-control="module-close" className={`${controlStyles.base} module-close`} aria-label={'Cerrar ' + name} title="Cerrar" disabled={blocked} onClick={onClose}><X aria-hidden="true" /></Button>
     </header>
     <div ref={content} data-slot="module-content" className="module-content" hidden={collapsed}
       onScrollCapture={event => {
@@ -381,7 +392,7 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
     {hasStatusBar && <div data-slot="module-controls" className="module-controls" hidden={collapsed}>
       <div ref={setStatusSlot} data-slot="module-status" className="module-status" />
     </div>}
-    {locateToken > 0 && <div key={locateToken} data-slot="module-locator" className="module-locator" aria-hidden="true" />}
+    {locating && <div key={locateToken} data-slot="module-locator" className="module-locator" aria-hidden="true" />}
   </section>
 }
 

@@ -186,6 +186,7 @@ export function App() {
   const [editRequest, setEditRequest] = useState<{ id: string; generation: number } | null>(null)
   const blankPointer = useRef<{ x: number; y: number; moved: boolean } | null>(null)
   const [active, setActive] = useState<ModuleId | null>(null)
+  const highlightSequence = useRef(0)
   const [locationHighlight, setLocationHighlight] = useState<{ id: ModuleId; sequence: number; generation: number } | null>(null)
   const setModulesError = (message: string | null) => {
     if (message) toast.error(message, { notice: 'arrangement', id: 'module-arrangement' })
@@ -276,11 +277,16 @@ export function App() {
     setActive(id)
     setLayers(previous => previous.at(-1) === id ? previous : [...previous.filter(other => other !== id), id])
   }
-  function selectOpenModule(id: ModuleId) {
+  function selectOpenModule(id: ModuleId, clicks: 1 | 2 | 3) {
     const module = open.find(module => module.id === id)
     if (!module) return
-    setLocationHighlight(previous => active === id ? { id, sequence: (previous?.sequence ?? 0) + 1, generation: documentGeneration } : null)
+    // 1 click: to the front, collapsing or expanding it · 2: highlight for 4 s · 3: rolled into a bar at the top left.
+    // Each highlight gets a new number, so a later one always shows again.
+    const sequence = clicks === 2 ? ++highlightSequence.current : 0
+    setLocationHighlight(clicks === 2 ? { id, sequence, generation: documentGeneration } : null)
     activate(id)
+    if (clicks === 1) moduleActions.current[id]?.('toggle')
+    if (clicks === 3) { moduleActions.current[id]?.('roll'); return }
     // Muestra la ventana con el menor movimiento posible de la cámara, manteniendo su geometría y el zoom.
     setViewport(previous => {
       const reveal = (offset: number, position: number, length: number, available: number) => {

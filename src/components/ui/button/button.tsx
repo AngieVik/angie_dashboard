@@ -28,6 +28,8 @@ export function Button({ children, className = '', variant, appearance = 'defaul
   appearance?: 'default' | 'integrated'
 }) {
   const text = hasText(children)
-  return <button data-slot="button" data-text-button={text || undefined} type="button" {...props}
+  // Icon-only buttons show their function as a tooltip: the accessible name, unless a title is given.
+  const title = props.title ?? (text ? undefined : props['aria-label'])
+  return <button data-slot="button" data-text-button={text || undefined} type="button" {...props} title={title}
     className={`${styles.base} ${styles[variant ?? (text ? 'text' : 'icon')]} ${appearance === 'integrated' ? styles.integrated : ''} ${className}`.trim()}>{withTextLabels(children)}</button>
 }

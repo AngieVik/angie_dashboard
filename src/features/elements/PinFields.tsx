@@ -74,7 +74,7 @@ export function PinFields({ values, onChange, disabled = false, nameActions, aut
         onValueChange={position => onChange({ size: positionToSize(values.unit, position) }, false)} onValueCommit={() => onChange({}, true)} />
       <PointerFeedback value={values.size} text={sizeText} />
       {unitChoice && <Button className={styles.unit} aria-label={values.unit === 'world' ? 'Unidad: metros a escala' : 'Unidad: píxeles de pantalla'}
-        title={values.unit === 'world' ? 'Metros a escala · Clic: píxeles de pantalla' : 'Píxeles de pantalla · Clic: metros a escala'} disabled={disabled}
+        title={values.unit === 'world' ? 'Unidad: metros a escala' : 'Unidad: píxeles de pantalla'} disabled={disabled}
         onClick={() => { const unit = values.unit === 'world' ? 'screen' : 'world'; onChange({ unit, size: PIN_SIZE_RANGE[unit].initial }, true) }}>{PIN_UNIT_SYMBOL[values.unit]}</Button>}
     </div>
     <div className={styles.row}>

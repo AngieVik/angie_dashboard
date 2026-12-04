@@ -16,7 +16,7 @@
     gap: var(--control-gap);
     width: 100%;
     min-width: 0;
-    padding: var(--space-1) var(--space-2);
+    padding: 1px 2px;
     border: 1px solid transparent;
     border-radius: var(--radius-field);
     background: transparent;
@@ -76,10 +76,6 @@
   .guide { stroke: var(--color-selection-guide); stroke-width: 1px; stroke-dasharray: 5 3; }
   .moveHandle { color: var(--color-selection-guide); filter: drop-shadow(0 0 1px var(--color-selection-guide-outline)) drop-shadow(0 0 1px var(--color-selection-guide-outline)); cursor: move; }
   .rotateHandle { cursor: grab; }
-  /* The cursor icons come from components/iconCursors.ts. */
-  .flipAxis { stroke-width: 8px; }
-  .flipAxis[data-flip="x"] { cursor: var(--cursor-flip-vertical, ns-resize); }
-  .flipAxis[data-flip="y"] { cursor: var(--cursor-flip-horizontal, ew-resize); }
   /* Old version of what is being moved, turned or edited; the same fade as a dragged label. */
   .ghost { opacity: .35; }
   .rotateHandle:active { cursor: grabbing; }
@@ -95,10 +91,15 @@
     outline: 2px dashed var(--color-selection-border); outline-offset: 2px;
   }
   .panel { background: var(--color-module); color: var(--color-text); font-size: var(--control-font-size); }
-  .panel > section + section { padding-top: var(--section-gap); }
+  .panel > section + section { padding-top: 2px; }
   .panel fieldset { border: 1px solid var(--color-border); border-radius: var(--radius-field); }
   .panel label:has([data-slot="checkbox"]) { display: flex; align-items: center; }
   .panel > section { gap: var(--control-gap); }
+  /* Group title with its closing X at the right. */
+  .heading { display: flex; align-items: center; gap: var(--control-gap); min-width: 0; }
+  .heading > strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* The plan's map portals its layers here: they lay out as children of the section. */
+  .portal { display: contents; }
   .groupName { min-width: 0; width: 100%; height: auto; justify-content: flex-start; text-align: start; white-space: normal; overflow-wrap: anywhere; }
   .toolbar .toolGroup { display: flex; flex: none; align-items: center; gap: inherit; }
   /* Column toggles (Pines, Edición, Grupos and the map panels) sit at the right end of the bar. */
@@ -110,7 +111,7 @@
   .colorTarget { cursor: pointer; font-family: var(--font-interface); }
   .toolbar .unit { width: var(--control-height); min-width: var(--control-height); }
   .cursorIcon { color: var(--color-text); filter: drop-shadow(0 0 1px var(--color-background)) drop-shadow(0 0 1px var(--color-background)); }
-  .colorTarget span { padding: var(--space-1); }
+  .colorTarget span { padding: 2px; }
   .colorTarget [data-current="true"] { color: var(--color-text); background: var(--surface-button); box-shadow: var(--shadow-button); border-radius: var(--radius-control); }
   .palette { box-sizing: border-box; width: 18rem; max-width: min(calc(100vw - 1rem), var(--radix-popover-content-available-width, 100vw)); overscroll-behavior: contain; }
   .colorPicker, .draftActions { gap: var(--control-gap); }

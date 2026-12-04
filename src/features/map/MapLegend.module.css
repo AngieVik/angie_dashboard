@@ -10,7 +10,7 @@
   :where(.base) :global(.map-legend-image) { display: block; max-width: 100%; height: auto; background: #fff; }
   :where(.base) :global(.map-legend-sheet-heading) { display: flex; justify-content: flex-end; padding: 0 0 4px; }
   :where(.base) :global(.map-legend-image-viewport) { max-height: min(45vh, 360px); overflow: auto; overscroll-behavior: contain; background: #fff; }
-  :where(.base) :global(.map-legend-image-viewport) > p { padding: 6px; color: #181818; }
+  :where(.base) :global(.map-legend-image-viewport) > p { padding: 2px; color: #181818; }
   :where(.base) :global(.map-legend-sheet)[data-expanded="true"] :global(.map-legend-image-viewport) { max-height: min(65vh, 650px); }
   :where(.base) :global(.map-legend-sheet)[data-expanded="true"] :global(.map-legend-image) { max-width: none; }
   :where(.base) :global(.map-legend-osm) { display: grid; gap: 4px; margin: 0 0 6px; padding: 0; list-style: none; }

@@ -1,5 +1,5 @@
 @layer components {
-  .base { display: flex; flex: 1; flex-direction: column; gap: var(--section-gap); min-height: 0; min-width: 0; padding: var(--control-gap) calc(var(--field-padding-base) * var(--module-zoom, 1)); overflow: auto; }
+  .base { display: flex; flex: 1; flex-direction: column; gap: var(--section-gap); min-height: 0; min-width: 0; padding: 2px calc(var(--field-padding-base) * var(--module-zoom, 1)); overflow: auto; }
   .location { display: flex; flex: none; flex-direction: column; gap: var(--control-gap); overflow-wrap: anywhere; font-size: var(--font-size-technical); color: var(--color-text-secondary); }
   .source { display: flex; align-items: baseline; gap: var(--control-gap); min-width: 0; }
   .source strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text); font-size: var(--font-size-title); font-weight: 650; }

@@ -99,6 +99,14 @@ export function flippedShape(shape: DrawingShape, c: Position, axis: 'x' | 'y', 
   const moved = { ...shape, points: [projection.world(mirror(projection.screen(shape.points[0]!), c, axis))] }
   return shape.rotation ? { ...moved, rotation: (360 - shape.rotation) % 360 } : moved
 }
+/** Centre on screen of the selection mark: the box of the figures, strokes and pin outlines, as the surfaces draw it. */
+export function selectionCenter(shapes: DrawingShape[], strokes: Placed[], pins: Position[][], projection: Projection): Position | null {
+  const points = [...shapes.flatMap(s => s.radii?.x !== s.radii?.y && s.rotation ? ellipseRing(s, projection, 24) : handles(s, projection)),
+    ...strokes.flatMap(s => screenPoints(s, projection)), ...pins.flat()]
+  if (!points.length) return null
+  const xs = points.map(p => p.x), ys = points.map(p => p.y)
+  return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }
+}
 /** Direction in degrees of the first side (or from the first to the last point of a stroke). */
 export function direction(points: Position[], ends = false) {
   const a = points[0], b = ends ? points.at(-1) : points.find(q => a && (q.x !== a.x || q.y !== a.y))

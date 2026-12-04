@@ -1,5 +1,5 @@
 import { useRef, useState, type Ref } from 'react'
-import { Earth, SquareMousePointer, SplinePointer, Undo, Redo, Pencil, Waypoints, DraftingCompass, Eraser, StickyNote, NotebookPen, ImagePlus, Pin, Group, SquarePi, SlidersHorizontal, Flag, Route } from 'lucide-react'
+import { Earth, SquareMousePointer, SplinePointer, Undo, Redo, Pencil, Waypoints, DraftingCompass, Eraser, StickyNote, NotebookPen, ImagePlus, Pin, Group, SquarePi, SlidersHorizontal, Flag, Route, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import toolbar from '@/layout/moduleToolbar.module.css'
 import { DrawingControls } from './DrawingControls'
@@ -24,6 +24,8 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
   fixed: boolean | null; onFixed: (fixed: boolean) => void
   onMode: (mode: DrawingTool) => void; canUndo: boolean; canRedo: boolean; replay: (dir: 'undo' | 'redo') => void
   panels: Panel[]; toggle: (panel: Panel) => void
+  /** Plan: closes the side column with all its groups. */
+  closeColumn?: () => void
 }) {
   // One button for both cursors: the first click picks the last cursor, the next ones switch it.
   const [lastCursor, setLastCursor] = useState<'pan' | 'select'>(props.mode === 'select' ? 'select' : 'pan')
@@ -39,7 +41,7 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
   function tool(item: typeof tools[number]) {
     const Icon = item.icon
     const setting = item.mode === 'eraser' ? 'Pasa por encima para borrar; las figuras se borran al tocar su línea' : item.mode === 'pan' ? 'Solo mueve la vista; ignora figuras, pines y notas' : undefined
-    return <Button key={item.mode} data-board-mode={item.mode} aria-label={item.name} title={[item.name, setting].filter(Boolean).join(' · ')}
+    return <Button key={item.mode} data-board-mode={item.mode} aria-label={item.name} title={item.name}
       aria-description={setting} disabled={props.blocked} aria-pressed={props.mode === item.mode} onClick={() => props.onMode(item.mode)}><Icon /></Button>
   }
   return <div ref={toolbarRef} data-drawing-toolbar className={props.module + '-toolbar ' + toolbar.base + ' ' + styles.toolbar}
@@ -58,7 +60,7 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
         onClick={chooseCursor}><CursorIcon /></Button>
       {/* Size unit of Trazo, Polilínea and Circunferencia, beside the cursor so both read together. */}
       <Button variant="icon" className={styles.unit} disabled={props.blocked} aria-label={props.fixed ? 'Unidad: píxeles de pantalla' : 'Unidad: metros a escala'}
-        title={props.fixed ? 'Píxeles de pantalla · Clic: metros a escala' : 'Metros a escala · Clic: píxeles de pantalla'} onClick={() => props.onFixed(!props.fixed)}>{props.fixed ? 'px' : 'm'}</Button>
+        title={props.fixed ? 'Unidad: píxeles de pantalla' : 'Unidad: metros a escala'} onClick={() => props.onFixed(!props.fixed)}>{props.fixed ? 'px' : 'm'}</Button>
       <Button disabled={props.blocked || !props.canUndo} aria-label="Deshacer" title="Deshacer" onClick={() => props.replay('undo')}><Undo /></Button>
       <Button disabled={props.blocked || !props.canRedo} aria-label="Rehacer" title="Rehacer" onClick={() => props.replay('redo')}><Redo /></Button>
     </div>
@@ -74,6 +76,9 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
           onClick={() => props.toggle(id)}><Icon /></Button>
       })}
     </div>
+    {props.closeColumn && <div className={styles.toolGroup} role="group" aria-label="Columna">
+      <Button disabled={props.blocked || !props.panels.length} aria-label="Cerrar columna" title="Cerrar columna" onClick={props.closeColumn}><X /></Button>
+    </div>}
   </div>
 }
 
@@ -85,7 +90,7 @@ export function AnnotationTools({ mode, onMode, onAddNote, onImage, blocked }: {
   const file = useRef<HTMLInputElement>(null)
   const label = tools[6], LabelIcon = label.icon
   return <div className={styles.actions} role="group" aria-label="Anotaciones">
-    <Button disabled={blocked} aria-label="Nota rápida" title="Nota rápida · Haz clic donde quieras crearla" aria-pressed={mode === 'note'}
+    <Button disabled={blocked} aria-label="Nota rápida" title="Nota rápida" aria-pressed={mode === 'note'}
       onClick={onAddNote}><StickyNote /></Button>
     <Button data-board-mode={label.mode} disabled={blocked} aria-label={label.name} title={label.name} aria-pressed={mode === label.mode}
       onClick={() => onMode(label.mode)}><LabelIcon /></Button>

@@ -23,7 +23,7 @@ import { DrawingImages, ImageTools, type ImageActions, type ImageMode } from '..
 import { InkSurface } from '../drawing/InkSurface'
 import { inkAt, inkReferences, replaceInk } from '../drawing/inkGeometry'
 import { ShapeSurface } from '../drawing/ShapeSurface'
-import { distance, drawingMembers, groupVisible, isFixed, offset, placePoints, screenPoints, setAnchored, translated, turn, turned, turnedShape, flipped, flippedShape, mirror, withUnit, ghostOpacity, type Projection } from '../drawing/shapeGeometry'
+import { distance, drawingMembers, groupVisible, isFixed, offset, placePoints, screenPoints, setAnchored, translated, turn, turned, turnedShape, flipped, flippedShape, mirror, withUnit, ghostOpacity, selectionCenter, type Projection } from '../drawing/shapeGeometry'
 import { useDrawingTools } from '../drawing/useDrawingTools'
 import drawingStyles from '../drawing/drawing.module.css'
 import { Button } from '@/components/ui/button'
@@ -420,6 +420,13 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
     const at = surfaceProjection.screen(e.position!), box = getPinBox(pinShape(e.visual, boardPinScale(e.visual, board.metersPerUnit, view.scale, scale) * view.scale))
     return { id: e.id, at, points: pinCorners(at, box) }
   })
+  // Edición's flip buttons mirror the selection across the axes of its mark.
+  function flipChosen(axis: 'x' | 'y') {
+    const ids = new Set(selection)
+    const c = selectionCenter(board.shapes?.filter(s => ids.has(s.id)) ?? [], board.strokes.filter(s => ids.has(s.id)),
+      pinOutlines(projection).filter(pin => ids.has(pin.id)).map(pin => pin.points), projection)
+    if (c) flipSelection(axis, c)
+  }
   const placeInk = (stroke: BoardStroke, points: Position[]) => placePoints(stroke, points, projection)
   const imageSelected = board.images?.some(i => i.id === tools.selected) ?? false
   const editPin = document.elements.find(e => e.id === selectedId)
@@ -475,11 +482,11 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
           <Layer listening={false} x={view.offsetX} y={view.offsetY} scaleX={view.scale} scaleY={view.scale}>{strokes.filter(stroke => groupVisible(board, stroke.id)).map(stroke => <Stroke key={stroke.id} stroke={stroke} scale={view.scale} ghost={ghost.includes(stroke.id)} />)}</Layer>
         </Stage>
         {!blocked && (inkMode === 'select' || inkMode === 'eraser') && <InkSurface key={'ink-' + inkMode} mode={inkMode} eraserWidth={width}
-          paths={ink} objects={board} projection={projection} selected={tools.selected} select={selectDrawing} selection={selection} selectMany={selectDrawings} rotate={rotateSelection} flip={flipSelection} onGhost={setGhost}
+          paths={ink} objects={board} projection={projection} selected={tools.selected} select={selectDrawing} selection={selection} selectMany={selectDrawings} rotate={rotateSelection} onGhost={setGhost}
           preview={changes => setInkPreview(replaceInk(board.strokes, changes, placeInk))} clear={() => setInkPreview(null)}
           commit={(changes, delta) => change({ strokes: replaceInk(board.strokes, changes, placeInk), ...inkReferences(board, changes, projection, delta) })} />}
         <ShapeSurface suspended={blocked} key={'shape-' + state.mode} mode={state.mode}
-          color={color} width={width} fixed={tools.fixed} objects={board} projection={projection} ink={ink} selection={selection} selectMany={selectDrawings} pins={pinOutlines} previewPins={setMoving} moveSelection={moveSelection} rotateSelection={rotateSelection} flipSelection={flipSelection} onGhost={setGhost}
+          color={color} width={width} fixed={tools.fixed} objects={board} projection={projection} ink={ink} selection={selection} selectMany={selectDrawings} pins={pinOutlines} previewPins={setMoving} moveSelection={moveSelection} rotateSelection={rotateSelection} onGhost={setGhost}
           ownerVisible={id => placed.get(id) !== false}
           anchorAt={p => pins.findLast(e => e.pinVisible && groupVisible(board, e.id) && distance(projection.screen(e.position!), projection.screen(p)) < 12)?.id ?? inkAt(ink, projection, p)}
           selected={tools.selected} select={selectDrawing} change={change} pick={pick} onLabel={id => { tools.show('edit'); setNewLabel(id) }} warn={message => toast.error(message, { notice: 'boardPoints' })} />
@@ -517,7 +524,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
         </div>
       </div>
     </div>
-    {tools.panels.length > 0 && <DrawingPanel container={workspace} width={tools.panelWidth} setWidth={tools.setPanelWidth} panels={tools.panels} blocked={blocked}
+    {tools.panels.length > 0 && <DrawingPanel close={tools.hide} container={workspace} width={tools.panelWidth} setWidth={tools.setPanelWidth} panels={tools.panels} blocked={blocked}
       elements={document.elements} placed={placed} selection={tools.selection.length ? tools.selection : selectedId ? [selectedId] : []} select={id => { tools.select(null); onSelect?.(id) }} choose={selectDrawings}
       placing={state.mode === 'place'} cancelPlace={() => activate('select')}
       place={(id, client) => {
@@ -531,7 +538,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
       groups={board.groups ?? []} saveGroups={groups => change({ groups })} fit={fit}
       members={[...pins.map(e => ({ id: e.id, name: e.name })), ...drawingMembers(board)]}
       editor={<><SelectionEditor selection={tools.selection} key={tools.selection.join() || (state.selectedNoteId ?? selectedId)} objects={board} selected={tools.selected ?? state.selectedNoteId} focusText={!!newLabel && newLabel === tools.selected} textFocused={() => setNewLabel(null)} pin={editPin}
-        change={change} clear={() => selectDrawing(null)}
+        change={change} clear={() => selectDrawing(null)} flip={flipChosen}
         editPin={() => editPin && onEditElement?.(editPin.id)} updatePin={patch => !!editPin && apply(d => updateElement(d, editPin.id, patch))}
         previewPin={patch => { if (editPin && !blockedRef.current) store.applyDocumentCommand(d => updateElement(d, editPin.id, patch)) }}
         removePin={editPin?.position ? () => { if (apply(d => updateElement(d, editPin.id, { position: null }))) selectDrawing(null) } : undefined} />

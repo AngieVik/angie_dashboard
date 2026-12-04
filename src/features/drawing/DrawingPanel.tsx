@@ -4,6 +4,7 @@ import { Check, Eye, EyeOff, Focus, Group, MapPin, MapPinOff, Trash2 } from 'luc
 import { Input } from '@/components/ui/input'
 import { Checkbox, CheckboxView } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
+import { TitleClose } from '@/components/ui/title-close'
 import { toast } from '@/components/ui/sonner'
 import { PinThumbnail } from '../elements/PinThumbnail'
 import type { DocumentElement, DrawingGroup, Position } from '@/domain/document/types'
@@ -23,6 +24,8 @@ interface Props {
   center: (id: string) => void; pins: (ids: string[], visible: boolean | null) => void
   groups: DrawingGroup[]; members: { id: string; name: string }[]; saveGroups: (groups: DrawingGroup[]) => boolean
   fit: (ids: string[]) => void; editor: ReactNode; src: ReactNode; blocked: boolean
+  /** Closes one group of the column (the X right of its title). */
+  close: (panel: Panel) => void
   /** Quick note, label and image tools, right under the «Edición» title. */
   annotations?: ReactNode
   /** Narrowest column in unzoomed px; the plan needs room for its SRC fields. */
@@ -60,13 +63,14 @@ export function DrawingPanel({ srcSection, markersSection, gpxSection, ...p }: P
   // A placed pin keeps the same action: placing it again relocates it.
   const placeLabel = p.placing ? 'Cancelar colocación' : single && p.placed.has(single) ? 'Reubicar pin' : 'Colocar pin'
   const group = p.groups.find(g => g.id === active)
+  const heading = (title: string, panel: Panel) => <div className={styles.heading}><strong>{title}</strong><TitleClose label={'Cerrar ' + title} onClose={() => p.close(panel)} /></div>
   return <>
     <ReportSelectionResize container={p.container} value={p.width} onChange={p.setWidth} controls={id} disabled={p.blocked} label="Cambiar ancho de la columna" keep={p.minimum ?? panelMinimum} pixels />
     {/* Fixed width in unzoomed px: resizing the window only changes the canvas. */}
     <aside ref={aside} className={styles.panel} id={id} aria-label="Panel de dibujo" inert={p.blocked} style={{ flex: `0 1 calc(${p.width}px * var(--module-zoom, 1))` }}>
-      {p.panels.includes('edit') && <section aria-label="Edición"><strong>Edición</strong>{p.annotations}{p.editor}</section>}
+      {p.panels.includes('edit') && <section aria-label="Edición">{heading('Edición', 'edit')}{p.annotations}{p.editor}</section>}
       {p.panels.includes('resources') && <>
-        <section aria-label="Pines"><strong>Pines</strong>
+        <section aria-label="Pines">{heading('Pines', 'resources')}
           <div className={styles.actions}>
             <Button aria-label={placeLabel} title={placeLabel} aria-pressed={p.placing} disabled={!single && !p.placing} onClick={() => p.placing ? p.cancelPlace() : single && p.place(single)}><MapPin /></Button>
             <Button aria-label={visible ? 'Ocultar pin' : 'Mostrar pin'} title={visible ? 'Ocultar pin' : 'Mostrar pin'} disabled={!placed.length} onClick={() => p.pins(placed, !visible)}>{visible ? <EyeOff /> : <Eye />}</Button>
@@ -118,14 +122,14 @@ export function DrawingPanel({ srcSection, markersSection, gpxSection, ...p }: P
           </button>)}
         </section>
       </>}
-      {p.panels.includes('groups') && <section aria-label="Grupos"><strong>Grupos</strong>
+      {p.panels.includes('groups') && <section aria-label="Grupos">{heading('Grupos', 'groups')}
         {/* Same pattern as Pines: fixed icons first; they act on the selected group (create: on the typed name). */}
         <div className={styles.actions}>
-          <Button type="submit" form={groupFormId} disabled={!name.trim()} aria-label="Crear grupo" title="Crear grupo con el nombre escrito"><Group /></Button>
+          <Button type="submit" form={groupFormId} disabled={!name.trim()} aria-label="Crear grupo" title="Crear grupo"><Group /></Button>
           <Button aria-label={group ? (group.visible ? 'Ocultar ' : 'Mostrar ') + group.name : 'Ocultar grupo'} title={group?.visible === false ? 'Mostrar grupo' : 'Ocultar grupo'} disabled={!group}
             onClick={() => group && p.saveGroups(p.groups.map(item => item === group ? { ...group, visible: !group.visible } : item))}>{group?.visible === false ? <EyeOff /> : <Eye />}</Button>
           <Button aria-label={group ? 'Encuadrar ' + group.name : 'Encuadrar grupo'} title="Encuadrar grupo" disabled={!group?.members.length} onClick={() => group && p.fit(group.members)}><Focus /></Button>
-          <Button aria-label={group ? 'Borrar ' + group.name : 'Borrar grupo'} title="Borrar grupo; sus objetos se conservan" disabled={!group} onClick={() => group && toast.warning(`¿Borrar el grupo «${group.name}»? Sus objetos se conservan.`, { id: 'drawing-remove-group', requiredAction: true,
+          <Button aria-label={group ? 'Borrar ' + group.name : 'Borrar grupo'} title="Borrar grupo" disabled={!group} onClick={() => group && toast.warning(`¿Borrar el grupo «${group.name}»? Sus objetos se conservan.`, { id: 'drawing-remove-group', requiredAction: true,
             action: { label: 'Borrar', onClick: () => { if (p.saveGroups(p.groups.filter(item => item.id !== group.id)) && active === group.id) setActive('') } },
             cancel: { label: 'Cancelar', onClick: () => {} } })}><Trash2 /></Button>
         </div>
@@ -142,7 +146,7 @@ export function DrawingPanel({ srcSection, markersSection, gpxSection, ...p }: P
             ? { ...group, members: checked ? [...group.members, m.id] : group.members.filter(key => key !== m.id) } : item))} />{m.name}
         </label>)}
       </section>}
-      {p.panels.includes('src') && <section aria-label={srcSection ? 'MapEngine' : 'SRC'} ref={srcSection}>{!srcSection && <strong>SRC</strong>}{p.src}</section>}
+      {p.panels.includes('src') && <section aria-label={srcSection ? 'MapEngine' : 'SRC'}>{heading(srcSection ? 'MapEngine' : 'SRC', 'src')}<div className={styles.portal} ref={srcSection}>{p.src}</div></section>}
       {p.panels.includes('markers') && <section aria-label="Marcadores" ref={markersSection} />}
       {p.panels.includes('gpx') && <section aria-label="GPX" ref={gpxSection} />}
     </aside>

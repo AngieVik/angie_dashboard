@@ -1,5 +1,6 @@
 @layer components {
   .base {
+    position: relative;
     display: flex;
     flex-direction: column;
     width: 100%;
@@ -45,6 +46,19 @@
   }
   :where(.base) :global(.timer-list) { display: grid; flex: 0 1 auto; min-width: 0; min-height: 0; grid-auto-rows: max-content; gap: 0; padding: 0; overflow: auto; }
   :where(.base) :global(.timer-list):empty { display: none; }
+  /* Ringing timer: white layer at 30 % and inner glow blinking over the whole window until a click silences it. */
+  :global(.module-frame):has(.base[data-alarm])::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    pointer-events: none;
+    background: var(--color-highlight-layer);
+    box-shadow: var(--shadow-highlight-inner);
+    animation: clock-alarm 1s ease-in-out infinite;
+  }
+  :global(.module-frame):has(.base[data-alarm]) { box-shadow: var(--shadow-highlight-outer); animation: clock-alarm-glow 1s ease-in-out infinite; }
+  .base[data-alarm] { cursor: pointer; }
 }
 
 @layer overrides {
@@ -64,3 +78,5 @@
 /* Preserve scrollbar precedence over the shared window rules. */
 :global(.app-shell) :global(.module-frame)[data-scroll-side="right"] :where(.base) :global(.timer-list) { scrollbar-width: var(--module-scrollbar-width); scrollbar-color: var(--module-scrollbar-color); }
 :global(.app-shell) :global(.module-frame)[data-scroll-side="right"] :where(.base) :global(.timer-list)::-webkit-scrollbar { display: block; width: var(--scrollbar-size); height: var(--scrollbar-size); }
+@keyframes clock-alarm { 0%, 100% { opacity: 1; } 50% { opacity: 0.15; } }
+@keyframes clock-alarm-glow { 0%, 100% { box-shadow: var(--shadow-highlight-outer); } 50% { box-shadow: none; } }

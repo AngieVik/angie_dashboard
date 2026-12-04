@@ -9,8 +9,8 @@
   .content { display: flex; flex-direction: column; gap: var(--section-gap); min-height: 0; min-width: 0; }
   .title { flex: none; margin: 0; font-size: var(--font-size-title); }
   .general { display: flex; flex-direction: column; align-items: flex-start; gap: var(--section-gap); }
-  .general fieldset, .settingsGroup { align-self: stretch; min-width: 0; margin: 0; padding: var(--section-gap); border: 1px solid var(--color-border); border-radius: var(--radius-control); }
-  .general legend, .settingsGroup legend { padding-inline: var(--control-gap); }
+  .general fieldset, .settingsGroup { align-self: stretch; min-width: 0; margin: 0; padding: 2px; border: 1px solid var(--color-border); border-radius: var(--radius-control); }
+  .general legend, .settingsGroup legend { padding-inline: 2px; }
   .general label { display: flex; align-items: center; gap: var(--control-gap); margin-block: var(--control-gap); }
   .general .noticeOptions label { margin: 0; }
   .general .historyButton { display: flex; width: fit-content; margin-top: var(--section-gap); }
@@ -58,9 +58,9 @@
   .search { display: flex; flex: none; width: 32ch; max-width: 100%; }
   .form label { display: flex; flex-direction: column; gap: var(--control-gap); min-width: 0; color: var(--color-text-secondary); }
   .form input { flex: none; width: 30ch; max-width: 100%; margin-bottom: 0; }
-  .footer { grid-column: 1 / -1; display: flex; justify-content: flex-end; padding-top: var(--section-gap); border-top: 1px solid var(--color-border); }
+  .footer { grid-column: 1 / -1; display: flex; justify-content: flex-end; padding-top: 2px; border-top: 1px solid var(--color-border); }
   .exitActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--section-gap); align-self: stretch; }
-  .unsavedNotice[data-sonner-toast] { flex-direction: column; align-items: stretch; padding: var(--section-gap); }
+  .unsavedNotice[data-sonner-toast] { flex-direction: column; align-items: stretch; padding: 2px; }
   .results { display: flex; flex-direction: column; gap: var(--control-gap); max-height: 140px; overflow: auto; }
   .result { justify-content: flex-start; height: auto; text-align: left; }
   .result span { min-width: 0; overflow-wrap: anywhere; }

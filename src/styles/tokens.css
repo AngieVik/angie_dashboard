@@ -173,6 +173,10 @@
   --color-map-selection-pin-edge: var(--palette-gray-96);
   /* Cruz del ancla del pin (Pizarra y Plano). */
   --filter-anchor-mark: drop-shadow(0 0 1px var(--palette-black));
+  /* Highlight of a module (double click on its header icon) and of a ringing timer: blinking white layer and glow. */
+  --color-highlight-layer: color-mix(in srgb, var(--palette-white) 30%, transparent);
+  --shadow-highlight-inner: inset 0 0 12px 2px color-mix(in srgb, var(--palette-white) 60%, transparent);
+  --shadow-highlight-outer: 0 0 14px 3px color-mix(in srgb, var(--palette-white) 60%, transparent);
 
   /* Superficies lisas de la paleta. */
   --surface-header: var(--palette-gray-12);

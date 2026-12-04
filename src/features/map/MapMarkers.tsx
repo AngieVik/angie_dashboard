@@ -3,6 +3,7 @@ import type { PointerEvent, RefObject } from 'react'
 import { FlagTriangleRight, Focus, Palette, Tag, Trash, X } from 'lucide-react'
 import * as L from 'leaflet'
 import { Button } from '@/components/ui/button'
+import { TitleClose } from '@/components/ui/title-close'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useOutsideDismiss } from '@/hooks/useOutsideDismiss'
@@ -254,9 +255,10 @@ export function MapMarkers({ mapRef, navigationKey, markers, blocked, blockedRef
   }}>
     <div className={`${mapStyles.panelHeading} map-markers-heading`}>
       <span id={`${menuId}-title`}>Marcadores</span>
+      <TitleClose label="Cerrar Marcadores" disabled={blocked} onClose={onClose} />
     </div>
     <div className={`${mapStyles.panelActions} map-marker-actions`} role="group" aria-label={selectedMarker ? 'Controles de ' + (selectedMarker.name || 'marcador') : 'Controles del marcador seleccionado'}>
-      <Button className={mapStyles.panelTool} aria-label="Agregar marcador" aria-pressed={placing} title="Agregar marcador · Haz clic en el mapa; Esc cancela" disabled={blocked}
+      <Button className={mapStyles.panelTool} aria-label="Agregar marcador" aria-pressed={placing} title="Agregar marcador" disabled={blocked}
         onClick={onPlace}><FlagTriangleRight aria-hidden="true" /></Button>
       <Button className={mapStyles.panelTool} aria-label={lead?.labelVisible ? 'Ocultar etiqueta del marcador' : 'Mostrar etiqueta del marcador'} aria-pressed={Boolean(lead?.labelVisible)}
         title={lead?.labelVisible ? 'Ocultar etiqueta' : 'Mostrar etiqueta'} disabled={blocked || !lead}

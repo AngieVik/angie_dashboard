@@ -3,17 +3,15 @@ import type { DrawingObjects, Position } from '@/domain/document/types'
 import type { InkPath, InkChanges, InkPiece } from './inkGeometry'
 import { eraseInk, sweptShapes } from './eraseInk'
 import { distance, offset, direction, screenPoints, translated, turned, type Projection } from './shapeGeometry'
-import { MoveHandle, RotateHandle, SelectionBox, type FlipAxis, type Turn } from './SelectionBox'
+import { MoveHandle, RotateHandle, SelectionBox, type Turn } from './SelectionBox'
 import styles from './drawing.module.css'
 
-export function InkSurface({ mode, eraserWidth, projection, paths, objects, selected, select, selection, selectMany, preview, commit, clear, rotate, flip, onGhost }: {
+export function InkSurface({ mode, eraserWidth, projection, paths, objects, selected, select, selection, selectMany, preview, commit, clear, rotate, onGhost }: {
   mode: 'select' | 'eraser'; eraserWidth: number; projection: Projection; paths: InkPath[]; objects: DrawingObjects; selected: string | null
   select: (id: string | null) => void; selection: string[]; selectMany: (ids: string[]) => void; preview: (changes: InkChanges) => void
   commit: (changes: InkChanges, translation?: Position) => void; clear: () => void
   /** Turns the selected stroke around a screen point, in degrees clockwise. */
   rotate?: (center: Position, deg: number) => void
-  /** Mirrors the selected stroke across an axis through a screen point. */
-  flip?: (axis: FlipAxis, center: Position) => void
   /** Ids being moved or turned: the module shows their old version faded. */
   onGhost?: (ids: string[]) => void
 }) {
@@ -123,10 +121,10 @@ export function InkSurface({ mode, eraserWidth, projection, paths, objects, sele
         if (!first) return null
         const dot = pts.every(p => p.x === first.x && p.y === first.y)
         if (dot) return <g key={path.id} data-ink={path.id}><circle cx={first.x} cy={first.y} r={Math.max(4, path.width / 2)} fill="transparent" pointerEvents="all" />
-          {selected === path.id && <><SelectionBox points={pts} padding={path.width / 2 + 4} /><MoveHandle points={pts} /></>}</g>
+          {selected === path.id && <><SelectionBox points={pts} padding={path.width / 2 + 4} /><MoveHandle points={pts} padding={path.width / 2 + 4} /></>}</g>
         const points = pts.map(p => p.x + ',' + p.y).join(' ')
         return <g key={path.id} data-ink={path.id}><polyline points={points} fill="none" stroke="transparent" strokeWidth={Math.max(path.width, 8)} pointerEvents="stroke" />
-          {selected === path.id && <>{!turning && <><SelectionBox points={pts} padding={path.width / 2 + 4} onFlip={shift ? undefined : flip} /><MoveHandle points={pts} /></>}
+          {selected === path.id && <>{!turning && <><SelectionBox points={pts} padding={path.width / 2 + 4} /><MoveHandle points={pts} padding={path.width / 2 + 4} /></>}
             {rotate && !shift && <RotateHandle points={pts} padding={path.width / 2 + 4} base={direction(pts, true)} onTurn={setTurning} onRotate={rotate} />}</>}</g>
       })}
       {moving && shift && <InkPreview path={translated(moving, shift, projection)} projection={projection} />}

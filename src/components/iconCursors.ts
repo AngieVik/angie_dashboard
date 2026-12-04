@@ -1,15 +1,12 @@
 import { createElement } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import { CaretsToAxisDashedHorizontal, CaretsToAxisDashedVertical, FlagTriangleRight, type LucideIcon } from 'lucide-react'
+import { FlagTriangleRight, type LucideIcon } from 'lucide-react'
 
 // Native cursors drawn from Lucide icons, so they come from the installed dependency like every other icon.
 // A cursor is an image and can't read CSS variables, so the colours are taken from the tokens once:
 // a light line in --color-selection-guide with a dark border in --color-selection-guide-outline, like the system pointer.
 const cursors: [name: string, icon: LucideIcon, fallback: string, hotspot?: string][] = [
-  // Selection axes: the X axis flips vertically and the Y axis flips horizontally.
-  ['--cursor-flip-vertical', CaretsToAxisDashedHorizontal, 'ns-resize'],
-  ['--cursor-flip-horizontal', CaretsToAxisDashedVertical, 'ew-resize'],
   // Placing a map marker: the hotspot is the foot of the flag pole.
   ['--cursor-place-marker', FlagTriangleRight, 'crosshair', '9 24'],
 ]

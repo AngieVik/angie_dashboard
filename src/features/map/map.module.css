@@ -30,7 +30,7 @@
   :where(.base) :global(.map-search-results) li + li { border-top: 1px solid var(--color-border); }
   :where(.base) :global(.map-search-results) [data-slot="button"] > span { color: var(--color-text-secondary); }
   :where(.base) :global(.map-search-coordinate) { font-family: var(--font-interface); }
-  :where(.base) :global(.map-notice) { flex: none; margin: 0; padding: 3px 5px; font-size: var(--control-font-size); }
+  :where(.base) :global(.map-notice) { flex: none; margin: 0; padding: 1px 2px; font-size: var(--control-font-size); }
   :where(.base) :global(.map-workspace) { display: flex; flex: 1; min-width: 0; min-height: 50px; }
   :where(.base) :global(.map-sidepanels) { display: flex; flex-direction: column; flex: none; box-sizing: border-box; width: var(--map-panel-width); max-width: 60%; min-width: 0; min-height: 0; overflow: hidden; gap: var(--section-gap); padding: var(--control-gap); background: var(--color-module); }
   :where(.base) :global(.map-sidepanels)[hidden] { display: none; }
@@ -43,7 +43,7 @@
   :where(.pkPopover) :global(.map-pk-heading) { display: flex; align-items: center; gap: var(--space-2); font-size: var(--control-font-size); }
   :where(.pkPopover) :global(.map-pk-heading) output { margin-left: auto; font-family: var(--font-interface); }
   :where(.pkPopover) :global(.map-pk-steps) { display: flex; justify-content: space-between; color: var(--color-text-secondary); font-family: var(--font-interface); font-size: var(--font-size-technical); }
-  :where(.base) :global(.map-track-info) { display: flex; flex-wrap: wrap; align-items: baseline; flex: none; min-width: 0; gap: var(--section-gap); padding: 3px 5px; border-top: 1px solid var(--color-border); font-size: var(--control-font-size); }
+  :where(.base) :global(.map-track-info) { display: flex; flex-wrap: wrap; align-items: baseline; flex: none; min-width: 0; gap: var(--section-gap); padding: 1px 2px; border-top: 1px solid var(--color-border); font-size: var(--control-font-size); }
   :where(.base) :global(.map-track-info) dl { display: flex; flex-wrap: wrap; gap: var(--section-gap); margin: 0; }
   :where(.base) :global(.map-track-info) dl > div { display: flex; align-items: baseline; gap: var(--space-1); min-width: 0; }
   :where(.base) :global(.map-track-info) dt { color: var(--color-text-secondary); }

@@ -4,16 +4,21 @@ import type { Position } from '@/domain/document/types'
 import { turn } from './shapeGeometry'
 import styles from './drawing.module.css'
 
-const moveSize = 20, moveHit = 12, flipMin = 8
+const moveSize = 20, moveHit = 12
 function box(points: Position[]) {
   let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity
   for (const p of points) { left = Math.min(left, p.x); right = Math.max(right, p.x); top = Math.min(top, p.y); bottom = Math.max(bottom, p.y) }
   return { left, right, top, bottom }
 }
+// Move and rotate handles sit side by side below the bottom right corner of the selection box: rotate on the corner, move to its left.
+const cornerGap = 12, handleStep = 24
+function corner(points: Position[], padding: number) {
+  const { right, bottom } = box(points)
+  return { x: right + padding + cornerGap, y: bottom + padding + cornerGap }
+}
 export type FlipAxis = 'x' | 'y'
 // Selection mark: the box around the object with its central x and y axes.
-// With onFlip, a click on the x axis flips the selection upside down and one on the y axis flips it sideways.
-export function SelectionBox({ points, padding, onFlip }: { points: Position[]; padding: number; onFlip?: (axis: FlipAxis, center: Position) => void }) {
+export function SelectionBox({ points, padding }: { points: Position[]; padding: number }) {
   if (!points.length) return null
   let { left, right, top, bottom } = box(points)
   left -= padding; right += padding; top -= padding; bottom += padding
@@ -24,21 +29,13 @@ export function SelectionBox({ points, padding, onFlip }: { points: Position[]; 
     <g className={styles.guideOutline}>{frame}</g>
     <g className={styles.guide}>{frame}</g>
     <g className={styles.guideAxes}><g className={styles.guideOutline}>{axes}</g><g className={styles.guide}>{axes}</g></g>
-    {/* Each half of an axis is clicked around its middle; on a short axis the area starts past the move handle. */}
-    {onFlip && ([['x', -1, 0, 'Voltear vertical'], ['x', 1, 0, 'Voltear vertical'], ['y', 0, -1, 'Voltear horizontal'], ['y', 0, 1, 'Voltear horizontal']] as const).map(([axis, dx, dy, name]) => {
-      const half = dx ? (right - left) / 2 : (bottom - top) / 2
-      const from = Math.max(half * .25, moveHit + 2), to = Math.max(half * .75, from + flipMin)
-      return <line key={axis + dx + dy} data-flip={axis} aria-label={name} className={styles.flipAxis} x1={cx + dx * from} y1={cy + dy * from} x2={cx + dx * to} y2={cy + dy * to} stroke="transparent" pointerEvents="stroke"
-        onPointerDown={e => { if (e.button === 0) { e.preventDefault(); e.stopPropagation() } }}
-        onClick={e => { e.stopPropagation(); onFlip(axis, { x: cx, y: cy }) }} />
-    })}
   </g>
 }
 
-// Move handle where the axes cross; the caller marks it as part of the object.
-export function MoveHandle({ points, ...props }: { points: Position[] } & Omit<SVGAttributes<SVGGElement>, 'points'>) {
+// Move handle beside the rotate one; the caller marks it as part of the object.
+export function MoveHandle({ points, padding, ...props }: { points: Position[]; padding: number } & Omit<SVGAttributes<SVGGElement>, 'points'>) {
   if (!points.length) return null
-  const { left, right, top, bottom } = box(points), cx = (left + right) / 2, cy = (top + bottom) / 2
+  const at = corner(points, padding), cx = at.x - handleStep, cy = at.y
   return <g {...props} data-move className={styles.moveHandle} pointerEvents="all" aria-label="Mover">
     <circle cx={cx} cy={cy} r={moveHit} fill="transparent" />
     <Move x={cx - moveSize / 2} y={cy - moveSize / 2} width={moveSize} height={moveSize} pointerEvents="none" />
@@ -46,9 +43,9 @@ export function MoveHandle({ points, ...props }: { points: Position[] } & Omit<S
 }
 
 export interface Turn { center: Position; angle: number }
-const rotateSize = 16, rotateHit = 10, rotateGap = 6, rotateStep = 15
+const rotateSize = 16, rotateHit = 10, rotateStep = 15
 const degrees = (p: Position, c: Position) => Math.atan2(p.y - c.y, p.x - c.x) * 180 / Math.PI
-// Free rotation handle below and right of the selection box. While it turns, the box follows the pointer
+// Free rotation handle below the bottom right corner of the selection box. While it turns, the box follows the pointer
 // and onTurn lets the caller draw the turned objects. Shift snaps the object's own direction (base, in degrees)
 // to steps of 15° from the screen axes, so it can always get back square. The caller stores the turn on release.
 export function RotateHandle({ points, padding, base = 0, onTurn, onRotate }: {
@@ -60,7 +57,7 @@ export function RotateHandle({ points, padding, base = 0, onTurn, onRotate }: {
   const { left, right, top, bottom } = box(points)
   const c = { x: (left + right) / 2, y: (top + bottom) / 2 }, a = angle ?? 0
   const frame = [{ x: left - padding, y: top - padding }, { x: right + padding, y: top - padding }, { x: right + padding, y: bottom + padding }, { x: left - padding, y: bottom + padding }]
-  const handle = turn({ x: right + padding + rotateGap, y: bottom + padding + rotateGap }, c, a)
+  const handle = turn(corner(points, padding), c, a)
   function at(e: PointerEvent<SVGGElement>) {
     const svg = e.currentTarget.ownerSVGElement!, rect = svg.getBoundingClientRect()
     return { x: (e.clientX - rect.left) * svg.clientWidth / rect.width, y: (e.clientY - rect.top) * svg.clientHeight / rect.height }

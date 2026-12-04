@@ -47,6 +47,11 @@ export function pauseTimer(timer: TimerRecord, now: number): TimerRecord {
 export function resetTimer(timer: TimerRecord): TimerRecord {
   return { ...timer, status: 'idle', elapsedMs: 0, startedAt: null, alertActive: false }
 }
+// Stop: back to idle with no initial duration (00:00:00).
+export function clearTimer(timer: TimerRecord): TimerRecord {
+  const reset = resetTimer(timer)
+  return reset.kind === 'tzero' ? reset : { ...reset, durationSeconds: 0 }
+}
 export function deactivateTimer(timer: TimerRecord): TimerRecord { return timer.kind === 'advisory' ? resetTimer(timer) : timer }
 export function acknowledgeTimer(timer: TimerRecord): TimerRecord { return timer.alertActive ? { ...timer, alertActive: false } : timer }
 export function referenceClock(now: number, timeZone: string, time: FormatPreferences['time'] = '24h') {

@@ -21,14 +21,14 @@
   :where(.base) :global(.element-row-visual) { grid-column: 1; grid-row: 1 / 3; align-self: start; }
   :where(.base) :global(.element-row-text) strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; }
   :where(.base) :global(.elements-empty) { color: var(--color-text-secondary); margin: 0; padding: 0; }
-  :where(.base) :global(.element-editor) { display: flex; flex: 1; flex-direction: column; min-height: 0; padding: var(--section-gap); overflow-x: hidden; overflow-y: auto; }
+  :where(.base) :global(.element-editor) { display: flex; flex: 1; flex-direction: column; min-height: 0; padding: 2px; overflow-x: hidden; overflow-y: auto; }
   :where(.base) :global(.element-editor) fieldset { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; }
   :where(.base) :global(.element-editor) fieldset > :not(:global(.element-preview-frame)) { flex: 0 0 auto; }
   :where(.base) :global(.element-representation-row) { display: flex; align-items: center; gap: var(--section-gap); margin-block: var(--section-gap); }
   :where(.base) :global(.element-representation-control) { display: inline-flex; flex: 0 0 auto; }
   :where(.base) :global(.element-editor) label { display: flex; align-items: center; gap: var(--control-gap); color: var(--color-text-secondary); }
   :where(.base) :global(.element-editor) :global(.element-pin-choice) { margin-block: 0 var(--section-gap); }
-  :where(.base) :global(.element-preview) { position: absolute; inset: 0; padding: calc(2 * var(--control-gap)); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: transparent; }
+  :where(.base) :global(.element-preview) { position: absolute; inset: 0; padding: 2px; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: transparent; }
   :where(.base) :global(.element-preview-scene) { position: relative; width: 100%; height: 100%; }
   :where(.base) :global(.element-preview-pin) { position: absolute; text-align: center; }
   :where(.base) :global(.element-preview-pin) img { display: block; }
@@ -48,6 +48,7 @@
   :where(.base) :global(.element-row):not([data-selected="true"]):has(:global(.element-select):hover:enabled) { border-color: var(--color-row-hover-border); background: var(--color-row-hover); color: var(--color-row-hover-text); font-weight: var(--font-weight-row-hover); }
   :where(.base) :global(.element-row) :global(.element-select):hover:enabled { border-color: transparent; box-shadow: none; }
   :where(.base) :global(.element-representation-control) [data-slot="button"] { border-radius: 0; }
+  :where(.base) :global(.element-representation-control) [data-slot="button"]:is([aria-pressed="true"], :hover) { position: relative; z-index: 1; }
   :where(.base) :global(.element-representation-control) [data-slot="button"]:first-child { border-radius: var(--radius-control) 0 0 var(--radius-control); }
   :where(.base) :global(.element-representation-control) [data-slot="button"]:last-child { margin-inline-start: -1px; border-radius: 0 var(--radius-control) var(--radius-control) 0; }
   :where(.base) :global(.element-editor) [data-slot="select"] { flex: 1; }

@@ -1,6 +1,6 @@
 @layer components {
   .base { display: flex; flex-direction: column; flex: 0 1 auto; min-width: 0; min-height: 0; max-height: 50%; border-top: 1px solid var(--color-border); font-size: var(--control-font-size); }
-  :where(.base) :global(.map-profile-body) { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 3px 5px; }
+  :where(.base) :global(.map-profile-body) { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 1px 2px; }
   :where(.base) :global(.map-profile-summary) { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0; }
   :where(.base) :global(.map-profile-summary) > div { display: flex; align-items: baseline; gap: 4px; }
   :where(.base) :global(.map-profile-summary) dt { color: var(--color-text-secondary); }

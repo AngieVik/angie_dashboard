@@ -1,4 +1,4 @@
-import { acknowledgeTimer, createTimer, deactivateTimer, MAX_TIMER_COUNT, pauseTimer, resetTimer, settleTimer, startTimer } from './timerEngine'
+import { acknowledgeTimer, clearTimer, createTimer, deactivateTimer, MAX_TIMER_COUNT, pauseTimer, resetTimer, settleTimer, startTimer } from './timerEngine'
 import { AlarmController } from './alarmController'
 import { TimerConflictError, TimerCorruptionError, TimerRepository } from './timerRepository'
 import type { InternalTimerRepository } from './timerRepository'
@@ -284,6 +284,7 @@ function createTimerStore(repository: InternalTimerRepository, alarm: AlarmContr
     pause(id: string) { void change(id, pauseTimer) },
     reset(id: string) { silenceLocally(id); void change(id, resetTimer) },
     deactivate(id: string) { silenceLocally(id); void change(id, deactivateTimer) },
+    clear(id: string) { silenceLocally(id); void change(id, clearTimer) },
     acknowledge(id: string) {
       // Silencing remains immediate, including while a write/refresh is queued.
       silenceLocally(id)

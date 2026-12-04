@@ -19,7 +19,7 @@
   :where(.base) :global(.timeline-text) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
   :where(.base) :global(.timeline-selection-controls) { display: flex; flex: 0 0 auto; align-items: center; gap: var(--control-gap); margin-left: auto; }
   :where(.base) :global(.timeline-selection-controls) label { display: flex; align-items: center; gap: var(--control-gap); }
-  :where(.base) :global(.timeline-edit) { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: var(--section-gap); padding: var(--control-gap); overflow: auto; }
+  :where(.base) :global(.timeline-edit) { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: var(--section-gap); padding: 2px; overflow: auto; }
   :where(.base) :global(.timeline-edit-field) { display: flex; flex: 0 0 auto; min-width: 0; flex-direction: column; gap: var(--control-gap); }
   :where(.base) :global(.timeline-edit-field) label { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--control-gap); color: var(--color-text-secondary); }
   /* New entry field in the toolbar, at a fixed width like the Coordinates field. */

@@ -1,4 +1,4 @@
-import { ALargeSmall, Check, Highlighter, MapPinOff, PaintBucket, Palette, Pencil, Trash2, Unlink } from 'lucide-react'
+import { ALargeSmall, Check, Highlighter, MapPinOff, PaintBucket, Palette, Pencil, Trash2, TrianglesCenterlineDashedHorizontal, TrianglesCenterlineDashedVertical, Unlink } from 'lucide-react'
 import labelStyles from '@/layout/controlValueLabel.module.css'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -17,12 +17,14 @@ import { tokenColor } from '@/styles/tokenColors'
 const labelSize = 13
 
 // Figures and strokes are edited on the canvas and with the toolbar; this panel keeps notes, labels and pins.
-export function SelectionEditor<S extends { id: string }>({ objects, selected, selection = [], pin, updatePin, previewPin, editPin, removePin, clear, change, focusText = false, textFocused }: {
+export function SelectionEditor<S extends { id: string }>({ objects, selected, selection = [], pin, updatePin, previewPin, editPin, removePin, clear, change, flip, focusText = false, textFocused }: {
   objects: DrawingObjects & { strokes: S[]; quickNotes?: QuickNote[] }; selected: string | null; selection?: string[]; pin?: DocumentElement
   updatePin: (patch: ElementPatch) => boolean
   /** Shows a slider change on the pin without an undo step. */
   previewPin: (patch: ElementPatch) => void; editPin: () => void; removePin?: () => void; clear: () => void
   change: (patch: Partial<DrawingObjects & { strokes: S[]; quickNotes: QuickNote[] }>) => boolean
+  /** Mirrors the selected figures, strokes and pins across the horizontal (x) or vertical (y) axis of their mark. */
+  flip?: (axis: 'x' | 'y') => void
   /** A label that was just created: its text is ready to type. */
   focusText?: boolean; textFocused?: () => void
 }) {
@@ -35,12 +37,17 @@ export function SelectionEditor<S extends { id: string }>({ objects, selected, s
   const note = objects.quickNotes?.find(n => n.id === selected), label = objects.labels?.find(l => l.id === selected)
   const drawn = shape ?? stroke
   const image = objects.images?.find(i => i.id === selected)
-  if (selection.length > 1) return <strong>{selection.length} objetos</strong>
+  // Flip buttons for figures, strokes and several objects (a single pin flips its icon in its own fields).
+  const flipButtons = flip && <div className={styles.actions} role="group" aria-label="Voltear">
+    <Button aria-label="Voltear horizontal" title="Voltear horizontal" onClick={() => flip('y')}><TrianglesCenterlineDashedVertical /></Button>
+    <Button aria-label="Voltear vertical" title="Voltear vertical" onClick={() => flip('x')}><TrianglesCenterlineDashedHorizontal /></Button>
+  </div>
+  if (selection.length > 1) return <div className={styles.objectEditor}><strong>{selection.length} objetos</strong>{flipButtons}</div>
   if (image) return <strong>{image.source.name}</strong>
   if (!pin && !drawn && !note && !label) return <p className={styles.empty}>Ningún objeto seleccionado</p>
   const shapeName = shape && { line: 'Polilínea', rectangle: 'Rectángulo', polygon: 'Polígono', ellipse: 'Elipse' }[shape.kind]
   const name = pin?.name ?? (note ? 'Nota rápida' : label ? 'Etiqueta' : shapeName ?? 'Trazo')
-  if (drawn) return <strong>{name}</strong>
+  if (drawn) return <div className={styles.objectEditor}><strong>{name}</strong>{flipButtons}</div>
   const pinValues: PinFieldValues | null = pin ? { name: pin.name, nameFontSize: pin.nameFontSize ?? 16, nameColor: pin.nameColor ?? 'dark',
     size: pin.visual.size, unit: pin.visual.unit, rotation: pin.visual.rotation ?? 0, information: pin.information ?? '', ...pinDraft } : null
   const changePin: PinFieldChange = ({ flipX, ...patch }, commit) => {

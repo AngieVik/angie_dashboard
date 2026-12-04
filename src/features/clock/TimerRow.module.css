@@ -1,33 +1,17 @@
 @layer components {
+  /* One 27px row like a toolbar: padding 1px, 1px between controls; no borders between rows. */
   .base {
     container-type: inline-size;
     display: flex;
-    flex-direction: column;
+    align-items: center;
+    gap: calc(1px * var(--module-zoom, 1));
     min-width: 0;
     min-height: min-content;
-    padding: 0;
-    border: 1px solid var(--color-border);
-    border-bottom-color: transparent;
-    border-radius: 0;
+    padding: calc(1px * var(--module-zoom, 1));
     background: var(--color-field);
   }
-  .base + .base { border-top: 0; }
-  .base:first-child { border-top-left-radius: 2px; border-top-right-radius: 2px; }
-  .base:last-child { border-bottom-left-radius: 2px; border-bottom-right-radius: 2px; }
-  :where(.base) :global(.timer-heading) { display: flex; flex: none; align-items: center; gap: min(2px, .5cqi); min-width: 0; padding: 0 calc(3px * var(--module-zoom, 1)); font-size: var(--font-size-technical); line-height: 1; font-weight: 600; color: var(--color-text-secondary); }
-  :where(.base) :global(.timer-main) {
-    --timer-control-gap: calc(4px * var(--module-zoom, 1));
-    display: grid;
-    flex: 1 1 auto;
-    grid-template-columns: max-content auto;
-    justify-content: start;
-    min-width: 0;
-    min-height: calc(var(--control-height) + 4px * var(--module-zoom, 1));
-    align-items: center;
-    gap: var(--timer-control-gap);
-    margin: 0;
-    padding: calc(var(--field-padding-base) * var(--module-zoom, 1));
-  }
+  :where(.base) :global(.timer-heading) { display: flex; flex: 1 1 auto; align-items: center; min-width: 0; margin: 0 calc(2px * var(--module-zoom, 1)); font-size: var(--font-size-technical); line-height: 1; font-weight: 600; color: var(--color-text-secondary); }
+  :where(.base) :global(.timer-heading) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   :where(.base) :global(.timer-field) { position: relative; display: inline-grid; width: max-content; }
   /* Measure the actual six tabular digits and two colons with the field's font. */
   .base :global(.timer-field)::before { content: '00:00:00'; visibility: hidden; }
@@ -54,16 +38,15 @@
     white-space: nowrap;
   }
   .base :global(.timer-value) { position: absolute; inset: 0; width: 100%; }
-  :where(.base) :global(.timer-controls) { display: flex; flex: none; align-items: center; gap: var(--timer-control-gap); margin: 0; }
+  /* Alarm display: white, weight 600 and the bell next to the timer name. */
+  .base[data-alarm] :global(.timer-value) { color: var(--color-warning); font-weight: var(--font-weight-warning); }
+  .base :global(.timer-alarm-icon) { flex: none; width: 1lh; height: 1lh; margin-inline-start: var(--control-gap); color: var(--color-warning); }
+  :where(.base) :global(.timer-controls) { display: flex; flex: none; align-items: center; gap: calc(1px * var(--module-zoom, 1)); margin: 0; }
 }
 
 @layer overrides {
   :where(.base) :global(.timer-close), :where(.base) :global(.timer-controls) [data-slot="button"] { flex: none; width: var(--control-height); min-width: var(--control-height); height: var(--control-height); min-height: var(--control-height); }
-  :where(.base) :global(.timer-close) { margin-left: auto; }
-  :where(.base) :global(.timer-acknowledge) { position: absolute; inset: 0; justify-content: flex-start; min-width: 0; width: 100%; height: 100%; min-height: 0; padding: 0; border: 0; color: var(--color-text); }
 
   :global(.clock-module)[data-sizing] .base, :global(.module-frame)[data-fitting] .base { container-type: normal; }
-  :global(.clock-module)[data-sizing] .base :global(.timer-main), :global(.module-frame)[data-fitting] .base :global(.timer-main) { flex: none; }
-  :global(.module-scaled-content)[data-measuring="true"] .base,
-  :global(.module-scaled-content)[data-measuring="true"] .base :global(.timer-main) { container-type: normal; flex: none; }
+  :global(.module-scaled-content)[data-measuring="true"] .base { container-type: normal; }
 }

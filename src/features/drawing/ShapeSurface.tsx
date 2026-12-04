@@ -5,7 +5,7 @@ import { SquareDashedMousePointer, SquareDashedX, SquareDashedPlus, Radius, Diam
 import type { DrawingLabel, DrawingObjects, DrawingShape, Position } from '@/domain/document/types'
 import { INPUT_BUDGETS } from '@/domain/input/inputBudgets'
 import { anchorPoints, corners, distance, groupVisible, handles, midpoint, offset, placePoints, screenPoints, shapeScale, squareEnd, turn, ellipseRing, angleSnap, direction, squared, translated, turned, turnedShape, type Projection } from './shapeGeometry'
-import { MoveHandle, RotateHandle, SelectionBox, type FlipAxis, type Turn } from './SelectionBox'
+import { MoveHandle, RotateHandle, SelectionBox, type Turn } from './SelectionBox'
 import { InkPreview } from './InkSurface'
 import type { InkPath } from './inkGeometry'
 import { eraserBox, rectangleHits } from './rectangleErase'
@@ -21,8 +21,6 @@ export interface ShapeSurfaceProps {
   moveSelection?: (delta: Position) => void
   /** Turns the selection around a screen point, in degrees clockwise. */
   rotateSelection?: (center: Position, deg: number) => void
-  /** Mirrors the selection across an axis through a screen point. */
-  flipSelection?: (axis: FlipAxis, center: Position) => void
   /** Ids being moved, turned or edited: the module shows their old version faded. */
   onGhost?: (ids: string[]) => void
   /** Outline on screen of each pin shown on the surface: the selection rectangle takes them and the group mark includes the selected ones. */
@@ -76,7 +74,7 @@ function LabelText({ label: l, at, selected, ghost = false, ...props }: { label:
       filter={l.background ? `url(#${filter})` : undefined} style={{ fill: l.color, fontSize: l.size && l.size + 'px' }}>{l.text}</text></>
 }
 
-export function ShapeSurface({ mode: tool, suspended = false, color, width, fixed, objects, projection, native, selected, select, selection, selectMany, ink = [], moveSelection, rotateSelection, flipSelection, onGhost, pins, previewPins, change, pick, onLabel, anchorAt, ownerVisible, warn }: ShapeSurfaceProps) {
+export function ShapeSurface({ mode: tool, suspended = false, color, width, fixed, objects, projection, native, selected, select, selection, selectMany, ink = [], moveSelection, rotateSelection, onGhost, pins, previewPins, change, pick, onLabel, anchorAt, ownerVisible, warn }: ShapeSurfaceProps) {
   const root = useRef<SVGSVGElement>(null)
   const [vertices, setVertices] = useState<Position[]>([])
   const [touchInput, setTouchInput] = useState(false)
@@ -249,19 +247,32 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     const { center: c, half } = box(screenPoints(shape, projection))
     return [offset(c, -half.x, 0), offset(c, half.x, 0), offset(c, 0, -half.y), offset(c, 0, half.y)]
   }
-  // Double click on a vertex: an end of an open figure continues it; a vertex of a closed figure opens it there.
+  // Double click on a vertex: an end of an open figure continues it; an inner vertex of an open figure splits it in two;
+  // a vertex of a closed figure opens it there. One end stays on the vertex and the other moves 8 px along its side.
   function vertexAction(base: DrawingShape, index: number) {
     if (base.radii || base.kind === 'rectangle') return
-    const points = screenPoints(base, projection), n = points.length
+    const points = screenPoints(base, projection), n = points.length, at = points[index]!
+    const toward = (to: Position) => { const d = distance(at, to), k = d ? Math.min(8, d / 2) / d : 0; return offset(at, (to.x - at.x) * k, (to.y - at.y) * k) }
     if (base.kind === 'line') {
-      if (index !== 0 && index !== n - 1) return
-      setContinuing(base); setVertices((index === 0 ? [...points].reverse() : points).map(world)); return
+      if (index === 0 || index === n - 1) { setContinuing(base); setVertices((index === 0 ? [...points].reverse() : points).map(world)); return }
+      // The first part keeps the figure (its id, labels and groups); the second is a new figure in the same groups.
+      const id = crypto.randomUUID()
+      const first = placePoints(base, points.slice(0, index + 1), projection)
+      const second = placePoints({ ...base, id }, [toward(points[index + 1]!), ...points.slice(index + 1)], projection)
+      change({ shapes: shapes.flatMap(s => s.id === base.id ? [first, second] : [s]),
+        groups: objects.groups?.map(g => g.members.includes(base.id) ? { ...g, members: [...g.members, id] } : g) })
+      return
     }
-    const ring = [...points.slice(index), ...points.slice(0, index)], at = ring[0]!
-    const gap = (to: Position) => { const d = distance(at, to); return d ? Math.min(8, d / 2) / d : 0 }
-    const toward = (to: Position) => { const k = gap(to); return offset(at, (to.x - at.x) * k, (to.y - at.y) * k) }
-    const next = placePoints({ ...base, kind: 'line' as const }, [toward(ring[1]!), ...ring.slice(1), toward(ring[n - 1]!)], projection)
+    const ring = [...points.slice(index), ...points.slice(0, index)]
+    const next = placePoints({ ...base, kind: 'line' as const }, [at, ...ring.slice(1), toward(ring[n - 1]!)], projection)
     change({ shapes: shapes.map(s => s.id === base.id ? next : s) })
+  }
+  // Ends of the other open figures shown, where a dragged end of an open figure can join it.
+  function otherEnds(base: DrawingShape, h: number) {
+    const n = base.points.length
+    if (base.kind !== 'line' || base.radii || (h !== 0 && h !== n - 1)) return []
+    return shapes.filter(s => s.id !== base.id && s.kind === 'line' && !s.radii && s.points.length >= 2 && groupVisible(objects, s.id))
+      .flatMap(s => { const q = screenPoints(s, projection); return [{ shape: s, end: 0, point: q[0]! }, { shape: s, end: q.length - 1, point: q.at(-1)! }] })
   }
   // Points a dragged vertex can join: its neighbours, and the other end of an open figure, which closes it.
   function joinTargets(base: DrawingShape, h: number) {
@@ -274,7 +285,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
   function magnet(current: Drag, p: Position, radius: number) {
     if (!current.initial || current.handle === undefined || current.initial.radii) return null
     const { close, neighbours } = joinTargets(current.initial, current.handle)
-    return [close, ...neighbours].find(q => q && distance(q, p) <= radius) ?? null
+    return [close, ...neighbours, ...otherEnds(current.initial, current.handle).map(o => o.point)].find(q => q && distance(q, p) <= radius) ?? null
   }
   // While drawing, the pointer is pulled to the first vertex (to close) and to the last one (to finish).
   function drawMagnet(p: Position) {
@@ -413,8 +424,20 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
       if (h !== undefined) {
         // Dropping a vertex on a neighbour joins them; dropping one end of an open figure on the other end closes it.
         const { close, neighbours } = joinTargets(base, h)
+        const other = otherEnds(base, h).find(o => distance(o.point, p) <= radius)
         if (close && distance(close, p) <= radius) { points.splice(h, 1); next = placePoints({ ...next, kind: 'polygon' as const }, points, projection) }
         else if (neighbours.some(q => distance(q, p) <= radius)) { points.splice(h, 1); next = placePoints(next, points, projection) }
+        else if (other) {
+          // Dropping an end on an end of another open figure joins both into this one; the other one's labels and groups pass to it.
+          const own = h === 0 ? points.slice(1).reverse() : points.slice(0, -1), rest = screenPoints(other.shape, projection)
+          const joined = placePoints(next, [...own, ...(other.end === 0 ? rest : [...rest].reverse())], projection)
+          const gone = other.shape.id
+          change({ shapes: shapes.filter(s => s.id !== gone).map(s => s.id === base.id ? squared(joined, projection) : s),
+            labels: labels.map(l => l.owner === gone ? { ...l, owner: base.id } : l),
+            groups: objects.groups?.map(g => g.members.includes(gone) ? { ...g, members: [...new Set(g.members.map(m => m === gone ? base.id : m))] } : g) })
+          if (selection.includes(gone)) selectMany(selection.filter(id => id !== gone))
+          return
+        }
       }
       next = squared(next, projection)
       const dx = p.x - current.start.x, dy = p.y - current.start.y
@@ -539,13 +562,13 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
       {provisional && graphic(provisional, true)}
       {mode === 'polyline' && vertices.length > 0 && <polyline points={[...vertices.map(screen), ...(hover ? [hover] : [])].map(p => p.x + ',' + p.y).join(' ')}
         fill="none" stroke={color} strokeWidth={width} />}
-      {shapeEditing && active && !turning && <SelectionBox points={boxPoints} padding={active.width / 2 + 4} onFlip={preview ? undefined : flipSelection} />}
+      {shapeEditing && active && !turning && <SelectionBox points={boxPoints} padding={active.width / 2 + 4} />}
       {groupShift && previews(s => translated(s, groupShift, projection), path => translated(path, groupShift, projection))}
       {turning && previews(s => turnedShape(s, turning.center, turning.angle, projection), path => turned(path, turning.center, turning.angle, projection))}
-      {group.length > 0 && !turning && <SelectionBox points={groupPoints} padding={Math.max(...group.map(item => item.width)) / 2 + 4} onFlip={groupShift ? undefined : flipSelection} />}
+      {group.length > 0 && !turning && <SelectionBox points={groupPoints} padding={Math.max(...group.map(item => item.width)) / 2 + 4} />}
       {group.length > 0 && !groupShift && rotateSelection && <RotateHandle points={groupPoints} padding={Math.max(...group.map(item => item.width)) / 2 + 4}
         base={direction(group[0]!.points, !group[0]!.closed && !shapes.some(s => s.id === group[0]!.id))} onTurn={setTurning} onRotate={rotateSelection} />}
-      {group.length > 0 && moveSelection && !turning && <MoveHandle points={groupPoints}
+      {group.length > 0 && moveSelection && !turning && <MoveHandle points={groupPoints} padding={Math.max(...group.map(item => item.width)) / 2 + 4}
         onPointerDown={e => {
           if (e.button !== 0 || !e.isPrimary) return
           e.preventDefault(); e.stopPropagation()
@@ -560,7 +583,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
       {marquee && <g className={styles.selectionBox} pointerEvents="none">
         {[styles.guideOutline, styles.guide].map(c => <rect key={c} className={c} x={marquee.left} y={marquee.top} width={marquee.right - marquee.left} height={marquee.bottom - marquee.top} />)}
       </g>}
-      {shapeEditing && active && !preview && !turning && <MoveHandle points={boxPoints} data-shape={active.id} />}
+      {shapeEditing && active && !preview && !turning && <MoveHandle points={boxPoints} padding={active.width / 2 + 4} data-shape={active.id} />}
       {shapeEditing && active && !preview && rotateSelection && <RotateHandle points={boxPoints} padding={active.width / 2 + 4}
         base={direction(handles(active, projection))} onTurn={setTurning} onRotate={rotateSelection} />}
       {markers.map((p, i) => <g key={i} data-shape={active?.id} data-handle={i} pointerEvents={shapeEditing ? 'all' : 'none'}>

@@ -107,7 +107,24 @@
   .base[data-scroll-side="left"] :global(.module-content) { direction: rtl; }
   .base[data-scroll-side="left"] :global(.module-content) > :global(.module-scaled-content) { direction: ltr; }
   .base[data-active="true"] { border-color: var(--color-active-border); }
+  /* Highlight (double click on the header icon): white layer at 30 % and glow inside and out, blinking for 4 s. */
+  :where(.base) :global(.module-locator) {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    pointer-events: none;
+    background: var(--color-highlight-layer);
+    box-shadow: var(--shadow-highlight-inner);
+    animation: module-highlight 1s ease-in-out 4;
+  }
+  /* Two names so a new highlight restarts the outer glow. */
+  .base[data-locate] { box-shadow: var(--shadow-highlight-outer); }
+  .base[data-locate="odd"] { animation: module-glow-odd 1s ease-in-out 4; }
+  .base[data-locate="even"] { animation: module-glow-even 1s ease-in-out 4; }
 }
+@keyframes module-highlight { 0%, 100% { opacity: 1; } 50% { opacity: 0.15; } }
+@keyframes module-glow-odd { 0%, 100% { box-shadow: var(--shadow-highlight-outer); } 50% { box-shadow: none; } }
+@keyframes module-glow-even { 0%, 100% { box-shadow: var(--shadow-highlight-outer); } 50% { box-shadow: none; } }
 @layer overrides {
   :where(.base) :global(.module-fit) { line-height: 1; }
   :where(.base) :global(.module-close) { line-height: 1; }

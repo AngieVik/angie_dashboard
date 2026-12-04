@@ -1,5 +1,5 @@
 @layer components {
-  .base { display: flex; flex-direction: column; gap: var(--space-2); height: 100%; min-height: 0; min-width: 0; padding: var(--space-1) 2px; overflow: auto; container: agenda / size; }
+  .base { display: flex; flex-direction: column; gap: var(--space-2); height: 100%; min-height: 0; min-width: 0; padding: 2px; overflow: auto; container: agenda / size; }
   .toolbar { grid-area: toolbar; display: flex; flex: none; flex-wrap: nowrap; align-items: center; justify-content: center; gap: var(--control-gap); min-width: max-content; }
   .selectedDate { --calendar-date-padding: calc(2 * var(--field-padding-base) * var(--module-zoom, 1)); display: grid; flex: none; }
   /* The visible date text sets the width; the native input only fills it. */
@@ -53,13 +53,13 @@
   @container agenda (min-width: 26em) and (min-aspect-ratio: 1 / 1) {
     .layout { --calendar-agenda-position: right; }
     .layout[data-events-open="true"] { --calendar-agenda-position: right; grid-template-areas: "toolbar ." "navigation ." "dates agenda"; grid-template-columns: minmax(min-content, 1fr) max-content; grid-template-rows: auto auto minmax(min-content, 1fr); }
-    .agenda:not([hidden]) { height: 0; min-height: 100%; overflow: auto; border-left: 1px solid var(--color-border); padding-left: var(--space-2); }
+    .agenda:not([hidden]) { height: 0; min-height: 100%; overflow: auto; border-left: 1px solid var(--color-border); padding-left: 2px; }
   }
 }
 
 @layer overrides {
   .base .agenda[data-measure-position="below"] { height: max-content; min-height: 0; }
-  .base .agenda[data-measure-position="right"] { border-left: 1px solid var(--color-border); padding-left: var(--space-2); }
+  .base .agenda[data-measure-position="right"] { border-left: 1px solid var(--color-border); padding-left: 2px; }
   .views button { border-radius: 0; }
   .views button:first-child { border-start-start-radius: var(--radius-control); border-end-start-radius: var(--radius-control); }
   .views button:last-child { border-start-end-radius: var(--radius-control); border-end-end-radius: var(--radius-control); }
@@ -74,7 +74,7 @@
   :global(.module-scaled-content):is([data-measuring="true"], [data-measuring="minimum-width"]) > .base .layout { grid-template-rows: none; }
   :global(.module-frame)[data-fitting] .base .layout { grid-template-rows: none; }
   :global(.module-scaled-content)[data-measuring="true"] > .base[data-measured-agenda="right"] .layout { grid-template-areas: "toolbar ." "navigation ." "dates agenda"; grid-template-columns: minmax(min-content, 1fr) max-content; }
-  :global(.module-scaled-content)[data-measuring="true"] > .base[data-measured-agenda="right"] .agenda { border-left: 1px solid var(--color-border); padding-left: var(--space-2); }
+  :global(.module-scaled-content)[data-measuring="true"] > .base[data-measured-agenda="right"] .agenda { border-left: 1px solid var(--color-border); padding-left: 2px; }
 }
 
 /* Dates and agenda show their scrollbar whenever they are clipped. */
