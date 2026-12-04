@@ -136,7 +136,7 @@ export function MapOverlaysPanel({ stack, onStack, themes, saveThemes, zoom }: {
     {themes.map(theme => <div className={`${styles.layer} ${styles.row}`} key={theme.id}>
       <Opacity label={theme.name} value={theme.opacity} disabled={!theme.active} onChange={opacity => update(theme.id, { opacity })} />
       <label className={styles.layerName} title={theme.minZoom ? `${theme.name}: visible desde el zoom ${theme.minZoom}` : theme.name}>
-        <Checkbox aria-label={theme.name} checked={theme.active} onCheckedChange={active => update(theme.id, { active })} /><span>{theme.name}</span></label>
+        <span>{theme.name}</span><Checkbox aria-label={theme.name} checked={theme.active} onCheckedChange={active => update(theme.id, { active })} /></label>
       <InfoButton label={theme.name} open={info?.id === theme.id} onToggle={trigger => toggleInfo(theme.id, trigger)} />
     </div>)}
     {info && (openSlot || openTheme) && <MapInfoPanel place={info.place} onMove={place => setInfo(current => current && { ...current, place })} onClose={() => setInfo(null)}

@@ -50,7 +50,9 @@
     min-width: 0;
   }
 
+  /* Name first, the check box on the right, next to the legend button. */
   .layer .layerName > span {
+    flex: 1;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;

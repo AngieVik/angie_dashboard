@@ -12,5 +12,5 @@
     box-shadow: none;
     color: var(--color-text);
   }
-  .base[aria-pressed="true"] { color: var(--color-accent-red); }
+  .base[aria-pressed="true"] { color: var(--color-text-active); }
 }

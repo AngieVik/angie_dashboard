@@ -16,7 +16,7 @@
   .layout { --calendar-agenda-position: below; display: grid; flex: 1 0 auto; grid-template-areas: "toolbar" "navigation" "dates" "agenda"; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(min-content, 1fr) auto; gap: var(--space-2); min-height: min-content; min-width: 0; }
   .layout[data-events-open="false"] { grid-template-areas: "toolbar" "navigation" "dates"; grid-template-rows: auto auto minmax(min-content, 1fr); }
   .dates { grid-area: dates; display: flex; min-width: 0; min-height: 0; overflow: auto; }
-  .dates :global(.rdp-root) { --rdp-accent-color: var(--color-accent-red); display: flex; flex: 1; min-width: calc(140px * var(--module-zoom, 1)); min-height: calc(150px * var(--module-zoom, 1)); }
+  .dates :global(.rdp-root) { --rdp-accent-color: var(--color-accent); display: flex; flex: 1; min-width: calc(140px * var(--module-zoom, 1)); min-height: calc(150px * var(--module-zoom, 1)); }
   .dates :is(:global(.rdp-months), :global(.rdp-month), :global(.rdp-month_grid), :global(.rdp-weeks)) { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; width: 100%; max-width: none; }
   .dates :global(.rdp-months) { flex-wrap: nowrap; }
   .dates :is(:global(.rdp-week), :global(.rdp-weekdays)) { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
@@ -31,7 +31,7 @@
   .week .weekDay { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 1px; min-width: 0; height: auto; padding: var(--space-1) 2px; overflow: hidden; text-align: center; }
   .weekDay > span:first-child { font-size: var(--font-size-technical); text-transform: none; }
   .weekDay time { font-size: var(--font-size-title); }
-  .weekDay[data-today="true"] time { color: var(--color-accent-yellow); }
+  .weekDay[data-today="true"] time { color: var(--color-warning); font-weight: var(--font-weight-warning); }
   .weekEvent { min-width: 0; overflow: hidden; border-bottom: 2px solid; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-technical); }
   .agenda { grid-area: agenda; display: flex; flex-direction: column; align-self: start; justify-self: start; gap: var(--space-1); width: max-content; height: max-content; min-width: max-content; }
   .agenda > * { flex-shrink: 0; }
@@ -66,8 +66,9 @@
   .views button:not([data-text-button]) { width: var(--control-height); }
   .base[data-agenda-overflow] .layout[data-events-open="true"] { --calendar-agenda-position: below; grid-template-areas: "toolbar" "navigation" "dates" "agenda"; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(min-content, 1fr) auto; }
   .base[data-agenda-overflow] .agenda { height: max-content; min-height: 0; overflow: visible; border-left: 0; padding-left: 0; }
-  /* Selected day: the same black field with red ring and inner glow as a focused field. */
+  /* Selected day: the unified selected look. */
   .dates :global(.rdp-selected) .day, .week .weekDay[aria-pressed="true"] { border: 1px solid var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); font-weight: var(--font-weight-selected); }
+  .dates :global(.rdp-day):not(:global(.rdp-selected)) .day:hover:enabled, .week .weekDay:not([aria-pressed="true"]):hover:enabled { background: var(--color-row-hover); color: var(--color-row-hover-text); font-weight: var(--font-weight-row-hover); }
   .dates :global(.rdp-selected) { font-weight: inherit; font-size: inherit; }
   :global(.module-scaled-content):is([data-measuring="true"], [data-measuring="minimum-width"]) > .base { container-type: normal; }
   :global(.module-scaled-content):is([data-measuring="true"], [data-measuring="minimum-width"]) > .base .layout { grid-template-rows: none; }

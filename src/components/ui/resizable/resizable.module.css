@@ -1,11 +1,11 @@
 @layer components {
-  /* Shared separator (Informes, Plano operativo and Archivo): transparent 2px line, 4px grab area,
-     plain system ew-resize cursor so it reads as a normal separator. */
+  /* Shared separator (Informes, Plano operativo and Archivo): invisible, no gap, 6px grab area
+     over both sides and the plain system resize cursor. */
   .handle { position: relative; z-index: 22; min-width: 0; padding: 0; border: 0; background: transparent; outline: none; touch-action: none; }
-  .handle[aria-orientation="vertical"] { flex: none; width: 2px; align-self: stretch; cursor: ew-resize; }
-  .handle[aria-orientation="horizontal"] { flex: none; height: 2px; align-self: stretch; }
-  .handle::before { position: absolute; inset: 0 -1px; content: ''; }
-  .handle[aria-orientation="horizontal"]::before { inset: -1px 0; }
+  .handle[aria-orientation="vertical"] { flex: none; width: 0; align-self: stretch; cursor: ew-resize; }
+  .handle[aria-orientation="horizontal"] { flex: none; height: 0; align-self: stretch; }
+  .handle::before { position: absolute; inset: 0 -3px; content: ''; }
+  .handle[aria-orientation="horizontal"]::before { inset: -3px 0; }
   .handle:focus-visible { outline: 2px solid var(--color-selection-border); outline-offset: 1px; }
   .handle[aria-disabled="true"] { opacity: .5; }
 }

@@ -32,6 +32,11 @@ Guía común para que toda la interfaz sea homogénea. Recoge medidas, colores y
 
 ## Colores
 
+Regla: **nada de rojo ni de colores llamativos en la interfaz**. Solo negro y gris: `--palette-gray-04`, `-08`, `-12`, `-16`, `-20`, `-55`, `-60`, `-84` y `-96`, superficies lisas, sin degradados. Las alarmas, errores, avisos, «hoy» del Calendario y localizar se distinguen con `--color-warning` (blanco), `--font-weight-warning` y su icono, sin color. Quedan fuera porque son datos, no interfaz: estados operativos, rutas GPX, banderas, leyenda del mapa, Nota rápida, Informes y colores de dibujo.
+
+- Foco, selección, ventana activa y checkbox: gris claro; el hover de filas no lleva borde (`--color-accent`, `--color-selection-border`, `--color-active-border`).
+- Texto `--color-text`; texto activo o seleccionado `--color-text-active`.
+
 | Uso                                | Token                                                     |
 | ---------------------------------- | --------------------------------------------------------- |
 | Escritorio / ventana / campo       | `--color-background` / `--color-module` / `--color-field` |
@@ -42,7 +47,7 @@ Guía común para que toda la interfaz sea homogénea. Recoge medidas, colores y
 | Texto / secundario                 | `--color-text` / `--color-text-secondary`                 |
 | Título de ventana / ventana activa | `--color-module-title` / `--color-text`                   |
 | Créditos y licencias               | `--color-credit`                                          |
-| Acento                             | `--color-accent-red`; neutro `--color-accent-neutral`     |
+| Acento                             | `--color-accent`; neutro `--color-accent-neutral`     |
 | Seleccionado                       | `--color-selected`, `--color-selected-text`, `--color-selected-border`, `--font-weight-selected` |
 | Hover de filas y opciones          | `--color-row-hover`, `--color-row-hover-text`, `--color-row-hover-border`, `--font-weight-row-hover` |
 | Foco, hover de botones, objeto seleccionado en lienzo o mapa | `--color-selection-border`, `--color-hover-border` |
@@ -63,7 +68,7 @@ Una regla para todos los controles:
 - **Pasar el ratón por un botón**: `--surface-button-hover`, borde `--color-hover-border`.
 - **Pasar el ratón por una fila, tarjeta u opción**: tokens `--color-row-hover*`.
 - **Seleccionado** (filas, tarjetas, opciones, botones activos y día del Calendario): un único estilo, tokens `--color-selected*`.
-- **Foco**: el de los campos: borde rojo (`--color-selection-border`) y brillo `--shadow-field-focus`.
+- **Foco**: el de los campos: borde gris claro (`--color-selection-border`) y brillo `--shadow-field-focus`.
 - **Marcado** (checkbox, radio): como el foco, con la marca en `--color-check-mark`.
 - **Mantener pulsado** un botón: `--color-pressed`.
 - Sin brillo interior de 1 px arriba en ningún elemento.
@@ -77,6 +82,11 @@ Una regla para todos los controles:
 - Sin barra inferior, salvo Mapa y Plano.
 - Dos tiradores: abajo a la izquierda y abajo a la derecha. Los diálogos solo tienen el derecho.
 
+**Menús de la cabecera**
+
+- Contenedores sin aspecto de botón: icono en caja de 25×25 y texto en caja de 25 px de alto, 1 px entre ellos y entre filas, 2 px de margen interior del menú. Sin «…» en los nombres.
+- Módulos: icono atenuado si el módulo está cerrado y activo si está abierto.
+
 **Barra de herramientas**
 
 - Primero las acciones del módulo; los botones de paneles o columnas van al final, a la derecha.
@@ -86,6 +96,7 @@ Una regla para todos los controles:
 
 - Tarjetas de tamaño fijo, alineadas arriba, sin separadores.
 - El seleccionado usa el estilo único de seleccionado, sin franja lateral.
+- Selección múltiple: mantener pulsada una fila saca las casillas a la DERECHA de cada fila (Elementos, Dotaciones, Registro, Pines, Marcadores; en temas a la izquierda de Leyenda). Pulsar fuera del módulo anula la selección múltiple.
 - El nombre va en una línea, de hasta 10 caracteres.
 
 **Filas de información**

@@ -1,0 +1,251 @@
+:root {
+  /* Paleta de la app (Angie). Los valores no implican ningún componente ni estado. */
+  --palette-obsidian: #060606;
+  --palette-ebony: #1B1B1B;
+  --palette-anthracite: #2B2B2B;
+  --palette-jet: #3A2B29;
+  --palette-oxblood: #4A0000;
+  --palette-steel: #71797E;
+  --palette-blood: #8A0303;
+  --palette-rust: #B7410E;
+  --palette-silver: #C0C0C0;
+  --palette-smoke: #FFF2F0;
+  /* Mezclas de la paleta para degradados y transparencias. */
+  --palette-graphite: color-mix(in srgb, var(--palette-anthracite) 50%, var(--palette-ebony));
+  --palette-ebony-deep: color-mix(in srgb, var(--palette-ebony) 50%, var(--palette-obsidian));
+  --palette-jet-deep: color-mix(in srgb, var(--palette-jet) 65%, var(--palette-ebony));
+  --palette-obsidian-alpha-10: color-mix(in srgb, var(--palette-obsidian) 10%, transparent);
+  --palette-steel-alpha-10: color-mix(in srgb, var(--palette-steel) 10%, transparent);
+  --palette-steel-alpha-25: color-mix(in srgb, var(--palette-steel) 25%, transparent);
+  --palette-blood-alpha-10: color-mix(in srgb, var(--palette-blood) 10%, transparent);
+  --palette-blood-alpha-60: color-mix(in srgb, var(--palette-blood) 60%, transparent);
+  --palette-silver-alpha-50: color-mix(in srgb, var(--palette-silver) 50%, transparent);
+  --palette-ebony-alpha-85: color-mix(in srgb, var(--palette-ebony) 85%, transparent);
+  --palette-ebony-alpha-90: color-mix(in srgb, var(--palette-ebony) 90%, transparent);
+  --palette-smoke-alpha-2: color-mix(in srgb, var(--palette-smoke) 2%, transparent);
+  --palette-smoke-alpha-45: color-mix(in srgb, var(--palette-smoke) 45%, transparent);
+  /* Sombras: negro puro con transparencia. */
+  --palette-black-alpha-35: rgb(0 0 0 / 35%);
+  --palette-black-alpha-45: rgb(0 0 0 / 45%);
+  --palette-black-alpha-50: rgb(0 0 0 / 50%);
+  --palette-black-alpha-53: rgb(0 0 0 / 53%);
+  --palette-black-alpha-65: rgb(0 0 0 / 65%);
+  --palette-black-alpha-70: rgb(0 0 0 / 70%);
+  --palette-black-alpha-73: rgb(0 0 0 / 73%);
+  --palette-white-alpha-45: rgb(255 255 255 / 45%);
+
+  /* Colores fuera de la paleta a propósito: dibujo, estados, rutas, mapa y Nota rápida. */
+  --palette-black: #000000;
+  --palette-white: #FFFFFF;
+  --palette-red: #D63A3A;
+  --palette-blue-sky: #3697DC;
+  --palette-green: #54B777;
+  --palette-orange: #E69B37;
+  --palette-purple: #A377D8;
+  --palette-blue: #1E5AA8;
+  --palette-status-green: #16C60C;
+  --palette-status-yellow: #FFF100;
+  --palette-status-blue: #0078D7;
+  --palette-status-red: #E81224;
+  --palette-status-orange: #F7630C;
+  --palette-status-gray: #383838;
+  --palette-note-yellow-light: #FFF0A3;
+  --palette-note-yellow: #F5DB73;
+  --palette-note-edge-light: #FFF2AD;
+  --palette-note-edge: #BDA349;
+  --palette-note-stripe: #8E772D;
+  --palette-note-ink: #302711;
+
+  /* Medidas de base compartidas; el zoom del módulo genera los valores efectivos que se indican a continuación. */
+  --space-1: 4px;
+  --space-2: 6px;
+  --radius-1: 1px;
+  --duration-fast: 110ms;
+  --accessibility-text-scale: 1;
+  --control-height-base: max(25px, calc(var(--field-font-size-base) * 1.4 + 4px));
+  /* Map and plan bottom bar: credits only, low and half faded. */
+  --attribution-bar-height: 20px;
+  --attribution-bar-opacity: .5;
+  --button-padding-base: 2px;
+  --field-padding-base: 2px;
+  --icon-size-base: 15px;
+  --pin-thumbnail-width-base: 80px;
+  --pin-thumbnail-height-base: 40px;
+  --operational-status-width-base: 111px;
+  --checkbox-size-base: 15px;
+  --slider-track-height-base: 4px;
+  --slider-thumb-size-base: 15px;
+  --control-font-size-base: calc(13px * var(--accessibility-text-scale));
+  --field-font-size-base: calc(13px * var(--accessibility-text-scale));
+  --font-size-body-base: calc(13px * var(--accessibility-text-scale));
+  --font-size-title-base: calc(16px * var(--accessibility-text-scale));
+  --font-size-technical-base: calc(13px * var(--accessibility-text-scale));
+  --font-size-credit-base: calc(10px * var(--accessibility-text-scale));
+  --text-container-height-base: 17px;
+  /* Module toolbars: the 25px control plus 1px of air above and below. */
+  --toolbar-height-base: calc(var(--control-height-base) + 2px);
+  --app-header-height: max(36px, calc(var(--control-height-base) + 7px));
+  --toolbar-padding-block-base: 1px;
+  --toolbar-padding-inline-base: 1px;
+  --toolbar-gap-base: 1px;
+
+  /* Colores y estados semánticos. Los temas futuros sustituirán estas asignaciones. */
+  --color-background: var(--palette-obsidian);
+  --color-module: var(--palette-ebony);
+  --color-module-header: var(--palette-anthracite);
+  --color-map-background: var(--palette-anthracite);
+  --color-border: var(--palette-anthracite);
+  --color-frame-border: var(--palette-anthracite);
+  --color-module-title: var(--palette-silver);
+  --color-map-night: var(--palette-obsidian);
+  --color-map-grid: var(--palette-smoke);
+  --color-map-grid-outline: var(--palette-obsidian);
+  /* Rojo reservado: foco, selección en lienzo y marca de checkbox. La ventana activa va en acero. */
+  --color-active-border: var(--palette-steel);
+  --color-selection-border: var(--palette-blood);
+  --color-check-mark: var(--palette-blood);
+  --color-selection-guide: var(--palette-smoke);
+  --color-selection-guide-outline: var(--palette-obsidian);
+  --color-selection-handle: var(--palette-blood);
+  /* Seleccionado único: filas, tarjetas, opciones, botones activos y día del Calendario. */
+  --color-selected: var(--palette-obsidian-alpha-10);
+  --color-selected-text: var(--palette-smoke);
+  --color-selected-border: var(--palette-anthracite);
+  --font-weight-selected: 600;
+  /* Hover de filas, tarjetas y opciones de lista (los botones siguen con su hover). */
+  --color-row-hover: var(--palette-steel-alpha-10);
+  --color-row-hover-text: var(--palette-smoke);
+  --color-row-hover-border: var(--palette-oxblood);
+  --font-weight-row-hover: 800;
+  /* Botón mientras se mantiene pulsado. */
+  --color-pressed: var(--palette-anthracite);
+  --color-field: var(--palette-obsidian);
+  --color-field-border: var(--palette-steel);
+  --color-hover-border: var(--palette-oxblood);
+  --color-tag: var(--palette-silver);
+  --color-text: var(--palette-smoke);
+  --color-text-secondary: var(--palette-silver);
+  --color-clock-offset: var(--palette-silver);
+  /* Licence and attribution credits: 4.5:1 on the window background. */
+  --color-credit: var(--palette-silver);
+  --color-accent-red: var(--palette-blood);
+  --color-accent-neutral: var(--palette-silver-alpha-50);
+  /* Hoy en el Calendario, localizar y avisos. */
+  --color-accent-rust: var(--palette-rust);
+  --color-status-available: var(--palette-status-green);
+  --color-status-activated: var(--palette-status-yellow);
+  --color-status-approaching: var(--palette-status-blue);
+  --color-status-intervening: var(--palette-status-red);
+  --color-status-transferring: var(--palette-status-orange);
+  --color-status-inoperative: var(--palette-status-gray);
+  --color-status-outline: var(--palette-black);
+
+  /* Colores iniciales: cada selector arranca con ellos; el código los lee con tokenColor() (solo HEX de la paleta, sin mezclas). */
+  --color-default-stroke: var(--palette-black);
+  --color-default-event: var(--palette-blood);
+  --color-default-status: var(--palette-status-red);
+  --color-default-label: var(--palette-smoke);
+  --color-default-label-background: var(--palette-smoke);
+  --color-default-label-on-background: var(--palette-ebony);
+  --color-default-board-background: var(--palette-anthracite);
+  /* Paleta de rutas GPX y marcadores del mapa, en orden de uso. */
+  --color-gpx-1: var(--palette-red);
+  --color-gpx-2: var(--palette-blue-sky);
+  --color-gpx-3: var(--palette-green);
+  --color-gpx-4: var(--palette-orange);
+  --color-gpx-5: var(--palette-purple);
+
+  /* Cabecera, menú y paneles de sliders del mapa. */
+  --shadow-header: 0 3px 12px var(--palette-black-alpha-45);
+  --shadow-menu-hover: 0 0 7px var(--palette-smoke-alpha-45);
+  --color-slider-panel-start: var(--palette-anthracite);
+  --color-slider-panel-end: var(--palette-ebony);
+  /* Nota rápida: pósit amarillo. */
+  --color-quick-note-start: var(--palette-note-yellow-light);
+  --color-quick-note-end: var(--palette-note-yellow);
+  --color-quick-note-edge-light: var(--palette-note-edge-light);
+  --color-quick-note-edge: var(--palette-note-edge);
+  --color-quick-note-grip: var(--palette-note-stripe);
+  --color-quick-note-text: var(--palette-note-ink);
+  --shadow-quick-note: inset 0 1px 0 var(--palette-white-alpha-45), 1px 2px 3px var(--palette-black-alpha-35);
+  /* Editor de la imagen de fondo de Pizarra. */
+  --color-image-editor-line: var(--palette-white);
+  --color-image-editor-outline: var(--palette-black);
+  /* Marcas del mapa: mástil y borde de la bandera, pin de selección. */
+  --color-map-flag-pole: var(--palette-smoke);
+  --color-map-flag-outline: var(--palette-ebony);
+  --color-map-selection-pin: var(--palette-blood);
+  --color-map-selection-pin-edge: var(--palette-smoke);
+  /* Cruz del ancla del pin (Pizarra y Plano). */
+  --filter-anchor-mark: drop-shadow(0 0 1px var(--palette-black));
+
+  /* Superficies: degradados suaves dentro de la paleta. */
+  --surface-header: linear-gradient(180deg, var(--palette-anthracite), var(--palette-ebony));
+  --surface-button: linear-gradient(180deg, var(--palette-anthracite), var(--palette-graphite));
+  --surface-button-hover: linear-gradient(180deg, var(--palette-jet), var(--palette-jet-deep));
+  --surface-overlay: linear-gradient(160deg, var(--palette-anthracite), var(--palette-ebony));
+  --surface-dialog-backdrop: var(--palette-black-alpha-65);
+  --surface-toolbar: linear-gradient(180deg, var(--palette-graphite), var(--palette-ebony) 80%);
+  --surface-inset: linear-gradient(180deg, var(--palette-graphite), var(--palette-ebony-deep));
+  --focus-color: var(--palette-blood-alpha-60);
+  --focus-width: 2px;
+  --surface-map-attribution: var(--palette-ebony-alpha-90);
+  --surface-map-scale: var(--palette-ebony-alpha-85);
+  --surface-map-control: var(--palette-ebony-alpha-85);
+  --color-map-control-text: var(--palette-smoke);
+  /* Hospital sign on the map: white H on blue, like the road sign. */
+  --color-poi-hospital: var(--palette-blue);
+  --color-poi-hospital-text: var(--palette-white);
+  --shadow-button: 0 1px 3px var(--palette-black-alpha-35);
+  --shadow-button-hover: none;
+  --shadow-button-active: inset 0 1px 3px var(--palette-black-alpha-50);
+  --shadow-map-kilometer: 0 1px 3px var(--palette-black-alpha-53);
+  --shadow-map-pin-selected: inset 0 0 0 1px var(--color-accent-red);
+  --filter-map-selection-pin: drop-shadow(0 1px 1px var(--palette-black-alpha-53));
+  --filter-map-marker-flag: drop-shadow(0 1px 2px var(--palette-black-alpha-73));
+  --shadow-field-focus: inset 0 0 6px var(--palette-steel-alpha-25);
+  --shadow-selection: 0 0 6px var(--palette-blood-alpha-10);
+  --shadow-panel: 0 8px 25px var(--palette-black-alpha-45), 0 1px 3px var(--palette-black-alpha-50), inset 0 1px var(--palette-smoke-alpha-2);
+  --shadow-dialog: 0 10px 40px var(--palette-black-alpha-70);
+
+  /* Medidas semánticas y tipografía predeterminada. */
+  --control-gap: var(--space-1);
+  --section-gap: var(--space-2);
+  /* Card lists: padding of the list and space between cards. */
+  --card-list-gap: 2px;
+  /* Window scrollbars: thin standard bars, or ::-webkit-scrollbar where available (track clear of the resize handles). */
+  --module-scrollbar-width: thin;
+  --module-scrollbar-color: var(--color-field-border) var(--color-module);
+  --scrollbar-handle-clearance: 10px;
+  /* One scrollbar for the whole app: 8px to grab on a transparent track, a 4px stroke that grows to 6px and lightens on hover or drag. */
+  --scrollbar-size: 8px;
+  --scrollbar-thumb-inset: 2px;
+  --scrollbar-thumb-inset-hover: 1px;
+  --color-scrollbar-thumb: var(--color-field-border);
+  --color-scrollbar-thumb-hover: var(--color-text-secondary);
+  --radius-field: var(--radius-1);
+  --radius-control: var(--radius-1);
+  --transition-control: var(--duration-fast);
+  --control-font-size: var(--control-font-size-base);
+  --control-height: var(--control-height-base);
+  --icon-size: var(--icon-size-base);
+  --checkbox-size: var(--checkbox-size-base);
+  --field-font-size: var(--field-font-size-base);
+  --field-height: var(--control-height);
+  --module-header-font-size: var(--font-size-body-base);
+  --notice-font-size: var(--font-size-body-base);
+  --font-interface-default: "Roboto Condensed", system-ui, sans-serif;
+  --font-interface: var(--font-interface-default);
+  --font-size-body: var(--font-size-body-base);
+  --font-size-title: var(--font-size-title-base);
+  --font-size-technical: var(--font-size-technical-base);
+  --font-size-credit: var(--font-size-credit-base);
+  --text-container-height: var(--text-container-height-base);
+  --toolbar-height: var(--toolbar-height-base);
+  --toolbar-padding-block: var(--toolbar-padding-block-base);
+  --toolbar-padding-inline: var(--toolbar-padding-inline-base);
+}
+
+@supports selector(::-webkit-scrollbar) {
+  :root { --module-scrollbar-width: auto; --module-scrollbar-color: auto; }
+}

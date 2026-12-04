@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useOutsideDismiss } from '@/hooks/useOutsideDismiss'
 import { useSettings } from '../settings/useSettings'
 import type { TimelineEntry } from '../../domain/document/types'
 import { applyDocumentCommands } from '../../domain/document/documentCommand'
@@ -33,6 +34,7 @@ function TimelineContent({ store }: { store: DocumentStore }) {
   const [text, setText] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [selectionMode, setSelectionMode] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
   const [checkedIds, setCheckedIds] = useState<string[]>([])
   const [editing, setEditing] = useState<{ entry: TimelineEntry; text: string }[] | null>(null)
   const [error, setError] = useValidationNotice()
@@ -59,6 +61,7 @@ function TimelineContent({ store }: { store: DocumentStore }) {
   function cancelHold() {
     clearTimeout(holdTimer.current); holdTimer.current = undefined; rowPointer.current = null
   }
+  useOutsideDismiss(root, selectionMode, () => { cancelHold(); setSelectionMode(false); setCheckedIds([]) })
   useEffect(() => {
     function release(event: PointerEvent) {
       activePointers.current.delete(event.pointerId)
@@ -123,7 +126,7 @@ function TimelineContent({ store }: { store: DocumentStore }) {
     return () => observer.disconnect()
   }, [editingOpen])
 
-  return <div data-slot="timeline-module" className={`${styles.base} timeline-module`} onPointerDownCapture={event => {
+  return <div ref={root} data-slot="timeline-module" className={`${styles.base} timeline-module`} onPointerDownCapture={event => {
     activePointers.current.add(event.pointerId)
     if (activePointers.current.size > 1) cancelHold()
   }}>

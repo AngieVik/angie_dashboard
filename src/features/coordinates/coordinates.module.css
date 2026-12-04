@@ -26,7 +26,7 @@
   :where(.base) :global(.coordinates-credit) { min-width: 0; margin-inline-start: auto; overflow: hidden; text-overflow: ellipsis;
     font-family: var(--font-interface); font-size: var(--font-size-credit); font-style: italic; font-weight: 400; color: var(--color-credit); }
   :where(.base) :global(.coordinates-credit) a { color: inherit; text-decoration: none; }
-  :where(.base) :global(.coordinates-credit) a:is(:hover, :focus-visible) { color: var(--color-accent-red); }
+  :where(.base) :global(.coordinates-credit) a:is(:hover, :focus-visible) { color: var(--color-text-active); }
   :where(.base) :global(.coordinates-ed50) { display: block; flex: 0 1 auto; box-sizing: border-box; width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; line-height: inherit; }
   :where(.base) :global(.coordinates-ed50)::placeholder { color: var(--color-text-secondary); opacity: 1; }
   :where(.base) :global(.coordinates-results) [role="button"] { cursor: pointer; transition: background-color var(--transition-control); }

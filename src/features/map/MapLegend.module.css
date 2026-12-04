@@ -6,7 +6,7 @@
   :where(.base) :global(.map-legend-source) { font-weight: 600; }
   :where(.base) a { display: block; width: fit-content; max-width: 100%; margin-top: 6px; color: inherit; text-underline-offset: 2px; overflow-wrap: anywhere; }
   :where(.base) :global(.map-legend-meta) a { display: inline; margin: 0; }
-  :where(.base) a:is(:hover, :focus-visible) { color: var(--color-accent-red); }
+  :where(.base) a:is(:hover, :focus-visible) { color: var(--color-text-active); }
   :where(.base) :global(.map-legend-image) { display: block; max-width: 100%; height: auto; background: #fff; }
   :where(.base) :global(.map-legend-sheet-heading) { display: flex; justify-content: flex-end; padding: 0 0 4px; }
   :where(.base) :global(.map-legend-image-viewport) { max-height: min(45vh, 360px); overflow: auto; overscroll-behavior: contain; background: #fff; }

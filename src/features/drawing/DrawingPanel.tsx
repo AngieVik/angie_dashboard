@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { Check, Eye, EyeOff, Focus, Group, MapPin, MapPinOff, Trash2, Square, SquareCheck } from 'lucide-react'
+import { useOutsideDismiss } from '@/hooks/useOutsideDismiss'
+import { Check, Eye, EyeOff, Focus, Group, MapPin, MapPinOff, Trash2 } from 'lucide-react'
 import { Input } from '@/components/ui/input'
-import { Checkbox } from '@/components/ui/checkbox'
+import { Checkbox, CheckboxView } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/sonner'
 import { PinThumbnail } from '../elements/PinThumbnail'
@@ -39,6 +40,7 @@ export function DrawingPanel({ srcSection, markersSection, gpxSection, ...p }: P
   const id = useId(), groupFormId = useId()
   // Multiple selection from the list: held on a row; it also shows when the surface has several pins selected.
   const [multi, setMulti] = useState(false)
+  const aside = useRef<HTMLElement>(null)
   const last = useRef<string | null>(null)
   const [name, setName] = useState('')
   const [active, setActive] = useState('')
@@ -51,6 +53,7 @@ export function DrawingPanel({ srcSection, markersSection, gpxSection, ...p }: P
   const selectedIds = new Set(selection)
   const single = selection.length === 1 ? selection[0] : undefined
   const listing = multi || selection.length > 1
+  useOutsideDismiss(aside, listing, () => { setMulti(false); if (selection.length > 1) p.choose([]) })
   const toggle = (id: string) => p.choose(p.selection.includes(id) ? p.selection.filter(key => key !== id) : [...p.selection, id])
   const placed = selection.filter(key => p.placed.has(key))
   const visible = placed.some(key => p.placed.get(key))
@@ -60,7 +63,7 @@ export function DrawingPanel({ srcSection, markersSection, gpxSection, ...p }: P
   return <>
     <ReportSelectionResize container={p.container} value={p.width} onChange={p.setWidth} controls={id} disabled={p.blocked} label="Cambiar ancho de la columna" keep={p.minimum ?? panelMinimum} pixels />
     {/* Fixed width in unzoomed px: resizing the window only changes the canvas. */}
-    <aside className={styles.panel} id={id} aria-label="Panel de dibujo" inert={p.blocked} style={{ flex: `0 1 calc(${p.width}px * var(--module-zoom, 1))` }}>
+    <aside ref={aside} className={styles.panel} id={id} aria-label="Panel de dibujo" inert={p.blocked} style={{ flex: `0 1 calc(${p.width}px * var(--module-zoom, 1))` }}>
       {p.panels.includes('edit') && <section aria-label="Edición"><strong>Edición</strong>{p.annotations}{p.editor}</section>}
       {p.panels.includes('resources') && <>
         <section aria-label="Pines"><strong>Pines</strong>
@@ -108,10 +111,10 @@ export function DrawingPanel({ srcSection, markersSection, gpxSection, ...p }: P
               last.current = e.id
               if (listing || event.ctrlKey || event.metaKey) toggle(e.id); else p.select(e.id)
             }}>
-            {listing && (selectedIds.has(e.id) ? <SquareCheck aria-hidden="true" /> : <Square aria-hidden="true" />)}
             <PinThumbnail visual={e.visual} />
             <span className={styles.resourceText}><strong>{e.name}</strong>{e.information && <span>{e.information}</span>}</span>
             {p.placed.has(e.id) && <span className={styles.placement} role="img" aria-label="Pin colocado" title="Pin colocado"><MapPin /></span>}
+            {listing && <CheckboxView checked={selectedIds.has(e.id)} />}
           </button>)}
         </section>
       </>}

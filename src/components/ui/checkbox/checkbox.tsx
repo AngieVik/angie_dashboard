@@ -17,3 +17,10 @@ export function Checkbox({ className = '', readOnly, onClick, onCheckedChange, .
     </Primitive.Indicator>
   </Primitive.Root>
 }
+
+/* The same box drawn inside another control (a list row that is itself a button). */
+export function CheckboxView({ checked, className = '' }: { checked: boolean, className?: string }) {
+  return <span aria-hidden="true" data-slot="checkbox" data-state={checked ? 'checked' : 'unchecked'} className={`${styles.base} ${className}`.trim()}>
+    {checked && <span className={styles.indicator}><CheckboxMark /></span>}
+  </span>
+}

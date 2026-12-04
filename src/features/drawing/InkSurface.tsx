@@ -116,7 +116,7 @@ export function InkSurface({ mode, eraserWidth, projection, paths, objects, sele
       cancel()
     }} onLostPointerCapture={() => { if (gesture.current || sweep.current) cancel() }} onPointerCancel={cancel}>
     {mode === 'eraser' ? pointer && <svg width="100%" height="100%" className={styles.inkPaths} aria-hidden="true">
-      <circle cx={pointer.x} cy={pointer.y} r={eraserRadius} fill="var(--color-accent-red)" fillOpacity={0.18} stroke="var(--color-accent-red)" />
+      <circle cx={pointer.x} cy={pointer.y} r={eraserRadius} fill="var(--color-accent)" fillOpacity={0.18} stroke="var(--color-accent)" />
     </svg> :
       <svg width="100%" height="100%" className={styles.inkPaths}>{paths.map(path => {
         const pts = screenPoints(path, projection), first = pts[0]

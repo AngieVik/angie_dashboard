@@ -64,7 +64,6 @@
     border: 1px solid var(--color-frame-border);
     border-radius: var(--radius-control);
     background: var(--color-module);
-    box-shadow: var(--shadow-panel);
     position: relative;
   }
   :where(.base) :global(.module-header) {
@@ -107,7 +106,7 @@
   .base[data-icon-only="true"] :global(.module-header) { justify-content: center; }
   .base[data-scroll-side="left"] :global(.module-content) { direction: rtl; }
   .base[data-scroll-side="left"] :global(.module-content) > :global(.module-scaled-content) { direction: ltr; }
-  .base[data-active="true"] { border-color: var(--color-selection-border); box-shadow: var(--shadow-panel), var(--shadow-selection); }
+  .base[data-active="true"] { border-color: var(--color-active-border); }
 }
 @layer overrides {
   :where(.base) :global(.module-fit) { line-height: 1; }

@@ -32,7 +32,7 @@
   :where(.base) :global(.map-search-coordinate) { font-family: var(--font-interface); }
   :where(.base) :global(.map-notice) { flex: none; margin: 0; padding: 3px 5px; font-size: var(--control-font-size); }
   :where(.base) :global(.map-workspace) { display: flex; flex: 1; min-width: 0; min-height: 50px; }
-  :where(.base) :global(.map-sidepanels) { display: flex; flex-direction: column; flex: none; box-sizing: border-box; width: var(--map-panel-width); max-width: 60%; min-width: 0; min-height: 0; overflow: hidden; gap: var(--section-gap); padding: var(--control-gap); border-left: 1px solid var(--color-border); background: var(--color-module); }
+  :where(.base) :global(.map-sidepanels) { display: flex; flex-direction: column; flex: none; box-sizing: border-box; width: var(--map-panel-width); max-width: 60%; min-width: 0; min-height: 0; overflow: hidden; gap: var(--section-gap); padding: var(--control-gap); background: var(--color-module); }
   :where(.base) :global(.map-sidepanels)[hidden] { display: none; }
   :where(.base) :global(.map-overlays-menu) > fieldset { flex: 1 1 auto; min-height: 0; overflow: auto; margin: 0; padding: 0; border: 0; }
   :where(.base) :global(.map-area) { position: relative; flex: 1; min-width: 0; min-height: 50px; isolation: isolate; }
@@ -49,7 +49,7 @@
   :where(.base) :global(.map-track-info) dt { color: var(--color-text-secondary); }
   :where(.base) :global(.map-track-info) dd { margin: 0; font-family: var(--font-interface); overflow-wrap: anywhere; }
   :where(.base) :global(.map-track-info) dd a { color: inherit; }
-  :where(.base) :global(.map-track-info) dd a:is(:hover, :focus-visible) { color: var(--color-accent-red); }
+  :where(.base) :global(.map-track-info) dd a:is(:hover, :focus-visible) { color: var(--color-text-active); }
   :where(.base) :global(.map-profile-controls) { display: flex; flex: none; min-width: 0; margin-top: auto; padding: 1px 2px; border-top: 1px solid var(--color-border); background: var(--surface-toolbar); }
   .colorControl input[type="color"] { position: absolute; inset: 0; width: var(--control-height); min-width: 0; height: var(--control-height); min-height: 0; padding: 0; opacity: 0; pointer-events: none; }
 }

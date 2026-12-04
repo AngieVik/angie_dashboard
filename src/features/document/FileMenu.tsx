@@ -116,18 +116,18 @@ export function FileMenu({ store = getDocumentStore(), desktopViews }: { store?:
       <MenubarTrigger asChild><Button ref={trigger} aria-busy={snapshot.documentReading}>Archivo</Button></MenubarTrigger>
       <MenubarContent align="start" onCloseAutoFocus={event => { if (naming || configuration || pending || closing) event.preventDefault() }}>
         <MenubarGroup>
-          <MenubarItem disabled={!ready || fileBusy} onSelect={() => showNaming('new')}><ClipboardPen aria-hidden="true" />Nuevo UIBoard</MenubarItem>
-          <MenubarItem disabled={!ready || fileBusy} onSelect={() => { void selectFile() }}><ClipboardList aria-hidden="true" />Abrir UIBoard…</MenubarItem>
+          <MenubarItem disabled={!ready || fileBusy} onSelect={() => showNaming('new')} icon={<ClipboardPen aria-hidden="true" />}>Nuevo UIBoard</MenubarItem>
+          <MenubarItem disabled={!ready || fileBusy} onSelect={() => { void selectFile() }} icon={<ClipboardList aria-hidden="true" />}>Abrir UIBoard</MenubarItem>
           {snapshot.documentReading && <>
             <div role="status" className={styles.saveDetails}>Abriendo UIBoard…</div>
-            <MenubarItem onSelect={() => store.cancelDocumentRead()}><ClipboardX aria-hidden="true" />Cancelar apertura</MenubarItem>
+            <MenubarItem onSelect={() => store.cancelDocumentRead()} icon={<ClipboardX aria-hidden="true" />}>Cancelar apertura</MenubarItem>
           </>}
-          <MenubarItem disabled={!active || fileBusy} onSelect={() => { void store.saveDocument() }}><ClipboardCheck aria-hidden="true" />Guardar</MenubarItem>
-          <MenubarItem disabled={!active || fileBusy} onSelect={() => { void store.saveAs() }}><ClipboardPlus aria-hidden="true" />Guardar como…</MenubarItem>
-          <MenubarItem disabled={!active || fileBusy} onSelect={() => showNaming('rename')}><ClipboardPen aria-hidden="true" />Cambiar nombre…</MenubarItem>
-          <MenubarItem disabled={!active || fileBusy} onSelect={() => setClosing(true)}><ClipboardX aria-hidden="true" />Cerrar UIBoard</MenubarItem>
+          <MenubarItem disabled={!active || fileBusy} onSelect={() => { void store.saveDocument() }} icon={<ClipboardCheck aria-hidden="true" />}>Guardar</MenubarItem>
+          <MenubarItem disabled={!active || fileBusy} onSelect={() => { void store.saveAs() }} icon={<ClipboardPlus aria-hidden="true" />}>Guardar como</MenubarItem>
+          <MenubarItem disabled={!active || fileBusy} onSelect={() => showNaming('rename')} icon={<ClipboardPen aria-hidden="true" />}>Cambiar nombre</MenubarItem>
+          <MenubarItem disabled={!active || fileBusy} onSelect={() => setClosing(true)} icon={<ClipboardX aria-hidden="true" />}>Cerrar UIBoard</MenubarItem>
           <MenubarSeparator />
-          <MenubarItem disabled={fileBusy} onSelect={() => setConfiguration('general')}><Settings aria-hidden="true" />Configuración…</MenubarItem>
+          <MenubarItem disabled={fileBusy} onSelect={() => setConfiguration('general')} icon={<Settings aria-hidden="true" />}>Configuración</MenubarItem>
           {active && <><MenubarSeparator /><div role="status" className={styles.saveDetails}><span>{labels.local}</span><span>{labels.file}</span>{snapshot.fileName && <span>{snapshot.fileName}</span>}{labels.download && <span>{labels.download}</span>}</div></>}
         </MenubarGroup>
       </MenubarContent>

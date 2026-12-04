@@ -34,15 +34,17 @@
   :where(.base) :global(.element-preview-pin) img { display: block; }
   :where(.base) :global(.element-preview-frame) { position: relative; flex: 1 0 auto; min-height: calc(var(--element-preview-diameter) + 4 * var(--control-gap) + 2px); margin-block-start: var(--control-gap); }
   :where(.base) :global(.element-anchor-picker) { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; cursor: crosshair; touch-action: none; user-select: none; }
-  :where(.base) :global(.element-anchor-mark) { position: absolute; width: 20px; height: 20px; transform: translate(-50%, -50%); color: var(--color-accent-red); filter: var(--filter-anchor-mark); pointer-events: none; }
+  :where(.base) :global(.element-anchor-mark) { position: absolute; width: 20px; height: 20px; transform: translate(-50%, -50%); color: var(--color-accent); filter: var(--filter-anchor-mark); pointer-events: none; }
 }
 
 @layer overrides {
   /* Room for the checkbox focus ring, 2px away from the box, inside the clipped card. */
-  :where(.base) :global(.element-row):has(> :global(.element-row-checkbox)) { column-gap: var(--control-gap); padding-inline-start: calc(2px + var(--focus-width)); }
+  :where(.base) :global(.element-row):has(> :global(.element-row-checkbox)) { column-gap: var(--control-gap); padding-inline-end: calc(2px + var(--focus-width)); }
+  /* Multi-selection boxes sit on the right of the card. */
+  :where(.base) :global(.element-row-checkbox) { order: 1; }
   :where(.base) :global(.element-row) :global(.element-select) { display: grid; flex: 1; align-self: stretch; min-width: 0; height: auto; min-height: min-content; padding: 0; border: 0; line-height: normal; text-align: left; user-select: none; -webkit-touch-callout: none; }
   :where(.base) :global(.element-row) :global(.element-select):not(:hover:enabled, :active:enabled) { background: transparent; box-shadow: none; }
-  /* Hover on the whole card, like Información: red border, lighter surface and its shine. */
+  /* Hover on the whole card, like Información: the unified row hover. */
   :where(.base) :global(.element-row):not([data-selected="true"]):has(:global(.element-select):hover:enabled) { border-color: var(--color-row-hover-border); background: var(--color-row-hover); color: var(--color-row-hover-text); font-weight: var(--font-weight-row-hover); }
   :where(.base) :global(.element-row) :global(.element-select):hover:enabled { border-color: transparent; box-shadow: none; }
   :where(.base) :global(.element-representation-control) [data-slot="button"] { border-radius: 0; }

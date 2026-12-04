@@ -12,7 +12,7 @@
     padding: 20px;
     transform: translate(-50%, -50%);
     border: 1px solid var(--color-border);
-    border-top: 2px solid var(--color-accent-red);
+    border-top: 2px solid var(--color-accent);
     border-radius: var(--radius-control);
     background: var(--surface-overlay);
     color: var(--color-text);

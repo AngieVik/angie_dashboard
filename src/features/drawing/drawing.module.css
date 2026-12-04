@@ -52,7 +52,7 @@
   .flip { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; gap: var(--control-gap); background: var(--surface-toolbar); border: 1px solid var(--color-border); border-radius: var(--radius-control); }
   .panel label, .panel form { display: grid; gap: var(--space-1); }
   .panel form.inlineForm { grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--control-gap); }
-  .locate { position: absolute; width: 48px; height: 48px; border: 3px solid var(--color-accent-yellow); border-radius: 50%; pointer-events: none; z-index: 670; animation: drawing-locate 3s steps(1) forwards; }
+  .locate { position: absolute; width: 48px; height: 48px; border: 3px solid var(--color-warning); border-radius: 50%; pointer-events: none; z-index: 670; animation: drawing-locate 3s steps(1) forwards; }
   @keyframes drawing-locate {
     0% { transform: translate(-50%,-50%) scale(1); } 33.333% { transform: translate(-50%,-50%) scale(.7); }
     66.666% { transform: translate(-50%,-50%) scale(.4); } 100% { opacity: 0; }

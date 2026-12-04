@@ -1,5 +1,6 @@
 import { Checkbox } from '@/components/ui/checkbox'
 import { useContext, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useOutsideDismiss } from '@/hooks/useOutsideDismiss'
 import { Button } from '@/components/ui/button'
 
 import { ArrowBigLeft, CopyPlus, Eye, EyeOff, ListCheck, ListPlus, PackageCheck, PackagePlus, ScanBox, ScanText, Trash, Wrench, X } from 'lucide-react'
@@ -43,6 +44,7 @@ function ElementsContent({ store, selectedId, onSelect, editRequest, isUnit = fa
     requestSpace({ editorOpen })
   }, [editorOpen, requestSpace])
   const [selectionMode, setSelectionMode] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
   const [checkedIds, setCheckedIds] = useState<string[]>([])
   const [handledEdit, setHandledEdit] = useState<typeof editRequest>(undefined)
   const cardPointer = useRef<{ id: number; elementId: string; x: number; y: number; held: boolean } | null>(null)
@@ -77,6 +79,7 @@ function ElementsContent({ store, selectedId, onSelect, editRequest, isUnit = fa
     clearTimeout(holdTimer.current); holdTimer.current = undefined
     cardPointer.current = null; lastCardTap.current = null
   }
+  useOutsideDismiss(root, selectionMode, () => { cancelHold(); setSelectionMode(false); setCheckedIds([]) })
   useLayoutEffect(() => {
     if (blocked || editor) {
       clearTimeout(holdTimer.current); holdTimer.current = undefined
@@ -116,7 +119,7 @@ function ElementsContent({ store, selectedId, onSelect, editRequest, isUnit = fa
       setError(null); return true
     } catch (error) { setError(error instanceof Error ? error.message : 'No se pudo modificar el elemento.'); return false }
   }
-  return <div data-slot="elements-module" className={`${styles.base} elements-module`} onPointerDownCapture={event => {
+  return <div ref={root} data-slot="elements-module" className={`${styles.base} elements-module`} onPointerDownCapture={event => {
     activePointers.current.add(event.pointerId)
     if (activePointers.current.size > 1) cancelHold()
   }}>

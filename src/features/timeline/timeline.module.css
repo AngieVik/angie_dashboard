@@ -13,6 +13,8 @@
   :where(.base) :global(.timeline-entries)[hidden] { display: none; }
   :where(.base) :global(.timeline-entries) li:is([data-selected="true"], [data-checked="true"]) { background: var(--color-selected); color: var(--color-selected-text); font-weight: var(--font-weight-selected); box-shadow: inset 0 0 0 1px var(--color-selected-border); }
   :where(.base) :global(.timeline-entries) li:has([data-slot="checkbox"]) { gap: var(--control-gap); }
+  /* Multi-selection boxes sit on the right of the entry. */
+  :where(.base) :global(.timeline-entries) li > [data-slot="checkbox"] { order: 1; }
   :where(.base) :global(.timeline-entry-line) time { flex-shrink: 0; color: var(--color-text-secondary); font-size: var(--font-size-technical); }
   :where(.base) :global(.timeline-text) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
   :where(.base) :global(.timeline-selection-controls) { display: flex; flex: 0 0 auto; align-items: center; gap: var(--control-gap); margin-left: auto; }

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { ChevronsRight } from 'lucide-react'
 import type { ComponentProps, CSSProperties } from 'react'
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuGroup, DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu'
 import styles from './select.module.css'
@@ -24,7 +25,7 @@ export function Select({ value, onValueChange, options, className = '', disabled
     <DropdownMenuTrigger asChild><button ref={trigger} data-slot="select" type="button" disabled={disabled} className={`${styles.base} ${sizeToOptions ? styles.sized : ''} ${className}`.trim()}
       style={{ ...(sizeToOptions ? { '--select-option-width': `${Math.max(0, ...options.map(option => option.label.length))}ch` } : {}), ...style } as CSSProperties} {...props}>
       <span className={styles.value}>{options.find(option => option.value === value)?.label ?? value}</span>
-      <svg className={styles.arrow} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      <ChevronsRight className={styles.arrow} aria-hidden="true" />
     </button></DropdownMenuTrigger>
     <DropdownMenuContent className={styles.options} style={font}>
       <DropdownMenuGroup>

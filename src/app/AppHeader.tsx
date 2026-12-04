@@ -49,10 +49,8 @@ export function AppHeader({ scale, documentGeneration, fileMenu, reportNotices, 
           <MenubarGroup>
             {(Object.keys(MODULE_REGISTRY) as ModuleId[]).map(id => {
               const Icon = MODULE_ICONS[id], isOpen = openModules.some(module => module.id === id)
-              return <MenubarItem key={id} aria-label={MODULE_REGISTRY[id].name} aria-describedby={'module-state-' + id} disabled={modulesDisabled} onSelect={() => onModuleToggle(id)}>
-                <Icon data-open={isOpen} aria-hidden="true" />
-                {MODULE_REGISTRY[id].name}<span id={'module-state-' + id} className="visually-hidden">{isOpen ? 'Abierto' : 'Cerrado'}</span>
-              </MenubarItem>
+              return <MenubarItem key={id} aria-label={`${MODULE_REGISTRY[id].name}, ${isOpen ? 'abierto' : 'cerrado'}`} disabled={modulesDisabled} onSelect={() => onModuleToggle(id)}
+                icon={<Icon aria-hidden="true" />} open={isOpen}>{MODULE_REGISTRY[id].name}</MenubarItem>
             })}
           </MenubarGroup>
         </MenubarContent>

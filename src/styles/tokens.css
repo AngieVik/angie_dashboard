@@ -1,73 +1,54 @@
 :root {
-  /* Paleta primitiva: los valores no implican ningún componente ni estado. */
-  --palette-gray-975: #080808;
-  --palette-gray-950: #0C0C0C;
-  --palette-gray-925: #111111;
-  --palette-gray-900: #181818;
-  --palette-gray-875: #1B1B1B;
-  --palette-gray-850: #1D1D1D;
-  --palette-gray-825: #222222;
-  --palette-gray-800: #252525;
-  --palette-gray-775: #282828;
-  --palette-gray-750: #2C2C2C;
-  --palette-gray-725: #2E2E2E;
-  --palette-gray-700: #303030;
-  --palette-gray-675: #333333;
-  --palette-gray-650: #383838;
-  --palette-gray-625: #3D3D3D;
-  --palette-gray-600: #404040;
-  --palette-gray-550: #484848;
-  --palette-gray-500: #555555;
-  --palette-gray-400: #808080;
-  --palette-gray-300: #ADADAD;
-  --palette-gray-310: #ABABAB;
-  --palette-gray-200: #C3C3C3;
-  --palette-gray-50: #F2F2F2;
+  /* Paleta de la app (Angie): solo negro y gris, cero colores llamativos. */
+  --palette-gray-04: #0A0A0A;
+  --palette-gray-08: #141414;
+  --palette-gray-12: #1E1E1E;
+  --palette-gray-16: #2A2A2A;
+  --palette-gray-20: #333333;
+  --palette-gray-55: #8C8C8C;
+  --palette-gray-60: #9A9A9A;
+  --palette-gray-84: #D6D6D6;
+  --palette-gray-96: #F5F5F5;
+  /* Transparencias de la paleta. */
+  --palette-gray-55-alpha-50: color-mix(in srgb, var(--palette-gray-55) 50%, transparent);
+  --palette-gray-60-alpha-10: color-mix(in srgb, var(--palette-gray-60) 10%, transparent);
+  --palette-gray-60-alpha-25: color-mix(in srgb, var(--palette-gray-60) 25%, transparent);
+  --palette-gray-60-alpha-60: color-mix(in srgb, var(--palette-gray-60) 60%, transparent);
+  --palette-gray-08-alpha-85: color-mix(in srgb, var(--palette-gray-08) 85%, transparent);
+  --palette-gray-08-alpha-90: color-mix(in srgb, var(--palette-gray-08) 90%, transparent);
+  --palette-gray-96-alpha-2: color-mix(in srgb, var(--palette-gray-96) 2%, transparent);
+  --palette-gray-96-alpha-45: color-mix(in srgb, var(--palette-gray-96) 45%, transparent);
+  /* Sombras: negro puro con transparencia. */
+  --palette-black-alpha-35: rgb(0 0 0 / 35%);
+  --palette-black-alpha-45: rgb(0 0 0 / 45%);
+  --palette-black-alpha-50: rgb(0 0 0 / 50%);
+  --palette-black-alpha-53: rgb(0 0 0 / 53%);
+  --palette-black-alpha-65: rgb(0 0 0 / 65%);
+  --palette-black-alpha-70: rgb(0 0 0 / 70%);
+  --palette-black-alpha-73: rgb(0 0 0 / 73%);
+  --palette-white-alpha-45: rgb(255 255 255 / 45%);
+
+  /* Colores fuera de la paleta a propósito: dibujo, estados, rutas, mapa y Nota rápida. */
   --palette-black: #000000;
   --palette-white: #FFFFFF;
-  --palette-slate-800: #292C32;
-  --palette-slate-750: #25282B;
+  --palette-red: #D63A3A;
   --palette-blue-sky: #3697DC;
   --palette-green: #54B777;
   --palette-orange: #E69B37;
   --palette-purple: #A377D8;
-  --palette-white-warm: #FFF2F0;
-  --palette-gray-760: #2B2B2B;
-  --palette-red-dark: #4A0000;
-  --palette-black-alpha-10: rgb(6 6 6 / 10%);
-  --palette-steel-alpha-10: rgb(113 121 126 / 10%);
-  --palette-white-alpha-45: rgb(255 255 255 / 45%);
+  --palette-blue: #1E5AA8;
+  --palette-status-green: #16C60C;
+  --palette-status-yellow: #FFF100;
+  --palette-status-blue: #0078D7;
+  --palette-status-red: #E81224;
+  --palette-status-orange: #F7630C;
+  --palette-status-gray: #383838;
   --palette-note-yellow-light: #FFF0A3;
   --palette-note-yellow: #F5DB73;
   --palette-note-edge-light: #FFF2AD;
   --palette-note-edge: #BDA349;
   --palette-note-stripe: #8E772D;
   --palette-note-ink: #302711;
-  --palette-status-green: #16C60C;
-  --palette-status-yellow: #FFF100;
-  --palette-status-blue: #0078D7;
-  --palette-status-red: #E81224;
-  --palette-status-orange: #F7630C;
-  --palette-gray-750-alpha-85: rgb(44 44 44 / 85%);
-  --palette-gray-900-alpha-85: rgb(24 24 24 / 85%);
-  --palette-gray-900-alpha-90: rgb(24 24 24 / 90%);
-  --palette-red-alpha-50: rgb(214 58 58 / 50%);
-  --palette-red: #D63A3A;
-  --palette-neutral-alpha-50: #D6D6D280;
-  --palette-red-alpha-7: rgb(214 58 58 / 7%);
-  --palette-yellow: #E3B52F;
-  --palette-blue: #1E5AA8;
-  --palette-black-alpha-45: rgb(0 0 0 / 45%);
-  --palette-black-alpha-25: rgb(0 0 0 / 25%);
-  --palette-black-alpha-35: rgb(0 0 0 / 35%);
-  --palette-black-alpha-50: rgb(0 0 0 / 50%);
-  --palette-black-alpha-53: #0008;
-  --palette-black-alpha-65: rgb(0 0 0 / 65%);
-  --palette-black-alpha-70: rgb(0 0 0 / 70%);
-  --palette-black-alpha-73: #000B;
-  --palette-white-alpha-2: rgb(255 255 255 / 2%);
-  --palette-blue-gray-alpha-21: rgb(176 196 216 / 21%);
-  --palette-red-alpha-30: rgb(214 58 58 / 30%);
 
   /* Medidas de base compartidas; el zoom del módulo genera los valores efectivos que se indican a continuación. */
   --space-1: 4px;
@@ -97,68 +78,71 @@
   --text-container-height-base: 17px;
   /* Module toolbars: the 25px control plus 1px of air above and below. */
   --toolbar-height-base: calc(var(--control-height-base) + 2px);
-  --app-header-height: max(36px, calc(var(--control-height-base) + 7px));
+  --app-header-height: max(30px, calc(var(--control-height-base) + 4px));
   --toolbar-padding-block-base: 1px;
   --toolbar-padding-inline-base: 1px;
   --toolbar-gap-base: 1px;
 
-  /* Colores y estados semánticos. Los temas futuros sustituirán estas asignaciones. */
-  --color-background: var(--palette-gray-950);
-  --color-module: var(--palette-gray-900);
-  --color-module-header: var(--palette-gray-775);
-  --color-map-background: var(--palette-gray-700);
-  --color-border: var(--palette-gray-625);
-  --color-frame-border: var(--palette-gray-550);
-  --color-module-title: var(--palette-gray-310);
-  --color-map-night: var(--palette-gray-975);
-  --color-map-grid: var(--palette-gray-50);
-  --color-map-grid-outline: var(--palette-gray-975);
-  --color-active-border: var(--color-accent-red);
-  --color-selection-border: var(--color-accent-red);
-  --color-check-mark: var(--palette-red);
-  --color-selection-guide: var(--palette-gray-50);
-  --color-selection-guide-outline: var(--palette-gray-975);
-  --color-selection-handle: var(--palette-red);
+  /* Colores y estados semánticos. Regla: nada de rojo ni de colores llamativos en la interfaz. */
+  --color-background: var(--palette-gray-04);
+  --color-module: var(--palette-gray-08);
+  --color-module-header: var(--palette-gray-12);
+  --color-map-background: var(--palette-gray-12);
+  --color-border: var(--palette-gray-20);
+  --color-frame-border: var(--palette-gray-20);
+  --color-module-title: var(--palette-gray-55);
+  --color-map-night: var(--palette-gray-04);
+  --color-map-grid: var(--palette-gray-96);
+  --color-map-grid-outline: var(--palette-gray-04);
+  /* Foco, selección, ventana activa, checkbox y hover: gris claro. */
+  --color-accent: var(--palette-gray-60);
+  --color-active-border: var(--palette-gray-60);
+  --color-selection-border: var(--palette-gray-60);
+  --color-check-mark: var(--palette-gray-96);
+  --color-selection-guide: var(--palette-gray-96);
+  --color-selection-guide-outline: var(--palette-gray-04);
+  --color-selection-handle: var(--palette-gray-60);
   /* Seleccionado único: filas, tarjetas, opciones, botones activos y día del Calendario. */
-  --color-selected: var(--palette-black-alpha-10);
-  --color-selected-text: var(--palette-white-warm);
-  --color-selected-border: var(--palette-gray-760);
+  --color-selected: var(--palette-gray-16);
+  --color-selected-text: var(--palette-gray-96);
+  --color-selected-border: var(--palette-gray-60);
   --font-weight-selected: 600;
   /* Hover de filas, tarjetas y opciones de lista (los botones siguen con su hover). */
-  --color-row-hover: var(--palette-steel-alpha-10);
-  --color-row-hover-text: var(--palette-white-warm);
-  --color-row-hover-border: var(--palette-red-dark);
+  --color-row-hover: var(--palette-gray-12);
+  --color-row-hover-text: var(--palette-gray-96);
+  --color-row-hover-border: transparent;
   --font-weight-row-hover: 800;
   /* Botón mientras se mantiene pulsado. */
-  --color-pressed: var(--palette-gray-700);
-  --color-field: var(--palette-gray-925);
-  --color-field-border: var(--palette-gray-500);
-  --color-hover-border: var(--color-accent-red);
-  --color-tag: var(--palette-gray-200);
-  --color-text: var(--palette-gray-50);
-  --color-text-secondary: var(--palette-gray-300);
-  --color-clock-offset: var(--palette-gray-310);
-  /* Licence and attribution credits: 4.5:1 on the window background. */
-  --color-credit: var(--palette-gray-400);
-  --color-accent-red: var(--palette-red-alpha-50);
-  --color-accent-neutral: var(--palette-neutral-alpha-50);
-  --color-accent-yellow: var(--palette-yellow);
+  --color-pressed: var(--palette-gray-16);
+  --color-field: var(--palette-gray-04);
+  --color-field-border: var(--palette-gray-20);
+  --color-hover-border: var(--palette-gray-60);
+  --color-tag: var(--palette-gray-55);
+  --color-text: var(--palette-gray-84);
+  --color-text-active: var(--palette-gray-96);
+  --color-text-secondary: var(--palette-gray-55);
+  --color-clock-offset: var(--palette-gray-55);
+  --color-credit: var(--palette-gray-55);
+  --color-accent-neutral: var(--palette-gray-55-alpha-50);
+  /* Alarmas, errores, avisos, hoy en el Calendario y localizar: blanco, peso 600 y su icono, sin color. */
+  --color-warning: var(--palette-gray-96);
+  --font-weight-warning: 600;
   --color-status-available: var(--palette-status-green);
   --color-status-activated: var(--palette-status-yellow);
   --color-status-approaching: var(--palette-status-blue);
   --color-status-intervening: var(--palette-status-red);
   --color-status-transferring: var(--palette-status-orange);
-  --color-status-inoperative: var(--palette-gray-650);
+  --color-status-inoperative: var(--palette-status-gray);
   --color-status-outline: var(--palette-black);
 
-  /* Colores iniciales: cada selector arranca con ellos; el código los lee con tokenColor(). */
+  /* Colores iniciales: cada selector arranca con ellos; el código los lee con tokenColor() (solo HEX de la paleta, sin mezclas). */
   --color-default-stroke: var(--palette-black);
-  --color-default-event: var(--palette-red);
-  --color-default-status: var(--palette-red);
-  --color-default-label: var(--palette-white);
-  --color-default-label-background: var(--palette-white);
-  --color-default-label-on-background: var(--palette-slate-800);
-  --color-default-board-background: var(--palette-slate-750);
+  --color-default-event: var(--palette-gray-84);
+  --color-default-status: var(--palette-status-red);
+  --color-default-label: var(--palette-gray-96);
+  --color-default-label-background: var(--palette-gray-96);
+  --color-default-label-on-background: var(--palette-gray-08);
+  --color-default-board-background: var(--palette-gray-16);
   /* Paleta de rutas GPX y marcadores del mapa, en orden de uso. */
   --color-gpx-1: var(--palette-red);
   --color-gpx-2: var(--palette-blue-sky);
@@ -168,9 +152,9 @@
 
   /* Cabecera, menú y paneles de sliders del mapa. */
   --shadow-header: 0 3px 12px var(--palette-black-alpha-45);
-  --shadow-menu-hover: 0 0 7px var(--palette-white-alpha-45);
-  --color-slider-panel-start: var(--palette-gray-750);
-  --color-slider-panel-end: var(--palette-gray-900);
+  --shadow-menu-hover: 0 0 7px var(--palette-gray-96-alpha-45);
+  --color-slider-panel-start: var(--palette-gray-12);
+  --color-slider-panel-end: var(--palette-gray-08);
   /* Nota rápida: pósit amarillo. */
   --color-quick-note-start: var(--palette-note-yellow-light);
   --color-quick-note-end: var(--palette-note-yellow);
@@ -183,40 +167,40 @@
   --color-image-editor-line: var(--palette-white);
   --color-image-editor-outline: var(--palette-black);
   /* Marcas del mapa: mástil y borde de la bandera, pin de selección. */
-  --color-map-flag-pole: var(--palette-gray-50);
-  --color-map-flag-outline: var(--palette-gray-900);
-  --color-map-selection-pin: var(--palette-red);
-  --color-map-selection-pin-edge: var(--palette-white);
+  --color-map-flag-pole: var(--palette-gray-96);
+  --color-map-flag-outline: var(--palette-gray-08);
+  --color-map-selection-pin: var(--palette-gray-20);
+  --color-map-selection-pin-edge: var(--palette-gray-96);
   /* Cruz del ancla del pin (Pizarra y Plano). */
   --filter-anchor-mark: drop-shadow(0 0 1px var(--palette-black));
 
-  /* Las superficies y las sombras conservan el acabado industrial original. */
-  --surface-header: linear-gradient(180deg, var(--palette-gray-650), var(--palette-gray-750) 40%, var(--palette-gray-825));
-  --surface-button: linear-gradient(180deg, var(--palette-gray-675), var(--palette-gray-800));
-  --surface-button-hover: linear-gradient(180deg, var(--palette-gray-600), var(--palette-gray-700));
-  --surface-overlay: linear-gradient(160deg, var(--palette-gray-750), var(--palette-gray-900));
+  /* Superficies lisas de la paleta. */
+  --surface-header: var(--palette-gray-12);
+  --surface-button: var(--palette-gray-12);
+  --surface-button-hover: var(--palette-gray-16);
+  --surface-overlay: var(--palette-gray-08);
   --surface-dialog-backdrop: var(--palette-black-alpha-65);
-  --surface-toolbar: linear-gradient(180deg, var(--palette-gray-725), var(--palette-gray-850) 80%);
-  --surface-inset: linear-gradient(180deg, var(--palette-gray-800), var(--palette-gray-875));
-  --focus-color: var(--palette-red-alpha-30);
+  --surface-toolbar: var(--palette-gray-12);
+  --surface-inset: var(--palette-gray-08);
+  --focus-color: var(--palette-gray-60-alpha-60);
   --focus-width: 2px;
-  --surface-map-attribution: var(--palette-gray-900-alpha-90);
-  --surface-map-scale: var(--palette-gray-900-alpha-85);
-  --surface-map-control: var(--palette-gray-900-alpha-85);
-  --color-map-control-text: var(--palette-gray-50);
+  --surface-map-attribution: var(--palette-gray-08-alpha-90);
+  --surface-map-scale: var(--palette-gray-08-alpha-85);
+  --surface-map-control: var(--palette-gray-08-alpha-85);
+  --color-map-control-text: var(--palette-gray-96);
   /* Hospital sign on the map: white H on blue, like the road sign. */
   --color-poi-hospital: var(--palette-blue);
-  --color-poi-hospital-text: var(--palette-gray-50);
+  --color-poi-hospital-text: var(--palette-white);
   --shadow-button: 0 1px 3px var(--palette-black-alpha-35);
   --shadow-button-hover: none;
   --shadow-button-active: inset 0 1px 3px var(--palette-black-alpha-50);
   --shadow-map-kilometer: 0 1px 3px var(--palette-black-alpha-53);
-  --shadow-map-pin-selected: inset 0 0 0 1px var(--color-accent-red);
+  --shadow-map-pin-selected: inset 0 0 0 1px var(--color-accent);
   --filter-map-selection-pin: drop-shadow(0 1px 1px var(--palette-black-alpha-53));
   --filter-map-marker-flag: drop-shadow(0 1px 2px var(--palette-black-alpha-73));
-  --shadow-field-focus: inset 0 0 6px var(--palette-blue-gray-alpha-21);
-  --shadow-selection: 0 0 6px var(--palette-red-alpha-7);
-  --shadow-panel: 0 8px 25px var(--palette-black-alpha-45), 0 1px 3px var(--palette-black-alpha-50), inset 0 1px var(--palette-white-alpha-2);
+  --shadow-field-focus: inset 0 0 6px var(--palette-gray-60-alpha-25);
+  --shadow-selection: 0 0 6px var(--palette-gray-60-alpha-10);
+  --shadow-panel: 0 8px 25px var(--palette-black-alpha-45), 0 1px 3px var(--palette-black-alpha-50), inset 0 1px var(--palette-gray-96-alpha-2);
   --shadow-dialog: 0 10px 40px var(--palette-black-alpha-70);
 
   /* Medidas semánticas y tipografía predeterminada. */

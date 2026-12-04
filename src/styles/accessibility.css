@@ -4,21 +4,24 @@
 }
 
 :root[data-high-contrast="true"] {
-  --color-text-secondary: var(--palette-gray-50);
-  --color-credit: var(--palette-gray-200);
-  --color-border: var(--palette-gray-300);
-  --color-frame-border: var(--palette-gray-300);
-  --color-field-border: var(--palette-gray-200);
-  --color-accent-red: var(--palette-red);
-  --color-selection-border: var(--palette-yellow);
-  --color-hover-border: var(--palette-yellow);
-  --surface-header: var(--palette-gray-900);
-  --surface-button: var(--palette-gray-900);
-  --surface-button-hover: var(--palette-gray-700);
-  --surface-overlay: var(--palette-gray-900);
-  --surface-toolbar: var(--palette-gray-900);
-  --surface-inset: var(--palette-gray-925);
+  --color-text-secondary: var(--palette-gray-96);
+  --color-credit: var(--palette-gray-96);
+  --color-border: var(--palette-gray-60);
+  --color-frame-border: var(--palette-gray-96);
+  --color-field-border: var(--palette-gray-96);
+  --color-accent: var(--palette-gray-96);
+  --color-selection-border: var(--palette-gray-96);
+  --color-hover-border: var(--palette-gray-96);
+  --surface-header: var(--palette-gray-08);
+  --surface-button: var(--palette-gray-08);
+  --surface-button-hover: var(--palette-gray-20);
+  --surface-overlay: var(--palette-gray-08);
+  --surface-toolbar: var(--palette-gray-08);
+  --surface-inset: var(--palette-gray-08);
   --focus-color: var(--color-selection-border);
+  --color-active-border: var(--palette-gray-96);
+  --color-row-hover-border: var(--palette-gray-96);
+  --color-selected-border: var(--palette-gray-96);
   --shadow-field-focus: none;
   --color-map-background: var(--color-module);
   --surface-map-attribution: var(--color-module);

@@ -29,5 +29,21 @@
     color: var(--color-text);
   }
   .trigger:hover:not(:disabled) { text-shadow: var(--shadow-menu-hover); }
-  .trigger[data-state="open"] { color: var(--color-accent-red); text-shadow: none; }
+  .trigger[data-state="open"] { color: var(--color-text-active); font-weight: var(--font-weight-selected); text-shadow: none; }
+  /* Header menus: plain containers (no button look). 2px around, 1px between rows; icon 25×25 and text 25px high, 1px apart. */
+  .content.content { padding: 2px; }
+  .group { display: flex; flex-direction: column; gap: 1px; }
+  .item.item, .item.item[data-highlighted]:not(:focus-visible), .item.item[data-state="checked"] { gap: 1px; min-height: 0; padding: 0; background: transparent; box-shadow: none; font-weight: inherit; }
+  .icon, .label { box-sizing: border-box; height: 25px; border-radius: var(--radius-control); }
+  .icon { display: grid; flex: none; place-items: center; width: 25px; }
+  .icon > svg { width: var(--icon-size-base); height: var(--icon-size-base); }
+  /* Modules: closed shows the icon disabled; open shows it active. */
+  .icon[data-open="false"] > svg { opacity: .5; }
+  .icon[data-open="true"] { color: var(--color-text-active); }
+  /* The bold hover text reserves its width so the menu never changes size. */
+  .label { display: grid; flex: 1; align-items: center; min-width: 0; padding: 0 var(--field-padding-base); white-space: nowrap; }
+  .label > span, .label::after { grid-area: 1 / 1; }
+  .label::after { content: attr(data-text); height: 0; visibility: hidden; font-weight: var(--font-weight-row-hover); overflow: hidden; }
+  .item[data-highlighted] .label { background: var(--color-row-hover); color: var(--color-row-hover-text); font-weight: var(--font-weight-row-hover); }
+  .item[data-highlighted] .icon { background: var(--color-row-hover); }
 }

@@ -2,7 +2,7 @@
   .base { position: relative; display: flex; align-items: center; width: 100%; height: var(--control-height); min-height: var(--control-height); touch-action: none; user-select: none; }
   .base[data-disabled] { opacity: .5; }
   .track { position: relative; flex: 1; height: calc(var(--slider-track-height-base) * var(--module-zoom, 1)); border: 1px solid var(--color-frame-border); border-radius: var(--radius-field); background-color: var(--color-field); }
-  .range { position: absolute; height: 100%; border-radius: inherit; background-color: var(--color-accent-red); }
+  .range { position: absolute; height: 100%; border-radius: inherit; background-color: var(--color-accent); }
   /* Vertical: the track fills the height given by the parent; its minimum is at the bottom. */
   .base[data-orientation="vertical"] { flex-direction: column; justify-content: center; width: var(--control-height); height: 100%; min-height: 0; }
   .base[data-orientation="vertical"] .track { flex: 1; width: calc(var(--slider-track-height-base) * var(--module-zoom, 1)); height: auto; }
