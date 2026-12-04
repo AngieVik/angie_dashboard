@@ -29,10 +29,10 @@
 }
 
 @layer overrides {
-  .options { min-width: min(max(145px, var(--radix-dropdown-menu-trigger-width, 0px)), calc(100vw - 16px)); max-height: min(320px, var(--radix-dropdown-menu-content-available-height, 320px)); padding: var(--control-gap); border: 1px solid var(--color-frame-border); background: var(--color-module); scrollbar-width: thin; scrollbar-color: var(--color-field-border) var(--color-module); }
+  .options { min-width: min(max(145px, var(--radix-dropdown-menu-trigger-width, 0px)), calc(100vw - 16px)); max-height: min(320px, var(--radix-dropdown-menu-content-available-height, 320px)); padding: var(--control-gap); border: 1px solid var(--color-frame-border); background: var(--color-module); scrollbar-width: var(--module-scrollbar-width); scrollbar-color: var(--module-scrollbar-color); }
   .option { gap: var(--section-gap); padding-inline: var(--section-gap); border: 1px solid transparent; font-size: inherit; }
-  .option[data-state="checked"] { border-color: var(--color-field-border); background: var(--color-selected); box-shadow: inset 2px 0 var(--color-text-secondary); }
-  .option[data-highlighted]:not(:focus-visible) { background: var(--surface-button-hover); }
+  .option[data-state="checked"] { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); font-weight: var(--font-weight-selected); }
+  .option[data-highlighted]:not(:focus-visible) { border-color: var(--color-row-hover-border); background: var(--color-row-hover); color: var(--color-row-hover-text); font-weight: var(--font-weight-row-hover); }
   .option > span:first-child { color: var(--color-text); }
   .optionLabel { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 }

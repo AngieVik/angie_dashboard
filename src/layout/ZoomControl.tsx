@@ -6,7 +6,6 @@ import { Slider } from '@/components/ui/slider'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import styles from './zoomControl.module.css'
 import controlStyles from './controlButton.module.css'
-import labelStyles from './controlValueLabel.module.css'
 import { VIEWPORT_ZOOM_MAX, VIEWPORT_ZOOM_MIN, ZOOM_STEP_DEFAULT } from './viewportMath'
 import { useSettings } from '@/features/settings/useSettings'
 
@@ -85,7 +84,6 @@ export function ZoomControl({ scale, onChange, label, disabled = false, showValu
         onPointerUpCapture={() => { sliderPointer.current = false }}
         onPointerCancelCapture={() => { sliderPointer.current = false }}
         onKeyDownCapture={() => { sliderPointer.current = false }} onCloseAutoFocus={event => { event.preventDefault(); trigger.current?.focus() }}>
-        <div className={labelStyles.base}><output>{percent}%</output></div>
         <Slider label={label} value={percent} min={VIEWPORT_ZOOM_MIN * 100} max={VIEWPORT_ZOOM_MAX * 100} step={step} stepOrigin={100} midpoint={100} disabled={disabled} onValueChange={value => {
           const nearest = Math.round(value / 10) * 10
           const percent = step === ZOOM_STEP_DEFAULT && sliderPointer.current && Math.abs(value - nearest) <= 2 ? nearest : value

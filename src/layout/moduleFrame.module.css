@@ -9,8 +9,8 @@
     padding: 0 10px;
     overflow: hidden;
     background: var(--color-module);
-    scrollbar-width: thin;
-    scrollbar-color: var(--color-field-border) var(--color-module);
+    scrollbar-width: var(--module-scrollbar-width);
+    scrollbar-color: var(--module-scrollbar-color);
   }
   :where(.base) :global(.module-status) { display: flex; flex: 1 1 0; align-items: center; min-width: 0; height: 100%; gap: var(--control-gap); overflow: hidden; }
   :where(.base) :global(.module-status):empty { display: none; }
@@ -34,19 +34,20 @@
     --font-size-body: calc(var(--font-size-body-base) * var(--module-zoom, 1));
     --font-size-title: calc(var(--font-size-title-base) * var(--module-zoom, 1));
     --font-size-technical: calc(var(--font-size-technical-base) * var(--module-zoom, 1));
+    --font-size-credit: calc(var(--font-size-credit-base) * var(--module-zoom, 1));
     --text-container-height: calc(var(--text-container-height-base) * var(--module-zoom, 1));
     --toolbar-height: calc(var(--toolbar-height-base) * var(--module-zoom, 1));
     /* Elementos, Dotaciones e Información: 40px cards, 1px border included. */
     --pin-card-height: max(var(--pin-thumbnail-height-base) * var(--module-zoom, 1), 13px * var(--module-zoom, 1) + var(--control-height));
     /* 240px window minus its 2px border, the 8px scrollbar reserve and 2px of padding on each side. */
     --pin-card-width: calc(226px * var(--module-zoom, 1));
-    /* Keep the existing 1px separator inside the scaled toolbar and its controls. */
-    --toolbar-padding-block: max(0px, calc((var(--toolbar-height) - var(--control-height) - 1px) / 2));
+    /* The air left above and below the control in the scaled toolbar. */
+    --toolbar-padding-block: max(0px, calc((var(--toolbar-height) - var(--control-height)) / 2));
     --toolbar-padding-inline: calc(var(--toolbar-padding-inline-base) * var(--module-zoom, 1));
   }
   :where(.base) :global(.module-content) {
-    scrollbar-width: thin;
-    scrollbar-color: var(--color-field-border) var(--color-module);
+    scrollbar-width: var(--module-scrollbar-width);
+    scrollbar-color: var(--module-scrollbar-color);
     flex: 1;
     min-height: 0;
     overflow: auto;
@@ -68,16 +69,14 @@
   }
   :where(.base) :global(.module-header) {
     display: flex;
-    flex: 0 0 27px;
+    flex: 0 0 25px;
     min-height: 0;
     overflow: hidden;
     align-items: center;
     justify-content: space-between;
     gap: 0;
-    padding: 0 2px;
-    border-bottom: 1px solid var(--color-frame-separator);
+    padding: 0;
     background: var(--surface-header);
-    box-shadow: inset 0 1px 0 var(--palette-warm-white-alpha-12);
     cursor: pointer;
     touch-action: none;
     user-select: none;
@@ -92,42 +91,23 @@
     height: 1lh;
     overflow: hidden;
     white-space: nowrap;
-    margin: 0 5px;
+    margin: 0 2px;
     font-size: var(--module-header-font-size);
     font-weight: 500;
     letter-spacing: 0.025em;
+    color: var(--color-module-title);
   }
+  /* The selected window's title in the text colour. */
+  .base[data-active="true"] :global(.module-header) h2 { color: var(--color-text); }
   :where(.base) :global(.module-header) h2::before { content: ''; width: 0; height: 1lh; }
   :where(.base) :global(.module-content)[hidden] { display: none; }
   :where(.base) :global(.module-controls)[hidden] { display: none; }
   :where(.base) :global(.module-content) h3 { font-size: var(--font-size-title); }
   :where(.base) :global(.module-content) time { font-size: var(--font-size-technical); }
-  .base[data-icon-only="true"] :global(.module-header) { padding: 0; gap: 0; justify-content: center; border-bottom: 0; }
+  .base[data-icon-only="true"] :global(.module-header) { justify-content: center; }
   .base[data-scroll-side="left"] :global(.module-content) { direction: rtl; }
   .base[data-scroll-side="left"] :global(.module-content) > :global(.module-scaled-content) { direction: ltr; }
   .base[data-active="true"] { border-color: var(--color-selection-border); box-shadow: var(--shadow-panel), var(--shadow-selection); }
-  :where(.base) :global(.module-locator) {
-    position: absolute;
-    z-index: 10;
-    inset: 0;
-    pointer-events: none;
-    border: 2px solid var(--color-accent-yellow);
-    border-radius: inherit;
-    background: rgb(255 255 255 / 12%);
-    opacity: 0;
-    animation: module-locate 400ms ease-in-out 3;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    :where(.base) :global(.module-locator) { animation: module-locate-static 1200ms steps(1, end) 1; }
-  }
-  @keyframes module-locate {
-    0%, 100% { opacity: 0; }
-    40%, 60% { opacity: 1; }
-  }
-  @keyframes module-locate-static {
-    0%, 99% { opacity: 1; }
-    100% { opacity: 0; }
-  }
 }
 @layer overrides {
   :where(.base) :global(.module-fit) { line-height: 1; }
@@ -143,7 +123,6 @@
 :global(.app-shell) .base * { scrollbar-width: none; }
 :global(.app-shell) .base::-webkit-scrollbar { display: none; width: 0; height: 0; }
 :global(.app-shell) .base ::-webkit-scrollbar { display: none; width: 0; height: 0; }
-.base[data-collapsed="true"]:not([data-fitting]) :global(.module-header) { flex-basis: 25px; border-bottom: 0; }
 .base[data-icon-only="true"]:not([data-fitting]) :global(.module-header) > :not(:global(.module-icon)) { display: none; }
 :where(.base) :is(:global(.module-scaled-content)[data-kind="module"], :global(.module-zoom-scope)) :global(.lucide) { flex-shrink: 0; width: calc(var(--icon-size-base) * var(--module-zoom)); height: calc(var(--icon-size-base) * var(--module-zoom)); }
 :where(.base) :global(.module-scaled-content)[data-measuring="minimum-width"] { width: min-content !important; container-type: normal; }
@@ -152,12 +131,11 @@
 :where(.base) :global(.module-scaled-content)[data-measuring="true"] { height: auto; min-height: 0; }
 :where(.base) :global(.module-scaled-content)[data-measuring="true"] > * { height: auto; min-height: 0; }
 :global(.app-shell) .base[data-scroll-side] :global(.module-content) { overflow-y: auto; scrollbar-width: var(--module-scrollbar-width); scrollbar-color: var(--module-scrollbar-color); }
-:global(.app-shell) .base[data-scroll-side] :global(.module-content)::-webkit-scrollbar { display: block; width: 8px; height: 8px; }
+:global(.app-shell) .base[data-scroll-side] :global(.module-content)::-webkit-scrollbar { display: block; width: var(--scrollbar-size); height: var(--scrollbar-size); }
 :global(.app-shell) .base :global(.elements-list) { scrollbar-width: var(--module-scrollbar-width); scrollbar-color: var(--module-scrollbar-color); }
-:global(.app-shell) .base :global(.elements-list)::-webkit-scrollbar { display: block; width: 8px; height: 8px; }
+:global(.app-shell) .base :global(.elements-list)::-webkit-scrollbar { display: block; width: var(--scrollbar-size); height: var(--scrollbar-size); }
 .base[data-fitting] { height: auto; }
 .base[data-fitting] :global(.module-content) { flex: none; height: auto; overflow: visible; }
-.base[data-fitting][data-icon-only="true"] :global(.module-header) { padding: 0; gap: 0; }
 .base[data-fitting][data-icon-only="true"] :global(.module-header) h2 { display: block; }
 .base[data-fitting][data-icon-only="true"] :global(.module-header) :is(:global(.module-fit), :global(.module-close)) { display: grid; }
 
@@ -165,8 +143,9 @@
 :global(.logical-workspace) .base :global(.module-content) label { font-size: var(--field-font-size); }
 
 /* Scrollbar look; both ends of every track stay clear so the bar never covers the resize handles. */
-:global(.app-shell) .base ::-webkit-scrollbar-thumb { border: 2px solid var(--color-module); border-radius: 4px; background: var(--color-field-border); }
-:global(.app-shell) .base ::-webkit-scrollbar-track { background: var(--color-module); }
+:global(.app-shell) .base ::-webkit-scrollbar-thumb { border: var(--scrollbar-thumb-inset) solid transparent; border-radius: var(--radius-control); background: var(--color-scrollbar-thumb); background-clip: padding-box; }
+:global(.app-shell) .base ::-webkit-scrollbar-thumb:hover, :global(.app-shell) .base ::-webkit-scrollbar-thumb:active { border-width: var(--scrollbar-thumb-inset-hover); background-color: var(--color-scrollbar-thumb-hover); }
+:global(.app-shell) .base ::-webkit-scrollbar-track { background: transparent; }
 :global(.app-shell) .base ::-webkit-scrollbar-track:vertical { margin-block: var(--scrollbar-handle-clearance); }
 :global(.app-shell) .base ::-webkit-scrollbar-track:horizontal { margin-inline: var(--scrollbar-handle-clearance); }
 :global(.app-shell) .base ::-webkit-scrollbar-corner { background: transparent; }

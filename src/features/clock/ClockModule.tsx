@@ -1,11 +1,11 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
-import type { CSSProperties } from 'react'
 import { Watch, RotateCcwClock, AlarmClock, Play, Pause } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { MAX_TIMER_COUNT, referenceClock } from './timerEngine'
 import { DEFAULT_TIME_ZONE, timeZoneCity, utcOffsetLabel } from '@/platform/timeZones'
 import { useSettings } from '../settings/useSettings'
-import type { FormatPreferences } from '../settings/formatPreferences'
+import { getSettingsStore } from '../settings/settingsStore'
+import { TIME_FORMATS, type FormatPreferences } from '../settings/formatPreferences'
 import { TimerRow } from './TimerRow'
 import { ModuleSizeContext } from '../../layout/ModuleSizeContext'
 import type { TimerKind } from './timerTypes'
@@ -13,10 +13,9 @@ import type { TimerStore } from './timerStore'
 import styles from './clock.module.css'
 
 // Implementation parameter; the V1 exposes no frequency setting.
-const ALARM_FLASH_HZ = 2
 export function ClockModule({ store }: { store: TimerStore }) {
   const { timers, ready, storageConflict, recoveryGeneration } = useSyncExternalStore(store.subscribe, store.getSnapshot)
-  const { settings } = useSettings()
+  const { settings, ready: settingsReady, loading, saving } = useSettings()
   const timeZone = settings.location?.timeZone ?? DEFAULT_TIME_ZONE
   const numberedTimers = useMemo(() => {
     const counts: Record<TimerKind, number> = { tzero: 0, tminus: 0, advisory: 0 }
@@ -36,7 +35,7 @@ export function ClockModule({ store }: { store: TimerStore }) {
     const count = timers.length
     const height = node.scrollHeight
     previousList.current = { count, height }
-    if (previous && previous.count !== count) requestSpace({ timerHeightDelta: height - previous.height })
+    if (previous && previous.count !== count) requestSpace({ heightDelta: height - previous.height })
     // Track the rendered rows at the current width, font size and zoom.
     const observer = new ResizeObserver(() => {
       previousList.current = { count, height: node.scrollHeight }
@@ -45,22 +44,26 @@ export function ClockModule({ store }: { store: TimerStore }) {
     return () => observer.disconnect()
   }, [timers.length, ready, requestSpace])
   useEffect(() => () => store.alarm.stopPreview(), [store])
-  return <div data-slot="clock-module" data-time-format={settings.formats.time} className={`${styles.base} clock-module`} style={{ '--alarm-cycle': `${1 / ALARM_FLASH_HZ}s` } as CSSProperties}>
-    <ClockDisplay store={store} timeZone={timeZone} timeFormat={settings.formats.time}
+  return <div data-slot="clock-module" data-time-format={settings.formats.time} className={`${styles.base} clock-module`}>
+    <ClockDisplay store={store} timeZone={timeZone} timeFormat={settings.formats.time} formatDisabled={!settingsReady || loading || saving}
       disabled={!ready || storageConflict || timers.length >= MAX_TIMER_COUNT} addTimer={addTimer} />
     <div ref={list} className="timer-list">{numberedTimers.map(({ timer, index }) => <TimerRow key={`${recoveryGeneration}:${timer.id}`} timer={timer}
       index={index} store={store} disabled={storageConflict} />)}</div>
   </div>
 }
 
-function ClockDisplay({ store, timeZone, timeFormat, disabled, addTimer }: {
-  store: TimerStore; timeZone: string; timeFormat: FormatPreferences['time']; disabled: boolean; addTimer: (kind: TimerKind) => void
+function ClockDisplay({ store, timeZone, timeFormat, formatDisabled, disabled, addTimer }: {
+  store: TimerStore; timeZone: string; timeFormat: FormatPreferences['time']; formatDisabled: boolean; disabled: boolean; addTimer: (kind: TimerKind) => void
 }) {
   const now = useSyncExternalStore(store.subscribeTime, store.getReferenceSecond)
   const alarm = useSyncExternalStore(store.alarm.subscribe, store.alarm.getSnapshot)
   const clock = referenceClock(now, timeZone, timeFormat), offset = utcOffsetLabel(now, timeZone)
   return <div className="clock-display">
-      <div className="clock-reference"><span className="clock-season-active" aria-label={offset}><span className="clock-label-full" aria-hidden="true">{offset}</span><span className="clock-label-short" aria-hidden="true">{offset.replace('UTC', '')}</span></span><span aria-label={timeZone}>{timeZoneCity(timeZone)}</span></div>
+      <div className="clock-reference"><span aria-label={offset}><span className="clock-label-full" aria-hidden="true">{offset}</span><span className="clock-label-short" aria-hidden="true">{offset.replace('UTC', '')}</span></span>
+        {/* Same setting as Configuración › Formatos: «24/12», the active one highlighted. */}
+        <span className="clock-format" role="group" aria-label="Formato de hora">{TIME_FORMATS.map((format, index) => <span key={format}>{index > 0 && '/'}<button type="button" aria-pressed={timeFormat === format} disabled={formatDisabled}
+          aria-label={format === '24h' ? '24 horas' : '12 horas (AM/PM)'} onClick={() => { if (timeFormat !== format) void getSettingsStore().updateFormats({ time: format }) }}>{format.slice(0, 2)}</button></span>)}</span>
+        <span aria-label={timeZone}>{timeZoneCity(timeZone)}</span></div>
       <div className="clock-top">
         <div className="clock-face technical-data">
           <output className="clock-esp" aria-label="Hora de referencia">

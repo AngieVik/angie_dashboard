@@ -4,7 +4,7 @@ import { Opacity as OpacityIcon, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Slider } from '@/components/ui/slider'
-import labelStyles from '@/layout/controlValueLabel.module.css'
+import { PointerFeedback } from '@/layout/ZoomFeedback'
 import legendStyles from './MapLegend.module.css'
 import styles from './MapInfoPanel.module.css'
 
@@ -69,9 +69,9 @@ export function MapInfoPanel({ place, onMove, title, onClose, children }: {
       <strong className={styles.title} title={title}>{title}</strong>
       <Popover>
         <PopoverTrigger asChild><Button aria-label="Abrir deslizador: Opacidad del fondo de la ventana" title="Opacidad del fondo"><OpacityIcon aria-hidden="true" /></Button></PopoverTrigger>
-        <PopoverContent hideWhenDetached side="bottom" align="end" aria-label="Opacidad del fondo de la ventana">
-          <div className={labelStyles.base}><span>Opacidad del fondo</span><output>{background} %</output></div>
-          <Slider label="Opacidad del fondo de la ventana" min={0} max={100} step={1} value={background} onValueChange={setBackground} />
+        <PopoverContent compact translucent hideWhenDetached side="left" aria-label="Opacidad del fondo de la ventana" style={{ '--overlay-opacity': background + '%' } as CSSProperties}>
+          <Slider label="Opacidad del fondo de la ventana" min={0} max={100} step={1} value={background} valueText={background + ' %'} onValueChange={setBackground} />
+          <PointerFeedback value={background} text={background + ' %'} />
         </PopoverContent>
       </Popover>
       <Button aria-label="Cerrar información" title="Cerrar" onClick={onClose}><X aria-hidden="true" /></Button>

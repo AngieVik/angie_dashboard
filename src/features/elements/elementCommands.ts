@@ -2,23 +2,10 @@ import { moveDrawingLabels, removeDrawingReferences } from '@/domain/document/dr
 import type { AngieDocument, DocumentElement, ElementVisual, Position } from '../../domain/document/types'
 import type { CreateElementInput, ElementBatchPatch, ElementPatch } from './elementTypes'
 import { ICON_CATALOG } from './iconCatalog'
-import { getScaledPinNameOffset, PIN_ANCHORS, PIN_NAME_COLORS } from './pinPresentation'
+import { PIN_ANCHORS, PIN_NAME_COLORS } from './pinPresentation'
+import { clampPinSize } from './pinSize'
 import { commandResult, sameRecord } from '../../domain/document/documentCommand'
 
-export const ASSET_SCALE_RANGE = { min: 1, max: 200, unitsPerScale: 25 } as const
-
-export function assetScaleFromValue(value: number) {
-  return value / ASSET_SCALE_RANGE.unitsPerScale
-}
-
-export function assetScaleToValue(scale: number) {
-  return Number((scale * ASSET_SCALE_RANGE.unitsPerScale).toFixed(4))
-}
-
-export function clampAssetScale(value: number) {
-  if (!Number.isFinite(value)) throw new Error('La escala debe ser un número finito.')
-  return Math.max(assetScaleFromValue(ASSET_SCALE_RANGE.min), Math.min(assetScaleFromValue(ASSET_SCALE_RANGE.max), value))
-}
 export function clampPinPosition(position: Position, _visual: ElementVisual) {
   // Keep the command's existing interface; a stable center no longer depends on its box.
   void _visual
@@ -27,15 +14,17 @@ export function clampPinPosition(position: Position, _visual: ElementVisual) {
 }
 function normalizeVisual(visual: ElementVisual): ElementVisual {
   if (visual.rotation !== undefined && (!Number.isFinite(visual.rotation) || visual.rotation < 0 || visual.rotation > 360)) throw new Error('El giro debe estar entre 0 y 360 grados.')
-  if ([visual.flipX, visual.flipY].some(value => value !== undefined && typeof value !== 'boolean')) throw new Error('La inversión debe ser un valor booleano.')
+  if (visual.flipX !== undefined && typeof visual.flipX !== 'boolean') throw new Error('La inversión debe ser un valor booleano.')
   const transform = { ...(visual.rotation === undefined ? {} : { rotation: visual.rotation }),
-    ...(visual.flipX === undefined ? {} : { flipX: visual.flipX }), ...(visual.flipY === undefined ? {} : { flipY: visual.flipY }) }
+    ...(visual.flipX === undefined ? {} : { flipX: visual.flipX }) }
+  if (visual.unit !== 'world' && visual.unit !== 'screen') throw new Error('Unidad de tamaño no reconocida.')
+  const size = { size: clampPinSize(visual.unit, visual.size), unit: visual.unit }
   if (visual.type === 'asset') {
     if (!ICON_CATALOG[visual.assetId]) throw new Error('Icono no reconocido.')
-    return { type: 'asset', assetId: visual.assetId, scale: clampAssetScale(visual.scale), ...transform }
+    return { type: 'asset', assetId: visual.assetId, ...size, ...transform }
   }
   if (!visual.value.length) throw new Error('Escribe o pega texto en TXT.')
-  return { type: 'emoji', value: visual.value, scale: clampAssetScale(visual.scale), ...transform }
+  return { type: 'emoji', value: visual.value, ...size, ...transform }
 }
 function normalizeNamePresentation(input: Pick<CreateElementInput, 'nameOffset' | 'nameColor'>) {
   if (input.nameOffset && (!Number.isFinite(input.nameOffset.x) || !Number.isFinite(input.nameOffset.y))) throw new Error('La posición del nombre debe contener números finitos.')
@@ -99,7 +88,7 @@ export function updateElement(document: AngieDocument, id: string, patch: Elemen
   const name = resolveName(document, patch.name ?? element.name, element.isUnit, id)
   const normalized = patch.visual === undefined ? element.visual : normalizeVisual(patch.visual)
   const visual = sameRecord(element.visual, normalized) ? element.visual : normalized
-  const namePresentation = { ...patch, nameOffset: patch.nameOffset ?? getScaledPinNameOffset(element, visual.scale) }
+  const namePresentation = { ...patch, nameOffset: patch.nameOffset ?? element.nameOffset }
   const requested = patch.position === undefined ? element.position : patch.position
   const normalizedPosition = requested ? clampPinPosition(requested, visual) : null
   const position = sameRecord(element.position, normalizedPosition) ? element.position : normalizedPosition
@@ -129,10 +118,9 @@ export function updateElements(document: AngieDocument, ids: readonly string[], 
     const { icon, ...changes } = visual
     const current = element.visual
     const representation = icon ?? (current.type === 'asset' ? { type: 'asset', assetId: current.assetId } as const : { type: 'emoji', value: current.value } as const)
-    next = updateElement(next, id, { ...common, visual: { ...representation, scale: current.scale,
+    next = updateElement(next, id, { ...common, visual: { ...representation, size: current.size, unit: current.unit,
       ...(current.rotation === undefined ? {} : { rotation: current.rotation }),
-      ...(current.flipX === undefined ? {} : { flipX: current.flipX }),
-      ...(current.flipY === undefined ? {} : { flipY: current.flipY }), ...changes } }).document
+      ...(current.flipX === undefined ? {} : { flipX: current.flipX }), ...changes } }).document
   }
   return commandResult(document, next)
 }

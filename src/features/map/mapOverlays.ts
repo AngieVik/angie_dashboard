@@ -3,7 +3,7 @@ import type { MapOverlay } from '@/domain/document/types'
 import { PNOA_INFORMATION } from './mapBackgrounds'
 import { UtmGrid } from './utmGrid'
 import { PointsLayer } from './mapPoints'
-import { credits, MITECO_CREDIT as MITECO, OPENAEDMAP_CREDIT, OSM_CREDIT, OVERPASS_CREDIT, SCNE_CREDIT as IGN, TRAILS_CREDIT } from './mapAttributionText'
+import { credits, MITECO_CREDIT as MITECO, OPENAEDMAP_CREDIT, OSM_CREDIT, SCNE_CREDIT as IGN, TRAILS_CREDIT } from './mapAttributionText'
 
 const TRAILS = credits(OSM_CREDIT, TRAILS_CREDIT)
 const theme = (id: string, name: string, url: string, layer: string | undefined, attribution: string, minZoom?: number): MapOverlay =>
@@ -30,7 +30,7 @@ export const MAP_OVERLAYS: readonly MapOverlay[] = [
   { id: 'aed', name: 'DEA', type: 'POINTS', url: '', minZoom: 11, active: false, opacity: 100,
     attribution: credits(OSM_CREDIT, OPENAEDMAP_CREDIT) },
   { id: 'hospitals', name: 'Hospitales', type: 'POINTS', url: '', minZoom: 7, active: false, opacity: 100,
-    attribution: credits(OSM_CREDIT, OVERPASS_CREDIT) },
+    attribution: OSM_CREDIT },
 ]
 
 export function mapThemes(saved: readonly MapOverlay[] | undefined): MapOverlay[] {

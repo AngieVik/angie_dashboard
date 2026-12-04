@@ -1,7 +1,7 @@
 @layer components {
-  /* Shared separator (Informes and drawing panels): 2px black line, 4px grab area,
+  /* Shared separator (Informes, Plano operativo and Archivo): transparent 2px line, 4px grab area,
      plain system ew-resize cursor so it reads as a normal separator. */
-  .handle { position: relative; z-index: 22; min-width: 0; padding: 0; border: 0; background: var(--color-resize-handle); outline: none; touch-action: none; }
+  .handle { position: relative; z-index: 22; min-width: 0; padding: 0; border: 0; background: transparent; outline: none; touch-action: none; }
   .handle[aria-orientation="vertical"] { flex: none; width: 2px; align-self: stretch; cursor: ew-resize; }
   .handle[aria-orientation="horizontal"] { flex: none; height: 2px; align-self: stretch; }
   .handle::before { position: absolute; inset: 0 -1px; content: ''; }

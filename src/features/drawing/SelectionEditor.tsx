@@ -1,29 +1,36 @@
-import { ALargeSmall, Check, FlipHorizontal2, FlipVertical2, Highlighter, MapPinOff, PaintBucket, Palette, Pencil, RotateCw, Trash2, Unlink } from 'lucide-react'
+import { ALargeSmall, Check, Highlighter, MapPinOff, PaintBucket, Palette, Pencil, Trash2, Unlink } from 'lucide-react'
 import labelStyles from '@/layout/controlValueLabel.module.css'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Slider } from '@/components/ui/slider'
-import type { DocumentElement, DrawingLabel, DrawingObjects, ElementVisual, QuickNote } from '@/domain/document/types'
+import type { DocumentElement, DrawingLabel, DrawingObjects, QuickNote } from '@/domain/document/types'
+import type { ElementPatch } from '../elements/elementTypes'
+import { PinFields, type PinFieldChange, type PinFieldValues } from '../elements/PinFields'
 import { INPUT_BUDGETS } from '@/domain/input/inputBudgets'
 import { DrawingColorPicker } from './DrawingColorPicker'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import styles from './drawing.module.css'
+import { tokenColor } from '@/styles/tokenColors'
 
 // Default label size, the same as the interface text.
 const labelSize = 13
-type Operation = 'rotate' | 'flipX' | 'flipY'
-const operations = [['rotate', 'Girar 90°', RotateCw], ['flipX', 'Voltear horizontal', FlipHorizontal2], ['flipY', 'Voltear vertical', FlipVertical2]] as const
 
 // Figures and strokes are edited on the canvas and with the toolbar; this panel keeps notes, labels and pins.
-export function SelectionEditor<S extends { id: string }>({ objects, selected, selection = [], pin, modifyPin, editPin, removePin, clear, change, focusText = false, textFocused }: {
+export function SelectionEditor<S extends { id: string }>({ objects, selected, selection = [], pin, updatePin, previewPin, editPin, removePin, clear, change, focusText = false, textFocused }: {
   objects: DrawingObjects & { strokes: S[]; quickNotes?: QuickNote[] }; selected: string | null; selection?: string[]; pin?: DocumentElement
-  modifyPin: (visual: ElementVisual) => void; editPin: () => void; removePin?: () => void; clear: () => void
+  updatePin: (patch: ElementPatch) => boolean
+  /** Shows a slider change on the pin without an undo step. */
+  previewPin: (patch: ElementPatch) => void; editPin: () => void; removePin?: () => void; clear: () => void
   change: (patch: Partial<DrawingObjects & { strokes: S[]; quickNotes: QuickNote[] }>) => boolean
   /** A label that was just created: its text is ready to type. */
   focusText?: boolean; textFocused?: () => void
 }) {
   const [palette, setPalette] = useState(false), [backgroundPalette, setBackgroundPalette] = useState(false)
+  // Pin fields: sliders and texts keep a draft until the change is finished, so each one is a single undo step.
+  const [pinDraft, setPinDraft] = useState<Partial<PinFieldValues>>({})
+  const pinDraftRef = useRef(pinDraft)
+  const pinOrigin = useRef<Pick<DocumentElement, 'nameFontSize' | 'visual'> | null>(null)
   const shape = objects.shapes?.find(s => s.id === selected), stroke = objects.strokes.find(s => s.id === selected)
   const note = objects.quickNotes?.find(n => n.id === selected), label = objects.labels?.find(l => l.id === selected)
   const drawn = shape ?? stroke
@@ -34,10 +41,29 @@ export function SelectionEditor<S extends { id: string }>({ objects, selected, s
   const shapeName = shape && { line: 'Polilínea', rectangle: 'Rectángulo', polygon: 'Polígono', ellipse: 'Elipse' }[shape.kind]
   const name = pin?.name ?? (note ? 'Nota rápida' : label ? 'Etiqueta' : shapeName ?? 'Trazo')
   if (drawn) return <strong>{name}</strong>
-  function transform(op: Operation) {
+  const pinValues: PinFieldValues | null = pin ? { name: pin.name, nameFontSize: pin.nameFontSize ?? 16, nameColor: pin.nameColor ?? 'dark',
+    size: pin.visual.size, unit: pin.visual.unit, rotation: pin.visual.rotation ?? 0, information: pin.information ?? '', ...pinDraft } : null
+  const changePin: PinFieldChange = ({ flipX, ...patch }, commit) => {
     if (!pin) return
-    const v = pin.visual
-    modifyPin(op === 'rotate' ? { ...v, rotation: ((v.rotation ?? 0) + 90) % 360 } : { ...v, [op]: !v[op] })
+    if (flipX) { updatePin({ visual: { ...pin.visual, flipX: !pin.visual.flipX } }); return }
+    const draft = { ...pinDraftRef.current, ...patch }
+    pinDraftRef.current = draft; setPinDraft(draft)
+    if (!commit) {
+      if (patch.nameFontSize === undefined && patch.size === undefined && patch.rotation === undefined) return
+      const origin = pinOrigin.current ??= { nameFontSize: pin.nameFontSize ?? 16, visual: pin.visual }
+      previewPin({ ...(draft.nameFontSize !== undefined ? { nameFontSize: draft.nameFontSize } : {}), visual: { ...origin.visual,
+        ...(draft.size !== undefined ? { size: draft.size } : {}), ...(draft.rotation !== undefined ? { rotation: draft.rotation } : {}) } })
+      return
+    }
+    // Back to the original first, so the finished change is one undo step.
+    if (pinOrigin.current) { previewPin(pinOrigin.current); pinOrigin.current = null }
+    const { name: draftName, size, unit: _unit, rotation, ...rest } = draft
+    void _unit
+    const name = draftName?.trim()
+    pinDraftRef.current = {}; setPinDraft({})
+    const changes: ElementPatch = { ...rest, ...(name && name !== pin.name ? { name } : {}),
+      ...(size !== undefined || rotation !== undefined ? { visual: { ...pin.visual, ...(size !== undefined ? { size } : {}), ...(rotation !== undefined ? { rotation } : {}) } } : {}) }
+    if (Object.keys(changes).length) updatePin(changes)
   }
   function restyleLabel(patch: Partial<DrawingLabel>) {
     change({ labels: objects.labels?.map(l => l === label ? { ...l, ...patch } : l) })
@@ -51,9 +77,7 @@ export function SelectionEditor<S extends { id: string }>({ objects, selected, s
   return <div className={styles.objectEditor}>
     <strong>{name}</strong>
     <div className={styles.actions}>
-      {pin && <>{operations.map(([op, title, Icon]) =>
-        <Button key={op} title={title} aria-label={title} onClick={() => transform(op)}><Icon /></Button>)}
-        <Button title="Editar recurso" aria-label="Editar recurso" onClick={editPin}><Pencil /></Button></>}
+      {pin && <Button title="Editar recurso" aria-label="Editar recurso" onClick={editPin}><Pencil /></Button>}
       {label && <>
         <Popover><PopoverTrigger asChild><Button aria-label="Abrir deslizador: Tamaño de letra" title="Tamaño de letra"><ALargeSmall /></Button></PopoverTrigger>
           <PopoverContent hideWhenDetached side="bottom" aria-label="Tamaño de letra">
@@ -61,10 +85,10 @@ export function SelectionEditor<S extends { id: string }>({ objects, selected, s
             <Slider label="Tamaño de letra" min={8} max={48} step={1} value={label.size ?? labelSize} onValueChange={size => restyleLabel({ size })} />
           </PopoverContent></Popover>
         <Popover open={palette} onOpenChange={setPalette}><PopoverTrigger asChild><Button aria-label="Color del texto" title="Color del texto"><Palette /></Button></PopoverTrigger>
-          <PopoverContent className={styles.palette}><DrawingColorPicker key={selected + '-text'} value={label.color ?? '#FFFFFF'} disabled={false}
+          <PopoverContent className={styles.palette}><DrawingColorPicker key={selected + '-text'} value={label.color ?? tokenColor('--color-default-label')} disabled={false}
             apply={color => { restyleLabel({ color }); setPalette(false) }} /></PopoverContent></Popover>
         <Button aria-label="Fondo" title="Fondo" aria-pressed={!!label.background}
-          onClick={() => restyleLabel(label.background ? { background: undefined } : { background: '#FFFFFF', color: label.color ?? '#292C32' })}><Highlighter /></Button>
+          onClick={() => restyleLabel(label.background ? { background: undefined } : { background: tokenColor('--color-default-label-background'), color: label.color ?? tokenColor('--color-default-label-on-background') })}><Highlighter /></Button>
         {label.background && <Popover open={backgroundPalette} onOpenChange={setBackgroundPalette}><PopoverTrigger asChild>
           <Button aria-label="Color del fondo" title="Color del fondo"><PaintBucket /></Button></PopoverTrigger>
           <PopoverContent className={styles.palette}><DrawingColorPicker key={selected + '-background'} value={label.background} disabled={false}
@@ -73,6 +97,7 @@ export function SelectionEditor<S extends { id: string }>({ objects, selected, s
       </>}
       <Button disabled={!!pin && !removePin} aria-label={removeName} title={removeName} onClick={remove}>{pin ? <MapPinOff /> : <Trash2 />}</Button>
     </div>
+    {pinValues && <PinFields values={pinValues} onChange={changePin} />}
     {(label || note) && <form className={styles.inlineForm} key={selected + (label?.text ?? note?.text ?? '')} onSubmit={e => {
       e.preventDefault(); const text = String(new FormData(e.currentTarget).get('text') ?? '')
       if (label && text.trim()) change({ labels: objects.labels?.map(l => l === label ? { ...l, text: text.trim() } : l) })

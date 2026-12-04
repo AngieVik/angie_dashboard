@@ -2,14 +2,14 @@
   /* The camera owns scrolling; this clipping surface must never scroll natively. */
   .base { position: relative; width: 100%; height: 100%; overflow: clip; overflow-anchor: none; touch-action: none; }
   .workspace { position: absolute; transform-origin: 0 0; isolation: isolate; z-index: 0; }
-  .scrollbar { position: absolute; z-index: 1; background: var(--color-module); scrollbar-width: thin; scrollbar-color: var(--color-field-border) var(--color-module); overscroll-behavior: contain; }
-  .vertical { top: 0; right: 0; width: 12px; overflow-x: hidden; overflow-y: scroll; }
-  .horizontal { left: 0; bottom: 0; height: 12px; overflow-x: scroll; overflow-y: hidden; }
+  .scrollbar { position: absolute; z-index: 1; background: transparent; scrollbar-width: var(--module-scrollbar-width); scrollbar-color: var(--module-scrollbar-color); overscroll-behavior: contain; }
+  .vertical { top: 0; right: 0; width: var(--scrollbar-size); overflow-x: hidden; overflow-y: scroll; }
+  .horizontal { left: 0; bottom: 0; height: var(--scrollbar-size); overflow-x: scroll; overflow-y: hidden; }
   .scrollbar > div { pointer-events: none; }
-  .scrollbar::-webkit-scrollbar { width: 12px; height: 12px; }
-  .scrollbar::-webkit-scrollbar-track { background: var(--color-module); }
-  .scrollbar::-webkit-scrollbar-thumb { background: var(--color-field-border); border: 2px solid var(--color-module); border-radius: 6px; }
-  .scrollbar::-webkit-scrollbar-thumb:hover { background: var(--color-accent-red); }
+  .scrollbar::-webkit-scrollbar { width: var(--scrollbar-size); height: var(--scrollbar-size); }
+  .scrollbar::-webkit-scrollbar-track { background: transparent; }
+  .scrollbar::-webkit-scrollbar-thumb { border: var(--scrollbar-thumb-inset) solid transparent; border-radius: var(--radius-control); background: var(--color-scrollbar-thumb); background-clip: padding-box; }
+  .scrollbar::-webkit-scrollbar-thumb:hover, .scrollbar::-webkit-scrollbar-thumb:active { border-width: var(--scrollbar-thumb-inset-hover); background-color: var(--color-scrollbar-thumb-hover); }
 }
 
 @layer overrides {

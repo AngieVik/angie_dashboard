@@ -31,7 +31,7 @@ export default defineConfig({
         // No incluyas la hoja de estilo de fuentes pública por segunda vez.
         globIgnores: ['assets/fonts/**'],
       },
-      includeAssets: ['assets/pwa/*.png', 'assets/fonts/roboto-condensed/*', 'assets/fonts/rajdhani/*', 'assets/pins/**/*.svg', 'assets/elements/icon_chincheta.png', 'assets/audio/alarm.mp3', 'assets/licenses/*'],
+      includeAssets: ['assets/pwa/*.png', 'assets/fonts/roboto-condensed/*', 'assets/pins/**/*.svg', 'assets/elements/icon_chincheta.png', 'assets/audio/alarm.mp3', 'assets/licenses/*'],
       manifest: {
         id: '/',
         name: 'Angie Dashboard',

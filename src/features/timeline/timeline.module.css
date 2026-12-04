@@ -9,9 +9,9 @@
 
   :where(.base) :global(.timeline-entries) { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 0; overflow-anchor: none; direction: ltr; }
   :where(.base) :global(.timeline-entries) ol { display: flex; flex: none; flex-direction: column; list-style: none; padding: 0; margin: 0; margin-top: auto; }
-  :where(.base) :global(.timeline-entries) li { display: flex; flex: none; align-items: center; min-height: var(--control-height); padding: 0; border-bottom: 1px solid var(--color-border); font-size: var(--control-font-size); }
+  :where(.base) :global(.timeline-entries) li { display: flex; flex: none; align-items: center; height: calc(20px * var(--module-zoom, 1)); padding: 0; border-bottom: 1px solid var(--color-border); font-size: var(--control-font-size); }
   :where(.base) :global(.timeline-entries)[hidden] { display: none; }
-  :where(.base) :global(.timeline-entries) li:is([data-selected="true"], [data-checked="true"]) { background: var(--color-selected); box-shadow: inset 1px 0 var(--color-selection-border); }
+  :where(.base) :global(.timeline-entries) li:is([data-selected="true"], [data-checked="true"]) { background: var(--color-selected); color: var(--color-selected-text); font-weight: var(--font-weight-selected); box-shadow: inset 0 0 0 1px var(--color-selected-border); }
   :where(.base) :global(.timeline-entries) li:has([data-slot="checkbox"]) { gap: var(--control-gap); }
   :where(.base) :global(.timeline-entry-line) time { flex-shrink: 0; color: var(--color-text-secondary); font-size: var(--font-size-technical); }
   :where(.base) :global(.timeline-text) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
@@ -20,16 +20,15 @@
   :where(.base) :global(.timeline-edit) { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: var(--section-gap); padding: var(--control-gap); overflow: auto; }
   :where(.base) :global(.timeline-edit-field) { display: flex; flex: 0 0 auto; min-width: 0; flex-direction: column; gap: var(--control-gap); }
   :where(.base) :global(.timeline-edit-field) label { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--control-gap); color: var(--color-text-secondary); }
-  :where(.base) :global(.timeline-add) { flex: 0 0 auto; display: flex; align-items: center; gap: 0; padding: 0; background: var(--color-module); }
-  :where(.base) :global(.timeline-add-field) { position: relative; flex: 1; min-width: 0; }
-  :where(.base) :global(.timeline-custom-color) { display: inline-block; width: calc(12px * var(--module-zoom, 1)); height: calc(12px * var(--module-zoom, 1)); margin-left: 4px; border: 1px solid var(--color-text-secondary); border-radius: 50%; vertical-align: middle; }
+  /* New entry field in the toolbar, at a fixed width like the Coordinates field. */
+  :where(.base) :global(.timeline-add) { display: flex; flex: none; margin: 0; padding: 0; }
 }
 
 @layer overrides {
-  :where(.base) :global(.timeline-entry-line) { display: flex; flex: 1; justify-content: flex-start; align-self: stretch; min-width: 0; height: auto; min-height: var(--control-height); align-items: baseline; gap: var(--control-gap); padding: calc(2px * var(--module-zoom, 1)); border: 0; color: var(--color-text); line-height: normal; text-align: left; user-select: none; -webkit-touch-callout: none; }
+  :where(.base) :global(.timeline-entry-line) { display: flex; flex: 1; justify-content: flex-start; align-self: stretch; min-width: 0; height: auto; min-height: 0; align-items: center; gap: var(--control-gap); padding: 0 calc(2px * var(--module-zoom, 1)); border: 0; color: var(--color-text); line-height: calc(15px * var(--module-zoom, 1)); text-align: left; user-select: none; -webkit-touch-callout: none; }
   :where(.base) :global(.timeline-entry-line):not(:hover:enabled, :active:enabled) { background: transparent; box-shadow: none; }
   :where(.base) :global(.timeline-edit) [data-slot="textarea"] { width: 100%; min-height: var(--field-height); resize: vertical; overflow: auto; }
-  :where(.base) :global(.timeline-add-field) [data-slot="input"] { width: 100%; }
+  :where(.base) :global(.timeline-add) [data-slot="input"] { flex: none; box-sizing: border-box; width: calc(100px * var(--module-zoom, 1)); }
 
   :global(.module-frame)[data-fitting] .base :global(.timeline-entries) { flex: none; height: auto; min-height: 0; overflow: visible; }
   :global(.module-scaled-content)[data-measuring="true"] .base :global(.timeline-edit),
@@ -41,5 +40,5 @@
 
 /* Preserve scrollbar ownership and precedence over the shared window rules. */
 :global(.app-shell) :global(.module-frame) :where(.base) :global(.timeline-entries) { scrollbar-width: var(--module-scrollbar-width); scrollbar-color: var(--module-scrollbar-color); }
-:global(.app-shell) :global(.module-frame) :where(.base) :global(.timeline-entries)::-webkit-scrollbar { display: block; width: 6px; height: 0; }
+:global(.app-shell) :global(.module-frame) :where(.base) :global(.timeline-entries)::-webkit-scrollbar { display: block; width: var(--scrollbar-size); height: 0; }
 :global(.app-shell) :global(.module-frame)[data-scroll-side="right"]:has(.base) :global(.module-content) { overflow: hidden; }

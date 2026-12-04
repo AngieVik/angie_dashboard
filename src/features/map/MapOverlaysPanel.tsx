@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react'
+import { useEffect, useState, type CSSProperties, type RefObject } from 'react'
 import type * as L from 'leaflet'
 import { BookOpen, Opacity as OpacityIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -7,7 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Select } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
 import styles from './mapOverlays.module.css'
-import labelStyles from '@/layout/controlValueLabel.module.css'
+import { PointerFeedback } from '@/layout/ZoomFeedback'
 import type { MapOverlay } from '@/domain/document/types'
 import { overlayLayer } from './mapOverlays'
 import { PointsLayer, type MapPoint } from './mapPoints'
@@ -48,12 +48,13 @@ const NONE = 'none'
 const maps = Object.keys(MAP_BACKGROUNDS) as MapBackground[]
 
 // The opacity slider opens from a fixed button beside each control, so rows never change size.
+// Same compact slider as the zoom; its percentage shows next to the pointer while it changes.
 function Opacity({ label, value, onChange, disabled }: { label: string; value: number; onChange: (value: number) => void; disabled: boolean }) {
   return <Popover>
     <PopoverTrigger asChild><Button aria-label={'Abrir deslizador: Opacidad de ' + label} title="Opacidad" disabled={disabled}><OpacityIcon aria-hidden="true" /></Button></PopoverTrigger>
-    <PopoverContent hideWhenDetached side="bottom" aria-label={'Opacidad de ' + label}>
-      <div className={labelStyles.base}><span>Opacidad</span><output>{value} %</output></div>
-      <Slider label={'Opacidad de ' + label} min={0} max={100} step={1} value={value} onValueChange={onChange} />
+    <PopoverContent compact translucent hideWhenDetached side="left" aria-label={'Opacidad de ' + label} style={{ '--overlay-opacity': value + '%' } as CSSProperties}>
+      <Slider label={'Opacidad de ' + label} min={0} max={100} step={1} value={value} valueText={value + ' %'} onValueChange={onChange} />
+      <PointerFeedback value={value} text={value + ' %'} />
     </PopoverContent>
   </Popover>
 }

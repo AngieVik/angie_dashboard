@@ -49,11 +49,9 @@ export function useBoardViewportGestures(view: BoardViewportState, size: Size, b
   useEffect(() => {
     const node = surfaceRef.current
     if (!node) return
-    // The wheel zooms the canvas (Ctrl + wheel stays with the desktop zoom).
+    // The wheel zooms the canvas with any tool, also over a note being edited (Ctrl + wheel stays with the desktop zoom).
     function wheel(event: WheelEvent) {
       if (event.ctrlKey || !event.deltaY) return
-      const text = event.target instanceof Element ? event.target.closest('textarea') : null
-      if (text && text.scrollHeight > text.clientHeight) return
       event.preventDefault(); event.stopPropagation()
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? node!.clientHeight : 1
       zoomBy(Math.exp(-event.deltaY * unit * .002), { x: event.clientX, y: event.clientY })

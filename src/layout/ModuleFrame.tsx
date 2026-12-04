@@ -5,7 +5,7 @@ import type { LucideIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { useValidationNotice } from '@/hooks/useValidationNotice'
-import { moduleCollapsedWidth, moduleCompactsInPlace, moduleExpandedMinimumSize, MODULE_ICONS, MODULE_REGISTRY } from './moduleRegistry'
+import { moduleCollapsedWidth, moduleCompactsInPlace, moduleRemembersSize, moduleExpandedMinimumSize, MODULE_ICONS, MODULE_REGISTRY } from './moduleRegistry'
 import type { ModuleId, Size } from './layoutTypes'
 import { ModuleSizeContext } from './ModuleSizeContext'
 import type { ContentSizeRequest } from './ModuleSizeContext'
@@ -47,7 +47,9 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
   const [, setActionError] = useValidationNotice(null, generation)
   const fitContentRef = useRef<(() => Size) | null>(null)
   const beginGestureRef = useRef<(() => ModuleGesture | null) | null>(null)
-  const dialogExpandedSize = useRef<Size | undefined>(undefined)
+  // Dialogs, and modules marked remembersSize, expand back to the size they had when collapsed.
+  const remembersSize = moduleRemembersSize(id)
+  const rememberedSize = useRef<Size | undefined>(undefined)
   const initialSizePending = useRef(resetSizeOnMount)
   // Last size set automatically; while the window keeps it, added or removed items resize it.
   const naturalSize = useRef<Size | null>(null)
@@ -64,7 +66,7 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
   const content = useRef<HTMLDivElement>(null), frame = useRef<HTMLElement>(null)
   const { blocked, blockedRef, moduleNavigationsRef } = useViewportInteraction()
   const currentScale = useRef(scale)
-  const drag = useRef<{ id: number; x: number; y: number; horizontal?: ScrollAxis; vertical?: ScrollAxis; textarea?: HTMLTextAreaElement } | null>(null)
+  const drag = useRef<{ id: number; x: number; y: number; horizontal?: ScrollAxis; vertical?: ScrollAxis; textarea?: HTMLTextAreaElement; dragSource?: boolean } | null>(null)
   const dragged = useRef(false)
   const iconPointer = useRef<{ id: number; x: number; y: number } | null>(null)
   const iconDragged = useRef(false)
@@ -72,12 +74,13 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
     writeNavigation(navigationKey, { ...readNavigation(navigationKey), scale: currentScale.current, offsetX: 0, offsetY: 0, scrolls: savedScrolls.current })
   }, [navigationKey])
   function expandedSize() {
-    return id ? measureModuleBaseSize(frame.current, id) : dialogExpandedSize.current ?? { width: 360, height: 180 }
+    const remembered = remembersSize ? rememberedSize.current : undefined
+    return remembered ?? (id ? measureModuleBaseSize(frame.current, id) : { width: 360, height: 180 })
   }
-  function rememberDialogSize() {
+  function rememberSize() {
     const section = frame.current
-    if (id || !section || collapsed || section.offsetWidth <= 29 || section.offsetHeight <= 29) return
-    dialogExpandedSize.current = { width: section.offsetWidth, height: section.offsetHeight }
+    if (!remembersSize || !section || collapsed || section.offsetWidth <= 29 || section.offsetHeight <= 29) return
+    rememberedSize.current = { width: section.offsetWidth, height: section.offsetHeight }
   }
   function restore() {
     const size = expandedSize()
@@ -90,7 +93,7 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
   function compact(icon: boolean, park = false) {
     const section = frame.current
     if (blockedRef.current || !section || !onFit) return
-    rememberDialogSize()
+    rememberSize()
     setCollapsedGeneration(generation); setIconCollapsed(icon)
     const size = icon ? { width: 27, height: 27 } : { width: moduleCollapsedWidth(id), height: 27 }
     if (park && onPark && !moduleCompactsInPlace(id)) onPark(size)
@@ -144,7 +147,7 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
     const section = frame.current
     const currentWidth = width ?? section?.offsetWidth ?? 0, currentHeight = height ?? section?.offsetHeight ?? 0
     if (id || currentWidth <= 29 || currentHeight <= 29) return
-    dialogExpandedSize.current = { width: currentWidth, height: currentHeight }
+    rememberedSize.current = { width: currentWidth, height: currentHeight }
   }, [id, width, height])
   useLayoutEffect(() => {
     // A restored window that still has its natural size keeps following its items.
@@ -253,17 +256,15 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
   })
   function startPan(event: PointerEvent<HTMLDivElement>) {
     dragged.current = false
-    // Middle button: drag-scroll from anywhere in the content, also over fields.
-    const middle = event.button === 1 && event.pointerType === 'mouse'
-    if (blockedRef.current || (event.button !== 0 && !middle) || !event.isPrimary) return
+    // The middle button moves the desktop (useViewportGestures), not the content.
+    if (blockedRef.current || event.button !== 0 || !event.isPrimary) return
     const target = event.target
     if (!(target instanceof Element)) return
-    if (middle && target.closest('.board-area,[data-map-surface]')) return
-    const textarea = !middle && event.pointerType === 'touch' && target instanceof HTMLTextAreaElement && !target.disabled ? target : undefined
+    const textarea = event.pointerType === 'touch' && target instanceof HTMLTextAreaElement && !target.disabled ? target : undefined
     // Mouse text selection stays native. Touch scrolling starts only after the
     // movement threshold, and an existing text selection keeps its native handles.
     if (textarea && textarea.selectionStart !== textarea.selectionEnd) return
-    if (!middle && !textarea && target.closest('input,textarea,select,[data-slot="select"],[role="checkbox"],[role="slider"],[role="radio"],[data-board-mode],[role="separator"][aria-valuenow],[contenteditable="true"],.board-area,.notebook-handle,[data-map-surface]')) return
+    if (!textarea && target.closest('input,textarea,select,[data-slot="select"],[role="checkbox"],[role="slider"],[role="radio"],[data-board-mode],[role="separator"][aria-valuenow],[contenteditable="true"],.board-area,.notebook-handle,[data-map-surface]')) return
     let horizontal: ScrollAxis | undefined, vertical: ScrollAxis | undefined
     for (let element: Element | null = target; element && event.currentTarget.contains(element); element = element.parentElement) {
       if (!(element instanceof HTMLElement)) continue
@@ -272,7 +273,8 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
       if (!horizontal && (element === textarea || /auto|scroll/.test(style.overflowX)) && element.scrollWidth > element.clientWidth) horizontal = { element, offset: element.scrollLeft, ratio, maximum: element.scrollWidth - element.clientWidth }
       if (!vertical && (element === textarea || /auto|scroll/.test(style.overflowY)) && element.scrollHeight > element.clientHeight) vertical = { element, offset: element.scrollTop, ratio, maximum: element.scrollHeight - element.clientHeight }
     }
-    if (horizontal || vertical) drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, horizontal, vertical, textarea }
+    // A horizontal drag source (rows of Pines) keeps sideways drags for itself; vertical drags still scroll.
+    if (horizontal || vertical) drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, horizontal, vertical, textarea, dragSource: !!target.closest('[data-horizontal-drag]') }
   }
   function movePan(event: PointerEvent<HTMLDivElement>) {
     const start = drag.current
@@ -280,6 +282,7 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
     if (!dragged.current && start.textarea && start.textarea.selectionStart !== start.textarea.selectionEnd) { drag.current = null; return }
     const dx = event.clientX - start.x, dy = event.clientY - start.y
     if (!dragged.current && Math.hypot(dx, dy) <= 4) return
+    if (!dragged.current && start.dragSource && Math.abs(dx) > Math.abs(dy)) { drag.current = null; return }
     dragged.current = true
     event.preventDefault(); event.stopPropagation()
     event.currentTarget.setPointerCapture?.(event.pointerId)
@@ -325,9 +328,9 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
       return
     }
     if (request !== 'minimum') {
-      // Clock: the window gains or loses exactly the height of the timer added or removed.
-      if (id !== 'clock') return
-      const size = constrainWindowContentSize(section, { width: section.offsetWidth, height: section.offsetHeight + request.timerHeightDelta }, sizeMode)
+      // Clock and Calculator: the window gains or loses exactly the height of the timer or history row added or removed.
+      if (id !== 'clock' && id !== 'calculator') return
+      const size = constrainWindowContentSize(section, { width: section.offsetWidth, height: section.offsetHeight + request.heightDelta }, sizeMode)
       if (size.height !== section.offsetHeight) onFit({ width: section.offsetWidth, height: size.height })
       return
     }
@@ -362,7 +365,7 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
         if (!root || id === 'timeline' || !(node instanceof HTMLElement)) return
         savedScrolls.current[scrollKey(node, root)] = { left: node.scrollLeft, top: node.scrollTop }; persist()
       }}
-      // The browser's own middle-button autoscroll would fight the drag-scroll.
+      // Stops the browser's own middle-button autoscroll: the middle button moves the desktop.
       onMouseDownCapture={event => { if (event.button === 1) event.preventDefault() }}
       onPointerDownCapture={startPan} onPointerMoveCapture={movePan}
       onPointerUpCapture={() => { drag.current = null }} onPointerCancelCapture={() => { drag.current = null }}

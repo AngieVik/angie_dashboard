@@ -38,7 +38,7 @@ export function MobileViewport({ children, state, size, bounds = size, headerHei
           {children}
         </div>
       </ViewportContext.Provider>
-      {maximumY > 0 && <div ref={vertical} className={`${styles.scrollbar} ${styles.vertical} viewport-scrollbar`} style={{ bottom: maximumX > 0 ? 12 : 0 }}
+      {maximumY > 0 && <div ref={vertical} className={`${styles.scrollbar} ${styles.vertical} viewport-scrollbar`} style={{ bottom: maximumX > 0 ? 'var(--scrollbar-size)' : 0 }}
         role="scrollbar" aria-label="Desplazamiento vertical del dashboard" aria-controls={workspaceId} aria-orientation="vertical"
         aria-valuemin={0} aria-valuemax={maximumY} aria-valuenow={Math.max(0, -state.offsetY)} tabIndex={0}
         onClick={event => event.stopPropagation()} onScroll={event => {
@@ -49,7 +49,7 @@ export function MobileViewport({ children, state, size, bounds = size, headerHei
           const offsetY = -node.scrollTop / range * maximumY
           if (Math.abs(offsetY - state.offsetY) > .5) onChange({ ...state, offsetY })
         }}><div style={{ width: 1, height: bounds.height * state.scale }} /></div>}
-      {maximumX > 0 && <div ref={horizontal} className={`${styles.scrollbar} ${styles.horizontal} viewport-scrollbar`} style={{ right: maximumY > 0 ? 12 : 0 }}
+      {maximumX > 0 && <div ref={horizontal} className={`${styles.scrollbar} ${styles.horizontal} viewport-scrollbar`} style={{ right: maximumY > 0 ? 'var(--scrollbar-size)' : 0 }}
         role="scrollbar" aria-label="Desplazamiento horizontal del dashboard" aria-controls={workspaceId} aria-orientation="horizontal"
         aria-valuemin={0} aria-valuemax={maximumX} aria-valuenow={Math.max(0, -state.offsetX)} tabIndex={0}
         onClick={event => event.stopPropagation()} onScroll={event => {

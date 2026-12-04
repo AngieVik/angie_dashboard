@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import * as L from 'leaflet'
-import { Crosshair } from 'lucide-react'
 import { DrawingCursor } from '@/components/DrawingCursor'
 import type { GeographicPosition, PlanStroke } from '../../domain/document/types'
 import { useModuleZoom } from '../../layout/ModuleZoomContext'
@@ -191,7 +190,6 @@ export function PlanDrawing({ navigationKey, mode, color, width, fixed, strokes,
     }
   }, [mapRef, navigationKey, active, blockedRef, mode, color, width, fixed, zoom, placeId])
   return <div ref={surface} className={`plan-drawing ${styles.base}`} data-map-surface data-active={active} data-mode={mode} aria-hidden="true" onClick={event => event.stopPropagation()}>
-    {active && mode === 'place' && <DrawingCursor diameter={20}><Crosshair size={20} /></DrawingCursor>}
     {active && mode === 'pen' && <DrawingCursor diameter={width * zoom} color={color} />}
   </div>
 }

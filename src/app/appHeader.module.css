@@ -14,9 +14,9 @@
     overflow-y: hidden;
     border-bottom: 1px solid var(--color-border);
     background: var(--surface-toolbar);
-    box-shadow: 0 3px 12px var(--palette-black-alpha-45);
-    scrollbar-width: auto;
-    scrollbar-color: var(--color-field-border) var(--color-module);
+    box-shadow: var(--shadow-header);
+    scrollbar-width: var(--module-scrollbar-width);
+    scrollbar-color: var(--module-scrollbar-color);
   }
   .heading { flex-shrink: 0; margin: 0; font-size: var(--font-size-title); font-weight: 650; line-height: 1; letter-spacing: .035em; }
   .logo { display: block; width: 24px; height: 24px; object-fit: contain; }

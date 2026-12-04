@@ -15,7 +15,7 @@ export interface CreateElementInput {
 export type ElementPatch = Partial<Pick<DocumentElement, 'name' | 'visual' | 'information' | 'position' | 'nameFontSize' | 'nameHidden' | 'nameOffset' | 'nameColor' | 'pinAnchor'>>
 
 export type ElementBatchPatch = Partial<Pick<DocumentElement, 'nameFontSize' | 'nameHidden' | 'nameColor' | 'pinAnchor'>> & {
-  visual?: Partial<Pick<ElementVisual, 'scale' | 'rotation' | 'flipX' | 'flipY'>> & {
+  visual?: Partial<Pick<ElementVisual, 'size' | 'unit' | 'rotation' | 'flipX'>> & {
     icon?: { type: 'asset'; assetId: AssetId } | { type: 'emoji'; value: string }
   }
 }

@@ -1,6 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useRef } from 'react'
 
-export type ContentSizeRequest = 'minimum' | 'items' | { editorOpen: boolean } | { timerHeightDelta: number } | { agendaDelta: { width: number; height: number } }
+export type ContentSizeRequest = 'minimum' | 'items' | { editorOpen: boolean } | { heightDelta: number } | { agendaDelta: { width: number; height: number } }
 export const ModuleSizeContext = createContext<(request: ContentSizeRequest) => void>(() => {})
 
 /** Asks the window to follow its natural height when the listed content changes (items, expanded card). */

@@ -1,7 +1,8 @@
 @layer components {
   .base {
     position: fixed;
-    z-index: 15;
+    /* Above popovers (15), so the opacity sliders show it too. */
+    z-index: 16;
     top: calc(var(--zoom-feedback-y) + 16px);
     left: calc(var(--zoom-feedback-x) + 16px);
     padding: 2px 6px;

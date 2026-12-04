@@ -1,18 +1,17 @@
 import { limitPinText, pinTextFontSize } from './pinText'
 import { Select } from '@/components/ui/select'
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import type { CSSProperties, FocusEvent, MouseEvent, PointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { CSSProperties, PointerEvent } from 'react'
 import type { AssetId, DocumentElement, ElementVisual, PinAnchor, PinNameColor, Position } from '../../domain/document/types'
 import type { CreateElementInput, ElementBatchPatch } from './elementTypes'
 import { getIconIds, getPinBox, ICON_CATALOG } from './iconCatalog'
-import { ASSET_SCALE_RANGE, assetScaleFromValue, assetScaleToValue, clampAssetScale } from './elementCommands'
-import { getPinAnchorFromPoint, getPinAnchorPoint, getRotatedPinBox, PIN_NAME_COLORS, pinListName, pinTransform } from './pinPresentation'
+import { clampPinSize, PIN_SIZE_RANGE, pinShape } from './pinSize'
+import { getPinAnchorFromPoint, getPinAnchorPoint, getRotatedPinBox, PIN_NAME_SIZE, pinListName, pinTransform } from './pinPresentation'
+import { PinFields, type PinFieldChange } from './PinFields'
 import { Button } from '@/components/ui/button'
-import { AArrowDown, AArrowUp, Crosshair, Eye, EyeOff, RotateCcw, RotateCw, SwatchBook, TrianglesCenterlineDashedHorizontal, TrianglesCenterlineDashedVertical } from 'lucide-react'
+import { Crosshair, Eye, EyeOff } from 'lucide-react'
 import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { useViewportInteraction } from '../../layout/ViewportContext'
-import { useAutoGrowingTextarea } from '../notebook/useAutoGrowingTextarea'
 
 type ElementEditorProps = {
   element?: DocumentElement; isUnit?: boolean; creating?: boolean; formId: string
@@ -22,12 +21,11 @@ type ElementEditorProps = {
 } | {
   onSave?: never; onSaveBatch: (patch: ElementBatchPatch, keepOpen: boolean) => boolean; batchCount: number
 })
-type RepeatAction = 'name-down' | 'name-up' | 'scale-down' | 'scale-up' | 'rotate-left' | 'rotate-right' | 'flip-x' | 'flip-y'
 
 
 export function ElementEditor({ element, onSave, onSaveBatch, onSizeChange, batchCount, formId, isUnit = false, creating = !element }: ElementEditorProps) {
   const { blocked, blockedRef } = useViewportInteraction()
-  const changed = useRef(new Set<'icon' | 'scale' | 'rotation' | 'flipX' | 'flipY' | 'nameFontSize' | 'nameHidden' | 'nameColor' | 'pinAnchor'>())
+  const changed = useRef(new Set<'icon' | 'size' | 'rotation' | 'flipX' | 'nameFontSize' | 'nameHidden' | 'nameColor' | 'pinAnchor'>())
   const [pinAnchor, setPinAnchor] = useState<PinAnchor>(element?.pinAnchor ?? 'center')
   const previewPin = useRef<HTMLDivElement>(null)
   const anchorGesture = useRef<{ pointerId: number; next: Position | null } | null>(null)
@@ -42,19 +40,16 @@ export function ElementEditor({ element, onSave, onSaveBatch, onSizeChange, batc
   }, [blocked, cancelAnchorGesture])
   const [name, setName] = useState(pinListName(element?.name ?? ''))
   const [nameFontSize, setNameFontSize] = useState(element?.nameFontSize ?? 16)
-  const [nameSizeText, setNameSizeText] = useState<string | null>(null)
   const setNameSize = (value: number) => {
     if (blockedRef.current || !Number.isFinite(value)) return
-    const next = Math.max(8, Math.min(72, value))
+    const next = Math.max(PIN_NAME_SIZE.min, Math.min(PIN_NAME_SIZE.max, Math.round(value)))
     if (onSizeChange && !onSizeChange({ nameFontSize: next })) return
     if (!onSizeChange) changed.current.add('nameFontSize')
-    setNameFontSize(next); setNameSizeText(null)
+    setNameFontSize(next)
   }
   const [nameHidden, setNameHidden] = useState(element?.nameHidden ?? false)
   const [draftNameColor, setDraftNameColor] = useState<PinNameColor | null>(null)
   const [information, setInformation] = useState(element?.information ?? '')
-  const informationRef = useAutoGrowingTextarea(information)
-  const nameId = useId()
   const unit = element?.isUnit ?? isUnit
   const catalog = getIconIds(unit)
   const [representation, setRepresentation] = useState(element?.visual.type ?? 'asset')
@@ -63,123 +58,24 @@ export function ElementEditor({ element, onSave, onSaveBatch, onSizeChange, batc
   const composingText = useRef(false)
   const [rotation, setRotation] = useState(element?.visual.rotation ?? 0)
   const [flipX, setFlipX] = useState(element?.visual.flipX ?? false)
-  const [flipY, setFlipY] = useState(element?.visual.flipY ?? false)
-  const savedScale = element?.visual.scale ?? 1
-  const [draftScale, setDraftScale] = useState({ source: savedScale, value: savedScale })
-  const [scaleText, setScaleText] = useState<string | null>(null)
-  // Direct pin resizing synchronizes scale without replacing the other draft fields.
-  if (draftScale.source !== savedScale) { setDraftScale({ source: savedScale, value: savedScale }); setScaleText(null) }
-  const scale = draftScale.source === savedScale ? draftScale.value : savedScale
-  const scaleValue = assetScaleToValue(scale)
-  const setScale = (value: number) => {
+  // The unit is chosen when creating; an existing pin keeps its own (Edición converts it).
+  const [sizeUnit, setSizeUnit] = useState(element?.visual.unit ?? 'world')
+  const savedSize = element?.visual.size ?? PIN_SIZE_RANGE[sizeUnit].initial
+  const [draftSize, setDraftSize] = useState({ source: savedSize, value: savedSize })
+  // Direct pin resizing synchronizes the size without replacing the other draft fields.
+  if (draftSize.source !== savedSize) setDraftSize({ source: savedSize, value: savedSize })
+  const size = draftSize.source === savedSize ? draftSize.value : savedSize
+  const setSize = (value: number, nextUnit = sizeUnit) => {
     if (blockedRef.current || !Number.isFinite(value)) return
-    const next = clampAssetScale(value)
-    if (onSizeChange && !onSizeChange({ visual: { scale: next } })) return
-    if (!onSizeChange) changed.current.add('scale')
-    setDraftScale({ source: onSizeChange ? next : savedScale, value: next }); setScaleText(null)
-  }
-  const repeatStep = useRef<(action: RepeatAction) => void>(() => {})
-  const repeatTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const repeatPress = useRef<{ pointerId: number; x: number; y: number; target: HTMLButtonElement; repeated: boolean } | null>(null)
-  const ignoredClick = useRef<HTMLButtonElement | null>(null)
-  const stopRepeat = useCallback((ignoreClick = false) => {
-    clearTimeout(repeatTimer.current); repeatTimer.current = undefined
-    const press = repeatPress.current
-    repeatPress.current = null
-    if (!press) return
-    if (ignoreClick) ignoredClick.current = press.target
-    if (press.target.hasPointerCapture?.(press.pointerId)) press.target.releasePointerCapture(press.pointerId)
-  }, [])
-  useLayoutEffect(() => {
-    repeatStep.current = action => {
-      if (blockedRef.current) return
-      switch (action) {
-        case 'name-down': setNameSize(nameFontSize - 1); break
-        case 'name-up': setNameSize(nameFontSize + 1); break
-        case 'scale-down': setScale(assetScaleFromValue(scaleValue - 1)); break
-        case 'scale-up': setScale(assetScaleFromValue(scaleValue + 1)); break
-        case 'rotate-left': changed.current.add('rotation'); setRotation(value => (value + 350) % 360); break
-        case 'rotate-right': changed.current.add('rotation'); setRotation(value => (value + 10) % 360); break
-        case 'flip-x': changed.current.add('flipX'); setFlipX(value => !value); break
-        case 'flip-y': changed.current.add('flipY'); setFlipY(value => !value); break
-      }
-    }
-  })
-  useEffect(() => {
-    if (blocked) stopRepeat(true)
-  }, [blocked, stopRepeat])
-  useEffect(() => {
-    const otherPointer = (event: globalThis.PointerEvent) => {
-      if (repeatPress.current && event.pointerId !== repeatPress.current.pointerId) stopRepeat(true)
-    }
-    const release = (event: globalThis.PointerEvent) => {
-      const press = repeatPress.current
-      if (press?.pointerId === event.pointerId) stopRepeat(event.type === 'pointercancel' || press.repeated)
-    }
-    const blur = () => stopRepeat(true)
-    const visibility = () => { if (document.hidden) stopRepeat(true) }
-    window.addEventListener('pointerdown', otherPointer, true)
-    window.addEventListener('pointerup', release)
-    window.addEventListener('pointercancel', release)
-    window.addEventListener('blur', blur)
-    document.addEventListener('visibilitychange', visibility)
-    return () => {
-      stopRepeat()
-      window.removeEventListener('pointerdown', otherPointer, true)
-      window.removeEventListener('pointerup', release)
-      window.removeEventListener('pointercancel', release)
-      window.removeEventListener('blur', blur)
-      document.removeEventListener('visibilitychange', visibility)
-    }
-  }, [stopRepeat])
-  function repeatingButton(action: RepeatAction) {
-    return {
-      className: 'element-repeat-button',
-      onPointerDown(event: PointerEvent<HTMLButtonElement>) {
-        stopRepeat(true)
-        if (blockedRef.current || event.button !== 0 || event.isPrimary === false || event.currentTarget.disabled) return
-        ignoredClick.current = null
-        const press = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, target: event.currentTarget, repeated: false }
-        repeatPress.current = press
-        press.target.setPointerCapture?.(event.pointerId)
-        const tick = () => {
-          if (repeatPress.current !== press) return
-          if (blockedRef.current || press.target.disabled || !press.target.isConnected) { stopRepeat(true); return }
-          press.repeated = true
-          repeatStep.current(action)
-          repeatTimer.current = setTimeout(tick, 120)
-        }
-        repeatTimer.current = setTimeout(tick, 400)
-      },
-      onPointerMove(event: PointerEvent<HTMLButtonElement>) {
-        const press = repeatPress.current
-        if (press?.pointerId === event.pointerId && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 4) stopRepeat(true)
-      },
-      onPointerUp(event: PointerEvent<HTMLButtonElement>) {
-        const press = repeatPress.current
-        if (press?.pointerId === event.pointerId) stopRepeat(press.repeated)
-      },
-      onPointerCancel() { stopRepeat(true) },
-      onLostPointerCapture(event: PointerEvent<HTMLButtonElement>) {
-        const press = repeatPress.current
-        if (press?.pointerId === event.pointerId && press.target === event.currentTarget) stopRepeat(true)
-      },
-      onBlur(event: FocusEvent<HTMLButtonElement>) {
-        if (repeatPress.current?.target === event.currentTarget) stopRepeat(true)
-      },
-      onContextMenu(event: MouseEvent<HTMLButtonElement>) { event.preventDefault() },
-      onClick(event: MouseEvent<HTMLButtonElement>) {
-        const ignored = event.detail !== 0 && ignoredClick.current === event.currentTarget
-        ignoredClick.current = null
-        if (ignored) { event.preventDefault(); return }
-        repeatStep.current(action)
-      },
-    }
+    const next = clampPinSize(nextUnit, value)
+    if (onSizeChange && !onSizeChange({ visual: { size: next, unit: nextUnit } })) return
+    if (!onSizeChange) changed.current.add('size')
+    setDraftSize({ source: onSizeChange ? next : savedSize, value: next })
   }
   const transforms = { ...(rotation || element?.visual.rotation !== undefined ? { rotation } : {}),
-    ...(flipX || element?.visual.flipX !== undefined ? { flipX } : {}), ...(flipY || element?.visual.flipY !== undefined ? { flipY } : {}) }
-  const visual: ElementVisual = representation === 'asset' ? { type: 'asset', assetId, scale, ...transforms } : { type: 'emoji', value: emoji, scale, ...transforms }
-  const previewVisual = { ...visual, scale: 1 }
+    ...(flipX || element?.visual.flipX !== undefined ? { flipX } : {}) }
+  const visual: ElementVisual = representation === 'asset' ? { type: 'asset', assetId, size, unit: sizeUnit, ...transforms } : { type: 'emoji', value: emoji, size, unit: sizeUnit, ...transforms }
+  const previewVisual = pinShape(visual, 1)
   const box = getPinBox(previewVisual)
   const rotatedBox = getRotatedPinBox(previewVisual)
   const previewScene = useRef<HTMLDivElement>(null)
@@ -211,7 +107,21 @@ export function ElementEditor({ element, onSave, onSaveBatch, onSizeChange, batc
     setAnchorPreview(next)
   }
   const nameColor = draftNameColor ?? element?.nameColor
-  const nameTheme = PIN_NAME_COLORS[nameColor ?? 'dark']
+  const changeFields: PinFieldChange = patch => {
+    if (blockedRef.current) return
+    if (patch.name !== undefined) setName(patch.name)
+    if (patch.information !== undefined) setInformation(patch.information)
+    if (patch.nameFontSize !== undefined) setNameSize(patch.nameFontSize)
+    if (patch.unit) { setSizeUnit(patch.unit); setSize(patch.size ?? PIN_SIZE_RANGE[patch.unit].initial, patch.unit) }
+    else if (patch.size !== undefined) setSize(patch.size)
+    if (patch.nameColor) { changed.current.add('nameColor'); setDraftNameColor(patch.nameColor) }
+    if (patch.rotation !== undefined) {
+      // Like size and letter size, an existing pin shows the turn at once.
+      if (onSizeChange && !onSizeChange({ visual: { rotation: patch.rotation } })) return
+      changed.current.add('rotation'); setRotation(patch.rotation)
+    }
+    if (patch.flipX) { changed.current.add('flipX'); setFlipX(value => !value) }
+  }
   const nameOffset = element?.nameOffset
   // Keep the pin and coordinate tool inside a fixed rotation envelope.
   const diameter = Math.hypot(box.width, box.height)
@@ -225,8 +135,8 @@ export function ElementEditor({ element, onSave, onSaveBatch, onSizeChange, batc
       const fields = changed.current
       const visualPatch: ElementBatchPatch['visual'] = {
         ...(fields.has('icon') ? { icon: visual.type === 'asset' ? { type: 'asset', assetId: visual.assetId } as const : { type: 'emoji', value: visual.value } as const } : {}),
-        ...(fields.has('scale') ? { scale } : {}), ...(fields.has('rotation') ? { rotation } : {}),
-        ...(fields.has('flipX') ? { flipX } : {}), ...(fields.has('flipY') ? { flipY } : {}),
+        ...(fields.has('size') ? { size, unit: sizeUnit } : {}), ...(fields.has('rotation') ? { rotation } : {}),
+        ...(fields.has('flipX') ? { flipX } : {}),
       }
       const accepted = onSaveBatch({ ...(fields.has('nameFontSize') ? { nameFontSize } : {}),
         ...(fields.has('nameHidden') ? { nameHidden } : {}), ...(fields.has('nameColor') ? { nameColor } : {}),
@@ -238,98 +148,40 @@ export function ElementEditor({ element, onSave, onSaveBatch, onSizeChange, batc
   }}>
     <fieldset disabled={blocked}>
       {onSaveBatch && <p className="element-batch-summary">{batchCount} pines · Solo controles modificados</p>}
-      <div className="element-editor-top">
-        {!onSaveBatch && <Input id={nameId} placeholder="Nombre" aria-label="Nombre" autoFocus value={name} onChange={event => setName(pinListName(event.target.value))} />}
-        <span className="element-value-control" role="group" aria-label="Tamaño de letra del nombre">
-          <Input type="number" inputMode="decimal" aria-label="Tamaño de letra del nombre" min={8} max={72} step="any" required value={nameSizeText ?? nameFontSize} onChange={event => {
-            if (blockedRef.current) return
-            const value = event.target.valueAsNumber
-            if (Number.isFinite(value) && value >= 8 && value <= 72) setNameSize(value)
-            setNameSizeText(event.target.value)
-          }} onBlur={event => {
-            if (nameSizeText !== null && event.target.value !== '') setNameSize(event.target.valueAsNumber)
-            setNameSizeText(null)
+      <PinFields autoFocusName disabled={blocked} onChange={changeFields} values={{ ...(onSaveBatch ? {} : { name, information }),
+        nameFontSize, nameColor: nameColor ?? 'dark', size, unit: sizeUnit, rotation }}
+        unitChoice={creating}
+        nameActions={<Button aria-label={nameHidden ? 'Mostrar nombre' : 'Ocultar nombre'} title={nameHidden ? 'Mostrar nombre' : 'Ocultar nombre'} disabled={blocked} onClick={() => {
+          if (!blockedRef.current) { changed.current.add('nameHidden'); setNameHidden(value => !value) }
+        }}>{nameHidden ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}</Button>} />
+      {creating && <>
+        <div className="element-representation-row">
+          <div className="element-representation-control" role="group" aria-label="Tipo de pin">
+            <Button aria-pressed={representation === 'asset'} disabled={blocked} onClick={() => {
+              if (!blockedRef.current && representation !== 'asset') { changed.current.add('icon'); setRepresentation('asset') }
+            }}>PNG</Button>
+            <Button aria-pressed={representation === 'emoji'} disabled={blocked} onClick={() => {
+              if (!blockedRef.current && representation !== 'emoji') { changed.current.add('icon'); setRepresentation('emoji') }
+            }}>TXT</Button>
+          </div>
+          <Input className="element-emoji-control" aria-label="TXT" disabled={blocked || representation !== 'emoji'} value={emoji}
+            onCompositionStart={() => { composingText.current = true }}
+            onCompositionEnd={event => {
+              composingText.current = false
+              if (!blockedRef.current && representation === 'emoji') setEmoji(limitPinText(event.currentTarget.value))
+            }} onChange={event => {
+            if (!blockedRef.current && representation === 'emoji') {
+              changed.current.add('icon')
+              const value = event.currentTarget.value
+              setEmoji(composingText.current ? value : limitPinText(value))
+            }
           }} />
-          <span className="element-icon-group">
-            <Button aria-label="Reducir tamaño de letra" disabled={blocked || nameFontSize <= 8} {...repeatingButton('name-down')}><AArrowDown aria-hidden="true" /></Button>
-            <Button aria-label="Aumentar tamaño de letra" disabled={blocked || nameFontSize >= 72} {...repeatingButton('name-up')}><AArrowUp aria-hidden="true" /></Button>
-          </span>
-        </span>
-        <div className="element-name-controls">
-          <div className="element-icon-group" role="group" aria-label="Aspecto del nombre">
-            <Button aria-label={nameHidden ? 'Mostrar nombre' : 'Ocultar nombre'} aria-pressed={nameHidden} disabled={blocked} onClick={() => {
-              if (!blockedRef.current) { changed.current.add('nameHidden'); setNameHidden(value => !value) }
-            }}>{nameHidden ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}</Button>
-            <Button aria-label="Cambiar contraste" disabled={blocked} onClick={() => {
-              if (blockedRef.current) return
-              changed.current.add('nameColor')
-              setDraftNameColor(current => {
-                const colors = Object.keys(PIN_NAME_COLORS) as PinNameColor[]
-                return colors[(colors.indexOf(current ?? element?.nameColor ?? 'dark') + 1) % colors.length]!
-              })
-            }}><SwatchBook aria-hidden="true" /></Button>
-          </div>
-          <span className="element-name-sample" role="img" aria-label={`Contraste: ${nameTheme.label}`} style={{ backgroundColor: nameTheme.backgroundColor, color: nameTheme.color }}>A</span>
         </div>
-      </div>
-      <div className="element-representation-row">
-        <div className="element-representation-control" role="group" aria-label="Tipo de pin">
-          <Button aria-pressed={representation === 'asset'} disabled={blocked} onClick={() => {
-            if (!blockedRef.current && representation !== 'asset') { changed.current.add('icon'); setRepresentation('asset') }
-          }}>PNG</Button>
-          <Button aria-pressed={representation === 'emoji'} disabled={blocked} onClick={() => {
-            if (!blockedRef.current && representation !== 'emoji') { changed.current.add('icon'); setRepresentation('emoji') }
-          }}>TXT</Button>
-        </div>
-        <Input className="element-emoji-control" aria-label="TXT" disabled={blocked || representation !== 'emoji'} value={emoji}
-          onCompositionStart={() => { composingText.current = true }}
-          onCompositionEnd={event => {
-            composingText.current = false
-            if (!blockedRef.current && representation === 'emoji') setEmoji(limitPinText(event.currentTarget.value))
-          }} onChange={event => {
-          if (!blockedRef.current && representation === 'emoji') {
-            changed.current.add('icon')
-            const value = event.currentTarget.value
-            setEmoji(composingText.current ? value : limitPinText(value))
-          }
-        }} />
-      </div>
-      <label className="element-pin-choice">PIN<Select aria-label="PIN" value={assetId} disabled={blocked || representation !== 'asset'}
-        onValueChange={value => { if (!blockedRef.current && representation === 'asset') { changed.current.add('icon'); setAssetId(value as AssetId) } }}
-        options={[...(!catalog.includes(assetId) ? [{ value: assetId, label: ICON_CATALOG[assetId].name + ' (actual)' }] : []), ...catalog.map(id => ({ value: id, label: ICON_CATALOG[id].name }))]} />
-      </label>
-      <div className="element-scale-control">
-        <div className="element-adjustment-row">
-          <span>Escala</span>
-          <div className="element-value-control" role="group" aria-label="Escala del icono">
-            <Input type="number" inputMode="decimal" aria-label="Escala del icono" min={ASSET_SCALE_RANGE.min} max={ASSET_SCALE_RANGE.max} step="any" required value={scaleText ?? scaleValue} onChange={event => {
-              if (blockedRef.current) return
-              const value = event.target.valueAsNumber
-              if (Number.isFinite(value) && value >= ASSET_SCALE_RANGE.min && value <= ASSET_SCALE_RANGE.max) setScale(assetScaleFromValue(value))
-              setScaleText(event.target.value)
-            }} onBlur={event => {
-              if (scaleText !== null && event.target.value !== '') setScale(assetScaleFromValue(event.target.valueAsNumber))
-              setScaleText(null)
-            }} />
-            <span className="element-icon-group">
-              <Button aria-label="Reducir escala" disabled={blocked || scaleValue <= ASSET_SCALE_RANGE.min} {...repeatingButton('scale-down')}><AArrowDown aria-hidden="true" /></Button>
-              <Button aria-label="Aumentar escala" disabled={blocked || scaleValue >= ASSET_SCALE_RANGE.max} {...repeatingButton('scale-up')}><AArrowUp aria-hidden="true" /></Button>
-            </span>
-          </div>
-        </div>
-        <div className="element-adjustment-row">
-          <span>Giro</span>
-          <div className="element-transform-controls element-icon-group">
-            <Button aria-label="Girar 10° a la izquierda" {...repeatingButton('rotate-left')}><RotateCcw aria-hidden="true" /></Button>
-            <Button aria-label="Girar 10° a la derecha" {...repeatingButton('rotate-right')}><RotateCw aria-hidden="true" /></Button>
-          </div>
-          <div className="element-transform-controls element-icon-group">
-            <Button aria-label="Invertir horizontalmente" aria-pressed={flipX} {...repeatingButton('flip-x')}><TrianglesCenterlineDashedVertical aria-hidden="true" /></Button>
-            <Button aria-label="Invertir verticalmente" aria-pressed={flipY} {...repeatingButton('flip-y')}><TrianglesCenterlineDashedHorizontal aria-hidden="true" /></Button>
-          </div>
-        </div>
-      </div>
-      {!onSaveBatch && <Textarea ref={informationRef} rows={1} aria-label="Información" placeholder="Información" value={information} onChange={event => setInformation(event.target.value)} />}
+        <label className="element-pin-choice">PIN<Select aria-label="PIN" value={assetId} disabled={blocked || representation !== 'asset'}
+          onValueChange={value => { if (!blockedRef.current && representation === 'asset') { changed.current.add('icon'); setAssetId(value as AssetId) } }}
+          options={[...(!catalog.includes(assetId) ? [{ value: assetId, label: ICON_CATALOG[assetId].name + ' (actual)' }] : []), ...catalog.map(id => ({ value: id, label: ICON_CATALOG[id].name }))]} />
+        </label>
+      </>}
       <div className="element-preview-frame" style={{ '--element-preview-diameter': `${diameter}px` } as CSSProperties}>
         <div className="element-preview" role="img" aria-label="Previsualización del elemento">
           <div ref={previewScene} className="element-preview-scene">

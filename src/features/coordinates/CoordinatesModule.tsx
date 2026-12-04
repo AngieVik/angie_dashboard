@@ -1,7 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { InputGroup } from '@/components/ui/input-group'
 
 import { toast } from '@/components/ui/sonner'
 import { ClipboardPaste, Copy, Trash } from 'lucide-react'
@@ -11,14 +10,29 @@ import { useValidationNotice } from '@/hooks/useValidationNotice'
 import { useViewportInteraction } from '../../layout/ViewportContext'
 import { copyText } from '../../platform/clipboard'
 import { COORDINATE_INPUT_LENGTH_ERROR, MAX_COORDINATE_INPUT_LENGTH, parseCoordinate } from './parseCoordinate'
-import { convertCoordinate, loadEd50Grids, toGeographic } from './convertCoordinate'
+import { convertCoordinate, loadEd50Grids, toEd50Utm, toGeographic, toMgrs } from './convertCoordinate'
 import { createGoogleMapsLink } from './googleMapsLink'
 import { createOsmAndLink } from './osmandLink'
 import { createPlusCode } from './plusCode'
 import type { GeographicCoordinate } from './coordinateTypes'
 import styles from './coordinates.module.css'
+import toolbarStyles from '@/layout/moduleToolbar.module.css'
 import { useSettings } from '../settings/useSettings'
-import { mtnText, systemText, useMtnSheets } from './coordinateReference'
+import { COORDINATE_ROW_INFO } from '../settings/coordinatePreferences'
+import type { CoordinateRow } from '../settings/coordinatePreferences'
+import { lookupMunicipality } from './municipality'
+import { convergenceText, declinationMonth, declinationText, lookupElevation, mtnFields, useMtnSheets, useRemoteValue, utmZone, type MtnField } from './coordinateReference'
+import { formatElevation } from '@/platform/formatting'
+
+// Licence credit after a value, only the text its licence asks for: IGN «<product> CC-BY 4.0 ign.es», producer linked (same window, like the map credits).
+// A credit without licence text (public-domain WMM2025) links its own name, followed by the month it applies to.
+// Credit links open in a new tab, so the app stays open.
+const IGN_SITE = { href: 'https://www.ign.es/', label: 'ign.es' }
+const stop = (event: { stopPropagation: () => void }) => event.stopPropagation()
+function Credit({ text, link = IGN_SITE, after }: { text?: string; link?: { href: string; label: string }; after?: string }) {
+  return <>{text && text + ' '}<a href={link.href} target="_blank" rel="noopener noreferrer" onClick={stop} onKeyDown={stop}>{link.label}</a>{after && ' ' + after}</>
+}
+const WMM_LINK = { href: 'https://www.ncei.noaa.gov/products/world-magnetic-model', label: 'WMM2025' }
 
 export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputChange, radar }: { generation?: number; selectedCoordinate?: GeographicCoordinate; onInputChange?: (input: string, point: GeographicCoordinate | null) => void; radar: RadarControl }) {
   const id = useId(), revision = useRef(0)
@@ -45,7 +59,9 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
   // UTM ED50 row: typed there, converted into the main field. It shows its text only while the main field still holds what it produced.
   const { settings } = useSettings()
   const [ed50, setEd50] = useState({ text: '', base: '' })
-  useEffect(() => { void loadEd50Grids() }, [])
+  // Re-render once the grids load, so the ED50 of the current point uses them instead of the approximate shift.
+  const [, setEd50Ready] = useState(false)
+  useEffect(() => { void loadEd50Grids().then(setEd50Ready) }, [])
   const ed50Text = ed50.base === input ? ed50.text : ''
   function enterEd50(text: string) {
     if (blockedRef.current) return
@@ -172,56 +188,85 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
     else toast.error('No se pudo copiar.', { notice: 'copyError', id: noticeId })
   }
   const sheets = useMtnSheets(result?.coordinate ?? null)
-  const mtn = sheets && mtnText(sheets)
-  const rows: { format: string; value: string | null; preview?: string; url?: string; title?: string }[] = (['DD', 'DMS', 'DMM', 'UTM'] as const).map(format => {
+  const mtn = mtnFields(sheets)
+  const point = result?.coordinate ?? null
+  // Network rows only ask while they are shown.
+  const visible = (row: string) => settings.coordinates.rows.some(item => item.id === row && item.visible)
+  const municipality = useRemoteValue(visible('Municipio') ? point : null, lookupMunicipality)
+  const elevation = useRemoteValue(visible('Altitud') ? point : null, lookupElevation)
+  const status = (lookup: { loading: boolean; failed: boolean }) => !point ? undefined : lookup.loading ? 'Consultando…' : lookup.failed ? 'Consulta no disponible' : 'Sin datos'
+  const sheet = (series: 'mtn50' | 'mtn25', field: MtnField | null) => field && { value: `${field.number} · ${field.name}`, title: field.title,
+    credit: `${series.toUpperCase()} CC-BY 4.0` }
+  const zone = utmZone(point)
+  const ed50Point = point ? toEd50Utm(point) : null
+  // credit: licence and attribution after the value, ending in the producer's link (the row still copies only its value).
+  const rows: { format: CoordinateRow; value: string | null; preview?: string; url?: string; title?: string; status?: string; credit?: string; creditLink?: { href: string; label: string }; creditAfter?: string }[] = (['DD', 'DMS', 'DMM', 'UTM'] as const).map(format => {
     const conversion = result?.conversions.find(item => item.format === format)
     return { format, value: conversion?.ok ? conversion.text : null }
   })
-  rows.splice(rows.findIndex(row => row.format === 'UTM') + 1, 0, { format: 'UTM ED50', value: null })
+  rows.splice(rows.findIndex(row => row.format === 'UTM') + 1, 0, { format: 'UTM ED50', value: null }, { format: 'MGRS', value: point && toMgrs(point) })
   rows.push({ format: 'Plus Code', value: result?.plusCode ?? null, url: result ? `https://plus.codes/${result.plusCode}` : undefined },
     { format: 'Maps', value: result?.link ?? null, url: result?.link, preview: 'www.google.com/maps/...' },
     { format: 'OsmAnd', value: result?.osmandLink ?? null, url: result?.osmandLink, preview: 'osmand.net/map/...' },
-    { format: 'Sistema', value: result ? systemText(result.coordinate) : null, title: 'Sistema geodésico, huso UTM y declinación magnética (WMM2025)' },
-    { format: 'MTN', value: mtn?.text ?? null, title: mtn?.names || undefined })
+    { format: 'Huso UTM', value: zone.zone },
+    { format: 'Sistema geodésico', value: zone.system },
+    { format: 'EPSG', value: zone.epsg },
+    { format: 'Declinación', value: declinationText(point), creditLink: WMM_LINK, creditAfter: declinationMonth() },
+    { format: 'Convergencia', value: convergenceText(point) },
+    { format: 'MTN50', value: null, ...sheet('mtn50', mtn.mtn50) },
+    { format: 'MTN25', value: null, ...sheet('mtn25', mtn.mtn25) },
+    { format: 'Municipio', value: municipality.value?.text ?? null, status: status(municipality), credit: municipality.value?.credit },
+    { format: 'Altitud', value: elevation.value !== null ? formatElevation(Math.round(elevation.value), settings.formats.units) : null, status: status(elevation),
+      credit: 'MDT05 CC-BY 4.0' })
   // Order and visibility chosen in Configuración › Coordenadas.
   const shown = settings.coordinates.rows.filter(row => row.visible).flatMap(({ id }) => rows.filter(row => row.format === id))
   return <div data-slot="coordinates-module" className={`${styles.base} coordinates-module`}>
-    <form onSubmit={event => { event.preventDefault(); convert() }}>
-      <InputGroup>
-        <Input id={id + '-input'} aria-label="Coordenadas" className="technical-data" value={input} disabled={blocked}
-          inputBudget={{ limit: MAX_COORDINATE_INPUT_LENGTH, path: 'Coordenadas', onReject: setError }}
-          aria-invalid={Boolean(error)} spellCheck={false} autoComplete="off"
-          onChange={event => {
-            if (blockedRef.current) return
-            revision.current++
-            setInput(event.target.value)
-          }} />
-        <RadarButton active={automatic} onToggle={toggleAutomatic} disabled={blocked} />
-        <Button appearance="integrated" aria-label="Copiar coordenadas" title="Copiar" disabled={blocked || !input} onClick={() => { void copyRow(input) }}><Copy aria-hidden="true" /></Button>
-        <Button appearance="integrated" aria-label="Pegar coordenadas" disabled={blocked} onClick={() => { void paste() }}><ClipboardPaste aria-hidden="true" /></Button>
-        <Button appearance="integrated" aria-label="Borrar coordenadas" disabled={blocked} onClick={clear}><Trash aria-hidden="true" /></Button>
-      </InputGroup>
-
+    <form className={toolbarStyles.base} aria-label="Coordenadas" onSubmit={event => { event.preventDefault(); convert() }}>
+      <Input id={id + '-input'} aria-label="Coordenadas" className="technical-data coordinates-input" value={input} disabled={blocked}
+        inputBudget={{ limit: MAX_COORDINATE_INPUT_LENGTH, path: 'Coordenadas', onReject: setError }}
+        aria-invalid={Boolean(error)} spellCheck={false} autoComplete="off"
+        onChange={event => {
+          if (blockedRef.current) return
+          revision.current++
+          setInput(event.target.value)
+        }} />
+      <RadarButton appearance="default" active={automatic} onToggle={toggleAutomatic} disabled={blocked} />
+      <Button aria-label="Copiar coordenadas" title="Copiar" disabled={blocked || !input} onClick={() => { void copyRow(input) }}><Copy aria-hidden="true" /></Button>
+      <Button aria-label="Pegar coordenadas" disabled={blocked} onClick={() => { void paste() }}><ClipboardPaste aria-hidden="true" /></Button>
+      <Button aria-label="Borrar coordenadas" disabled={blocked} onClick={clear}><Trash aria-hidden="true" /></Button>
     </form>
     <dl className="coordinates-results">
       {shown.map(row => {
         if (row.format === 'UTM ED50') return <div key={row.format}>
-          <dt><label htmlFor={id + '-ed50'}>{row.format}</label></dt>
+          <dt title={COORDINATE_ROW_INFO[row.format].help}><label htmlFor={id + '-ed50'}>{COORDINATE_ROW_INFO[row.format].label}</label></dt>
           <dd className="technical-data">
-            <input id={id + '-ed50'} className="coordinates-ed50" value={ed50Text} placeholder="—" disabled={blocked}
+            {/* Empty field: the current point in ED50 shows as its placeholder (grey); typing converts the other way. */}
+            <input id={id + '-ed50'} className="coordinates-ed50" value={ed50Text} placeholder={ed50Point ?? '—'} disabled={blocked}
+              style={ed50Text || ed50Point ? { flex: 'none', width: (ed50Text || ed50Point)!.length + 1 + 'ch' } : undefined}
               maxLength={MAX_COORDINATE_INPUT_LENGTH} spellCheck={false} autoComplete="off" onChange={event => enterEd50(event.target.value)} />
+            {/* The conversion uses the IGN NTv2 grids: credited while it shows a value. */}
+            {(ed50Text || ed50Point) && <span className="coordinates-credit"><Credit text="PENR2009/BALR2009 CC-BY 4.0" /></span>}
           </dd>
         </div>
         const available = row.value !== null
-        return <div key={row.format} role={available ? 'button' : undefined}
-          tabIndex={available && !blocked ? 0 : undefined} aria-label={available ? 'Copiar ' + row.format : undefined}
-          aria-disabled={available ? blocked : undefined} onClick={() => { void copyRow(row.value, row.url) }}
-          onKeyDown={event => {
-            if (available && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); void copyRow(row.value, row.url) }
-          }}>
-          <dt>{row.format}</dt>
-          <dd className="technical-data" aria-label={'Resultado ' + row.format} title={row.title}>
-            <span className="coordinates-value">{row.value !== null ? row.preview ?? row.value : '—'}</span>
+        // Only the value copies: the name and the licence credit do not.
+        return <div key={row.format}>
+          {/* Help on the name. The value shows its full text only when it is cut («…») or abbreviated (Maps, OsmAnd);
+              MTN rows list the other overlapping sheets. */}
+          <dt title={COORDINATE_ROW_INFO[row.format].help}>{COORDINATE_ROW_INFO[row.format].label}</dt>
+          <dd className="technical-data" aria-label={'Resultado ' + COORDINATE_ROW_INFO[row.format].label} title={row.value !== null ? row.title : undefined}>
+            <span className="coordinates-value" role={available ? 'button' : undefined}
+              tabIndex={available && !blocked ? 0 : undefined} aria-label={available ? 'Copiar ' + COORDINATE_ROW_INFO[row.format].label : undefined}
+              aria-disabled={available ? blocked : undefined}
+              onPointerEnter={event => {
+                const node = event.currentTarget
+                const cut = row.value !== null && (row.preview !== undefined || node.scrollWidth > node.clientWidth)
+                if (cut) node.title = row.value!; else node.removeAttribute('title')
+              }} onClick={() => { if (available) void copyRow(row.value, row.url) }}
+              onKeyDown={event => {
+                if (available && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); void copyRow(row.value, row.url) }
+              }}>{row.value !== null ? row.preview ?? row.value : row.status ?? '—'}</span>
+            {row.value !== null && (row.credit || row.creditLink) && <span className="coordinates-credit"><Credit text={row.credit} link={row.creditLink} after={row.creditAfter} /></span>}
           </dd>
         </div>
       })}

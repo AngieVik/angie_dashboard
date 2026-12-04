@@ -5,7 +5,7 @@
   .sections { display: flex; flex-direction: column; }
   .sections button { justify-content: flex-start; height: auto; min-height: var(--control-height); text-align: left; white-space: normal; }
   .sections button [data-slot="button-label"] { height: auto; overflow-wrap: anywhere; }
-  .sections button[aria-current="page"] { border-color: var(--color-selection-border); background: var(--color-selected); color: var(--color-text); }
+  .sections button[aria-current="page"] { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); font-weight: var(--font-weight-selected); }
   .content { display: flex; flex-direction: column; gap: var(--section-gap); min-height: 0; min-width: 0; }
   .title { flex: none; margin: 0; font-size: var(--font-size-title); }
   .general { display: flex; flex-direction: column; align-items: flex-start; gap: var(--section-gap); }

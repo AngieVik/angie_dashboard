@@ -25,6 +25,10 @@ export interface ShapeSurfaceProps {
   flipSelection?: (axis: FlipAxis, center: Position) => void
   /** Ids being moved, turned or edited: the module shows their old version faded. */
   onGhost?: (ids: string[]) => void
+  /** Outline on screen of each pin shown on the surface: the selection rectangle takes them and the group mark includes the selected ones. */
+  pins?: (projection: Projection) => { id: string; at: Position; points: Position[] }[]
+  /** While the group moves or turns, where each selected pin goes in the world (null when it ends). */
+  previewPins?: (moving: Map<string, Position> | null) => void
   change: (patch: DrawingObjects) => boolean
   /** Receives the clicked point in the world and on screen. */
   pick?: (point: Position, screen: Position) => void
@@ -72,7 +76,7 @@ function LabelText({ label: l, at, selected, ghost = false, ...props }: { label:
       filter={l.background ? `url(#${filter})` : undefined} style={{ fill: l.color, fontSize: l.size && l.size + 'px' }}>{l.text}</text></>
 }
 
-export function ShapeSurface({ mode: tool, suspended = false, color, width, fixed, objects, projection, native, selected, select, selection, selectMany, ink = [], moveSelection, rotateSelection, flipSelection, onGhost, change, pick, onLabel, anchorAt, ownerVisible, warn }: ShapeSurfaceProps) {
+export function ShapeSurface({ mode: tool, suspended = false, color, width, fixed, objects, projection, native, selected, select, selection, selectMany, ink = [], moveSelection, rotateSelection, flipSelection, onGhost, pins, previewPins, change, pick, onLabel, anchorAt, ownerVisible, warn }: ShapeSurfaceProps) {
   const root = useRef<SVGSVGElement>(null)
   const [vertices, setVertices] = useState<Position[]>([])
   const [touchInput, setTouchInput] = useState(false)
@@ -102,8 +106,9 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
   const groupDrag = useRef<{ id: number; start: Position } | null>(null)
   const [groupShift, setGroupShift] = useState<Position | null>(null)
   const [turning, setTurning] = useState<Turn | null>(null)
-  const latest = useRef({ objects, ink, projection, selection, select, selectMany, change, anchorAt })
-  useLayoutEffect(() => { latest.current = { objects, ink, projection, selection, select, selectMany, change, anchorAt } })
+  const pinOutlines = pins?.(projection) ?? []
+  const latest = useRef({ objects, ink, projection, selection, select, selectMany, change, anchorAt, pinOutlines })
+  useLayoutEffect(() => { latest.current = { objects, ink, projection, selection, select, selectMany, change, anchorAt, pinOutlines } })
   const [labelDrag, setLabelDrag] = useState<{ label: DrawingLabel; at: Position; ring: Position | null } | null>(null)
   // With the selection tool, dragging on empty space draws a box that selects what its edge
   // or inside touches by the line; Ctrl adds to the selection. A click on empty space deselects.
@@ -127,10 +132,13 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     }
     function up(e: globalThis.PointerEvent) {
       if (!box || e.pointerId !== box.id) return
-      const current = box, { objects, ink, projection, selection, select, selectMany } = latest.current
+      const current = box, { objects, ink, projection, selection, select, selectMany, pinOutlines } = latest.current
       stop()
       if (current.moved) {
-        const ids = rectangleHits(eraserBox(current.start, point(e)), ink, objects, projection)
+        // Pins enter when their box touches the rectangle.
+        const area = eraserBox(current.start, point(e))
+        const ids = [...rectangleHits(area, ink, objects, projection), ...pinOutlines.filter(({ points }) => points.some(p => p.x >= area.left) && points.some(p => p.x <= area.right)
+          && points.some(p => p.y >= area.top) && points.some(p => p.y <= area.bottom)).map(pin => pin.id)]
         selectMany(current.additive ? [...selection, ...ids] : ids)
         // The map would take the closing click as a click on empty space.
         window.addEventListener('click', swallow, true)
@@ -459,6 +467,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
       .map(s => ({ id: s.id, points: handles(s, projection), width: s.width, closed: s.kind !== 'line', ellipse: Boolean(s.radii), extent: extent(s) })),
     ...ink.filter(path => selection.includes(path.id))
       .map(path => ({ id: path.id, points: screenPoints(path, projection), width: path.width, closed: false, ellipse: false, extent: undefined })),
+    ...pinOutlines.filter(pin => selection.includes(pin.id)).map(pin => ({ id: pin.id, points: pin.points, width: 0, closed: true, ellipse: false, extent: undefined })),
   ] : []
   // While the group moves, its mark and the outline of each object follow the pointer.
   const shift = (p: Position) => groupShift ? offset(p, groupShift.x, groupShift.y) : p
@@ -468,6 +477,15 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
   const ghostIds = preview && shapes.some(s => s.id === preview.id) ? [preview.id] : groupShift ? group.map(item => item.id) : turnIds
   const ghost = new Set(ghostIds), ghostKey = ghostIds.join()
   useEffect(() => { onGhost?.(ghostKey ? ghostKey.split(',') : []) }, [ghostKey, onGhost])
+  // Selected pins follow the group while it moves or turns; they are saved when it is dropped.
+  const groupPins = group.some(item => pinOutlines.some(pin => pin.id === item.id))
+  const pinShift = groupPins ? groupShift : null, pinTurn = groupPins ? turning : null
+  useEffect(() => {
+    if (!previewPins) return
+    const move = pinShift ? (p: Position) => offset(p, pinShift.x, pinShift.y) : pinTurn ? (p: Position) => turn(p, pinTurn.center, pinTurn.angle) : null
+    const { pinOutlines, selection, projection } = latest.current
+    previewPins(move && new Map(pinOutlines.filter(pin => selection.includes(pin.id)).map(pin => [pin.id, projection.world(move(pin.at))])))
+  }, [pinShift, pinTurn, previewPins])
   function previews(shape: (s: DrawingShape) => DrawingShape, path: (p: InkPath) => InkPath) {
     return <>{shapes.filter(s => ghost.has(s.id)).map(s => graphic(shape(s), true))}
       {ink.filter(p => ghost.has(p.id)).map(p => <InkPreview key={'draft-' + p.id} path={path(p)} projection={projection} />)}</>

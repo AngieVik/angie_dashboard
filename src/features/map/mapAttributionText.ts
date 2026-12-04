@@ -1,25 +1,27 @@
-// Short attribution credits, shared by maps, overlays and search. Links open in the same window.
-const link = (href: string, text: string) => `<a href="${href}" target="_self">${text}</a>`
+// Short attribution credits, shared by maps, overlays and search. Links open in a new tab, so the app stays open.
+const link = (href: string, text: string) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`
 
 /** Separator between credits; a source with several credits joins them with it. */
 export const CREDIT_SEPARATOR = ' · '
-export const OSM_CREDIT = '&copy; ' + link('https://wiki.openstreetmap.org/wiki/Contributors', 'OpenStreetMap contributors')
-export const IGN_CREDIT = 'CC BY 4.0 ' + link('https://www.ign.es/', 'IGN')
-export const IDEE_CREDIT = 'CC BY 4.0 ' + link('https://www.idee.es/', 'IDEE')
-export const SCNE_CREDIT = 'CC BY 4.0 ' + link('https://www.scne.es/', 'SCNE')
-export const PNOA_CREDIT = 'PNOA CC BY 4.0 ' + link('https://www.scne.es/', 'scne.es')
-export const IGN_BASE_ORTO_CREDIT = 'IGNBaseOrto CC BY 4.0 ' + link('https://www.ign.es/', 'IGN')
-export const OPENTOPOMAP_CREDIT = '&copy; ' + link('https://opentopomap.org/', 'OpenTopoMap')
+// Texts required by each licence, nothing more (checked 02-12-2026):
+// OpenStreetMap: «OpenStreetMap» linked to its copyright page (OSMF attribution guidelines); it also covers search and Overpass data.
+// IGN/SCNE: «[product] CC-BY 4.0 <producer>», producer linked (IGN licence conditions); no edition date in these live services.
+// OpenTopoMap: name opentopomap.org and its CC-BY-SA licence. MITECO: cite the source.
+export const OSM_CREDIT = link('https://www.openstreetmap.org/copyright', 'OpenStreetMap')
+export const IGN_CREDIT = 'CC-BY 4.0 ' + link('https://www.ign.es/', 'ign.es')
+export const SCNE_CREDIT = 'CC-BY 4.0 ' + link('https://www.scne.es/', 'scne.es')
+export const PNOA_CREDIT = 'PNOA CC-BY 4.0 ' + link('https://www.scne.es/', 'scne.es')
+export const IGN_BASE_ORTO_CREDIT = 'IGNBaseOrto CC-BY 4.0 ' + link('https://www.ign.es/', 'ign.es')
+export const OPENTOPOMAP_CREDIT = link('https://opentopomap.org/', 'opentopomap.org') + ' CC-BY-SA'
 export const MITECO_CREDIT = link('https://www.miteco.gob.es/', 'MITECO')
+// Courtesy credits (their sites state no terms; the OpenStreetMap credit is the required one).
 export const TRAILS_CREDIT = link('https://waymarkedtrails.org/', 'Waymarked Trails')
 export const OPENAEDMAP_CREDIT = link('https://openaedmap.org/', 'OpenAEDMap')
-export const OVERPASS_CREDIT = 'Overpass'
-export const NOMINATIM_CREDIT = 'Búsqueda ' + link('https://nominatim.org/', 'Nominatim')
 
 export const credits = (...items: string[]) => items.join(CREDIT_SEPARATOR)
 
-// The most important first: OpenStreetMap, the Spanish national producers, OpenTopoMap, the rest, and search last.
-const RANKS: [RegExp, number][] = [[/OpenStreetMap/, 0], [/\b(IGN|IDEE|SCNE|scne\.es|PNOA)\b/, 1], [/OpenTopoMap/, 2], [/Nominatim/, 9]]
+// The most important first: OpenStreetMap, the Spanish national producers, OpenTopoMap and the rest.
+const RANKS: [RegExp, number][] = [[/OpenStreetMap/, 0], [/\b(ign\.es|scne\.es)/, 1], [/opentopomap\.org/, 2]]
 const rank = (credit: string) => RANKS.find(([pattern]) => pattern.test(credit))?.[1] ?? 5
 
 /** One line from the active sources: every credit once, the most important first. */

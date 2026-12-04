@@ -22,5 +22,5 @@
 }
 
 /* Keep Sheet scrollbars visible over the module frame's unlayered scrollbar reset. */
-:global(.app-shell) .body[data-slot="sheet-body"] { scrollbar-width: thin; scrollbar-color: var(--color-field-border) var(--color-module); scrollbar-gutter: stable; }
-:global(.app-shell) .body[data-slot="sheet-body"]::-webkit-scrollbar { display: block; width: 8px; height: 8px; }
+:global(.app-shell) .body[data-slot="sheet-body"] { scrollbar-width: var(--module-scrollbar-width); scrollbar-color: var(--module-scrollbar-color); scrollbar-gutter: stable; }
+:global(.app-shell) .body[data-slot="sheet-body"]::-webkit-scrollbar { display: block; width: var(--scrollbar-size); height: var(--scrollbar-size); }

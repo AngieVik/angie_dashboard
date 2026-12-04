@@ -102,9 +102,7 @@ export function QuickNote({ note, selected, enabled, surface, onSelect, onMove, 
     <div className="quick-note-header" aria-label="Mover nota rápida" onPointerDown={event => start(event, 'move')} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancel} onLostPointerCapture={cancel} />
     <Button appearance="integrated" className="quick-note-delete" disabled={!enabled || blocked} aria-label="Eliminar nota" onPointerDown={event => { event.stopPropagation(); event.preventDefault() }}
       onClick={() => { if (onDelete()) { deleted.current = true; active.current = null; onDraftChange(null) } }}><X aria-hidden="true" /></Button>
-    <div className="quick-note-body" onPointerDown={event => event.stopPropagation()} onWheelCapture={event => {
-      if (!event.ctrlKey && textarea.current && textarea.current.scrollHeight > textarea.current.clientHeight) event.stopPropagation()
-    }}><Textarea ref={textarea} rows={1} className="quick-note-text" aria-label="Texto de nota rápida" value={text} readOnly={readOnly}
+    <div className="quick-note-body" onPointerDown={event => event.stopPropagation()}><Textarea ref={textarea} rows={1} className="quick-note-text" aria-label="Texto de nota rápida" value={text} readOnly={readOnly}
       onPointerDown={event => event.stopPropagation()} onFocus={begin} onChange={event => change(event.target.value)} onBlur={() => commit()}
       onKeyDown={key} onCompositionStart={() => { composing.current = true }} onCompositionEnd={() => { composing.current = false }} /></div>
     {selected && enabled && <button type="button" className="quick-note-resize" aria-label="Redimensionar nota rápida" disabled={blocked}

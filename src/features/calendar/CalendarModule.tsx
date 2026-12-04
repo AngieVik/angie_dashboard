@@ -20,6 +20,7 @@ import styles from './calendar.module.css'
 import { MoonPhase } from '../astronomy/MoonPhase'
 import { useSettings } from '../settings/useSettings'
 import { formatClockTime, formatDateKey } from '@/platform/formatting'
+import { tokenColor } from '@/styles/tokenColors'
 
 const EventsContext = createContext<readonly CalendarEvent[]>([])
 const dayLabel = (date: Date) => format(date, 'EEEE d MMMM', { locale: es })
@@ -47,7 +48,7 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
   const selected = useMemo(() => parseISO(selectedDate), [selectedDate])
   const [month, setMonth] = useState(() => parseISO(store.getSnapshot().selectedDate))
   const [view, setView] = useState<'month' | 'week'>('month')
-  const [showEvents, setShowEvents] = useState(true)
+  const [showEvents, setShowEvents] = useState(false)
   const [editing, setEditing] = useState<{ original: CalendarEvent | null; input: CalendarEventInput } | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
   const [, notice] = useValidationNotice()
@@ -101,7 +102,7 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
   }
   function edit(event?: CalendarEvent) {
     setDeleting(null)
-    setEditing({ original: event ?? null, input: event ? { ...event } : { title: '', startDate: selectedKey, endDate: selectedKey, time: null, color: '#d63a3a' } })
+    setEditing({ original: event ?? null, input: event ? { ...event } : { title: '', startDate: selectedKey, endDate: selectedKey, time: null, color: tokenColor('--color-default-event') } })
   }
   function change(patch: Partial<CalendarEventInput>) { setEditing(current => current ? { ...current, input: { ...current.input, ...patch } } : null) }
   async function save() {

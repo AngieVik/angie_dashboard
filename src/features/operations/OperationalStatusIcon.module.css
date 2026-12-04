@@ -11,7 +11,7 @@
 
   .circle {
     box-sizing: border-box;
-    border: calc(1px * var(--module-zoom, 1)) solid #000;
+    border: calc(1px * var(--module-zoom, 1)) solid var(--color-status-outline);
     border-radius: 50%;
   }
 

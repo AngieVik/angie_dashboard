@@ -66,7 +66,7 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
       {tools.slice(2, 6).map(tool)}
       <DrawingControls {...props} />
     </div>
-    <div className={styles.toolGroup} role="group" aria-label="Paneles">
+    <div className={`${styles.toolGroup} ${styles.panelGroup}`} role="group" aria-label="Paneles">
       {panels.filter(panel => props.module === 'plan' || !('map' in panel)).map(({ id, name, icon }) => {
         // In the plan the «src» column holds the map layers: MapEngine.
         const [label, Icon] = props.module === 'plan' && id === 'src' ? ['MapEngine', Earth] : [name, icon]

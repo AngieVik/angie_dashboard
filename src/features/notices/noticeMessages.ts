@@ -315,6 +315,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "El tamaño debe ser un número finito.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "El trazo no tiene puntos válidos.",
     "levels": [
       "error"
@@ -538,12 +544,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "La entrada ya no está disponible.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "La escala debe ser un número finito.",
     "levels": [
       "error"
     ]
@@ -1017,7 +1017,7 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "No se reconoce la latitud y longitud. Usa DD, DMS, DMM o UTM.",
+    "text": "No se reconoce la latitud y longitud. Usa DD, DMS, DMM, UTM, MGRS o Plus Code.",
     "levels": [
       "error"
     ]
@@ -1150,6 +1150,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "Una fila del informe no cabe en una página A4.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "Unidad de tamaño no reconocida.",
     "levels": [
       "error"
     ]

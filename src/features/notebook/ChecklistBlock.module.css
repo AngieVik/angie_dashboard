@@ -2,7 +2,7 @@
   .base { display: flex; flex-direction: column; min-width: 0; }
   :where(.base) ul { padding: 0; margin: 0; list-style: none; }
   :where(.base) li { display: grid; grid-template-columns: var(--checkbox-size) minmax(0, 1fr); align-items: center; gap: var(--control-gap); margin-bottom: 0; }
-  :where(.base) li[data-selected="true"] { background: var(--color-selected); }
+  :where(.base) li[data-selected="true"] { background: var(--color-selected); color: var(--color-selected-text); font-weight: var(--font-weight-selected); box-shadow: inset 0 0 0 1px var(--color-selected-border); }
 }
 
 @layer overrides {

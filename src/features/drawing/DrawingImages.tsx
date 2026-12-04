@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import type { DrawingImage, Position } from '@/domain/document/types'
 import { Button } from '@/components/ui/button'
-import { Crop, FlipHorizontal2, FlipVertical2, Move, RotateCw, Trash2 } from 'lucide-react'
+import { Crop, Move, RotateCw, Trash2, TrianglesCenterlineDashedHorizontal, TrianglesCenterlineDashedVertical } from 'lucide-react'
 import { loadBoardImage } from '../board/imageLoader'
 import type { Projection } from './shapeGeometry'
 import styles from './drawing.module.css'
@@ -131,8 +131,8 @@ export function DrawingImages({ images, selected, select, enabled, mode, actions
         style={{ left: (c.includes('w') ? crop.left : 1 - crop.right) * 100 + '%', top: (c.includes('n') ? crop.top : 1 - crop.bottom) * 100 + '%' }} />)}
       {active && mode === 'rotate' && <>{[0, 100].map(side => <button type="button" key={side} className={styles.handle} style={{ left: side + '%', top: '50%' }} aria-label="Girar imagen" data-action="rotate" />)}
         <div className={styles.flip}>
-          <Button data-flip aria-label="Voltear horizontal" title="Voltear horizontal" aria-pressed={item.flipX} onClick={() => flip('flipX')}><FlipHorizontal2 /></Button>
-          <Button data-flip aria-label="Voltear vertical" title="Voltear vertical" aria-pressed={item.flipY} onClick={() => flip('flipY')}><FlipVertical2 /></Button>
+          <Button data-flip aria-label="Voltear horizontal" title="Voltear horizontal" aria-pressed={item.flipX} onClick={() => flip('flipX')}><TrianglesCenterlineDashedVertical /></Button>
+          <Button data-flip aria-label="Voltear vertical" title="Voltear vertical" aria-pressed={item.flipY} onClick={() => flip('flipY')}><TrianglesCenterlineDashedHorizontal /></Button>
         </div></>}
     </div>
   })}</div>

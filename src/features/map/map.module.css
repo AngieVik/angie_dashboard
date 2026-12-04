@@ -56,7 +56,7 @@
 
 @layer overrides {
   .panelTool { flex: none; width: var(--control-height); min-width: var(--control-height); height: var(--control-height); min-height: var(--control-height); }
-  .panelTool[aria-pressed="true"] { background: var(--color-selected); color: var(--color-text); }
+  .panelTool[aria-pressed="true"] { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); font-weight: var(--font-weight-selected); }
   :where(.gpxPanel) :global(.map-file-name) { display: block; box-sizing: border-box; flex: 1; width: 0; min-width: 0; height: var(--control-height); min-height: var(--control-height); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
   :where(.gpxPanel) :global(.map-file-name) > [data-slot="button-label"] { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   :where(.gpxPanel) :global(.map-file-name)[data-visible="false"] { color: var(--color-text-secondary); }
@@ -64,7 +64,7 @@
   :where(.base) :global(.map-coordinate-field) { background: var(--surface-map-control); }
   :where(.base) :global(.map-coordinate-field) :global(.map-coordinate-action) { width: var(--control-height); color: var(--color-map-control-text); }
   :where(.base) :is(:global(.map-panel-toggles), :global(.map-zoom)) [data-slot="button"] { flex: none; width: var(--control-height); min-width: var(--control-height); height: var(--control-height); min-height: var(--control-height); }
-  :where(.base) :is(:global(.map-panel-toggles), :global(.map-zoom)) [data-slot="button"][aria-pressed="true"] { background: var(--color-selected); color: var(--color-text); }
+  :where(.base) :is(:global(.map-panel-toggles), :global(.map-zoom)) [data-slot="button"][aria-pressed="true"] { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); font-weight: var(--font-weight-selected); }
   /* Format selector inside the search field, at a fixed width. */
   :where(.base) :global(.map-coordinate-field) > :global(.map-coordinate-format) { flex: none; width: calc(58px * var(--module-zoom, 1)); height: calc(var(--field-height) - 2px); min-height: 0; border: 0; border-radius: var(--radius-field) 0 0 var(--radius-field); background: transparent; }
   :where(.base) :global(.map-search-results) [data-slot="button"] { display: flex; flex-direction: column; align-items: stretch; gap: var(--control-gap); box-sizing: border-box; width: 100%; min-width: 0; height: auto; padding: calc(var(--button-padding-base) * var(--module-zoom, 1)); line-height: normal; text-align: left; white-space: normal; overflow-wrap: anywhere; }
@@ -84,4 +84,4 @@
 :global(.module-scaled-content)[data-measuring] :where(.base) :global(.map-sidepanels) { contain: size; }
 /* Layers panel: visible scrollbar on the right, with its space always reserved. */
 :global(.app-shell) :global(.module-frame) :where(.base) :global(.map-overlays-menu) > fieldset { scrollbar-width: var(--module-scrollbar-width); scrollbar-color: var(--module-scrollbar-color); scrollbar-gutter: stable; }
-:global(.app-shell) :global(.module-frame) :where(.base) :global(.map-overlays-menu) > fieldset::-webkit-scrollbar { display: block; width: 6px; height: 0; }
+:global(.app-shell) :global(.module-frame) :where(.base) :global(.map-overlays-menu) > fieldset::-webkit-scrollbar { display: block; width: var(--scrollbar-size); height: 0; }

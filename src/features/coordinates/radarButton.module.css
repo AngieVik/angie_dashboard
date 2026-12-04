@@ -1,4 +1,4 @@
 @layer overrides {
-  .base[data-control="coordinate-radar"][aria-pressed="true"] { background: var(--color-selected); color: var(--color-text); }
+  .base[data-control="coordinate-radar"][aria-pressed="true"] { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); font-weight: var(--font-weight-selected); }
   .base[data-activation-color="yellow"][aria-pressed="true"] { background: transparent; color: var(--color-accent-yellow); }
 }

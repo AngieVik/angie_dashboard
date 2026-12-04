@@ -2,6 +2,7 @@ import type { DocumentElement, Position } from '../../domain/document/types'
 import type { Size, ViewportState } from '../../layout/layoutTypes'
 import type { Board } from './boardTypes'
 import { getPinNameLayout, getRotatedPinBox } from '../elements/pinPresentation'
+import { boardPinScale, pinAtScale } from '../elements/pinSize'
 
 export type BoardViewportState = ViewportState
 export interface BoardBounds { left: number; top: number; right: number; bottom: number }
@@ -21,12 +22,14 @@ function contentBounds(board: Board, elements: DocumentElement[]): BoardBounds |
   for (const image of board.images ?? []) for (const p of image.corners) include(p.x, p.y, 0, 0)
   for (const label of board.labels ?? []) include(label.point.x, label.point.y, 0, 0)
   for (const note of board.quickNotes) include(note.position.x, note.position.y, note.width / 2, note.height / 2)
-  for (const element of elements) if (element.pinVisible && element.position) {
+  // Pins count at canvas zoom 1, like the pixel offsets above.
+  for (const source of elements) if (source.pinVisible && source.position) {
+    const element = pinAtScale(source, boardPinScale(source.visual, board.metersPerUnit)), position = source.position
     const box = getRotatedPinBox(element.visual)
-    include(element.position.x, element.position.y, box.width / 2, box.height / 2)
+    include(position.x, position.y, box.width / 2, box.height / 2)
     if (!element.nameHidden) {
       const name = getPinNameLayout(element)
-      include(element.position.x + name.offset.x, element.position.y + name.offset.y, name.width / 2, name.height / 2)
+      include(position.x + name.offset.x, position.y + name.offset.y, name.width / 2, name.height / 2)
     }
   }
   return bounds

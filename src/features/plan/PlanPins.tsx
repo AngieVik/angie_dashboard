@@ -5,31 +5,36 @@ import { useModuleZoom } from '../../layout/ModuleZoomContext'
 import { useViewportInteraction } from '../../layout/ViewportContext'
 import { pinTextFontSize } from '../elements/pinText'
 import { getPinBox, ICON_CATALOG } from '../elements/iconCatalog'
-import { getPinAnchorPoint, getPinNameLayout, getScaledPinNameOffset, pinNameLines, PIN_NAME_COLORS, PIN_BASE_SCALE, PIN_REFERENCE_ZOOM, pinTransform } from '../elements/pinPresentation'
-import { clampAssetScale } from '../elements/elementCommands'
+import { getPinAnchorPoint, getPinNameLayout, pinNameLines, PIN_NAME_COLORS, pinTransform } from '../elements/pinPresentation'
+import { clampPinSize, pinBaseLength, pinScreenScale, pinShape, pinSizeForLength } from '../elements/pinSize'
 import { MAX_MAP_LATITUDE } from '../map/mapNavigation'
 import { useMapSurface } from '../map/MapSurfaceContext'
 import type { PlanMode } from './planTypes'
 
-export function PlanPins({ navigationKey, elements, pins, mode, selectedId, onSelect, onEdit, onMove, onNameMove, onScale }: {
+export function PlanPins({ navigationKey, elements, pins, mode, selected: selection, moving, onSelect, onEdit, onMove, onNameMove, onSize }: {
   navigationKey: string
   elements: DocumentElement[]
   pins: PlanPin[]
   mode: PlanMode
-  selectedId: string | null
-  onSelect: (id: string) => void
+  /** Selected pins (one, or several with figures and strokes). */
+  selected: string[]
+  /** Where the selected pins go while the selection group moves or turns. */
+  moving: Map<string, GeographicPosition> | null
+  /** `additive`: Ctrl + click adds the pin to the selection or takes it out; `moved`: after dragging it. */
+  onSelect: (id: string, options?: { additive?: boolean; moved?: boolean }) => void
   onEdit: (id: string) => void
   onMove: (id: string, point: GeographicPosition) => boolean
   onNameMove: (id: string, offset: Position) => boolean
-  onScale: (id: string, scale: number) => boolean
+  onSize: (id: string, size: number) => boolean
 }) {
   const { mapRef, suppressSelection } = useMapSurface()
   const { blocked, blockedRef } = useViewportInteraction()
   const { scale: zoom } = useModuleZoom()
-  const callbacks = useRef({ selectedId, onSelect, onEdit, onMove, onNameMove, onScale })
+  const selectionKey = selection.join()
+  const callbacks = useRef({ selection, onSelect, onEdit, onMove, onNameMove, onSize })
   const renderedPins = useRef(new Map<string, L.Marker>())
   const focusedPin = useRef<{ id: string; part: 'pin' | 'name' | 'resize' } | null>(null)
-  useLayoutEffect(() => { callbacks.current = { selectedId, onSelect, onEdit, onMove, onNameMove, onScale } }, [selectedId, onSelect, onEdit, onMove, onNameMove, onScale])
+  useLayoutEffect(() => { callbacks.current = { selection, onSelect, onEdit, onMove, onNameMove, onSize } }, [selection, onSelect, onEdit, onMove, onNameMove, onSize])
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
@@ -70,16 +75,25 @@ export function PlanPins({ navigationKey, elements, pins, mode, selectedId, onSe
       const resource = elements.find(element => element.id.toLowerCase() === pin.elementId.toLowerCase())
       if (!pin.visible || !resource) continue
       const element = resource
-      const factor = PIN_BASE_SCALE * zoom
-      const box = getPinBox(element.visual)
-      const anchor = getPinAnchorPoint(element.visual, element.pinAnchor)
-      let mapScale = map.getZoomScale(map.getZoom(), PIN_REFERENCE_ZOOM)
+      // The pin is built at the current map zoom: `factor` is screen px per base unit (metres or px, with
+      // the limits); `mapScale` follows later zooms as a ratio, and resizing is a ratio `scale` of `factor`.
+      const origin = L.latLng(pin.latitude, pin.longitude), buildZoom = map.getZoom()
+      const pixelsPerMetre = 1 / Math.max(Number.EPSILON, map.distance(origin, map.unproject(map.project(origin).add([1, 0]))))
+      const metresAt = (mapZoom: number) => pixelsPerMetre * map!.getZoomScale(mapZoom, buildZoom)
+      const factor = pinScreenScale(element.visual, pixelsPerMetre, zoom)
+      const zoomRatio = (mapZoom: number) => pinScreenScale(element.visual, metresAt(mapZoom), zoom) / factor
+      const shape = (scale = 1) => pinShape(element.visual, scale)
+      const box = getPinBox(shape())
+      const anchor = getPinAnchorPoint(shape(), element.pinAnchor)
+      let mapScale = 1
       const content = document.createElement('div')
       content.className = 'plan-pin-content'
       content.style.transform = `scale(${mapScale})`
       content.style.transformOrigin = `${anchor.x * factor}px ${anchor.y * factor}px`
-      const selected = element.id === callbacks.current.selectedId
+      const selected = callbacks.current.selection.includes(element.id)
       content.dataset.selected = String(selected)
+      // With several selected, the group mark resizes nothing: no handle.
+      content.dataset.group = String(selected && callbacks.current.selection.length > 1)
       content.dataset.enabled = String(enabled)
       content.style.pointerEvents = enabled ? 'auto' : 'none'
       const textSize = element.visual.type === 'emoji' ? pinTextFontSize(element.visual.value) : 0
@@ -93,11 +107,11 @@ export function PlanPins({ navigationKey, elements, pins, mode, selectedId, onSe
         visual.draggable = false
       } else if (element.visual.type === 'emoji') {
         visual.textContent = element.visual.value
-        visual.style.fontSize = `${textSize * element.visual.scale * factor}px`
+        visual.style.fontSize = `${textSize * factor}px`
       }
       content.append(visual)
-      function nameLayout(scale = element.visual.scale) {
-        return getPinNameLayout({ ...element, visual: { ...element.visual, scale }, nameOffset: getScaledPinNameOffset(element, scale) })
+      function nameLayout(scale = 1) {
+        return getPinNameLayout({ ...element, visual: shape(scale) })
       }
       let name: HTMLButtonElement | null = null
       function positionName(offset: Position) {
@@ -115,8 +129,9 @@ export function PlanPins({ navigationKey, elements, pins, mode, selectedId, onSe
         name.textContent = pinNameLines(element.name).join('\n')
         const theme = PIN_NAME_COLORS[element.nameColor ?? 'dark']
         positionName(nameLayout().offset)
-        name.style.fontSize = `${nameLayout().fontSize * factor}px`
-        name.style.padding = `${element.visual.scale * factor}px ${4 * element.visual.scale * factor}px`
+        const layout = nameLayout()
+        name.style.fontSize = `${layout.fontSize * factor}px`
+        name.style.padding = `${layout.padding.block * factor}px ${layout.padding.inline * factor}px`
         name.style.backgroundColor = theme.backgroundColor
         name.style.color = theme.color
         content.append(name)
@@ -129,6 +144,24 @@ export function PlanPins({ navigationKey, elements, pins, mode, selectedId, onSe
       content.append(resizeHandle)
       // Mantén el tirador alcanzable cuando el zoom geográfico haga que el pin sea pequeño.
       resizeHandle.style.transform = `scale(${1 / mapScale})`
+      // Punto de coordenadas del pin seleccionado: la misma cruz que en el editor, a tamaño fijo en pantalla.
+      const anchorMark = document.createElement('span')
+      anchorMark.className = 'plan-pin-anchor'
+      anchorMark.setAttribute('aria-hidden', 'true')
+      anchorMark.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="22" x2="18" y1="12" y2="12"/><line x1="6" x2="2" y1="12" y2="12"/><line x1="12" x2="12" y1="6" y2="2"/><line x1="12" x2="12" y1="22" y2="18"/></svg>'
+      function placeAnchorMark(point: { x: number; y: number }) {
+        anchorMark.style.left = `${point.x * factor}px`
+        anchorMark.style.top = `${point.y * factor}px`
+      }
+      // About half the pin's long side on screen, between 8 and 16 px, so it never hides a small pin.
+      function sizeAnchorMark() {
+        const side = Math.max(8, Math.min(16, factor * mapScale * pinBaseLength(element.visual) / 2))
+        anchorMark.style.width = anchorMark.style.height = `${side}px`
+        anchorMark.style.transform = `scale(${1 / mapScale})`
+      }
+      placeAnchorMark(anchor)
+      sizeAnchorMark()
+      content.append(anchorMark)
       const marker = L.marker([pin.latitude, pin.longitude], {
         icon: L.divIcon({ className: 'plan-pin', html: content, iconSize: [box.width * factor, box.height * factor], iconAnchor: [anchor.x * factor, anchor.y * factor] }),
         interactive: enabled, keyboard: enabled, bubblingMouseEvents: false, zIndexOffset: selected ? 700 : 500,
@@ -148,29 +181,33 @@ export function PlanPins({ navigationKey, elements, pins, mode, selectedId, onSe
       }
       let skipClick = false
       function resize(scale: number) {
-        const resizedVisual = { ...element.visual, scale }
+        const resizedVisual = shape(scale)
         const size = getPinBox(resizedVisual), anchor = getPinAnchorPoint(resizedVisual, element.pinAnchor)
         node!.style.width = `${size.width * factor}px`
         node!.style.height = `${size.height * factor}px`
         node!.style.marginLeft = `${-anchor.x * factor}px`
         node!.style.marginTop = `${-anchor.y * factor}px`
         content.style.transformOrigin = `${anchor.x * factor}px ${anchor.y * factor}px`
+        placeAnchorMark(anchor)
         if (element.visual.type === 'emoji') visual.style.fontSize = `${textSize * scale * factor}px`
         if (name) {
-          name.style.fontSize = `${nameLayout(scale).fontSize * factor}px`
-          name.style.padding = `${scale * factor}px ${4 * scale * factor}px`
+          const layout = nameLayout(scale)
+          name.style.fontSize = `${layout.fontSize * factor}px`
+          name.style.padding = `${layout.padding.block * factor}px ${layout.padding.inline * factor}px`
         }
         positionName(nameLayout(scale).offset)
       }
       function updateMapZoom() {
-        mapScale = map!.getZoomScale(map!.getZoom(), PIN_REFERENCE_ZOOM)
+        mapScale = zoomRatio(map!.getZoom())
         content.style.transform = `scale(${mapScale})`
         resizeHandle.style.transform = `scale(${1 / mapScale})`
+        sizeAnchorMark()
       }
       function animateMapZoom(event: L.ZoomAnimEvent) {
-        mapScale = map!.getZoomScale(event.zoom, PIN_REFERENCE_ZOOM)
+        mapScale = zoomRatio(event.zoom)
         content.style.transform = `scale(${mapScale})`
         resizeHandle.style.transform = `scale(${1 / mapScale})`
+        sizeAnchorMark()
       }
       map.on('zoom zoomend', updateMapZoom)
       map.on('zoomanim', animateMapZoom)
@@ -191,7 +228,7 @@ export function PlanPins({ navigationKey, elements, pins, mode, selectedId, onSe
         event.preventDefault(); event.stopPropagation(); cancel()
         const nameOffset = nameLayout().offset
         drag = { kind, marker, node: node!, pointerId: event.pointerId, origin: marker.getLatLng(), start: map!.mouseEventToContainerPoint(event), moved: false,
-          scale: element.visual.scale, nameOffset, nextScale: null, nextNameOffset: null, reset: () => { resize(element.visual.scale); positionName(nameOffset) } }
+          scale: 1, nameOffset, nextScale: null, nextNameOffset: null, reset: () => { resize(1); positionName(nameOffset) } }
         node!.setPointerCapture(event.pointerId)
       }
       function move(event: globalThis.PointerEvent) {
@@ -204,14 +241,14 @@ export function PlanPins({ navigationKey, elements, pins, mode, selectedId, onSe
           drag.nextNameOffset = { x: drag.nameOffset.x + delta.x / (factor * mapScale), y: drag.nameOffset.y + delta.y / (factor * mapScale) }
           positionName(drag.nextNameOffset)
         } else if (drag.kind === 'resize') {
-          const base = getPinBox({ ...element.visual, scale: 1 })
-          const anchor = getPinAnchorPoint({ ...element.visual, scale: 1 }, element.pinAnchor)
+          const base = getPinBox(shape())
+          const anchor = getPinAnchorPoint(shape(), element.pinAnchor)
           // A bottom-right coordinate anchor coincides with the handle: use the
           // center-to-corner vector then, keeping the geographic position fixed.
           const corner = { x: base.width - anchor.x, y: base.height - anchor.y }
           const coincident = Math.hypot(corner.x, corner.y) < 1e-9
           const x = coincident ? base.width / 2 : corner.x, y = coincident ? base.height / 2 : corner.y
-          drag.nextScale = clampAssetScale(drag.scale + (delta.x * x + delta.y * y) / (factor * mapScale * (x ** 2 + y ** 2)))
+          drag.nextScale = Math.max(Number.EPSILON, drag.scale + (delta.x * x + delta.y * y) / (factor * mapScale * (x ** 2 + y ** 2)))
           resize(drag.nextScale)
         } else {
           const point = map!.containerPointToLatLng(map!.latLngToContainerPoint(drag.origin).add(delta)).wrap()
@@ -228,10 +265,11 @@ export function PlanPins({ navigationKey, elements, pins, mode, selectedId, onSe
         skipClick = true
         const saved = !current.moved || (current.kind === 'name' && current.nextNameOffset
           ? callbacks.current.onNameMove(element.id, current.nextNameOffset)
-          : current.kind === 'resize' && current.nextScale !== null ? callbacks.current.onScale(element.id, current.nextScale)
+          : current.kind === 'resize' && current.nextScale !== null ? callbacks.current.onSize(element.id, pinSizeForLength(element.visual.unit,
+            current.nextScale * factor * mapScale * pinBaseLength(element.visual), metresAt(map!.getZoom()), zoom))
             : current.kind === 'move' ? callbacks.current.onMove(element.id, { latitude: point.lat, longitude: point.lng }) : true)
         if (!saved) { marker.setLatLng(current.origin); current.reset(); return }
-        callbacks.current.onSelect(element.id)
+        callbacks.current.onSelect(element.id, { additive: event.ctrlKey || event.metaKey, moved: current.moved })
       }
       function lost(event: globalThis.PointerEvent) { if (drag?.pointerId === event.pointerId) cancel() }
       function key(event: KeyboardEvent) {
@@ -250,8 +288,8 @@ export function PlanPins({ navigationKey, elements, pins, mode, selectedId, onSe
           return
         }
         if (event.target instanceof Element && event.target.closest('.plan-pin-resize')) {
-          const scale = clampAssetScale(element.visual.scale + (offset[0] + offset[1] > 0 ? .05 : -.05))
-          if (callbacks.current.onScale(element.id, scale)) callbacks.current.onSelect(element.id)
+          const size = clampPinSize(element.visual.unit, element.visual.size * (offset[0] + offset[1] > 0 ? 1.05 : 1 / 1.05))
+          if (callbacks.current.onSize(element.id, size)) callbacks.current.onSelect(element.id)
           return
         }
         const point = map!.containerPointToLatLng(map!.latLngToContainerPoint(marker.getLatLng()).add(L.point(offset))).wrap()
@@ -295,14 +333,23 @@ export function PlanPins({ navigationKey, elements, pins, mode, selectedId, onSe
     }
   }, [mapRef, suppressSelection, navigationKey, elements, pins, mode, blocked, blockedRef, zoom])
   useEffect(() => {
+    const selected = new Set(selectionKey.split(','))
     for (const [id, marker] of renderedPins.current) {
-      const selected = id === selectedId
+      const chosen = selected.has(id)
       const node = marker.getElement()
       const content = node?.querySelector<HTMLElement>('.plan-pin-content')
-      if (content) content.dataset.selected = String(selected)
-      node?.querySelector('.plan-pin-name')?.setAttribute('aria-pressed', String(selected))
-      marker.setZIndexOffset(selected ? 700 : 500)
+      if (content) { content.dataset.selected = String(chosen); content.dataset.group = String(chosen && selected.size > 1) }
+      node?.querySelector('.plan-pin-name')?.setAttribute('aria-pressed', String(chosen))
+      marker.setZIndexOffset(chosen ? 700 : 500)
     }
-  }, [selectedId, elements, pins, mode, blocked, zoom, navigationKey])
+  }, [selectionKey, elements, pins, mode, blocked, zoom, navigationKey])
+  // The selected pins follow the selection group while it moves or turns.
+  useEffect(() => {
+    for (const [id, marker] of renderedPins.current) {
+      const pin = pins.find(pin => pin.elementId.toLowerCase() === id.toLowerCase())
+      const at = moving?.get(id) ?? pin
+      if (at) marker.setLatLng([at.latitude, at.longitude])
+    }
+  }, [moving, pins])
   return null
 }

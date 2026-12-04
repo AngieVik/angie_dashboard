@@ -11,6 +11,11 @@ function isViewportBackground(target: EventTarget | null, root: HTMLElement | nu
   return target instanceof Element && root?.contains(target) && !target.closest('[data-module],[data-slot="module-frame"],[data-map-surface],.viewport-scrollbar,button,input,textarea,select,a,[role="button"],[contenteditable="true"]')
 }
 
+// Middle button: Pizarra, Mapa and Plano operativo move their own surface; anywhere else it moves the desktop.
+function middleMovesDesktop(target: EventTarget | null, root: HTMLElement | null) {
+  return target instanceof Element && root?.contains(target) && !target.closest('.board-area,[data-map-surface],.viewport-scrollbar')
+}
+
 function findModuleNavigation(target: EventTarget | null, root: HTMLElement | null, navigations: Map<HTMLElement, ModuleNavigation>): ModuleNavigation | null {
   if (!(target instanceof Element) || !root?.contains(target)) return null
   for (let node: Element | null = target; node && node !== root; node = node.parentElement) {
@@ -59,7 +64,7 @@ export function useViewportGestures(state: ViewportState, size: Size, bounds: Si
     const middle = event.pointerType === 'mouse' && event.button === 1
     if (event.pointerType === 'mouse' && event.button !== 0 && !middle) return
     if (middle) {
-      if (!isViewportBackground(event.target, element.current)) return
+      if (!middleMovesDesktop(event.target, element.current)) return
       // Prevent the browser's middle-button autoscroll before it starts.
       event.preventDefault(); event.stopPropagation()
     }
@@ -72,7 +77,7 @@ export function useViewportGestures(state: ViewportState, size: Size, bounds: Si
       gestureOwner.current = null
       // Resolve before capture or activation can change the target of later events.
       initialNavigation.current = findModuleNavigation(event.target, element.current, moduleNavigationsRef.current)
-      if (isViewportBackground(event.target, element.current)) {
+      if (middle || isViewportBackground(event.target, element.current)) {
         drag.current = { pointerId: event.pointerId, point: point(event), state, button: middle ? 1 : 0 }
         element.current?.setPointerCapture?.(event.pointerId)
       }
@@ -234,7 +239,7 @@ export function useViewportGestures(state: ViewportState, size: Size, bounds: Si
     blocked, blockedRef, moduleNavigationsRef,
     handlers: {
       onAuxClickCapture: (event: ReactMouseEvent) => {
-        if (event.button === 1 && isViewportBackground(event.target, element.current)) { event.preventDefault(); event.stopPropagation() }
+        if (event.button === 1 && middleMovesDesktop(event.target, element.current)) { event.preventDefault(); event.stopPropagation() }
       },
       onPointerDownCapture: start, onPointerMoveCapture: move,
       onPointerUpCapture: end, onPointerCancelCapture: end,

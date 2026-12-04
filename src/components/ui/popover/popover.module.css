@@ -16,5 +16,10 @@
     line-height: 1.4;
   }
   /* Slider popovers: a light panel that only frames the value and the slider. */
-  .compact { width: 160px; padding: 2px 6px; box-shadow: none; }
+  /* Slider panels: 25px high in all, border included. */
+  .compact { display: flex; align-items: center; width: 160px; height: 25px; padding: 0 6px; box-shadow: none; }
+  .compact > [data-slot="slider"] { height: 100%; min-height: 0; }
+  /* Opacity sliders: no border, and the panel as opaque as the value it sets (--overlay-opacity). */
+  /* The gradient of --surface-overlay, written here: a token on :root would resolve --overlay-opacity there and stay fixed. */
+  .translucent { border: 0; background: linear-gradient(160deg, color-mix(in srgb, var(--color-slider-panel-start) var(--overlay-opacity, 100%), transparent), color-mix(in srgb, var(--color-slider-panel-end) var(--overlay-opacity, 100%), transparent)); }
 }

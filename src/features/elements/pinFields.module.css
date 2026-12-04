@@ -1,0 +1,13 @@
+@layer components {
+  .base { display: grid; min-width: 0; gap: var(--control-gap); }
+  .row { display: flex; align-items: center; gap: var(--control-gap); min-width: 0; height: var(--control-height); }
+  .row > [data-slot="slider"] { flex: 1 1 auto; min-width: 0; }
+  .row > [data-slot="button"] { flex: none; width: var(--control-height); min-width: var(--control-height); }
+  .row > .unit { font-size: var(--control-font-size); }
+  .slot { flex: none; width: var(--control-height); }
+  .label { flex: 0 0 7ch; color: var(--color-text-secondary); }
+  .name { flex: 1 1 auto; min-width: 0; }
+  .row > .sample { width: 25px; min-width: 25px; height: 25px; min-height: 25px; padding: 0; border: 0; font-size: var(--control-font-size); font-weight: 700; line-height: 1; }
+  /* One row by default, grows with the text and by hand (the panel rule gives text areas 4em). */
+  .base .information { min-height: 0; resize: vertical; }
+}

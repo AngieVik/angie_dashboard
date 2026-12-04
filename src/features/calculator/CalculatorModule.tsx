@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { useContext, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Calculator, Delete, History, SunMoon, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -13,6 +13,7 @@ import styles from './calculator.module.css'
 import type { SolarZoneOverride } from './SolarCalculator'
 import type { CalendarStore } from '../calendar/calendarStore'
 import { LazySurface } from '../../app/recovery/LazySurface'
+import { ModuleSizeContext } from '../../layout/ModuleSizeContext'
 
 const loadSolarCalculator = () => import('./SolarCalculator').then(module => ({ default: module.SolarCalculator }))
 
@@ -32,23 +33,29 @@ export function CalculatorModule({ generation = 0, radar, radarPoint, calendar }
   const [expression, setExpression] = useState('')
   const [history, setHistory] = useState<Calculation[]>([])
   const [historyVisible, setHistoryVisible] = useState(false)
-  const [completed, setCompleted] = useState<Calculation | null>(null)
-  const [departing, setDeparting] = useState<Calculation | null>(null)
   const nextCalculationId = useRef(0)
   const [mode, setMode] = useState<'arithmetic' | 'solar'>('arithmetic')
   const [solarToolbar, setSolarToolbar] = useState<HTMLSpanElement | null>(null)
   const selectedDay = useSyncExternalStore(calendar.subscribe, () => calendar.getSnapshot().selectedDate)
   const [solarZone, setSolarZone] = useState<{ generation: number; value: SolarZoneOverride | null } | null>(null)
   const [error, setError] = useValidationNotice(null, generation)
+  // The window gains or loses exactly the height the history adds or removes (like the Clock timers).
+  const requestSpace = useContext(ModuleSizeContext)
+  const screen = useRef<HTMLDivElement>(null), screenHeight = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const node = screen.current
+    if (!node) { screenHeight.current = null; return }
+    const height = node.offsetHeight, previous = screenHeight.current
+    screenHeight.current = height
+    if (previous !== null && height !== previous) requestSpace({ heightDelta: height - previous })
+    // Track the screen at the current width, font size and zoom.
+    const observer = new ResizeObserver(() => { screenHeight.current = node.offsetHeight })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [historyVisible, history.length, mode, requestSpace])
 
-  useEffect(() => {
-    if (!departing) return
-    const timer = window.setTimeout(() => setDeparting(null), 700)
-    return () => window.clearTimeout(timer)
-  }, [departing])
   function edit(value: string) {
     if (blockedRef.current) return
-    if (completed) { setDeparting(completed); setCompleted(null) }
     setExpression(value); setError(null)
   }
   function calculate() {
@@ -56,19 +63,17 @@ export function CalculatorModule({ generation = 0, radar, radarPoint, calendar }
     const next = evaluateExpression(expression)
     if (next.ok) {
       const calculation = { id: nextCalculationId.current++, expression, result: next.value.toLocaleString('es-ES', { useGrouping: false, maximumSignificantDigits: 15 }) }
+      // The operation goes straight to the history; the entry keeps only the result to go on with.
       setHistory(previous => [...previous, calculation].slice(-HISTORY_LIMIT))
-      setCompleted(calculation); setDeparting(null); setExpression(calculation.result)
+      setExpression(calculation.result)
     }
     setError(next.ok ? null : next.error)
   }
   function deleteLastCalculation() {
     if (blockedRef.current || history.length === 0) return
     const remaining = history.slice(0, -1)
-    const previous = remaining.at(-1) ?? null
-    setHistory(remaining); setCompleted(previous); setDeparting(null)
-    setExpression(previous?.result ?? ''); setError(null)
+    setHistory(remaining); setExpression(remaining.at(-1)?.result ?? ''); setError(null)
   }
-  const historyRows = completed ? history.filter(calculation => calculation.id !== completed.id) : history
 
   return <div data-slot="calculator-module" className={`${styles.base} calculator-module`}>
     <header className={toolbarStyles.base}>
@@ -80,17 +85,15 @@ export function CalculatorModule({ generation = 0, radar, radarPoint, calendar }
       </div>
     </header>
     {mode === 'arithmetic' ? <form className={styles.arithmetic} onSubmit={event => { event.preventDefault(); calculate() }}>
-    <div className={`${styles.screen} technical-data`}>
+    <div ref={screen} className={`${styles.screen} technical-data`}>
       {historyVisible && <ol id={`${id}-history`} className={styles.history} aria-label="Historial de operaciones">
-        {historyRows.map(calculation => <li key={calculation.id} className={styles.historyRow}>
+        {history.map(calculation => <li key={calculation.id} className={styles.historyRow}>
           <span tabIndex={0} className={styles.historyExpression}>{calculation.expression} =</span>
           <span tabIndex={0} className={styles.historyResult}>{calculation.result}</span>
         </li>)}
       </ol>}
       <div className={styles.entry}>
-        {completed && <span tabIndex={0} className={styles.operation}>{completed.expression} =</span>}
-        {!historyVisible && departing && <span key={departing.id} className={`${styles.operation} ${styles.departing}`} aria-hidden="true">{departing.expression} =</span>}
-    <Input id={`${id}-expression`} aria-label={completed ? 'Resultado' : 'Operación'} className="technical-data" value={expression} disabled={blocked}
+    <Input id={`${id}-expression`} aria-label="Operación" className="technical-data" value={expression} disabled={blocked}
       autoComplete="off" spellCheck={false} aria-invalid={Boolean(error)}
       onChange={event => edit(event.target.value)} onKeyDown={event => {
         if (event.key === '=') { event.preventDefault(); calculate() }
@@ -103,9 +106,9 @@ export function CalculatorModule({ generation = 0, radar, radarPoint, calendar }
       <Button aria-label="Abrir paréntesis" disabled={blocked} onClick={() => edit(expression + '(')}>(</Button>
       <Button aria-label="Cerrar paréntesis" disabled={blocked} onClick={() => edit(expression + ')')}>)</Button>
       {keys.map(([value, name]) => <Button key={name} aria-label={name} disabled={blocked} onClick={() => edit(expression + value)}>{value}</Button>)}
-      <Button aria-label="Historial" aria-pressed={historyVisible} aria-expanded={historyVisible} aria-controls={historyVisible ? `${id}-history` : undefined} disabled={blocked}
+      <Button variant="text" aria-label="Historial" aria-pressed={historyVisible} aria-expanded={historyVisible} aria-controls={historyVisible ? `${id}-history` : undefined} disabled={blocked}
         onClick={() => { if (!blockedRef.current) setHistoryVisible(visible => !visible) }}><History aria-hidden="true" /></Button>
-      <Button aria-label="Borrar última operación" disabled={blocked || history.length === 0} onClick={deleteLastCalculation}><Undo2 aria-hidden="true" /></Button>
+      <Button variant="text" aria-label="Borrar última operación" disabled={blocked || history.length === 0} onClick={deleteLastCalculation}><Undo2 aria-hidden="true" /></Button>
       <Button type="submit" className="calculator-equals" aria-label="Calcular" disabled={blocked}>=</Button>
     </div>
     </form> : <LazySurface load={loadSolarCalculator} name="Sol y crepúsculos" presentation="inline" closeLabel="Volver a aritmética" onClose={() => setMode('arithmetic')}

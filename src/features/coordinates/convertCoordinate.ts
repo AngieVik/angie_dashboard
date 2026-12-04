@@ -93,6 +93,42 @@ export function geographicZone(latitude: number, longitude: number) {
   return zone
 }
 
+/** MGRS to the metre (the default 5-digit accuracy), spaced for reading: «30TVK 40290 74257». Only between 80° S and 84° N, like UTM. */
+export function toMgrs({ latitude, longitude }: GeographicCoordinate): string | null {
+  if (latitude < -80 || latitude > 84) return null
+  const match = /^(\d{1,2}[A-Z])([A-Z]{2})(\d+)$/.exec(proj4.mgrs.forward([longitude, latitude]))
+  if (!match) return null
+  const half = match[3]!.length / 2
+  return `${match[1]}${match[2]} ${match[3]!.slice(0, half)} ${match[3]!.slice(half)}`
+}
+
+const MGRS_INPUT = /^(\d{1,2})\s*([C-HJ-NP-X])\s*([A-HJ-NP-Z]{2})\s*(\d{0,10})\s*(\d{0,5})$/i
+/** Written MGRS («30TVK 40290 74257», spaces optional): the centre of its square and the spaced text; null when it is not one. */
+export function fromMgrs(input: string): { point: GeographicCoordinate; text: string } | null {
+  const match = MGRS_INPUT.exec(input.trim())
+  if (!match) return null
+  const digits = match[4]! + match[5]!
+  if (digits.length % 2) return null
+  const half = digits.length / 2, square = `${match[1]}${match[2]}${match[3]}`.toUpperCase()
+  try {
+    const [longitude, latitude] = proj4.mgrs.toPoint(square + digits)
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null
+    return { point: { latitude: latitude!, longitude: longitude! }, text: digits ? `${square} ${digits.slice(0, half)} ${digits.slice(half)}` : square }
+  } catch { return null }
+}
+
+/** UTM ED50 of a point (peninsula and Balearic Islands): IGN grids once loaded, else the 3-parameter shift. */
+export function toEd50Utm({ latitude, longitude }: GeographicCoordinate): string | null {
+  if (latitude < 34 || latitude > 45 || longitude < -10 || longitude > 5) return null
+  const zone = geographicZone(latitude, longitude), band = UTM_BANDS[Math.floor((latitude + 80) / 8)]!
+  let point: number[] | null = null
+  if (gridsReady) {
+    try { point = proj4('EPSG:4326', projection(zone, band, 'grids'), [longitude, latitude]) } catch { point = null }
+  }
+  if (!point?.every(Number.isFinite)) point = proj4('EPSG:4326', projection(zone, band, 'ED50'), [longitude, latitude])
+  return point.every(Number.isFinite) ? `${zone}${band} ${Math.round(point[0]!)} ${Math.round(point[1]!)}` : null
+}
+
 export function convertCoordinate(coordinate: Coordinate, format: CoordinateFormat): FormattedCoordinate {
   try {
     const { latitude, longitude } = toGeographic(coordinate)
@@ -106,7 +142,8 @@ export function convertCoordinate(coordinate: Coordinate, format: CoordinateForm
       const point = coordinate.format === 'UTM' ? [coordinate.easting, coordinate.northing] :
         proj4('EPSG:4326', projection(zone, band), [longitude, latitude])
       if (!point.every(Number.isFinite)) throw new Error('No se pudo convertir la coordenada UTM.')
-      text = `${zone}${band} ${decimal(point[0]!, 3)} ${decimal(point[1]!, 3)}`
+      // Whole metres: decimals would suggest a precision no field position has.
+      text = `${zone}${band} ${Math.round(point[0]!)} ${Math.round(point[1]!)}`
     }
     return { ok: true, format, text }
   } catch (error) {

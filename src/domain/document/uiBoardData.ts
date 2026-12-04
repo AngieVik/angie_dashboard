@@ -1,5 +1,6 @@
 import { createEmptyDocument } from './defaultDocument'
 import type { AngieDocument, DocumentModuleId, TimelineEntry, UIBoardData } from './types'
+import { DEFAULT_PIN_SIZE } from './types'
 
 // Only compare allowlisted projections, never the working document (which also
 // owns geometry/resources). Shared immutable branches need no traversal.
@@ -71,7 +72,7 @@ export function openUIBoard(data: UIBoardData): AngieDocument {
   document.document = { ...data.document }
   document.elements = data.elements.map(element => {
     const common = { id: element.id, name: element.name, information: element.information,
-      visual: { ...element.icon, scale: 1 }, position: null, pinVisible: true }
+      visual: { ...element.icon, ...DEFAULT_PIN_SIZE }, position: null, pinVisible: true }
     return element.isUnit ? { ...common, isUnit: true, operational: structuredClone(element.operational) }
       : { ...common, isUnit: false, operational: null }
   })

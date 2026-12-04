@@ -47,6 +47,34 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
     activeLayout.current = result
     return result
   } }
+  // Moving and resizing (react-draggable) end on mouseup, but Chrome fires none when the button is released
+  // over a disabled control: the window kept following the pointer. pointerup always arrives; if its mouseup
+  // does not follow, send one.
+  useEffect(() => {
+    let pressed = false
+    function down(event: PointerEvent) {
+      pressed = event.pointerType === 'mouse' && event.button === 0 && event.target instanceof Element
+        && !!event.target.closest('[data-grid-surface] :is(.react-resizable-handle, .module-header)')
+    }
+    function mouseUp() { pressed = false }
+    function pointerUp(event: PointerEvent) {
+      if (!pressed || event.pointerType !== 'mouse') return
+      const { clientX, clientY } = event
+      setTimeout(() => {
+        if (!pressed) return
+        pressed = false
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, clientX, clientY }))
+      })
+    }
+    document.addEventListener('pointerdown', down, true)
+    document.addEventListener('mouseup', mouseUp, true)
+    document.addEventListener('pointerup', pointerUp, true)
+    return () => {
+      document.removeEventListener('pointerdown', down, true)
+      document.removeEventListener('mouseup', mouseUp, true)
+      document.removeEventListener('pointerup', pointerUp, true)
+    }
+  }, [])
   const gesture = useRef<{ pointerId: number; x: number; y: number; layout: ModuleLayout; resize: false | 'se' | 'sw' } | null>(null)
   // Capture raw pointer movement before react-resizable applies its finite
   // maxConstraints. Growing cols and width together keeps one column = one pixel.
@@ -253,7 +281,12 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
           {/* Mount the frame with its loaded content so size and scroll restore together. */}
           <Suspense fallback={null}>
           <ModuleFrame onActions={onActions} id={id} width={layout.width} navigationKey={navigationKey ? navigationKey + '.' + id : undefined} resetSizeOnMount={resetSizeOnMount} restoreRevision={restoreRevision} height={layout.height} generation={generation} locateToken={locationHighlight?.id === id ? locationHighlight.sequence : 0} active={active === id} onFront={() => onActive(id)} onPark={size => park(id, size)} onReset={onReset ? () => onReset(id) : undefined} onClose={() => onClose(id)} onFit={size => {
-            if (!blockedRef.current) { const next = { ...layout, ...size }; onGrow?.(next); onLayout(id, next, 'resize') }
+            if (blockedRef.current) return
+            const next = { ...layout, ...size }; onGrow?.(next); onLayout(id, next, 'resize')
+            // RGL copies the new layout into its state in an effect, after one paint with the old box:
+            // write the size now so content-driven resizes (timers, history rows) never flash.
+            const item = resetSizeOnMount ? null : grid.current?.querySelector<HTMLElement>('[data-module="' + id + '"]')
+            if (item) { item.style.width = next.width + 'px'; item.style.height = next.height + 'px' }
           }}><Fragment key={revisions[id] ?? 0}><ModuleContent id={id} renderModule={renderModule} /></Fragment></ModuleFrame>
           </Suspense>
           </ModuleErrorBoundary>

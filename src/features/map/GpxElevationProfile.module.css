@@ -22,5 +22,5 @@
 
 @layer overrides {
   .trigger { justify-content: flex-start; flex: 1; min-width: 0; }
-  .trigger[aria-expanded="true"] { background: var(--color-selected); }
+  .trigger[aria-expanded="true"] { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); font-weight: var(--font-weight-selected); }
 }

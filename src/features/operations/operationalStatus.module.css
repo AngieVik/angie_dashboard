@@ -10,11 +10,13 @@
     max-width: 100%;
     min-height: var(--field-height);
     margin: 0;
-    padding: calc(var(--field-padding-base) * var(--module-zoom, 1)) calc(var(--field-padding-base) * var(--module-zoom, 1)) 0;
+    /* Text lines of 15px with 1px of padding (Operativo and Información). */
+    --text-container-height: calc(15px * var(--module-zoom, 1));
+    padding: calc(1px * var(--module-zoom, 1));
     font-family: var(--font-interface);
     font-size: var(--control-font-size);
     font-weight: 400;
-    line-height: 1.4;
+    line-height: calc(15px * var(--module-zoom, 1));
     text-align: left;
   }
 }

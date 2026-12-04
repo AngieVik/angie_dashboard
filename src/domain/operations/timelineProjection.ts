@@ -30,10 +30,12 @@ export function isCurrentTimelineEntry(document: AngieDocument, entry: TimelineE
   return Boolean(unit?.isUnit && unit.operational.currentEntryId?.toLowerCase() === entry.id.toLowerCase()
     && unit.operational.status === entry.nextStatus)
 }
-export function getTimelineEntryLabel(entry: TimelineEntry): string {
+/** `icon: false` leaves out the status colour mark (Registro shows plain text). */
+export function getTimelineEntryLabel(entry: TimelineEntry, { icon = true }: { icon?: boolean } = {}): string {
   const text = getTimelineEntryText(entry)
   if (text !== null) return text
   if (entry.type === 'manual') return entry.text
   if (entry.nextStatus === 'Personalizada') return `${entry.unitName} · ${entry.customLabel ?? 'Personalizada'}`
-  return `${entry.unitName} · ${entry.nextStatus} ${OPERATIONAL_STATUSES.find(item => item.status === entry.nextStatus)!.icon}`
+  const label = `${entry.unitName} · ${entry.nextStatus}`
+  return icon ? `${label} ${OPERATIONAL_STATUSES.find(item => item.status === entry.nextStatus)!.icon}` : label
 }

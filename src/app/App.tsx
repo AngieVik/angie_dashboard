@@ -453,7 +453,7 @@ export function App() {
           if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4) start.moved = true
         }} onPointerCancelCapture={() => { blankPointer.current = null }}
         onClick={event => {
-          if (blankPointer.current?.moved || !(event.target instanceof Element) || event.target.closest('.module-header,.board-pin,.quick-note,.element-row,button,input,textarea,select,a,[role="button"],[role="radio"],[role="menuitemradio"],[role="checkbox"],[contenteditable="true"]')) return
+          if (blankPointer.current?.moved || !(event.target instanceof Element) || event.target.closest('.module-header,.board-pin,.quick-note,.element-row,button,input,textarea,select,a,[role="button"],[role="radio"],[role="menuitemradio"],[role="checkbox"],[role="slider"],[data-slot="slider"],[data-pin-fields],[contenteditable="true"]')) return
           if (event.target.closest('[data-module="operations"],[data-module="information"]')) return
           if (event.target.closest('[data-module]')?.querySelector('.element-editor')) return
           selectElement(null); setSelectionReset(value => value + 1)

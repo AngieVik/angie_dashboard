@@ -3,6 +3,7 @@ import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import styles from './colorPicker.module.css'
+import { tokenColor } from '@/styles/tokenColors'
 
 interface HSV { h: number; s: number; v: number }
 const clamp = (n: number) => Math.max(0, Math.min(1, n))
@@ -27,7 +28,7 @@ function toHex({ h, s, v }: HSV) {
 }
 export function DrawingColorPicker({ value, disabled, apply }: { value: string; disabled: boolean; apply: (color: string) => void }) {
   const id = useId(), pointer = useRef<number | null>(null)
-  const original = parseHex(value) ?? '#000000'
+  const original = parseHex(value) ?? tokenColor('--color-default-stroke')
   const [hsv, setHSV] = useState(() => fromHex(original, 0))
   const [hex, setHex] = useState(original)
   const current = toHex(hsv), valid = parseHex(hex)

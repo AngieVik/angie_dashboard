@@ -133,6 +133,13 @@ function TimelineContent({ store }: { store: DocumentStore }) {
         <Button key="save" type="submit" form={formId} aria-label="Guardar" disabled={blocked}><Save aria-hidden="true" /></Button>
         <Button aria-label="Atrás" disabled={blocked} onClick={() => { if (!blockedRef.current) finishEditing() }}><ArrowLeft aria-hidden="true" /></Button>
       </> : <>
+        <form aria-label="Nueva entrada" className="timeline-add" onSubmit={event => {
+          event.preventDefault()
+          if (blockedRef.current) return
+          if (attempt(() => store.applyDocumentCommand(document => addManualTimelineEntry(document, text, new Date())), 'new')) { setText(''); newEntryInput.current?.focus({ preventScroll: true }) }
+        }}>
+          <Input ref={newEntryInput} aria-label="Acontecimiento" aria-invalid={Boolean(error && errorField === 'new')} placeholder="Acontecimiento" value={text} disabled={blocked} onChange={event => setText(event.target.value)} />
+        </form>
         <Button key="edit" ref={editControl} aria-label="Editar" disabled={blocked || !actionEntries.length} onClick={() => edit(actionEntries)}><PenLine aria-hidden="true" /></Button>
         <Button aria-label="Eliminar" disabled={blocked || !actionEntries.length} onClick={() => {
           if (blockedRef.current || !actionEntries.length) return
@@ -189,12 +196,12 @@ function TimelineContent({ store }: { store: DocumentStore }) {
             if (longPressed.current && event.pointerType === 'touch') event.preventDefault()
           }} onPointerCancel={cancelHold} onPointerLeave={() => { if (rowPointer.current?.entryId === entry.id) cancelHold() }}>
           <time className="technical-data" dateTime={entry.occurredAt}>{formatTimelineTime(entry.occurredAt, settings.formats)}</time>
-          <span className="timeline-text">{getTimelineEntryLabel(entry)}{entry.type === 'status-change' && entry.nextStatus === 'Personalizada' && <span className="timeline-custom-color" aria-hidden="true" style={{ backgroundColor: entry.customColor ?? 'transparent' }} />}</span>
+          <span className="timeline-text">{getTimelineEntryLabel(entry, { icon: false })}</span>
           {isTimelineEntryCorrected(entry) && <Badge variant="outline">Corregida</Badge>}
         </Button>
       </li>)}</ol>
     </div>
-    {editing ? <form id={formId} className="timeline-edit" data-minimum-scroll-content aria-label="Editar registros" onSubmit={event => {
+    {editing && <form id={formId} className="timeline-edit" data-minimum-scroll-content aria-label="Editar registros" onSubmit={event => {
       event.preventDefault()
       if (blockedRef.current) return
       const now = new Date().toISOString()
@@ -206,14 +213,6 @@ function TimelineContent({ store }: { store: DocumentStore }) {
           if (!blockedRef.current) setEditing(current => current?.map(draft => draft.entry.id === entry.id ? { ...draft, text: event.target.value } : draft) ?? null)
         }} />
       </div>)}
-    </form> : <form aria-label="Nueva entrada" className="timeline-add" onSubmit={event => {
-      event.preventDefault()
-      if (blockedRef.current) return
-      if (attempt(() => store.applyDocumentCommand(document => addManualTimelineEntry(document, text, new Date())), 'new')) { setText(''); newEntryInput.current?.focus({ preventScroll: true }) }
-    }}>
-      <div className="timeline-add-field">
-        <Input ref={newEntryInput} aria-label="Acontecimiento" aria-invalid={Boolean(error && errorField === 'new')} placeholder="Acontecimiento" value={text} disabled={blocked} onChange={event => setText(event.target.value)} />
-      </div>
     </form>}
   </div>
 }

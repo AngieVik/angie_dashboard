@@ -10,6 +10,24 @@
 
 ## **Apuntes**
 
+1. DD (Decimal Degrees / Grados decimales)
+
+• Escritura: 36.8404, -2.4718
+• Cómo se lee: "Treinta y seis punto ocho cuatro cero cuatro grados de latitud, coma, menos dos punto cuatro siete uno ocho grados de longitud."
+• Nota: En este formato no se usan letras (N/S/E/O); el signo negativo (-) indica sur (en latitud) u oeste (en longitud).
+
+1. DMM (Degrees and Decimal Minutes / Grados y minutos decimales)
+
+• Escritura: 36° 50.424' N, 2° 28.308' O (o W)
+• Cómo se lee: "Treinta y seis grados, cincuenta punto cuatro dos cuatro minutos norte; dos grados, veintiocho punto tres cero ocho minutos oeste."
+• Nota: Muy habitual en navegación marítima y GPS de montaña porque elimina los segundos y deja los minutos con decimales.
+
+1. DMS (Degrees, Minutes, Seconds / Grados, minutos y segundos)
+
+• Escritura: 36° 50' 25.4" N, 2° 28' 18.5" O (o W)
+• Cómo se lee: "Treinta y seis grados, cincuenta minutos, veinticinco punto cuatro segundos norte; dos grados, veintiocho minutos, dieciocho punto cinco segundos oeste."
+• Nota: Es el formato tradicional de mapas impresos, topografía y aviación.
+
 ### **Cosas de mapas**
 
 - Eje X (eje de abscisas): Recta horizontal. Los valores positivos están a la derecha del 0 y los negativos a la izquierda.

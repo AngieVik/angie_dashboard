@@ -14,10 +14,16 @@ export type DocumentModuleId = 'board' | 'elements' | 'dotations' | 'information
 export interface Position { x: number; y: number }
 export type PinNameColor = 'dark' | 'light' | 'yellow' | 'blue' | 'green' | 'red'
 export type PinAnchor = 'top-left' | 'top' | 'top-right' | 'left' | 'center' | 'right' | 'bottom-left' | 'bottom' | 'bottom-right' | Position
-interface PinTransform { rotation?: number; flipX?: boolean; flipY?: boolean }
-export type ElementVisual = PinTransform & (
-  | { type: 'asset'; assetId: AssetId; scale: number }
-  | { type: 'emoji'; value: string; scale: number })
+interface PinTransform { rotation?: number; flipX?: boolean }
+type PinIcon = { type: 'asset'; assetId: AssetId } | { type: 'emoji'; value: string }
+/** Like figures: `world` sizes are metres and follow the zoom; `screen` sizes are pixels that stay fixed. */
+export type PinUnit = 'world' | 'screen'
+/** `size` is the long side of the pin, in its unit. */
+export type ElementVisual = PinTransform & PinIcon & { size: number; unit: PinUnit }
+/** A pin drawn at one zoom: `scale` multiplies its base box (pixels or board units per base unit). */
+export type PinShape = PinTransform & PinIcon & { scale: number }
+/** Pins brought in without a size (UIBoard files keep only the icon). */
+export const DEFAULT_PIN_SIZE = { size: 50, unit: 'world' } as const satisfies Pick<ElementVisual, 'size' | 'unit'>
 
 export type BoardStroke = {
   id: string

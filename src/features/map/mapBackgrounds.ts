@@ -1,4 +1,4 @@
-import { credits, IDEE_CREDIT as IDEE, IGN_BASE_ORTO_CREDIT, IGN_CREDIT as IGN, OPENTOPOMAP_CREDIT, OSM_CREDIT, PNOA_CREDIT } from './mapAttributionText'
+import { credits, SCNE_CREDIT as SCNE, IGN_BASE_ORTO_CREDIT, IGN_CREDIT as IGN, OPENTOPOMAP_CREDIT, OSM_CREDIT, PNOA_CREDIT } from './mapAttributionText'
 
 // IGN WMTS services answer GetTile by key-value pairs in Web Mercator.
 const wmts = (service: string, layer: string, format: string, style = 'default') =>
@@ -48,13 +48,13 @@ export const MAP_BACKGROUNDS = {
   relief: {
     name: 'Relieve sombreado IGN',
     url: wmts('https://servicios.idee.es/wmts/mdt', 'Relieve', 'png', 'Default'),
-    attribution: IDEE,
+    attribution: SCNE,
   },
   lidar: {
     name: 'Mapa LiDAR',
     url: 'https://wms-mapa-lidar.idee.es/lidar',
     wms: { layers: 'EL.GridCoverage' },
-    attribution: IDEE,
+    attribution: SCNE,
   },
   topo: {
     name: 'OpenTopoMap',

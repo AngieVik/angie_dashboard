@@ -23,6 +23,21 @@ export interface ReportsNotice {
   onRetry: () => Promise<void>
 }
 
+// The preview iframe is its own document: give it the app scrollbar (preview only; the exported report is untouched).
+function applyPreviewScrollbar(node: HTMLIFrameElement, doc: Document) {
+  const token = (name: string) => getComputedStyle(node).getPropertyValue(name).trim()
+  const style = doc.createElement('style')
+  const thumb = '::-webkit-scrollbar-thumb'
+  style.textContent = `::-webkit-scrollbar { width: ${token('--scrollbar-size')}; height: ${token('--scrollbar-size')}; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-track:vertical { margin-block: ${token('--scrollbar-handle-clearance')}; }
+::-webkit-scrollbar-track:horizontal { margin-inline: ${token('--scrollbar-handle-clearance')}; }
+::-webkit-scrollbar-corner { background: transparent; }
+${thumb} { border: ${token('--scrollbar-thumb-inset')} solid transparent; border-radius: ${token('--radius-control')}; background: ${token('--color-scrollbar-thumb')}; background-clip: padding-box; }
+${thumb}:hover, ${thumb}:active { border-width: ${token('--scrollbar-thumb-inset-hover')}; background-color: ${token('--color-scrollbar-thumb-hover')}; }`
+  doc.head.append(style)
+}
+
 export function ReportsModule({ store, getTimerRecords, onNoticesChange }: { store: DocumentStore; getTimerRecords: () => readonly TimerRecord[] | null; onNoticesChange: (notice: ReportsNotice | null) => void }) {
   const [fields, setFields] = useState<ReportSelection>(() => Object.fromEntries(Object.entries(REPORT_SECTIONS).map(([id, section]) => [id, Object.keys(section.fields)])))
   const [enabledSections, setEnabledSections] = useState(() => Object.entries(defaultReportSelection()).filter(([, fields]) => fields.length).map(([id]) => id as ReportSection))
@@ -82,6 +97,7 @@ export function ReportsModule({ store, getTimerRecords, onNoticesChange }: { sto
   async function loadPreview(node: HTMLIFrameElement) {
     const doc = node.contentDocument
     if (!doc) return
+    applyPreviewScrollbar(node, doc)
     try {
       const { waitForReportFonts } = await import('./reportEngine')
       if (frame.current !== node || node.contentDocument !== doc) return

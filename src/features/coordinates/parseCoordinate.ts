@@ -1,5 +1,6 @@
 import type { Coordinate, CoordinateParseResult } from './coordinateTypes'
-import { toGeographic } from './convertCoordinate'
+import { fromMgrs, toGeographic } from './convertCoordinate'
+import { decodePlusCode } from './plusCode'
 import { INPUT_BUDGETS, budgetIssue } from '../../domain/input/inputBudgets'
 
 const numeric = '(\\d+(?:[.,]\\d+)?)'
@@ -88,9 +89,18 @@ export function parseCoordinate(input: string): CoordinateParseResult {
     } else if (utm) {
       coordinate = { format: 'UTM', zone: number(utm[0]!), band: utm[1]!, easting: number(utm[2]!), northing: number(utm[3]!) }
       normalizedInput = `${utm[0]}${utm[1]} ${normalizeNumber(utm[2]!)} ${normalizeNumber(utm[3]!)}`
+    } else if (fromMgrs(text)) {
+      // MGRS: the centre of its square (1 m with 5+5 digits).
+      const mgrs = fromMgrs(text)!
+      coordinate = { format: 'DD', ...mgrs.point }
+      normalizedInput = mgrs.text
+    } else if (decodePlusCode(text)) {
+      // Full Plus Code: the centre of its cell.
+      coordinate = { format: 'DD', ...decodePlusCode(text)! }
+      normalizedInput = text.toUpperCase()
     } else {
       throw new Error(/^[\s\d]+[A-Za-z]/.test(text) ? 'Estructura UTM: indica huso, banda, Este y Norte.' :
-        text.includes('°') ? 'No se reconocen los grados, minutos, segundos o hemisferios.' : 'No se reconoce la latitud y longitud. Usa DD, DMS, DMM o UTM.')
+        text.includes('°') ? 'No se reconocen los grados, minutos, segundos o hemisferios.' : 'No se reconoce la latitud y longitud. Usa DD, DMS, DMM, UTM, MGRS o Plus Code.')
     }
     toGeographic(coordinate)
     return { ok: true, coordinate, normalizedInput }

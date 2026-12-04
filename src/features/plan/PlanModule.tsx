@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Copy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
 import { toast } from '@/components/ui/sonner'
-import type { PlanPin, PlanStroke, Position } from '../../domain/document/types'
+import type { AngieDocument, GeographicPosition, PlanPin, PlanStroke, Position } from '../../domain/document/types'
 import { useViewportInteraction } from '../../layout/ViewportContext'
 import { copyText } from '../../platform/clipboard'
 import type { GeographicCoordinate } from '../coordinates/coordinateTypes'
@@ -19,7 +19,7 @@ import { DrawingPanel } from '../drawing/DrawingPanel'
 import { SelectionEditor } from '../drawing/SelectionEditor'
 import { ImageTools, type ImageMode, type ImageActions } from '../drawing/DrawingImages'
 import { useDrawingTools } from '../drawing/useDrawingTools'
-import { drawingMembers, groupVisible, isFixed, offset, setAnchored, translated, turn, turned, turnedShape, flipped, flippedShape, mirror, withUnit } from '../drawing/shapeGeometry'
+import { drawingMembers, groupVisible, isFixed, offset, setAnchored, translated, turn, turned, turnedShape, flipped, flippedShape, mirror, withUnit, type Projection } from '../drawing/shapeGeometry'
 import { fromPlanInk, planInk } from './planInk'
 import { PlanShapes, type PlanSurfaceActions } from './PlanShapes'
 import { PlanNotes } from './PlanNotes'
@@ -28,9 +28,15 @@ import { applyDocumentCommands, commandResult } from '@/domain/document/document
 import { drawingHistory, recordDrawingEdit, replayDrawingEdit } from '../drawing/drawingHistory'
 import type { PlanMode } from './planTypes'
 import { updateElement } from '../elements/elementCommands'
+import { pinCorners, pinScreenScale, pinShape, withPinUnit } from '../elements/pinSize'
+import { getPinBox } from '../elements/iconCatalog'
+import { getPinAnchorPoint } from '../elements/pinPresentation'
+import { MAX_MAP_LATITUDE } from '../map/mapNavigation'
+import { useModuleZoom } from '@/layout/ModuleZoomContext'
 import { removeDrawingObjects } from '@/domain/document/drawingReferences'
 import { addPlanStroke, placePlanPin, removePlanPin, togglePlanPin } from './planCommands'
 import styles from './plan.module.css'
+import { tokenColor } from '@/styles/tokenColors'
 
 const EMPTY_PINS: PlanPin[] = []
 const EMPTY_STROKES: PlanStroke[] = []
@@ -47,7 +53,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
   const { document, documentGeneration } = useDocumentStore(store)
   const { blocked, blockedRef } = useViewportInteraction()
   const [mode, setMode] = useState<PlanMode>('select')
-  const [color, setColor] = useState('#000000')
+  const [color, setColor] = useState(() => tokenColor('--color-default-stroke'))
   const [width, setWidth] = useState(3), [newLabel, setNewLabel] = useState<string | null>(null)
   const tools = useDrawingTools()
   const workspace = useRef<HTMLDivElement>(null), canvas = useRef<PlanSurfaceActions>(null), notes = useRef<{ add: (at?: Position) => void }>(null)
@@ -70,6 +76,11 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
     return () => { mounted.current = false; toast.dismiss(noticeId) }
   }, [noticeId])
   const pins = document.plan?.pins ?? EMPTY_PINS
+  // Where the selected pins go while the selection group moves or turns.
+  const [moving, setMoving] = useState<Map<string, GeographicPosition> | null>(null)
+  const previewPins = useCallback((next: Map<string, Position> | null) =>
+    setMoving(next && new Map([...next].map(([id, p]) => [id, { latitude: p.y, longitude: p.x }]))), [])
+  const { scale: moduleZoom } = useModuleZoom()
   const selected = document.elements.find(element => element.id === selectedId)
   const pin = pins.find(pin => pin.elementId.toLowerCase() === selectedId?.toLowerCase())
   function apply(update: DocumentCommand) {
@@ -91,17 +102,33 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
     if (blockedRef.current) return
     setInkPreview(null); setMode(next)
   }
-  function change(patch: Partial<typeof plan>) {
-    return apply(d => commandResult(d, { ...d, plan: { ...d.plan ?? EMPTY_PLAN, ...patch } }))
-  }
+  const planPatch = (patch: Partial<typeof plan>) => (d: AngieDocument) => commandResult(d, { ...d, plan: { ...d.plan ?? EMPTY_PLAN, ...patch } })
+  function change(patch: Partial<typeof plan>) { return apply(planPatch(patch)) }
   function selectObject(id: string | null) { tools.select(id); onSelect(null) }
-  // Supr removes the selection; the eraser button asks first. Esc deselects.
+  // One selection for pins, figures and strokes. A single pin is the app's selected element (Edición shows it);
+  // several objects, pins among them, are the tools' selection.
+  const elementIds = new Set(document.elements.map(e => e.id))
+  const shownPins = new Set(visiblePins.filter(p => p.visible).map(p => p.elementId))
+  const selection = tools.selection.length ? tools.selection : selectedId && shownPins.has(selectedId) ? [selectedId] : []
+  const selectedPins = visiblePins.filter(p => p.visible && selection.includes(p.elementId))
+  function chooseMany(ids: string[]) {
+    const unique = [...new Set(ids)]
+    if (unique.length === 1 && elementIds.has(unique[0]!)) { tools.select(null); onSelect(unique[0]!); return }
+    tools.selectMany(unique); onSelect(null)
+  }
+  function choosePin(id: string, { additive = false, moved = false } = {}) {
+    if (additive && !moved) chooseMany(selection.includes(id) ? selection.filter(key => key !== id) : [...selection, id])
+    // Dragging a pin of a group keeps the group.
+    else if (!moved || !selection.includes(id) || selection.length === 1) { tools.select(null); onSelect(id) }
+  }
+  // Supr removes the selected figures and strokes and retires the selected pins; the eraser button asks first. Esc deselects.
   function removeSelection() {
-    if (change(removeDrawingObjects(plan, new Set(tools.selection)))) selectObject(null)
+    const drawn = new Set(selection.filter(id => !elementIds.has(id)))
+    if (apply(d => applyDocumentCommands(d, [planPatch(removeDrawingObjects(plan, drawn)), ...selectedPins.map(pin => (doc: AngieDocument) => removePlanPin(doc, pin.elementId))]))) selectObject(null)
   }
   function chooseTool(next: DrawingTool) {
-    if (next !== 'eraser' || !tools.selection.length) { activate(next); return }
-    const count = tools.selection.length
+    if (next !== 'eraser' || !selection.length) { activate(next); return }
+    const count = selection.length
     toast.warning(count === 1 ? '¿Eliminar el objeto seleccionado?' : `¿Eliminar ${count} objetos seleccionados?`, { id: noticeId + '-remove', requiredAction: true,
       action: { label: 'Eliminar', onClick: removeSelection }, cancel: { label: 'Cancelar', onClick: () => { selectObject(null); activate('eraser') } } })
   }
@@ -116,17 +143,20 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
       if (history[direction].length) replay(direction)
       return
     }
-    if (!tools.selection.length) return
+    if (!selection.length) return
     if (event.key === 'Delete') { event.preventDefault(); removeSelection() }
     if (event.key === 'Escape') selectObject(null)
   }
 
   // The unit buttons show and convert the selected figures and strokes (none pressed when they differ);
   // with nothing selected they show and change the user's choice.
-  const chosen = mode === 'select' ? tools.selection : (mode === 'polyline' || mode === 'circle') && tools.selected ? [tools.selected] : []
+  const chosen = mode === 'select' ? selection : (mode === 'polyline' || mode === 'circle') && tools.selected ? [tools.selected] : []
   const chosenShapes = plan.shapes?.filter(s => chosen.includes(s.id)) ?? []
   const chosenStrokes = mode === 'select' ? plan.strokes.filter(s => chosen.includes(s.id)) : []
-  const units = [...chosenShapes.map(isFixed), ...chosenStrokes.map(s => Boolean(s.anchor))]
+  // The selected pins placed on the Plano share the unit button.
+  const chosenPins = mode !== 'select' ? [] : pins.filter(pin => selection.includes(pin.elementId))
+    .flatMap(pin => document.elements.filter(e => e.id === pin.elementId).map(element => ({ element, pin })))
+  const units = [...chosenShapes.map(isFixed), ...chosenStrokes.map(s => Boolean(s.anchor)), ...chosenPins.map(({ element }) => element.visual.unit === 'screen')]
   const shownFixed = !units.length ? tools.fixed : units.every(Boolean) ? true : units.some(Boolean) ? null : false
   // Colour and width restyle the selected figures and strokes. They show the values of a single selected object;
   // with several, the toolbar keeps its own values.
@@ -143,31 +173,51 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
     const projection = canvas.current?.projection()
     if (!units.length) { tools.setFixed(fixed); return }
     if (!projection) return
-    change({ shapes: plan.shapes?.map(s => chosenShapes.includes(s) ? withUnit(s, fixed, projection) : s),
-      strokes: plan.strokes.map(s => chosenStrokes.includes(s) ? fromPlanInk(s, setAnchored(planInk(s), fixed, projection)) : s) })
+    // One undo step for the figures and the pins; each pin keeps the size it shows at its own place on the map.
+    apply(d => applyDocumentCommands(d, [
+      ...(chosenShapes.length || chosenStrokes.length ? [(doc: typeof d) => commandResult(doc, { ...doc, plan: { ...doc.plan ?? EMPTY_PLAN,
+        shapes: plan.shapes?.map(s => chosenShapes.includes(s) ? withUnit(s, fixed, projection) : s),
+        strokes: plan.strokes.map(s => chosenStrokes.includes(s) ? fromPlanInk(s, setAnchored(planInk(s), fixed, projection)) : s) } })] : []),
+      ...chosenPins.map(({ element, pin }) => (doc: typeof d) => updateElement(doc, element.id, { visual: withPinUnit(element.visual, fixed ? 'screen' : 'world',
+        projection.pixelsPerUnit({ x: pin.longitude, y: pin.latitude }), moduleZoom) }))]))
   }
   // Free rotation around a screen point; labels stuck to a turned object go round with it.
   // Mirrors the selection across the x axis (upside down) or the y axis (sideways) of its box.
-  function flipSelection(axis: 'x' | 'y', center: Position) {
-    const projection = canvas.current?.projection(), ids = new Set(tools.selection)
+  // Figures, strokes and their labels change in one step with the selected pins; each pin's anchor goes
+  // where its screen point goes (the icon keeps its own turn), and its labels follow it.
+  function transformSelection(patch: (ids: Set<string>, projection: Projection) => Partial<typeof plan>, move: (p: Position) => Position) {
+    const projection = canvas.current?.projection(), ids = new Set(selection.filter(id => !elementIds.has(id)))
     if (!projection) return
-    change({ shapes: plan.shapes?.map(s => ids.has(s.id) ? flippedShape(s, center, axis, projection) : s),
+    apply(d => applyDocumentCommands(d, [planPatch(patch(ids, projection)), ...selectedPins.map(pin => (doc: AngieDocument) => {
+      const p = projection.world(move(projection.screen({ x: pin.longitude, y: pin.latitude })))
+      return placePlanPin(doc, pin.elementId, { latitude: Math.max(-MAX_MAP_LATITUDE, Math.min(MAX_MAP_LATITUDE, p.y)), longitude: p.x })
+    })]))
+  }
+  function flipSelection(axis: 'x' | 'y', center: Position) {
+    transformSelection((ids, projection) => ({ shapes: plan.shapes?.map(s => ids.has(s.id) ? flippedShape(s, center, axis, projection) : s),
       strokes: plan.strokes.map(s => ids.has(s.id) ? fromPlanInk(s, flipped(planInk(s), center, axis, projection)) : s),
-      labels: plan.labels?.map(l => l.owner && ids.has(l.owner) ? { ...l, point: projection.world(mirror(projection.screen(l.point), center, axis)) } : l) })
+      labels: plan.labels?.map(l => l.owner && ids.has(l.owner) ? { ...l, point: projection.world(mirror(projection.screen(l.point), center, axis)) } : l) }),
+    p => mirror(p, center, axis))
   }
   function rotateSelection(center: Position, deg: number) {
-    const projection = canvas.current?.projection(), ids = new Set(tools.selection)
-    if (!projection) return
-    change({ shapes: plan.shapes?.map(s => ids.has(s.id) ? turnedShape(s, center, deg, projection) : s),
+    transformSelection((ids, projection) => ({ shapes: plan.shapes?.map(s => ids.has(s.id) ? turnedShape(s, center, deg, projection) : s),
       strokes: plan.strokes.map(s => ids.has(s.id) ? fromPlanInk(s, turned(planInk(s), center, deg, projection)) : s),
-      labels: plan.labels?.map(l => l.owner && ids.has(l.owner) ? { ...l, point: projection.world(turn(projection.screen(l.point), center, deg)) } : l) })
+      labels: plan.labels?.map(l => l.owner && ids.has(l.owner) ? { ...l, point: projection.world(turn(projection.screen(l.point), center, deg)) } : l) }),
+    p => turn(p, center, deg))
   }
   function moveSelection(delta: Position) {
-    const projection = canvas.current?.projection(), ids = new Set(tools.selection)
-    if (!projection) return
-    change({ shapes: plan.shapes?.map(s => ids.has(s.id) ? translated(s, delta, projection) : s),
+    transformSelection((ids, projection) => ({ shapes: plan.shapes?.map(s => ids.has(s.id) ? translated(s, delta, projection) : s),
       strokes: plan.strokes.map(s => ids.has(s.id) ? fromPlanInk(s, translated(planInk(s), delta, projection)) : s),
-      labels: plan.labels?.map(l => l.owner && ids.has(l.owner) ? { ...l, point: projection.world(offset(projection.screen(l.point), delta.x, delta.y)) } : l) })
+      labels: plan.labels?.map(l => l.owner && ids.has(l.owner) ? { ...l, point: projection.world(offset(projection.screen(l.point), delta.x, delta.y)) } : l) }),
+    p => offset(p, delta.x, delta.y))
+  }
+  // Outline of each shown pin on screen, as PlanPins draws it.
+  function pinOutlines(projection: Projection) {
+    return visiblePins.filter(pin => pin.visible).flatMap(pin => document.elements.filter(e => e.id === pin.elementId).map(element => {
+      const world = { x: pin.longitude, y: pin.latitude }, at = projection.screen(world)
+      const shape = pinShape(element.visual, pinScreenScale(element.visual, projection.pixelsPerUnit(world), moduleZoom))
+      return { id: element.id, at, points: pinCorners(at, getPinBox(shape), getPinAnchorPoint(shape, element.pinAnchor)) }
+    }))
   }
   const placed = new Map(plan.pins.map(p => [p.elementId, p.visible]))
   return <div className={`plan-module ${styles.base}`} data-mode={mode} onKeyDown={selectionKeys}>
@@ -176,18 +226,18 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
     <div className={drawingStyles.workspace} ref={workspace}>
     <div className={styles.mapArea}>
     <MapModule srcPanel={srcPanel} column={column} toolMode={mode} markersInteractive={mode === 'select'} navigationKey={'plan.' + navigationKey} store={store} onCoordinateSelect={onCoordinateSelect} onNoticesChange={onNoticesChange} noticeSource="plan" overlay={<>
-      <PlanPins navigationKey={navigationKey} elements={document.elements} pins={visiblePins} mode={mode} selectedId={selectedId}
-        onSelect={id => { tools.select(null); onSelect(id) }} onEdit={onEditElement} onMove={(id, point) => apply(document => placePlanPin(document, id, point))}
+      <PlanPins navigationKey={navigationKey} elements={document.elements} pins={visiblePins} mode={mode} selected={selection} moving={moving}
+        onSelect={choosePin} onEdit={onEditElement} onMove={(id, point) => apply(document => placePlanPin(document, id, point))}
         onNameMove={(id, nameOffset) => apply(document => updateElement(document, id, { nameOffset }))}
-        onScale={(id, scale) => apply(document => {
+        onSize={(id, size) => apply(document => {
           const element = document.elements.find(element => element.id === id)
           if (!element) throw new Error('El recurso ya no existe.')
-          return updateElement(document, id, { visual: { ...element.visual, scale } })
+          return updateElement(document, id, { visual: { ...element.visual, size } })
         })} />
       <PlanShapes previewInk={setInkPreview} saveInk={change} objects={plan} suspended={blocked} mode={mode} actions={canvas}
         imageMode={imageMode} imageActions={imageActions} saveImages={images => change({ images })} selectImage={id => { selectObject(id); activate('select') }}
         color={color} width={width} fixed={tools.fixed} selected={tools.selected} select={selectObject}
-        selection={tools.selection} selectMany={ids => { tools.selectMany(ids); onSelect(null) }} moveSelection={moveSelection} rotateSelection={rotateSelection} flipSelection={flipSelection} onGhost={setGhost} faded={ghost}
+        selection={selection} selectMany={chooseMany} pins={pinOutlines} previewPins={previewPins} moveSelection={moveSelection} rotateSelection={rotateSelection} flipSelection={flipSelection} onGhost={setGhost} faded={ghost}
         pick={mode === 'note' ? (_, at) => { notes.current?.add(at); setMode('select') } : undefined}
         change={change} onLabel={id => { tools.show('edit'); setNewLabel(id) }} warn={message => toast.error(message, { notice: 'planInput', id: noticeId })} />
       <PlanNotes notes={plan.quickNotes ?? []} enabled={!blocked && mode === 'select'} store={store} generation={documentGeneration} actions={notes}
@@ -202,9 +252,9 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
     </>} />
     </div>
     {tools.panels.length > 0 && <DrawingPanel minimum={227} container={workspace} width={tools.panelWidth} setWidth={tools.setPanelWidth} panels={tools.panels} blocked={blocked}
-      elements={document.elements} selected={selectedId} placed={placed} select={id => { tools.select(null); onSelect(id) }}
+      elements={document.elements} selection={tools.selection.length ? tools.selection : selectedId ? [selectedId] : []} placed={placed} select={id => { tools.select(null); onSelect(id) }} choose={chooseMany}
+      placing={mode === 'place'} cancelPlace={() => setMode('select')}
       place={(id, client) => {
-        if (placed.has(id)) return
         onSelect(id)
         if (!client) { setMode('place'); return }
         const point = canvas.current?.drop(client)
@@ -216,7 +266,8 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
       members={[...document.elements.filter(e => placed.has(e.id)).map(e => ({ id: e.id, name: e.name })), ...drawingMembers(plan)]}
       editor={<><SelectionEditor selection={tools.selection} key={tools.selection.join() || selectedId} objects={plan} selected={tools.selected} focusText={!!newLabel && newLabel === tools.selected} textFocused={() => setNewLabel(null)} pin={selected} clear={() => selectObject(null)}
         change={change}
-        editPin={() => selected && onEditElement(selected.id)} modifyPin={visual => selected && apply(d => updateElement(d, selected.id, { visual }))}
+        editPin={() => selected && onEditElement(selected.id)} updatePin={patch => !!selected && apply(d => updateElement(d, selected.id, patch))}
+        previewPin={patch => { if (selected && !blockedRef.current) store.applyDocumentCommand(d => updateElement(d, selected.id, patch)) }}
         removePin={pin ? () => { if (apply(d => removePlanPin(d, pin.elementId))) selectObject(null) } : undefined} />
         <ImageTools selected={!!plan.images?.some(i => i.id === tools.selected)} mode={imageMode}
         setMode={value => { activate('select'); setImageMode(value) }} remove={() => change({ images: plan.images?.filter(i => i.id !== tools.selected) })} /></>}

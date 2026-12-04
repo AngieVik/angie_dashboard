@@ -7,7 +7,7 @@
   --rdp-day_button-width: var(--cell-size, 30px);
   --rdp-day_button-height: var(--cell-size, 30px);
   --rdp-day_button-border-radius: var(--radius-control);
-  --rdp-selected-border: 1px solid var(--color-selection-border);
+  --rdp-selected-border: 1px solid var(--color-selected-border);
   --rdp-today-color: var(--color-accent-yellow);
   --rdp-range_middle-background-color: var(--color-selected);
   --rdp-range_middle-color: var(--color-text);

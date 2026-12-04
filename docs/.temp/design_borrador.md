@@ -1,0 +1,112 @@
+# Diseño
+
+Guía común para que toda la interfaz sea homogénea. Recoge medidas, colores y el diseño general de los elementos; los detalles de cada módulo están en su código y en [Arquitectura](../architecture.md).
+
+- Las medidas son píxeles lógicos antes del zoom del módulo.
+- Se nombra siempre el token (`src/styles/tokens.css`), nunca el valor de color.
+- Un cambio de estilo transversal se aplica a toda la app.
+- Nada debe mover la interfaz: campos, sliders y botones a tamaño fijo y siempre visibles, sin saltos de layout.
+
+## Medidas comunes
+
+| Elemento                                              | Medida                                                                                                                                         |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Control (campo, botón de texto, select)               | 25 px de alto, borde 1 px, padding `0 2px`                                                                                                     |
+| Botón de solo icono                                   | 25 × 25 px, padding 0                                                                                                                          |
+| Icono                                                 | 15 × 15 px                                                                                                                                     |
+| Checkbox y radio                                      | 15 × 15 px                                                                                                                                     |
+| Slider                                                | alto de control; pista 4 px; tirador 15 × 15 px                                                                                                |
+| Panel de slider (popover)                             | 25 px de alto, sin texto encima; el valor se muestra junto al puntero                                                                          |
+| Radio de esquinas                                     | 1 px en todo (`--radius-1`); salvo marcas y círculos del mapa                                                                                  |
+| Barra de título                                       | 25 px, sin padding lateral, texto con margen `0 2px`                                                                                           |
+| Barra de herramientas                                 | 27 px: padding 1 px, 1 px entre botones; entre grupos 1 px + línea 1 px + 1 px                                                                 |
+| Barra inferior (solo Mapa y Plano)                    | `--attribution-bar-height`, contenido a `--attribution-bar-opacity`                                                                            |
+| Fila de información                                   | flexible, mínimo 20 px; texto de una línea con alto de línea de 15 px y «…» si no cabe                                                         |
+| Texto de una línea / dato técnico                     | contenedor de 17 px                                                                                                                            |
+| Tarjeta de lista (Elementos, Dotaciones, Información) | `--pin-card-width` × `--pin-card-height` (226 × 40), borde incluido                                                                            |
+| Lista de tarjetas                                     | padding y separación `--card-list-gap`                                                                                                         |
+| Miniatura de pin                                      | 80 × 40 px                                                                                                                                     |
+| Tirador de ventana                                    | icono 10 × 10 px a 1 px de la esquina, 50 % de opacidad; zona de agarre 4 px (8 px táctil)                                                     |
+| Barra de desplazamiento (única en la app)             | agarre `--scrollbar-size`; trazo 4 px que pasa a 6 px al pasar o arrastrar; pista transparente; extremos libres `--scrollbar-handle-clearance` |
+| Separación entre controles / grupos                   | `--control-gap` / `--section-gap`                                                                                                              |
+
+## Colores
+
+| Uso                                | Token                                                     |
+| ---------------------------------- | --------------------------------------------------------- |
+| Escritorio / ventana / campo       | `--color-background` / `--color-module` / `--color-field` |
+| Barra de título / herramientas     | `--surface-header` / `--surface-toolbar`                  |
+| Botón / botón al pasar             | `--surface-button` / `--surface-button-hover`             |
+| Borde de campo / separadores       | `--color-field-border` / `--color-border`                 |
+| Borde de ventana                   | `--color-frame-border`                                    |
+| Texto / secundario                 | `--color-text` / `--color-text-secondary`                 |
+| Título de ventana / ventana activa | `--color-module-title` / `--color-text`                   |
+| Créditos y licencias               | `--color-credit`                                          |
+| Acento                             | `--color-accent-red`; neutro `--color-accent-neutral`     |
+| Selección, foco, hover             | `--color-selection-border`, `--color-hover-border`        |
+| Estados operativos                 | `--color-status-*`                                        |
+
+## Tipografía
+
+- Una sola fuente: `--font-interface` (Roboto Condensed).
+- Texto general `--font-size-body`; títulos `--font-size-title`; datos `--font-size-technical`; créditos `--font-size-credit` en cursiva.
+- Cifras que cambian (relojes, temporizadores): peso 600 y cifras de ancho igual.
+- Frases en minúscula inicial (sentence case); los acrónimos conservan mayúsculas.
+
+## Estados
+
+Una regla para todos los controles:
+
+- **Pasar el ratón**: el de los botones (`--surface-button-hover`, borde `--color-hover-border`).
+- **Foco y seleccionado**: el de los campos: fondo de campo, borde rojo (`--color-selection-border`) y brillo `--shadow-field-focus`.
+- **Marcado** (checkbox, radio): como el foco, con la marca en `--color-check-mark`.
+- **Pulsado** (`aria-pressed`): acabado común de Button.
+- Sin brillo interior de 1 px arriba en ningún elemento.
+
+## Diseño general de los elementos
+
+**Ventana**
+
+- Marco con borde 1 px, radio 1 px y padding 0.
+- Arriba la barra de título; debajo, si la hay, la barra de herramientas; luego el contenido.
+- Sin barra inferior, salvo Mapa y Plano.
+- Dos tiradores: abajo a la izquierda y abajo a la derecha. Los diálogos solo tienen el derecho.
+
+**Barra de herramientas**
+
+- Primero las acciones del módulo; los botones de paneles o columnas van al final, a la derecha.
+- Los campos que vivan en la barra tienen ancho fijo.
+
+**Listas**
+
+- Tarjetas de tamaño fijo, alineadas arriba, sin separadores.
+- El seleccionado lleva borde rojo, sin franja lateral.
+- El nombre va en una línea, de hasta 10 caracteres.
+
+**Filas de información**
+
+- Nombre a la izquierda y valor a la derecha.
+- Una sola línea, con «…» si no cabe.
+- La ayuda va en el nombre y no en el valor.
+
+**Créditos**
+
+- Solo el texto que pide cada licencia, sin «©».
+- Cursiva, enlaces en pestaña nueva.
+
+**Paneles flotantes**
+
+- Popovers compactos, sin texto superfluo.
+- Los avisos (Sonner) aparecen abajo a la derecha.
+
+## Accesibilidad
+
+- `--accessibility-text-scale` agranda texto y controles; las barras de título no cambian.
+- En alto contraste: superficies planas, bordes reforzados y foco amarillo.
+- Con movimiento reducido no hay animaciones.
+
+## CSS
+
+- Capas: `reset, vendor, base, components, overrides, utilities` (`layers.css`).
+- Componentes base en `src/components/ui/`; cada módulo especializa con su CSS Module.
+- Inline solo para posiciones, tamaños, colores elegidos por el usuario y zoom.

@@ -5,6 +5,7 @@
 
 :root[data-high-contrast="true"] {
   --color-text-secondary: var(--palette-gray-50);
+  --color-credit: var(--palette-gray-200);
   --color-border: var(--palette-gray-300);
   --color-frame-border: var(--palette-gray-300);
   --color-field-border: var(--palette-gray-200);

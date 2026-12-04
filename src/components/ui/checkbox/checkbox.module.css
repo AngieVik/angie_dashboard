@@ -19,7 +19,8 @@
     cursor: pointer;
   }
 
-  .base[data-state="checked"], .base[data-state="indeterminate"] { border-color: var(--color-selection-border); background-color: var(--color-accent-red); }
+  /* Selected = the focused-field look: field background, red border, red mark and the field glow. */
+  .base[data-state="checked"], .base[data-state="indeterminate"] { border-color: var(--color-selection-border); background-color: var(--color-field); color: var(--color-check-mark); box-shadow: var(--shadow-field-focus); }
   .base:hover:not([data-disabled]), .base[aria-invalid="true"] { border-color: var(--color-hover-border); }
   .base[data-disabled] { opacity: .5; cursor: default; }
   .base[hidden] { display: none; }

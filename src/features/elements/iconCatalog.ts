@@ -1,4 +1,4 @@
-import type { AssetId, ElementVisual } from '../../domain/document/types'
+import type { AssetId, PinShape } from '../../domain/document/types'
 type VisualClass = 'Horizontal' | 'Vertical' | 'Cuadrado'
 interface IconEntry { id: AssetId; name: string; path: string; visualClass: VisualClass; isUnit: boolean }
 const ICON_BOXES = {
@@ -36,7 +36,7 @@ export function getIconIds(isUnit: boolean): AssetId[] {
   return Object.values(ICON_CATALOG).filter(icon => icon.isUnit === isUnit).map(icon => icon.id)
 }
 
-export function getPinBox(visual: ElementVisual) {
+export function getPinBox(visual: PinShape) {
   if (visual.type === 'emoji') return { width: 64 * visual.scale, height: 64 * visual.scale }
   const box = ICON_BOXES[ICON_CATALOG[visual.assetId].visualClass]
   return { width: box.width * visual.scale, height: box.height * visual.scale }

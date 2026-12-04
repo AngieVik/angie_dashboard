@@ -46,7 +46,7 @@ import { replaceMap } from '../document/documentEdits'
 import { MapMarkers } from './MapMarkers'
 import { MapSurfaceContext } from './MapSurfaceContext'
 import { MapAttribution } from './MapAttribution'
-import { composeAttribution, credits, NOMINATIM_CREDIT, OSM_CREDIT } from './mapAttributionText'
+import { composeAttribution, OSM_CREDIT } from './mapAttributionText'
 import { classifyMapQuery } from './mapSearch'
 import type { MapPlace } from './mapSearch'
 import { useMapSearch } from './useMapSearch'
@@ -57,11 +57,13 @@ import { GpxElevationProfile } from './GpxElevationProfile'
 import type { GpxProfileSample } from './gpxProfile'
 import styles from './map.module.css'
 import { escapeAvailable } from '@/layout/escapeKey'
+import { gpxColors } from '@/styles/tokenColors'
+const gpxColor = (index: number) => { const colors = gpxColors(); return colors[index % colors.length]! }
+const randomGpxColor = () => gpxColor(Math.floor(Math.random() * gpxColors().length))
 
 interface MapSelection extends GeographicCoordinate { gpx?: { fileId: string; location: GpxLocation }; poi?: { source: string; point: MapPoint } }
-const GPX_COLORS = ['#D63A3A', '#3697DC', '#54B777', '#E69B37', '#A377D8']
 // The outer tip is (9, 26), matching the marker's geographic anchor.
-const SELECTION_PIN_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="26" viewBox="0 0 18 26" aria-hidden="true" focusable="false"><path d="M9 26S0 15 0 9a9 9 0 0 1 18 0C18 15 9 26 9 26Z" fill="#FFFFFF"/><path d="M9 23.5S1.5 13.8 1.5 9a7.5 7.5 0 0 1 15 0C16.5 13.8 9 23.5 9 23.5Z" fill="#D63A3A"/><circle cx="9" cy="9" r="2.5" fill="#FFFFFF"/></svg>'
+const SELECTION_PIN_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="26" viewBox="0 0 18 26" aria-hidden="true" focusable="false"><path d="M9 26S0 15 0 9a9 9 0 0 1 18 0C18 15 9 26 9 26Z" style="fill: var(--color-map-selection-pin-edge)"/><path d="M9 23.5S1.5 13.8 1.5 9a7.5 7.5 0 0 1 15 0C16.5 13.8 9 23.5 9 23.5Z" style="fill: var(--color-map-selection-pin)"/><circle cx="9" cy="9" r="2.5" style="fill: var(--color-map-selection-pin-edge)"/></svg>'
 const EMPTY_REFERENCES: MapGpxReference[] = []
 const EMPTY_MARKERS: MapMarker[] = []
 
@@ -189,6 +191,7 @@ export function MapModule({ navigationKey, store, overlay, srcPanel, column, too
   if (placingTool !== toolMode) { setPlacingTool(toolMode); if (placing) setPlacing(false) }
   if (placing && (!markersOpen || blocked)) setPlacing(false)
   const mapArea = useRef<HTMLDivElement>(null), moduleRoot = useRef<HTMLDivElement>(null)
+  const middlePan = useRef<{ id: number; x: number; y: number } | null>(null)
   const [selectedMarkerId, setSelectedMarkerId] = useState<string | null>(null)
   const [gpxOwnOpen, setGpxOpen] = useState(false), [selectedGpxId, setSelectedGpxId] = useState<string | null>(null)
   const hasSelection = Boolean(selected || selectedMarkerId || selectedGpxId)
@@ -312,7 +315,7 @@ export function MapModule({ navigationKey, store, overlay, srcPanel, column, too
   function placeMarker(point: GeographicCoordinate) {
     if (blockedRef.current) return
     const id = crypto.randomUUID()
-    if (mutateMap(map => ({ ...map, markers: [...map.markers, { id, name: `M.${map.markers.length + 1}`, ...point, color: GPX_COLORS[0]! }] }))) { selectCoordinate(point); setSelectedGpxId(null); setSelectedMarkerId(id) }
+    if (mutateMap(map => ({ ...map, markers: [...map.markers, { id, name: `M.${map.markers.length + 1}`, ...point, color: randomGpxColor() }] }))) { selectCoordinate(point); setSelectedGpxId(null); setSelectedMarkerId(id) }
   }
   function closeMarkers() {
     if (column) { column.close('markers'); return }
@@ -389,7 +392,7 @@ export function MapModule({ navigationKey, store, overlay, srcPanel, column, too
             if (currentFiles.current.some(item => item.fingerprint === fingerprint)) return
             const loaded: LoadedGpx = { ...(reference ?? {
               id: crypto.randomUUID(), name: file.name, size: file.size, lastModified: file.lastModified, fingerprint, visible: true,
-              color: GPX_COLORS[saved.length % GPX_COLORS.length]!,
+              color: gpxColor(saved.length),
               kilometers: false, kilometerInterval: 1,
             }), data }
             const accepted = reference ? !blockedRef.current : mutateMap(map => {
@@ -482,7 +485,7 @@ export function MapModule({ navigationKey, store, overlay, srcPanel, column, too
     const renderedGpx = new GpxLayers(map)
     gpxLayers.current = renderedGpx
     map.attributionControl.setPrefix(false)
-    map.attributionControl.addAttribution(credits(NOMINATIM_CREDIT, OSM_CREDIT))
+    map.attributionControl.addAttribution(OSM_CREDIT)
     map.on('click', event => {
       if (blockedRef.current || suppressSelection.current) return
       cancelGpxSelection()
@@ -765,7 +768,28 @@ export function MapModule({ navigationKey, store, overlay, srcPanel, column, too
       interactive={markersInteractive && !placing} selectedPoint={selected?.poi?.source === source.id ? selected.poi.point.key : null} onSelectPoint={selectPoint} />)}
     <input ref={inputFile} type="file" accept=".gpx,application/gpx+xml" multiple hidden onChange={event => { void loadFiles(event) }} />
     <div className="map-workspace">
-      <div ref={mapArea} className="map-area" data-placing={placing}>
+      {/* Middle button: always pans the map, with any tool and over pins, notes and drawing layers. */}
+      <div ref={mapArea} className="map-area" data-placing={placing}
+        onPointerDownCapture={event => {
+          const map = mapRef.current
+          if (event.button !== 1 || event.pointerType !== 'mouse' || blockedRef.current || !map) return
+          if (!(event.target instanceof Element) || !event.target.closest('[data-map-surface]')) return
+          event.preventDefault(); event.stopPropagation()
+          event.currentTarget.setPointerCapture?.(event.pointerId)
+          middlePan.current = { id: event.pointerId, x: event.clientX, y: event.clientY }
+        }}
+        onPointerMoveCapture={event => {
+          const start = middlePan.current, map = mapRef.current
+          if (!start || start.id !== event.pointerId || !map) return
+          event.preventDefault(); event.stopPropagation()
+          // Client pixels to map pixels: the desktop and module zoom scale the container.
+          const container = map.getContainer(), ratio = container.offsetWidth ? container.getBoundingClientRect().width / container.offsetWidth || 1 : 1
+          map.panBy([(start.x - event.clientX) / ratio, (start.y - event.clientY) / ratio], { animate: false })
+          middlePan.current = { ...start, x: event.clientX, y: event.clientY }
+        }}
+        onPointerUpCapture={event => { if (middlePan.current?.id === event.pointerId) { middlePan.current = null; event.stopPropagation() } }}
+        onPointerCancelCapture={() => { middlePan.current = null }}
+        onLostPointerCapture={() => { middlePan.current = null }}>
         {/* Floating search bar, shown from the crosshair button beside the zoom controls. */}
         <div className="map-toolbar" hidden={!coordinatesOpen}>
           <form id={coordinatesMenuId} aria-label="Buscar en el mapa" onSubmit={event => { event.preventDefault(); searchMap() }} onKeyDown={event => {
@@ -852,7 +876,7 @@ export function MapModule({ navigationKey, store, overlay, srcPanel, column, too
             <Button className={styles.panelTool} aria-label={activeFile ? 'Elegir color de ' + activeFile.name : 'Color GPX'} disabled={blocked || busy || !activeFile}
               onClick={() => gpxColorInput.current?.click()}><Palette aria-hidden="true" /></Button>
             {activeFile && <input key={activeFile.id} ref={gpxColorInput} type="color" aria-label={'Color de ' + activeFile.name}
-              value={activeFile.color ?? GPX_COLORS[0]!} disabled={blocked || busy} tabIndex={-1}
+              value={activeFile.color ?? gpxColor(0)} disabled={blocked || busy} tabIndex={-1}
               onChange={event => changeReferences(files => files.map(item => item.id === activeFile.id ? { ...item, color: event.target.value.toUpperCase() } : item))} />}
           </span>
           <Popover key={activeFile?.id ?? 'no-selection'}>

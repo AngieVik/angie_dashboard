@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { Check, Eye, EyeOff, Focus, Group, MapPin, Trash2, Square, SquareCheck } from 'lucide-react'
+import { Check, Eye, EyeOff, Focus, Group, MapPin, MapPinOff, Trash2, Square, SquareCheck } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
@@ -13,8 +13,13 @@ import styles from './drawing.module.css'
 
 interface Props {
   panels: Panel[]; container: RefObject<HTMLDivElement | null>; width: number; setWidth: (value: number) => void
-  elements: DocumentElement[]; placed: Map<string, boolean>; selected: string | null; select: (id: string) => void
-  place: (id: string, client?: Position) => void; center: (id: string) => void; pins: (ids: string[], visible: boolean | null) => void
+  elements: DocumentElement[]; placed: Map<string, boolean>
+  /** What is selected on the surface and in the list: pins, figures and strokes. */
+  selection: string[]; select: (id: string) => void; choose: (ids: string[]) => void
+  place: (id: string, client?: Position) => void
+  /** A pin is waiting on the pointer to be placed; pressing Colocar again cancels it. */
+  placing: boolean; cancelPlace: () => void
+  center: (id: string) => void; pins: (ids: string[], visible: boolean | null) => void
   groups: DrawingGroup[]; members: { id: string; name: string }[]; saveGroups: (groups: DrawingGroup[]) => boolean
   fit: (ids: string[]) => void; editor: ReactNode; src: ReactNode; blocked: boolean
   /** Quick note, label and image tools, right under the «Edición» title. */
@@ -32,7 +37,9 @@ const panelMinimum = 180
 
 export function DrawingPanel({ srcSection, markersSection, gpxSection, ...p }: Props) {
   const id = useId(), groupFormId = useId()
-  const [multi, setMulti] = useState<string[] | null>(null)
+  // Multiple selection from the list: held on a row; it also shows when the surface has several pins selected.
+  const [multi, setMulti] = useState(false)
+  const last = useRef<string | null>(null)
   const [name, setName] = useState('')
   const [active, setActive] = useState('')
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -40,11 +47,15 @@ export function DrawingPanel({ srcSection, markersSection, gpxSection, ...p }: P
   const skipClick = useRef(false)
   useEffect(() => () => clearTimeout(timer.current), [])
   const resourceIds = new Set(p.elements.map(e => e.id))
-  const selection = (multi ?? (p.selected ? [p.selected] : [])).filter(key => resourceIds.has(key))
+  const selection = p.selection.filter(key => resourceIds.has(key))
   const selectedIds = new Set(selection)
   const single = selection.length === 1 ? selection[0] : undefined
+  const listing = multi || selection.length > 1
+  const toggle = (id: string) => p.choose(p.selection.includes(id) ? p.selection.filter(key => key !== id) : [...p.selection, id])
   const placed = selection.filter(key => p.placed.has(key))
   const visible = placed.some(key => p.placed.get(key))
+  // A placed pin keeps the same action: placing it again relocates it.
+  const placeLabel = p.placing ? 'Cancelar colocación' : single && p.placed.has(single) ? 'Reubicar pin' : 'Colocar pin'
   const group = p.groups.find(g => g.id === active)
   return <>
     <ReportSelectionResize container={p.container} value={p.width} onChange={p.setWidth} controls={id} disabled={p.blocked} label="Cambiar ancho de la columna" keep={p.minimum ?? panelMinimum} pixels />
@@ -54,40 +65,50 @@ export function DrawingPanel({ srcSection, markersSection, gpxSection, ...p }: P
       {p.panels.includes('resources') && <>
         <section aria-label="Pines"><strong>Pines</strong>
           <div className={styles.actions}>
-            <Button aria-label="Colocar pin" title="Colocar pin" disabled={!single || p.placed.has(single)} onClick={() => single && p.place(single)}><MapPin /></Button>
-            <Button aria-label={visible ? 'Ocultar pines' : 'Mostrar pines'} title={visible ? 'Ocultar pines' : 'Mostrar pines'} disabled={!placed.length} onClick={() => p.pins(placed, !visible)}>{visible ? <EyeOff /> : <Eye />}</Button>
+            <Button aria-label={placeLabel} title={placeLabel} aria-pressed={p.placing} disabled={!single && !p.placing} onClick={() => p.placing ? p.cancelPlace() : single && p.place(single)}><MapPin /></Button>
+            <Button aria-label={visible ? 'Ocultar pin' : 'Mostrar pin'} title={visible ? 'Ocultar pin' : 'Mostrar pin'} disabled={!placed.length} onClick={() => p.pins(placed, !visible)}>{visible ? <EyeOff /> : <Eye />}</Button>
             <Button aria-label="Centrar pin" title="Centrar pin" disabled={!single || !p.placed.has(single)} onClick={() => single && p.center(single)}><Focus /></Button>
-            <Button aria-label="Retirar pines" title="Retirar pines" disabled={!placed.length} onClick={() => p.pins(placed, null)}><Trash2 /></Button>
-            {multi && <Button aria-label="Terminar selección" title="Terminar selección" onClick={() => setMulti(null)}><Check /></Button>}
+            <Button aria-label="Retirar pin" title="Retirar pin" disabled={!placed.length} onClick={() => p.pins(placed, null)}><MapPinOff /></Button>
+            {listing && <Button aria-label="Terminar selección" title="Terminar selección" onClick={() => {
+              setMulti(false)
+              if (last.current && selectedIds.has(last.current)) p.select(last.current); else p.choose([])
+            }}><Check /></Button>}
           </div>
           {p.elements.length === 0 && <p className={styles.empty}>Ningún elemento/dotación creado</p>}
-          {p.elements.map(e => <button type="button" key={e.id} className={styles.row} aria-pressed={selectedIds.has(e.id)}
+          {p.elements.map(e => <button type="button" key={e.id} className={styles.row} aria-pressed={selectedIds.has(e.id)} data-horizontal-drag
             onPointerDown={event => {
               if (!event.isPrimary || event.button !== 0) return
               skipClick.current = false
               gesture.current = { id: e.id, x: event.clientX, y: event.clientY, dragged: false, held: false }
               event.currentTarget.setPointerCapture(event.pointerId)
               clearTimeout(timer.current)
-              timer.current = setTimeout(() => { if (gesture.current) { gesture.current.held = true; setMulti([e.id]); p.select(e.id) } }, 2000)
+              timer.current = setTimeout(() => {
+                if (!gesture.current) return
+                gesture.current.held = true; setMulti(true); last.current = e.id
+                if (!p.selection.includes(e.id)) p.choose([...p.selection, e.id])
+              }, 2000)
             }} onPointerMove={event => {
               const g = gesture.current
               if (!g || g.id !== e.id || g.held) return
               const dx = Math.abs(event.clientX - g.x), dy = Math.abs(event.clientY - g.y)
               if (Math.max(dx, dy) <= 5) return
               clearTimeout(timer.current)
-              if (dx > dy && !g.dragged && !p.placed.has(e.id)) { g.dragged = true; setMulti(null); p.select(e.id) }
+              if (dx > dy && !g.dragged && !p.placed.has(e.id)) { g.dragged = true; setMulti(false); p.select(e.id) }
             }} onPointerUp={event => {
               const g = gesture.current
               clearTimeout(timer.current); gesture.current = null
               skipClick.current = Boolean(g?.dragged || g?.held)
               if (g?.dragged) p.place(e.id, { x: event.clientX, y: event.clientY })
             }} onPointerCancel={() => { clearTimeout(timer.current); gesture.current = null; skipClick.current = true }}
-            onClick={() => {
+            // Scrolling the list takes the pointer: no hold to multiple selection, no click.
+            onLostPointerCapture={() => { if (!gesture.current) return; clearTimeout(timer.current); gesture.current = null; skipClick.current = true }}
+            // Ctrl + click, or a click while several are selected, adds the pin to the selection or takes it out.
+            onClick={event => {
               if (skipClick.current) { skipClick.current = false; return }
-              p.select(e.id)
-              if (multi) setMulti(multi.includes(e.id) ? multi.filter(key => key !== e.id) : [...multi, e.id])
+              last.current = e.id
+              if (listing || event.ctrlKey || event.metaKey) toggle(e.id); else p.select(e.id)
             }}>
-            {multi && (selectedIds.has(e.id) ? <SquareCheck aria-hidden="true" /> : <Square aria-hidden="true" />)}
+            {listing && (selectedIds.has(e.id) ? <SquareCheck aria-hidden="true" /> : <Square aria-hidden="true" />)}
             <PinThumbnail visual={e.visual} />
             <span className={styles.resourceText}><strong>{e.name}</strong>{e.information && <span>{e.information}</span>}</span>
             {p.placed.has(e.id) && <span className={styles.placement} role="img" aria-label="Pin colocado" title="Pin colocado"><MapPin /></span>}

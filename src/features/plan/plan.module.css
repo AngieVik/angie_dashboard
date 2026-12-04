@@ -12,7 +12,7 @@
   :where(.base) > :global(.map-module) { flex: 1; height: 0; }
   :global(.module-scaled-content)[data-measuring="true"] > .base > :global(.map-module) { flex: none; height: auto; }
   :where(.base) :global(.plan-selection) [data-slot="button"] { flex: none; width: var(--control-height); min-width: var(--control-height); height: var(--control-height); min-height: var(--control-height); }
-  :where(.base) :global(.plan-selection) [data-slot="button"][aria-pressed="true"] { background: var(--color-selected); }
+  :where(.base) :global(.plan-selection) [data-slot="button"][aria-pressed="true"] { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); font-weight: var(--font-weight-selected); }
 }
 
 @layer components {

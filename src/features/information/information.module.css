@@ -14,16 +14,17 @@
 
   :where(.base) :global(.information-card) { position: relative; display: flex; flex: none; flex-direction: column; width: min(var(--pin-card-width), 100%); min-width: max-content; height: var(--pin-card-height); padding: 0; border: 1px solid transparent; border-radius: var(--radius-control); overflow: hidden; cursor: pointer; }
   :where(.base) :global(.information-card)[data-expanded="true"] { height: auto; min-height: var(--pin-card-height); }
-  :where(.base) :global(.information-card):not([data-selected="true"]):has(:global(.information-select):enabled):hover { border-color: var(--color-hover-border); background: var(--surface-button-hover); box-shadow: var(--shadow-button-hover); }
-  :where(.base) :global(.information-card)[data-selected="true"] { border-color: var(--color-selection-border); background: var(--color-selected); }
+  :where(.base) :global(.information-card):not([data-selected="true"]):has(:global(.information-select):enabled):hover { border-color: var(--color-row-hover-border); background: var(--color-row-hover); color: var(--color-row-hover-text); font-weight: var(--font-weight-row-hover); }
+  :where(.base) :global(.information-card)[data-selected="true"] { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); font-weight: var(--font-weight-selected); }
   :where(.base) :global(.information-heading) { display: flex; flex: none; flex-direction: column; justify-content: flex-start; min-width: 0; }
   :where(.base) :global(.information-summary) { flex: none; }
   :where(.base) :global(.information-pin) { grid-column: 3; grid-row: 1; display: flex; justify-content: center; align-items: center; height: 100%; color: var(--color-text-secondary); }
-  :where(.base) :global(.information-status-name) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :where(.base) :global(.information-status-name) { flex: 1; min-width: 0; height: calc(15px * var(--module-zoom, 1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   :where(.base) :global(.information-phase) { flex: none; margin: var(--control-gap) 0 0; color: var(--color-text-secondary); font-size: var(--font-size-technical); }
   :where(.base) :global(.information-phase) span { color: var(--color-text); font-weight: 650; }
   :where(.base) :global(.information-description) { flex: none; margin: var(--control-gap) 0 0; line-height: 1.4; font-size: var(--control-font-size); color: var(--color-text-secondary); }
-  :where(.base) :global(.information-additional) { flex: none; margin-top: var(--section-gap); }
+  /* The expanded text adds no width of its own: it wraps inside the 226px card instead of widening it. */
+  :where(.base) :global(.information-additional) { flex: none; margin-top: var(--section-gap); contain: inline-size; }
   :where(.base) :global(.information-details) { min-height: 0; }
   :where(.base) :global(.information-text) { margin-top: 4px; white-space: pre-wrap; }
   :where(.base) :global(.module-empty) { margin: 0; color: var(--color-text-secondary); font-size: var(--font-size-body); }

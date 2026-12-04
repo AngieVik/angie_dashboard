@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import type { SettingsStore } from './settingsStore'
 import styles from './settings.module.css'
+import { COORDINATE_ROW_INFO } from './coordinatePreferences'
 
 // Rows of the Coordinates module: which ones show, and their order.
 export function CoordinateSettings({ store }: { store: SettingsStore }) {
@@ -23,9 +24,9 @@ export function CoordinateSettings({ store }: { store: SettingsStore }) {
         {rows.map((row, index) => <li key={row.id}>
           <label><Checkbox checked={row.visible} disabled={disabled} onCheckedChange={visible => {
             if (!disabled) void store.updateCoordinates({ rows: rows.map(item => item.id === row.id ? { ...item, visible: visible === true } : item) })
-          }} />{row.id}</label>
-          <Button aria-label={'Subir ' + row.id} title="Subir" disabled={disabled || index === 0} onClick={() => move(index, -1)}><ArrowUp aria-hidden="true" /></Button>
-          <Button aria-label={'Bajar ' + row.id} title="Bajar" disabled={disabled || index === rows.length - 1} onClick={() => move(index, 1)}><ArrowDown aria-hidden="true" /></Button>
+          }} /><span title={COORDINATE_ROW_INFO[row.id].help}>{COORDINATE_ROW_INFO[row.id].label}</span></label>
+          <Button aria-label={'Subir ' + COORDINATE_ROW_INFO[row.id].label} title="Subir" disabled={disabled || index === 0} onClick={() => move(index, -1)}><ArrowUp aria-hidden="true" /></Button>
+          <Button aria-label={'Bajar ' + COORDINATE_ROW_INFO[row.id].label} title="Bajar" disabled={disabled || index === rows.length - 1} onClick={() => move(index, 1)}><ArrowDown aria-hidden="true" /></Button>
         </li>)}
       </ol>
     </fieldset>

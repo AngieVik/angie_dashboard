@@ -5,22 +5,29 @@ import { Popover, PopoverContent, PopoverAnchor } from '@/components/ui/popover'
 import { Button } from '@/components/ui/button'
 import styles from './BoardPin.module.css'
 import { useViewportInteraction } from '../../layout/ViewportContext'
-import { clampAssetScale, clampPinPosition } from './elementCommands'
+import { clampPinPosition } from './elementCommands'
+import { boardPinScale, pinAtScale, pinBaseLength, pinShape, pinSizeForLength } from './pinSize'
 import { pinTextFontSize } from './pinText'
 import { getPinBox, ICON_CATALOG } from './iconCatalog'
-import { getPinNameLayout, getScaledPinNameOffset, PIN_NAME_COLORS, pinNameLines, pinNameStyle, pinTransform } from './pinPresentation'
+import { getPinNameLayout, PIN_NAME_COLORS, pinNameLines, pinNameStyle, pinTransform } from './pinPresentation'
 import { boardDelta } from '../board/boardViewport'
 import type { BoardViewportState } from '../board/boardViewport'
 import type { Size } from '../../layout/layoutTypes'
 
 interface BoardPinProps {
   element: DocumentElement; selected: boolean; enabled: boolean; surface: RefObject<HTMLDivElement | null>
-  onSelect: () => void; onEdit?: () => void; onMove: (position: Position) => void; onScale: (scale: number) => void
+  /** `additive`: Ctrl + click adds the pin to the selection or takes it out; `moved`: after dragging it. */
+  onSelect: (options?: { additive?: boolean; moved?: boolean }) => void; onEdit?: () => void; onMove: (position: Position) => void; onSize: (size: number) => void
   onNameMove?: (offset: Position) => void; onNameColor?: (color: PinNameColor) => void
   view?: BoardViewportState; viewportSize?: Size
+  /** Calibration of the Pizarra (metres per board unit) and the module zoom, for pins in metres or px. */
+  metersPerUnit?: number; zoom?: number
+  /** One of several selected: no resize handle. */
+  grouped?: boolean
 }
+// Preview `scale` is board units per base unit; `nameOffset` is in base units, like the stored one.
 type PinPreview = { position: Position; scale: number; nameOffset?: Position }
-export function BoardPin({ element, selected, enabled, surface, onSelect, onEdit, onMove, onScale, onNameMove, onNameColor, view = { scale: 1, offsetX: 0, offsetY: 0 }, viewportSize }: BoardPinProps) {
+export function BoardPin({ element, selected, enabled, surface, onSelect, onEdit, onMove, onSize, onNameMove, onNameColor, view = { scale: 1, offsetX: 0, offsetY: 0 }, viewportSize, metersPerUnit = 1, zoom = 1, grouped = false }: BoardPinProps) {
   const { blocked, blockedRef } = useViewportInteraction()
   const [preview, setPreview] = useState<PinPreview | null>(null)
   const [colorsOpen, setColorsOpen] = useState(false)
@@ -38,10 +45,11 @@ export function BoardPin({ element, selected, enabled, surface, onSelect, onEdit
     }
   }, [blocked, enabled, cancel])
   if (!element.position || !element.pinVisible) return null
-  const visual = { ...element.visual, scale: preview?.scale ?? element.visual.scale }
-  const position = preview?.position ?? clampPinPosition(element.position, visual)
+  const scale = boardPinScale(element.visual, metersPerUnit, view.scale, zoom)
+  const visual = pinShape(element.visual, preview?.scale ?? scale)
+  const position = preview?.position ?? clampPinPosition(element.position, element.visual)
   const box = getPinBox(visual)
-  const nameElement = { ...element, visual, nameOffset: preview?.nameOffset ?? getScaledPinNameOffset(element, visual.scale) }
+  const nameElement = { ...element, visual, nameOffset: preview?.nameOffset ?? element.nameOffset }
   const nameOffset = getPinNameLayout(nameElement).offset
   function start(event: PointerEvent<HTMLButtonElement>, kind: 'move' | 'resize' | 'name') {
     if (!enabled || blockedRef.current || event.button !== 0 || !element.position) return
@@ -49,7 +57,7 @@ export function BoardPin({ element, selected, enabled, surface, onSelect, onEdit
     event.currentTarget.setPointerCapture?.(event.pointerId)
     suppressClick.current = false
     gesture.current = { kind, pointerId: event.pointerId, x: event.clientX, y: event.clientY, origin: position,
-      nameOffset, scale: element.visual.scale, moved: false, next: null }
+      nameOffset, scale: visual.scale, moved: false, next: null }
   }
   function move(event: PointerEvent<HTMLButtonElement>) {
     const current = gesture.current, rect = surface.current?.getBoundingClientRect()
@@ -65,17 +73,17 @@ export function BoardPin({ element, selected, enabled, surface, onSelect, onEdit
       const requested = { x: current.nameOffset.x + dx, y: current.nameOffset.y + dy }
       const label = getPinNameLayout(nameElement, event.currentTarget.offsetWidth || undefined)
       current.next = { position: current.origin, scale: current.scale,
-        nameOffset: { x: Math.max(label.width / 2 - current.origin.x, requested.x), y: Math.max(label.height / 2 - current.origin.y, requested.y) } }
+        nameOffset: { x: Math.max(label.width / 2 - current.origin.x, requested.x) / current.scale, y: Math.max(label.height / 2 - current.origin.y, requested.y) / current.scale } }
     } else if (current.kind === 'move') {
       // Keep a detached label reachable at the board's firm upper-left origin.
-      const label = element.nameOffset && !element.nameHidden ? getPinNameLayout(element) : null
+      const label = element.nameOffset && !element.nameHidden ? getPinNameLayout(pinAtScale(element, current.scale)) : null
       const next = clampPinPosition({ x: current.origin.x + dx, y: current.origin.y + dy }, element.visual)
       if (label) { next.x = Math.max(next.x, label.width / 2 - label.offset.x); next.y = Math.max(next.y, label.height / 2 - label.offset.y) }
       current.next = { position: next, scale: current.scale }
     } else {
-      const base = getPinBox({ ...element.visual, scale: 1 })
-      const scale = clampAssetScale(current.scale + 2 * (dx * base.width + dy * base.height) / (base.width ** 2 + base.height ** 2))
-      current.next = { position: clampPinPosition(current.origin, { ...element.visual, scale }), scale }
+      const base = getPinBox(pinShape(element.visual, 1))
+      const scale = Math.max(Number.EPSILON, current.scale + 2 * (dx * base.width + dy * base.height) / (base.width ** 2 + base.height ** 2))
+      current.next = { position: current.origin, scale }
     }
     setPreview(current.next)
   }
@@ -84,12 +92,14 @@ export function BoardPin({ element, selected, enabled, surface, onSelect, onEdit
     if (!current || current.pointerId !== event.pointerId) return
     event.stopPropagation()
     if (!blockedRef.current && enabled) {
-      onSelect()
-      suppressClick.current = current.moved
+      onSelect({ additive: event.ctrlKey || event.metaKey, moved: current.moved })
+      // The click that follows would select it again.
+      suppressClick.current = true
       if (current.next) {
         if (current.kind === 'name') onNameMove?.(current.next.nameOffset!)
         else if (current.kind === 'move') onMove(current.next.position)
-        else onScale(current.next.scale)
+        // Back to the pin's unit: board units → screen px → metres or px.
+        else onSize(pinSizeForLength(element.visual.unit, current.next.scale * pinBaseLength(element.visual) * view.scale, view.scale / metersPerUnit, zoom))
       }
       if (current.kind !== 'resize' && !current.moved && event.pointerType === 'touch') {
         const previous = lastTap.current, time = Date.now()
@@ -137,7 +147,7 @@ export function BoardPin({ element, selected, enabled, surface, onSelect, onEdit
             }}>{theme.label}</Button>)}
       </PopoverContent>
     </Popover>}
-    {selected && enabled && <button type="button" className="board-pin-resize" aria-label={`Redimensionar ${element.name}`} disabled={blocked}
+    {selected && !grouped && enabled && <button type="button" className="board-pin-resize" aria-label={`Redimensionar ${element.name}`} disabled={blocked}
       onPointerDown={event => start(event, 'resize')} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancel} onLostPointerCapture={cancel} />}
   </div>
 }

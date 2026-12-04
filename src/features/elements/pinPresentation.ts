@@ -1,11 +1,9 @@
 import type { CSSProperties } from 'react'
-import type { DocumentElement, ElementVisual, PinAnchor, PinNameColor, Position } from '../../domain/document/types'
+import type { DocumentElement, PinAnchor, PinNameColor, PinShape, Position } from '../../domain/document/types'
 import { getPinBox } from './iconCatalog'
 import { limitPinText } from './pinText'
 
-// A shared reference keeps equal pin scales equal regardless of placement zoom.
-export const PIN_REFERENCE_ZOOM = 16
-export const PIN_BASE_SCALE = 6
+export const PIN_NAME_SIZE = { min: 8, max: 72 } as const
 
 export const PIN_ANCHORS: readonly { value: Exclude<PinAnchor, Position>; label: string; x: number; y: number }[] = [
   { value: 'top-left', label: 'Superior izquierdo', x: 0, y: 0 },
@@ -19,21 +17,21 @@ export const PIN_ANCHORS: readonly { value: Exclude<PinAnchor, Position>; label:
   { value: 'bottom-right', label: 'Inferior derecho', x: 1, y: 1 },
 ]
 
-export function getPinAnchorPoint(visual: ElementVisual, anchor: PinAnchor = 'center') {
+export function getPinAnchorPoint(visual: PinShape, anchor: PinAnchor = 'center') {
   const point = typeof anchor === 'string' ? PIN_ANCHORS.find(point => point.value === anchor) ?? PIN_ANCHORS[4]! : anchor
   const box = getPinBox(visual), angle = (visual.rotation ?? 0) * Math.PI / 180
   const x = (point.x - .5) * box.width * (visual.flipX ? -1 : 1)
-  const y = (point.y - .5) * box.height * (visual.flipY ? -1 : 1)
+  const y = (point.y - .5) * box.height
   return { x: box.width / 2 + x * Math.cos(angle) - y * Math.sin(angle),
     y: box.height / 2 + x * Math.sin(angle) + y * Math.cos(angle) }
 }
 
-export function getPinAnchorFromPoint(visual: ElementVisual, point: Position): Position {
+export function getPinAnchorFromPoint(visual: PinShape, point: Position): Position {
   const box = getPinBox(visual), angle = (visual.rotation ?? 0) * Math.PI / 180
   const x = point.x - box.width / 2, y = point.y - box.height / 2
   // Undo rotation and flips to store a proportional point in the original pin.
   return { x: Math.max(0, Math.min(1, .5 + (x * Math.cos(angle) + y * Math.sin(angle)) * (visual.flipX ? -1 : 1) / box.width)),
-    y: Math.max(0, Math.min(1, .5 + (-x * Math.sin(angle) + y * Math.cos(angle)) * (visual.flipY ? -1 : 1) / box.height)) }
+    y: Math.max(0, Math.min(1, .5 + (-x * Math.sin(angle) + y * Math.cos(angle)) / box.height)) }
 }
 
 export const PIN_NAME_COLORS: Record<PinNameColor, { label: string; backgroundColor: string; color: string }> = {
@@ -45,11 +43,11 @@ export const PIN_NAME_COLORS: Record<PinNameColor, { label: string; backgroundCo
   red: { label: 'Rojo / blanco', backgroundColor: '#991b1b', color: '#ffffff' },
 }
 
-export function pinTransform(visual: ElementVisual) {
-  return `rotate(${visual.rotation ?? 0}deg) scale(${visual.flipX ? -1 : 1}, ${visual.flipY ? -1 : 1})`
+export function pinTransform(visual: Pick<PinShape, 'rotation' | 'flipX'>) {
+  return `rotate(${visual.rotation ?? 0}deg) scale(${visual.flipX ? -1 : 1}, 1)`
 }
 
-export function getRotatedPinBox(visual: ElementVisual) {
+export function getRotatedPinBox(visual: PinShape) {
   const box = getPinBox(visual), angle = (visual.rotation ?? 0) * Math.PI / 180
   const cos = Math.round(Math.abs(Math.cos(angle)) * 1e12) / 1e12, sin = Math.round(Math.abs(Math.sin(angle)) * 1e12) / 1e12
   return { width: box.width * cos + box.height * sin, height: box.width * sin + box.height * cos }
@@ -64,26 +62,28 @@ export function pinNameLines(name: string) {
   return [pinListName(name)]
 }
 
-type PinNameElement = Pick<DocumentElement, 'visual' | 'nameFontSize' | 'nameOffset' | 'nameColor'> & { name?: string }
-export function getScaledPinNameOffset(element: Pick<DocumentElement, 'visual' | 'nameOffset'>, scale: number) {
-  if (!element.nameOffset) return undefined
-  const ratio = scale / element.visual.scale
-  return { x: element.nameOffset.x * ratio, y: element.nameOffset.y * ratio }
-}
+/** A pin's name at one zoom; `nameOffset` is kept at scale 1 and grows with `visual.scale`. */
+type PinNameElement = Pick<DocumentElement, 'nameFontSize' | 'nameOffset' | 'nameColor'> & { visual: PinShape; name?: string }
 
+/** The name's letter size is the one chosen for a pin of this long side; it grows and shrinks with the pin. */
+export const PIN_NAME_REFERENCE_LENGTH = 80
 export function getPinNameLayout(element: PinNameElement, measuredWidth?: number) {
-  const box = getRotatedPinBox(element.visual), fontSize = (element.nameFontSize ?? 16) * element.visual.scale
-  const height = fontSize * 1.25 * pinNameLines(element.name ?? '').length + 2 * element.visual.scale
-  const width = measuredWidth ?? 200 * element.visual.scale
-  const offset = element.nameOffset ?? { x: 0, y: box.height / 2 + 6 * element.visual.scale + height / 2 }
-  return { width, height, offset, fontSize }
+  const base = getPinBox({ ...element.visual, scale: 1 })
+  const unit = element.visual.scale * Math.max(base.width, base.height) / PIN_NAME_REFERENCE_LENGTH
+  const box = getRotatedPinBox(element.visual), fontSize = (element.nameFontSize ?? 16) * unit
+  const padding = { block: unit, inline: 4 * unit }
+  const height = fontSize * 1.25 * pinNameLines(element.name ?? '').length + 2 * padding.block
+  const width = measuredWidth ?? fontSize * 12
+  const offset = element.nameOffset ? { x: element.nameOffset.x * element.visual.scale, y: element.nameOffset.y * element.visual.scale }
+    : { x: 0, y: box.height / 2 + 2 * unit + height / 2 }
+  return { width, height, offset, fontSize, padding }
 }
 
 export function pinNameStyle(element: PinNameElement): CSSProperties {
-  const box = getPinBox(element.visual), { offset, width, fontSize } = getPinNameLayout(element)
+  const box = getPinBox(element.visual), { offset, width, fontSize, padding } = getPinNameLayout(element)
   const theme = PIN_NAME_COLORS[element.nameColor ?? 'dark']
   return { left: box.width / 2 + offset.x, top: box.height / 2 + offset.y, transform: 'translate(-50%, -50%)',
     fontSize, lineHeight: `${fontSize * 1.25}px`,
-    maxWidth: width, padding: `${element.visual.scale}px ${4 * element.visual.scale}px`,
+    maxWidth: width, padding: `${padding.block}px ${padding.inline}px`,
     backgroundColor: theme.backgroundColor, color: theme.color }
 }

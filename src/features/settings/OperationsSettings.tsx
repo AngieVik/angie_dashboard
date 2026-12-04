@@ -9,6 +9,7 @@ import { CUSTOM_STATUS_LIMIT, CUSTOM_STATUS_NAME_MAX } from './operationsPrefere
 import type { OperationsPreferences } from './operationsPreferences'
 import type { SettingsStore } from './settingsStore'
 import styles from './settings.module.css'
+import { tokenColor } from '@/styles/tokenColors'
 
 // States shown in the Operativo window, and the custom ones applied as «Personalizada».
 export function OperationsSettings({ store }: { store: SettingsStore }) {
@@ -16,7 +17,7 @@ export function OperationsSettings({ store }: { store: SettingsStore }) {
   const disabled = !snapshot.ready || snapshot.loading || snapshot.saving
   const operations = snapshot.settings.operations
   const [name, setName] = useState('')
-  const [color, setColor] = useState('#d63a3a')
+  const [color, setColor] = useState(() => tokenColor('--color-default-status'))
   function update(next: OperationsPreferences) { if (!disabled) void store.updateOperations(next) }
   function add() {
     const label = name.trim()
