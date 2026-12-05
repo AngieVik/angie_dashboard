@@ -17,6 +17,7 @@ import { ZoomSettings } from './ZoomSettings'
 import { CoordinateSettings } from './CoordinateSettings'
 import { ModuleZoomSetting } from './ModuleZoomSetting'
 import { OperationsSettings } from './OperationsSettings'
+import { BoardBackgroundSetting, SelectionOpacitySetting } from './DrawingSettings'
 import { SavedViewsSettings } from './SavedViewsSettings'
 import type { DesktopViewsController } from './savedDesktopViews'
 import { SETTINGS_MODULE_IDS } from './settingsModuleOrder'
@@ -151,7 +152,9 @@ export function SettingsDialog({ initialSection = 'general', onClose, onCloseFoc
             <ModuleZoomSetting id={id} />
             {id === 'coordinates' && <CoordinateSettings store={store} />}
             {id === 'operations' && <OperationsSettings store={store} />}
-            {(id === 'coordinates' || id === 'operations') && snapshot.error && <Button disabled={snapshot.loading || snapshot.saving} onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" />Recargar configuración</Button>}
+            {id === 'board' && <BoardBackgroundSetting store={store} settings={snapshot} />}
+            {(id === 'board' || id === 'plan') && <SelectionOpacitySetting store={store} module={id} settings={snapshot} />}
+            {(id === 'coordinates' || id === 'operations' || id === 'board' || id === 'plan') && snapshot.error && <Button disabled={snapshot.loading || snapshot.saving} onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" />Recargar configuración</Button>}
           </section>)}
           <section className={styles.panel} hidden={section !== 'magnet'} aria-label="Iman">
             <MagnetSettings store={store} />

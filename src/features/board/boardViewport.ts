@@ -5,6 +5,8 @@ import { getPinNameLayout, getRotatedPinBox } from '../elements/pinPresentation'
 import { boardPinScale, pinAtScale } from '../elements/pinSize'
 
 export type BoardViewportState = ViewportState
+/** Canvas zoom of the Pizarra (25–400 %), apart from the desktop and window zoom. */
+export const BOARD_ZOOM_MIN = .25, BOARD_ZOOM_MAX = 4
 export interface BoardBounds { left: number; top: number; right: number; bottom: number }
 function contentBounds(board: Board, elements: DocumentElement[]): BoardBounds | null {
   let bounds: BoardBounds | null = null
@@ -35,9 +37,10 @@ function contentBounds(board: Board, elements: DocumentElement[]): BoardBounds |
   return bounds
 }
 
+// The canvas has no fixed corner: content can lie on any side of the origin, which is always included.
 export function getBoardBounds(size: Size, board: Board, elements: DocumentElement[], hasImage = false): BoardBounds {
   const content = contentBounds(board, elements)
-  return { left: 0, top: 0,
+  return { left: Math.min(0, content?.left ?? 0), top: Math.min(0, content?.top ?? 0),
     right: Math.max(size.width, content?.right ?? 0, hasImage ? 1000 : 0), bottom: Math.max(size.height, content?.bottom ?? 0, hasImage ? 1000 : 0) }
 }
 export function toBoardPosition(point: Position, rect: { left: number; top: number; width: number; height: number }, view: BoardViewportState, size: Size): Position | null {
@@ -49,14 +52,14 @@ export function toBoardPosition(point: Position, rect: { left: number; top: numb
 export function boardDelta(point: Position, rect: { width: number; height: number }, view: BoardViewportState, size: Size): Position {
   return { x: point.x * size.width / rect.width / view.scale, y: point.y * size.height / rect.height / view.scale }
 }
-export function panBoard(view: BoardViewportState, dx: number, dy: number, _size: Size, bounds: BoardBounds): BoardViewportState {
-  // One visible region of margin permits drawing beyond existing content.
-  // Complete object boxes remain reachable at either navigation limit.
-  return { ...view, offsetX: Math.max(-bounds.right * view.scale, Math.min(0, view.offsetX + dx)),
-    offsetY: Math.max(-bounds.bottom * view.scale, Math.min(0, view.offsetY + dy)) }
+export function panBoard(view: BoardViewportState, dx: number, dy: number, size: Size, bounds: BoardBounds): BoardViewportState {
+  // One visible region of margin on every side permits drawing beyond existing content; what is explored
+  // becomes part of the bounds, so the canvas keeps growing in any direction.
+  return { ...view, offsetX: Math.max(-bounds.right * view.scale, Math.min(size.width - bounds.left * view.scale, view.offsetX + dx)),
+    offsetY: Math.max(-bounds.bottom * view.scale, Math.min(size.height - bounds.top * view.scale, view.offsetY + dy)) }
 }
-// `point` (canvas pixels) stays still while zooming.
+// `point` (canvas pixels) stays still while zooming: what is under the pointer does not move.
 export function zoomBoardAt(view: BoardViewportState, requestedScale: number, point: Position, _size: Size, _bounds: BoardBounds): BoardViewportState {
-  const scale = Number.isFinite(requestedScale) ? Math.max(.25, Math.min(2, requestedScale)) : view.scale, ratio = scale / view.scale
-  return { scale, offsetX: Math.min(0, point.x - (point.x - view.offsetX) * ratio), offsetY: Math.min(0, point.y - (point.y - view.offsetY) * ratio) }
+  const scale = Number.isFinite(requestedScale) ? Math.max(BOARD_ZOOM_MIN, Math.min(BOARD_ZOOM_MAX, requestedScale)) : view.scale, ratio = scale / view.scale
+  return { scale, offsetX: point.x - (point.x - view.offsetX) * ratio, offsetY: point.y - (point.y - view.offsetY) * ratio }
 }

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
+import { useSettings } from '../settings/useSettings'
 import { Copy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
@@ -228,7 +230,8 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
     }))
   }
   const placed = new Map(plan.pins.map(p => [p.elementId, p.visible]))
-  return <div className={`plan-module ${styles.base}`} data-mode={mode} onKeyDown={selectionKeys}>
+  const selectionOpacity = useSettings().settings.drawing.selectionOpacity.plan
+  return <div className={`plan-module ${styles.base}`} data-mode={mode} onKeyDown={selectionKeys} style={{ '--selection-opacity': selectionOpacity / 100 } as CSSProperties}>
     <DrawingToolbar module="plan" mode={mode} fixed={shownFixed} onFixed={chooseUnit} panels={tools.panels} toggle={tools.toggle} closeColumn={tools.hideAll} onMode={chooseTool} replay={replay}
       canUndo={!!history.undo.length} canRedo={!!history.redo.length} color={shownColor} width={shownWidth} blocked={blocked} onWidth={width => restyle({ width })} onColor={color => restyle({ color })} />
     <div className={drawingStyles.workspace} ref={workspace}>

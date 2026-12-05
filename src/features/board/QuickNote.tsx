@@ -5,7 +5,6 @@ import type { Size } from '../../layout/layoutTypes'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import styles from './QuickNote.module.css'
-import { clampBoardPosition } from './boardReducer'
 import { boardDelta } from './boardViewport'
 import type { BoardViewportState } from './boardViewport'
 import { useViewportInteraction } from '../../layout/ViewportContext'
@@ -76,7 +75,7 @@ export function QuickNote({ note, selected, enabled, surface, onSelect, onMove, 
     event.stopPropagation()
     const delta = boardDelta({ x: event.clientX - current.x, y: event.clientY - current.y }, rect, view,
       viewportSize ?? { width: surface.current!.clientWidth || rect.width, height: surface.current!.clientHeight || rect.height })
-    if (current.kind === 'move') current.next = { ...current.base, position: clampBoardPosition({ x: current.base.position.x + delta.x, y: current.base.position.y + delta.y }) }
+    if (current.kind === 'move') current.next = { ...current.base, position: { x: current.base.position.x + delta.x, y: current.base.position.y + delta.y } }
     else {
       // The note grows from its centre, so the corner follows the pointer when both sides move.
       current.next = resizeQuickNote(current.base, { width: current.base.width + 2 * delta.x, height: current.base.height + 2 * delta.y })

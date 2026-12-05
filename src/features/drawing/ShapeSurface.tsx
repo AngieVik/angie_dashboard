@@ -4,8 +4,8 @@ import type { CSSProperties, PointerEvent, SVGAttributes } from 'react'
 import { SquareDashedMousePointer, SquareDashedX, SquareDashedPlus, Radius, Diameter, Crosshair, Undo2, X } from 'lucide-react'
 import type { DrawingLabel, DrawingObjects, DrawingShape, Position } from '@/domain/document/types'
 import { INPUT_BUDGETS } from '@/domain/input/inputBudgets'
-import { anchorPoints, corners, distance, groupVisible, handles, midpoint, offset, placePoints, screenPoints, shapeScale, squareEnd, turn, ellipseRing, angleSnap, direction, squared, translated, turned, turnedShape, type Projection } from './shapeGeometry'
-import { MoveHandle, RotateHandle, SelectionBox, type Turn } from './SelectionBox'
+import { anchorPoints, corners, distance, groupVisible, handles, midpoint, offset, placePoints, screenPoints, shapeScale, squareEnd, turn, ellipseRing, angleSnap, direction, squared, translated, turned, turnedShape, frameOf, refit, type Frame, type Projection } from './shapeGeometry'
+import { RotateHandle, ScaleFrame, SelectionBox, type Turn } from './SelectionBox'
 import { InkPreview } from './InkSurface'
 import type { InkPath } from './inkGeometry'
 import { eraserBox, rectangleHits } from './rectangleErase'
@@ -42,7 +42,7 @@ const hitRadius = 8
 const touchHitRadius = 16
 const touchDragThreshold = 10
 // Where a press on the selection tool is not on empty space.
-const occupied = '[data-shape],[data-ink],[data-move],[data-rotate],[data-flip],[data-handle],.board-pin,.quick-note,.plan-pin,[data-drawing-image],[data-image-action],' +
+const occupied = '[data-shape],[data-ink],[data-rotate],[data-resize],[data-handle],.board-pin,.quick-note,.plan-pin,[data-drawing-image],[data-image-action],' +
   '[data-drawing-label],.board-image-editor,.leaflet-control,.map-marker,.map-poi,.map-selection-pin,button,input,textarea,select,a,form,[role="slider"]'
 const ShapeGraphic = memo(function ShapeGraphic({ shape: s, projection, show, hit, ghost = false }: {
   shape: DrawingShape; projection: Projection; show: boolean; hit: boolean; ghost?: boolean
@@ -59,12 +59,6 @@ const ShapeGraphic = memo(function ShapeGraphic({ shape: s, projection, show, hi
       pointerEvents: 'stroke' })}
   </g>
 })
-
-function box(points: Position[]) {
-  const xs = points.map(p => p.x), ys = points.map(p => p.y)
-  const center = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }
-  return { center, half: { x: (Math.max(...xs) - Math.min(...xs)) / 2, y: (Math.max(...ys) - Math.min(...ys)) / 2 } }
-}
 
 function LabelText({ label: l, at, selected, ghost = false, ...props }: { label: DrawingLabel; at: Position; selected: boolean; ghost?: boolean } & SVGAttributes<SVGTextElement> & { 'data-drawing-label'?: string }) {
   const filter = 'label-background-' + l.id + (ghost ? '-ghost' : '')
@@ -241,11 +235,25 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
   }
   // A turned ellipse reaches beyond its handles.
   function extent(shape: DrawingShape) { return shape.radii && shape.rotation ? ellipseRing(shape, projection, 24) : undefined }
-  // A rectangle is edited from the middle of its sides, on the axes.
+  // Rectangles and ellipses change size from their frame; lines and polygons also have their vertices.
   function editHandles(shape: DrawingShape) {
-    if (shape.kind !== 'rectangle') return handles(shape, projection)
-    const { center: c, half } = box(screenPoints(shape, projection))
-    return [offset(c, -half.x, 0), offset(c, half.x, 0), offset(c, 0, -half.y), offset(c, 0, half.y)]
+    return shape.radii || shape.kind === 'rectangle' ? [] : screenPoints(shape, projection)
+  }
+  // The selection frame of a figure: its box on screen, or the box of a turned ellipse along its own axes.
+  function frameFor(s: DrawingShape): { frame: Frame; angle: number } {
+    if (!s.radii) return { frame: frameOf(screenPoints(s, projection)), angle: 0 }
+    const c = screen(s.points[0]!), k = shapeScale(s, projection), rx = s.radii.x * k, ry = s.radii.y * k
+    return { frame: { left: c.x - rx, top: c.y - ry, right: c.x + rx, bottom: c.y + ry }, angle: s.rotation ?? 0 }
+  }
+  // The figure stretched to a new frame, given as frameFor gives it.
+  function scaledShape(s: DrawingShape, next: Frame): DrawingShape {
+    if (s.radii) {
+      const c = screen(s.points[0]!), k = shapeScale(s, projection)
+      const m = turn({ x: (next.left + next.right) / 2, y: (next.top + next.bottom) / 2 }, c, s.rotation ?? 0)
+      return { ...s, points: [world(m)], radii: { x: (next.right - next.left) / 2 / k, y: (next.bottom - next.top) / 2 / k } }
+    }
+    const points = screenPoints(s, projection)
+    return squared(placePoints(s, refit(points, frameOf(points), next), projection), projection)
   }
   // Double click on a vertex: an end of an open figure continues it; an inner vertex of an open figure splits it in two;
   // a vertex of a closed figure opens it there. One end stays on the vertex and the other moves 8 px along its side.
@@ -323,20 +331,6 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     const index = current.handle
     const points = screenPoints(base, projection)
     if (index === undefined) return placePoints(base, points.map(q => offset(q, p.x - current.start.x, p.y - current.start.y)), projection)
-    if (base.radii) {
-      // Shift keeps a perfect circle: both radii take the dragged one.
-      // A turned ellipse measures the pointer along its own axes.
-      const c = points[0]!, scale = shapeScale(base, projection), q = turn(p, c, -(base.rotation ?? 0))
-      const size = Math.max(1, Math.abs(index < 2 ? q.x - c.x : q.y - c.y)) / scale
-      return { ...base, radii: shift ? { x: size, y: size } : index < 2 ? { ...base.radii, x: size } : { ...base.radii, y: size } }
-    }
-    // A rectangle grows from its centre on the axis of the handle, like the circle.
-    if (base.kind === 'rectangle') {
-      const { center: c, half } = box(points)
-      const size = Math.max(1, Math.abs(index < 2 ? p.x - c.x : p.y - c.y))
-      const next = shift ? { x: size, y: size } : index < 2 ? { ...half, x: size } : { ...half, y: size }
-      return placePoints(base, points.map(q => offset(c, Math.sign(q.x - c.x) * next.x, Math.sign(q.y - c.y) * next.y)), projection)
-    }
     // Shift keeps the side to the previous vertex in steps of 30° from the screen axes.
     const from = points[index === 0 ? (base.kind === 'polygon' ? points.length - 1 : 1) : index - 1]
     const at = shift && from ? angleSnap(from, p) : p
@@ -350,11 +344,18 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     lastPoint.current = coords(e)
     const target = e.target as Element, id = target.closest('[data-shape]')?.getAttribute('data-shape')
     const initial = shapes.find(s => s.id === id), p = coords(e)
+    // With several selected, dragging any of their figures or strokes moves them all; Ctrl + click takes one out.
+    const member = target.closest('[data-group-member]')?.getAttribute('data-group-member') ?? (initial && group.some(item => item.id === initial.id) ? initial.id : null)
+    if (editing && moveSelection && member && !target.closest('[data-handle],[data-rotate]')) {
+      e.preventDefault(); e.stopPropagation(); root.current?.focus({ preventScroll: true })
+      if (e.ctrlKey || e.metaKey) { selectMany(selection.filter(id => id !== member)); return }
+      groupDrag.current = { id: e.pointerId, start: p }; e.currentTarget.setPointerCapture(e.pointerId); return
+    }
     if (!creating && !initial) return
     e.preventDefault(); e.stopPropagation(); root.current?.focus({ preventScroll: true })
     if (held && !initial) { select(null); return }
     // Ctrl + click on a line adds the figure to the selection or takes it out.
-    if (editing && initial && (e.ctrlKey || e.metaKey) && !target.closest('[data-handle],[data-move]')) {
+    if (editing && initial && (e.ctrlKey || e.metaKey) && !target.closest('[data-handle]')) {
       selectMany(selection.includes(initial.id) ? selection.filter(id => id !== initial.id) : [...selection, initial.id]); return
     }
     if (pointTool && !held) setHover(p)
@@ -370,8 +371,8 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     }
     const current: Drag = { id: e.pointerId, start: p, started: performance.now(), tolerance: touch ? touchDragThreshold : 4,
       initial: shapeEditing ? initial : undefined, handle,
-      // Pressing the line only selects; the figure moves from the move handle and changes from its handles.
-      still: shapeEditing && handle === undefined && !target.closest('[data-move]') }
+      // Pressing the line selects the figure and dragging it moves it; a double click there adds a vertex.
+      still: shapeEditing && handle === undefined }
     drag.current = current
     clearTimeout(holdTimer.current)
     if (pointTool && !vertices.length && !current.initial) {
@@ -397,6 +398,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     change({ shapes: shapes.map(s => s === base ? next : s) })
   }
   function up(e: PointerEvent<SVGSVGElement>) {
+    if (groupDrag.current?.id === e.pointerId) { endGroupDrag(e, true); return }
     const current = drag.current
     if (!current || current.id !== e.pointerId || suspended) { drag.current = null; setPreview(null); setHover(null); return }
     e.stopPropagation(); drag.current = null; setPreview(null); setSnap(null)
@@ -418,7 +420,6 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
         } else lastTap.current = { time: performance.now(), id: base.id, p, handle: current.handle }
         return
       }
-      if (current.still) return
       let next = edit(current, magnet(current, p, radius) ?? p, e.shiftKey)!
       const points = screenPoints(next, projection), h = current.handle
       if (h !== undefined) {
@@ -513,7 +514,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     return <>{shapes.filter(s => ghost.has(s.id)).map(s => graphic(shape(s), true))}
       {ink.filter(p => ghost.has(p.id)).map(p => <InkPreview key={'draft-' + p.id} path={path(p)} projection={projection} />)}</>
   }
-  function endGroupDrag(e: PointerEvent<SVGGElement>, commit: boolean) {
+  function endGroupDrag(e: PointerEvent<SVGElement>, commit: boolean) {
     const g = groupDrag.current
     if (!g || g.id !== e.pointerId) return
     e.stopPropagation(); groupDrag.current = null; setGroupShift(null)
@@ -521,8 +522,8 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     if (commit && distance(g.start, p) >= 3) moveSelection?.({ x: p.x - g.start.x, y: p.y - g.start.y })
   }
   const markers = shapeEditing && active ? editHandles(active) : vertices.map(screen)
-  // The selection box takes in the whole outline of a turned ellipse, not only its handles.
-  const boxPoints = shapeEditing && active ? [...markers, ...extent(active) ?? []] : markers
+  const activeFrame = shapeEditing && active ? frameFor(active) : null
+  const framePoints = activeFrame ? [{ x: activeFrame.frame.left, y: activeFrame.frame.top }, { x: activeFrame.frame.right, y: activeFrame.frame.bottom }] : []
   const provisional = vertices.length && hover && mode === 'circle' ? ellipse(screen(vertices[0]!), distance(screen(vertices[0]!), hover), distance(screen(vertices[0]!), hover)) : null
   const overFirst = vertices.length > 0 && hover && distance(screen(vertices[0]!), hover) <= hitRadius
   const overLast = vertices.length > 1 && hover && distance(screen(vertices.at(-1)!), hover) <= hitRadius
@@ -531,15 +532,16 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     : mode === 'circle' && preview ? Diameter : mode === 'circle' && vertices.length ? Radius : mode === 'place' ? Crosshair : null
   function shiftPreview(shift: boolean) {
     const g = drag.current, p = lastPoint.current
-    if (g && p && distance(g.start, p) > g.tolerance && (g.initial ? !g.still : performance.now() - g.started >= holdTime)) setPreview(edit(g, p, shift))
+    if (g && p && distance(g.start, p) > g.tolerance && (g.initial || performance.now() - g.started >= holdTime)) setPreview(edit(g, p, shift))
   }
   return <>
     <svg ref={root} tabIndex={-1} aria-label="Figuras y etiquetas" className={styles.surface} data-drawing-surface
       style={{ visibility: suspended ? 'hidden' : undefined, pointerEvents: creating ? 'auto' : 'none', cursor: Cursor && hover ? 'none' : creating && !held ? 'crosshair' : undefined }} onPointerDown={down} onPointerUp={up}
-      onPointerMove={e => { const p = coords(e), current = drag.current
-        if (current?.id === e.pointerId) {
+      onPointerMove={e => { const p = coords(e), current = drag.current, g = groupDrag.current
+        if (g?.id === e.pointerId) { e.stopPropagation(); setGroupShift({ x: p.x - g.start.x, y: p.y - g.start.y }) }
+        else if (current?.id === e.pointerId) {
           if (hasPointDraft) setHover(p)
-          else if ((current.initial ? !current.still : performance.now() - current.started >= holdTime) && distance(current.start, p) > current.tolerance) {
+          else if ((current.initial || performance.now() - current.started >= holdTime) && distance(current.start, p) > current.tolerance) {
             const pulled = magnet(current, p, e.pointerType === 'touch' ? touchHitRadius : hitRadius)
             setSnap(pulled); setPreview(edit(current, pulled ?? p, e.shiftKey))
           }
@@ -550,8 +552,9 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
           setHover(drawMagnet(p) ?? (e.shiftKey && mode === 'polyline' && vertices.length ? sideSnap(p) : p))
         }
       }} onPointerLeave={() => setHover(null)} onLostPointerCapture={e => {
+        if (groupDrag.current?.id === e.pointerId) endGroupDrag(e, false)
         if (drag.current?.id === e.pointerId) { drag.current = null; setPreview(null); setHover(null) }
-      }} onPointerCancel={() => { drag.current = null; setPreview(null); setHover(null) }} onContextMenu={e => { if (creating) { e.preventDefault(); if (!touchInput) cancel() } }}
+      }} onPointerCancel={e => { if (groupDrag.current?.id === e.pointerId) endGroupDrag(e, false); drag.current = null; setPreview(null); setHover(null) }} onContextMenu={e => { if (creating) { e.preventDefault(); if (!touchInput) cancel() } }}
       onKeyDown={e => {
         if (e.key === 'Shift') shiftPreview(true)
         if (e.key === 'Escape' && (vertices.length || drag.current)) { e.stopPropagation(); cancel() }
@@ -562,29 +565,23 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
       {provisional && graphic(provisional, true)}
       {mode === 'polyline' && vertices.length > 0 && <polyline points={[...vertices.map(screen), ...(hover ? [hover] : [])].map(p => p.x + ',' + p.y).join(' ')}
         fill="none" stroke={color} strokeWidth={width} />}
-      {shapeEditing && active && !turning && <SelectionBox points={boxPoints} padding={active.width / 2 + 4} />}
+      {activeFrame && active && selectedShape && !turning && <ScaleFrame frame={activeFrame.frame} angle={activeFrame.angle} padding={active.width / 2 + 4}
+        shiftCorner={active.kind === 'line' || active.kind === 'polygon' ? 'ratio' : 'square'}
+        onScale={next => setPreview(next && scaledShape(selectedShape, next))}
+        onCommit={next => change({ shapes: shapes.map(s => s.id === selectedShape.id ? scaledShape(selectedShape, next) : s) })} />}
       {groupShift && previews(s => translated(s, groupShift, projection), path => translated(path, groupShift, projection))}
       {turning && previews(s => turnedShape(s, turning.center, turning.angle, projection), path => turned(path, turning.center, turning.angle, projection))}
       {group.length > 0 && !turning && <SelectionBox points={groupPoints} padding={Math.max(...group.map(item => item.width)) / 2 + 4} />}
       {group.length > 0 && !groupShift && rotateSelection && <RotateHandle points={groupPoints} padding={Math.max(...group.map(item => item.width)) / 2 + 4}
         base={direction(group[0]!.points, !group[0]!.closed && !shapes.some(s => s.id === group[0]!.id))} onTurn={setTurning} onRotate={rotateSelection} />}
-      {group.length > 0 && moveSelection && !turning && <MoveHandle points={groupPoints} padding={Math.max(...group.map(item => item.width)) / 2 + 4}
-        onPointerDown={e => {
-          if (e.button !== 0 || !e.isPrimary) return
-          e.preventDefault(); e.stopPropagation()
-          groupDrag.current = { id: e.pointerId, start: coords(e) }; e.currentTarget.setPointerCapture(e.pointerId)
-        }}
-        onPointerMove={e => {
-          const g = groupDrag.current
-          if (!g || g.id !== e.pointerId) return
-          e.stopPropagation(); const p = coords(e); setGroupShift({ x: p.x - g.start.x, y: p.y - g.start.y })
-        }}
-        onPointerUp={e => endGroupDrag(e, true)} onPointerCancel={e => endGroupDrag(e, false)} onLostPointerCapture={e => endGroupDrag(e, false)} />}
+      {/* Strokes of the group, above their own layer, so dragging them moves the whole selection. */}
+      {group.length > 0 && moveSelection && !turning && !groupShift && ink.filter(path => selection.includes(path.id)).map(path =>
+        <polyline key={'group-' + path.id} data-group-member={path.id} className={styles.groupMember} points={screenPoints(path, projection).map(q => q.x + ',' + q.y).join(' ')}
+          fill="none" stroke="transparent" strokeWidth={Math.max(path.width, 8)} pointerEvents="stroke" />)}
       {marquee && <g className={styles.selectionBox} pointerEvents="none">
         {[styles.guideOutline, styles.guide].map(c => <rect key={c} className={c} x={marquee.left} y={marquee.top} width={marquee.right - marquee.left} height={marquee.bottom - marquee.top} />)}
       </g>}
-      {shapeEditing && active && !preview && !turning && <MoveHandle points={boxPoints} padding={active.width / 2 + 4} data-shape={active.id} />}
-      {shapeEditing && active && !preview && rotateSelection && <RotateHandle points={boxPoints} padding={active.width / 2 + 4}
+      {activeFrame && active && !preview && rotateSelection && <RotateHandle points={framePoints} padding={active.width / 2 + 4} tilt={activeFrame.angle}
         base={direction(handles(active, projection))} onTurn={setTurning} onRotate={rotateSelection} />}
       {markers.map((p, i) => <g key={i} data-shape={active?.id} data-handle={i} pointerEvents={shapeEditing ? 'all' : 'none'}>
         {!shapeEditing ? <circle cx={p.x} cy={p.y} r={5} fill={color} stroke="white" strokeWidth={2} className={styles.anchorDot} />

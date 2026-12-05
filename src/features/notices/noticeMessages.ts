@@ -513,6 +513,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "La configuración de Pizarra y Plano operativo no es válida.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "La copia local no contiene datos válidos de UIBoard.",
     "levels": [
       "error"

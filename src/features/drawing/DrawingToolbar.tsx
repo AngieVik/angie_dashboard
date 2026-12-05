@@ -3,6 +3,7 @@ import { Earth, SquareMousePointer, SplinePointer, Undo, Redo, Pencil, Waypoints
 import { Button } from '@/components/ui/button'
 import toolbar from '@/layout/moduleToolbar.module.css'
 import { DrawingControls } from './DrawingControls'
+import { ZoomControl } from '@/layout/ZoomControl'
 import styles from './drawing.module.css'
 
 const tools = [
@@ -26,6 +27,8 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
   panels: Panel[]; toggle: (panel: Panel) => void
   /** Plan: closes the side column with all its groups. */
   closeColumn?: () => void
+  /** Pizarra: canvas zoom shown as a percentage with its slider. */
+  zoom?: { scale: number; min: number; max: number; onChange: (scale: number) => void }
 }) {
   // One button for both cursors: the first click picks the last cursor, the next ones switch it.
   const [lastCursor, setLastCursor] = useState<'pan' | 'select'>(props.mode === 'select' ? 'select' : 'pan')
@@ -68,6 +71,9 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
       {tools.slice(2, 6).map(tool)}
       <DrawingControls {...props} />
     </div>
+    {props.zoom && <div className={styles.toolGroup} role="group" aria-label="Zoom del lienzo">
+      <ZoomControl valueButton label="Zoom del lienzo" scale={props.zoom.scale} min={props.zoom.min} max={props.zoom.max} disabled={props.blocked} onChange={props.zoom.onChange} />
+    </div>}
     <div className={`${styles.toolGroup} ${styles.panelGroup}`} role="group" aria-label="Paneles">
       {panels.filter(panel => props.module === 'plan' || !('map' in panel)).map(({ id, name, icon }) => {
         // In the plan the «src» column holds the map layers: MapEngine.

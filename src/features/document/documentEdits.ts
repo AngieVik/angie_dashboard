@@ -86,7 +86,7 @@ function operationalEffects(before: AngieDocument, after: AngieDocument): Cleanu
 export const MODULE_CLEANUP: Readonly<Record<DocumentModuleId, ModuleCleanupDefinition>> = {
   board: {
     clear: document => replaceBoard(document, createEmptyDocument().board).document,
-    summary: document => `${document.board.strokes.length} trazos, ${document.board.shapes?.length ?? 0} figuras, ${document.board.quickNotes.length} notas, ${document.board.labels?.length ?? 0} etiquetas, ${document.board.groups?.length ?? 0} grupos y ${(document.board.images?.length ?? 0) + Number(!!document.board.backgroundImage)} imágenes. Se restablece el fondo de la pizarra.`,
+    summary: document => `${document.board.strokes.length} trazos, ${document.board.shapes?.length ?? 0} figuras, ${document.board.quickNotes.length} notas, ${document.board.labels?.length ?? 0} etiquetas, ${document.board.groups?.length ?? 0} grupos y ${(document.board.images?.length ?? 0) + Number(!!document.board.backgroundImage)} imágenes.`,
     preserves: [], runtime: ['board-image'],
   },
   elements: {

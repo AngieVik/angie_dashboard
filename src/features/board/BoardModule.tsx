@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Stage, Layer, Rect, Image, Line, Circle, Group } from 'react-konva'
+import { flushSync } from 'react-dom'
+import type Konva from 'konva'
 import type { CSSProperties, PointerEvent, RefObject } from 'react'
 import type { BoardStroke, Position } from '../../domain/document/types'
 import type { DocumentStore } from '../document/documentStore'
@@ -11,7 +13,7 @@ import type { BoardImageSession } from './useBoardImage'
 import type { BoardAction } from './boardTypes'
 import { boardReducer, createBoardState } from './boardReducer'
 import { INPUT_BUDGETS, budgetIssue } from '../../domain/input/inputBudgets'
-import { boardDelta, getBoardBounds, toBoardPosition } from './boardViewport'
+import { BOARD_ZOOM_MAX, BOARD_ZOOM_MIN, boardDelta, getBoardBounds, toBoardPosition } from './boardViewport'
 import { useBoardViewportGestures } from './useBoardViewportGestures'
 import { transformBoardImage } from './boardImageGeometry'
 import type { BoardImageLayout, ImageAction } from './boardImageGeometry'
@@ -38,6 +40,7 @@ import { boardPinScale, pinCorners, pinShape, withPinUnit } from '../elements/pi
 import { getPinBox } from '../elements/iconCatalog'
 import { updateElement } from '../elements/elementCommands'
 import { useViewportInteraction } from '../../layout/ViewportContext'
+import { useSettings } from '../settings/useSettings'
 import { useModuleZoom } from '../../layout/ModuleZoomContext'
 import { readNavigation, writeNavigation } from '../../layout/navigationStorage'
 import { toast } from '@/components/ui/sonner'
@@ -100,8 +103,10 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
   const canvasKey = navigationKey ? navigationKey + '.canvas' : undefined
   const [view, setView] = useState(() => readNavigation(canvasKey))
   useEffect(() => { writeNavigation(canvasKey, view) }, [canvasKey, view])
-  const [explored, setExplored] = useState({ width: 0, height: 0 })
+  // Canvas area already seen, in board units: the navigation limits keep it reachable.
+  const [explored, setExplored] = useState({ left: 0, top: 0, right: 0, bottom: 0 })
   const previousSize = useRef({ width: 0, height: 0 })
+  const stages = useRef<(Konva.Stage | null)[]>([])
   const [imagePreview, setImagePreview] = useState<{ image: typeof imageSession.image; layout: BoardImageLayout } | null>(null)
   if (blocked && imagePreview) setImagePreview(null)
   const imageGesture = useRef<{ id: number; action: ImageAction; origin: Position; initial: BoardImageLayout; result: BoardImageLayout; image: typeof imageSession.image; view: typeof view; size: typeof size; rect: DOMRect } | null>(null)
@@ -113,38 +118,59 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
   useLayoutEffect(() => {
     if (!fitContentRef) return
     const fitContent = () => {
-      setView(previous => ({ ...previous, offsetX: 0, offsetY: 0 }))
-      return { width: Math.max(320, actualBounds.right * view.scale, toolbar.current?.scrollWidth ?? 0),
-        height: Math.max(220, actualBounds.bottom * view.scale) + (toolbar.current?.offsetHeight ?? 0) }
+      setView(previous => ({ ...previous, offsetX: -actualBounds.left * view.scale, offsetY: -actualBounds.top * view.scale }))
+      return { width: Math.max(320, (actualBounds.right - actualBounds.left) * view.scale, toolbar.current?.scrollWidth ?? 0),
+        height: Math.max(220, (actualBounds.bottom - actualBounds.top) * view.scale) + (toolbar.current?.offsetHeight ?? 0) }
     }
     fitContentRef.current = fitContent
     return () => { if (fitContentRef.current === fitContent) fitContentRef.current = null }
-  }, [fitContentRef, actualBounds.right, actualBounds.bottom, view.scale])
+  }, [fitContentRef, actualBounds.left, actualBounds.top, actualBounds.right, actualBounds.bottom, view.scale])
   const contentBounds = { ...actualBounds, right: Math.max(size.width, actualBounds.right), bottom: Math.max(size.height, actualBounds.bottom) }
-  const bounds = { ...contentBounds, right: Math.max(contentBounds.right, explored.width), bottom: Math.max(contentBounds.bottom, explored.height) }
-  if (bounds.right > explored.width || bounds.bottom > explored.height) {
-    setExplored({ width: bounds.right, height: bounds.bottom })
-  }
+  const bounds = { left: Math.min(contentBounds.left, explored.left), top: Math.min(contentBounds.top, explored.top),
+    right: Math.max(contentBounds.right, explored.right), bottom: Math.max(contentBounds.bottom, explored.bottom) }
+  if (bounds.left < explored.left || bounds.top < explored.top || bounds.right > explored.right || bounds.bottom > explored.bottom) setExplored(bounds)
   const navigate = useCallback((next: typeof view) => {
     setView(next)
-    setExplored(previous => ({ width: Math.max(previous.width, (size.width - next.offsetX) / next.scale),
-      height: Math.max(previous.height, (size.height - next.offsetY) / next.scale) }))
+    setExplored(previous => ({ left: Math.min(previous.left, -next.offsetX / next.scale), top: Math.min(previous.top, -next.offsetY / next.scale),
+      right: Math.max(previous.right, (size.width - next.offsetX) / next.scale), bottom: Math.max(previous.bottom, (size.height - next.offsetY) / next.scale) }))
   }, [size])
   const navigation = useBoardViewportGestures(view, size, bounds, navigate, surface, state.mode === 'pan')
   useLayoutEffect(() => {
     if (!area.current) return
     const node = area.current
-    function measure() {
-      const next = { width: node.clientWidth, height: node.clientHeight }, previous = previousSize.current
+    // While a left handle of this window is held (and a moment after, while the grid settles), the window
+    // grows from the left: the drawing keeps its place on screen and more canvas appears on the left.
+    const item = node.closest('.react-grid-item')
+    let fromLeft = false, release: ReturnType<typeof setTimeout> | undefined
+    function down(event: Event) {
+      const target = event.target instanceof Element ? event.target : null
+      clearTimeout(release)
+      fromLeft = !!target && !!item?.contains(target) && !!target.closest('.react-resizable-handle-sw,.react-resizable-handle-w,.react-resizable-handle-nw')
+    }
+    function up() { if (fromLeft) release = setTimeout(() => { fromLeft = false }, 300) }
+    function measure(sync = false) {
+      const previous = previousSize.current, next = { width: node.clientWidth, height: node.clientHeight }
       if (!next.width || !next.height || (previous.width === next.width && previous.height === next.height)) return
-      setSize(next)
+      const update = () => {
+        if (fromLeft && previous.width && next.width !== previous.width) setView(view => ({ ...view, offsetX: view.offsetX + next.width - previous.width }))
+        setSize(next)
+      }
       previousSize.current = next
+      if (!sync) { update(); return }
+      // Size and offset reach the screen in the same frame as the new window size, so the canvas does not shake.
+      flushSync(update)
+      for (const stage of stages.current) stage?.draw()
     }
     measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(measure)
+    const page = node.ownerDocument
+    page.addEventListener('pointerdown', down, true)
+    page.addEventListener('pointerup', up, true)
+    page.addEventListener('pointercancel', up, true)
+    const stop = () => { clearTimeout(release); page.removeEventListener('pointerdown', down, true); page.removeEventListener('pointerup', up, true); page.removeEventListener('pointercancel', up, true) }
+    if (typeof ResizeObserver === 'undefined') return stop
+    const observer = new ResizeObserver(() => measure(true))
     observer.observe(node)
-    return () => observer.disconnect()
+    return () => { observer.disconnect(); stop() }
   }, [store])
   const apply = useCallback((command: DocumentCommand) => {
     if (store.getSnapshot().documentGeneration !== documentGeneration) return false
@@ -270,7 +296,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
   const board = document.board
   const projection: Projection = {
     screen: p => ({ x: p.x * view.scale + view.offsetX, y: p.y * view.scale + view.offsetY }),
-    world: p => ({ x: Math.max(0, (p.x - view.offsetX) / view.scale), y: Math.max(0, (p.y - view.offsetY) / view.scale) }),
+    world: p => ({ x: (p.x - view.offsetX) / view.scale, y: (p.y - view.offsetY) / view.scale }),
     pixelsPerUnit: () => view.scale / (board.metersPerUnit ?? 1),
   }
   const change = (patch: Partial<typeof board>) => !blockedRef.current && apply(d => replaceBoard(d, { ...d.board, ...patch }))
@@ -434,12 +460,15 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
   const image = imageSession.image
   const ink = board.strokes.filter(s => s.tool === 'pen' && groupVisible(board, s.id)).map(s => ({ id: s.id, points: s.points, anchor: s.anchor, width: s.width, color: s.color ?? undefined }))
   const inkMode = state.mode
+  // Configuración > Pizarra: opacity of the selection mark and background colour (user preferences).
+  const { selectionOpacity: { board: selectionOpacity }, boardBackground } = useSettings().settings.drawing
   const committed = !blocked && (state.mode === 'eraser' || state.mode === 'select') ? inkPreview ?? board.strokes : board.strokes
   const strokes = state.draft && !blocked ? [...committed, state.draft] : committed
-  return <div className={`board-module ${styles.base}`} data-mode={state.mode} onKeyDown={selectionKeys}>
+  return <div className={`board-module ${styles.base}`} data-mode={state.mode} onKeyDown={selectionKeys} style={{ '--selection-opacity': selectionOpacity / 100 } as CSSProperties}>
     <div className="module-zoom-scope" style={{ '--module-zoom': scale } as CSSProperties}><DrawingToolbar module="board" toolbarRef={toolbar} mode={state.mode} fixed={shownFixed} onFixed={chooseUnit} panels={tools.panels} toggle={tools.toggle} onMode={chooseTool}
-      canUndo={!!history.undo.length} canRedo={!!history.redo.length} replay={replay} background={board.backgroundColor}
-      onBackground={color => dispatch({ type: 'background', color })} color={shownColor} onColor={color => restyle({ color })} width={shownWidth} onWidth={width => restyle({ width })} blocked={blocked} /></div>
+      canUndo={!!history.undo.length} canRedo={!!history.redo.length} replay={replay}
+      zoom={{ scale: view.scale, min: BOARD_ZOOM_MIN, max: BOARD_ZOOM_MAX, onChange: next => navigation.zoomBy(next / view.scale) }}
+      color={shownColor} onColor={color => restyle({ color })} width={shownWidth} onWidth={width => restyle({ width })} blocked={blocked} /></div>
     <input ref={imageInputRef} hidden type="file" accept="image/png,image/jpeg" onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void imageSession.load(file) }} />
     <div className={drawingStyles.workspace} ref={workspace}>
     <div ref={area} className="board-area">
@@ -468,9 +497,9 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
         onLostPointerCapture={() => { cancelImage(); pointer.current = null; emptyPointer.current = null; dispatch({ type: 'cancel' }) }}>
         {!blocked && state.mode === 'pen' && <DrawingCursor diameter={width}
           color={state.mode === 'pen' ? color : undefined} exclude=".board-pin,.quick-note" />}
-        <Stage width={size.width} height={size.height} listening={false}>
+        <Stage ref={stage => { stages.current[0] = stage }} width={size.width} height={size.height} listening={false}>
           <Layer listening={false}>
-            <Rect width={size.width} height={size.height} fill={document.board.backgroundColor} />
+            <Rect width={size.width} height={size.height} fill={boardBackground ?? tokenColor('--color-default-board-background')} />
             <Group x={view.offsetX} y={view.offsetY} scaleX={view.scale} scaleY={view.scale}>
               {image && imageLayout && <Image image={image.image} {...imageLayout} />}
             </Group>
@@ -478,7 +507,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
         </Stage>
         <DrawingImages images={board.images ?? []} actions={imageActions} projection={projection} mode={imageMode} enabled={!blocked && state.mode === 'select'}
           selected={tools.selected} select={id => { selectDrawing(id); activate('select') }} save={images => change({ images })} warn={message => toast.error(message, { notice: 'boardImage' })} />
-        <Stage className={drawingStyles.boardInk} width={size.width} height={size.height} listening={false}>
+        <Stage ref={stage => { stages.current[1] = stage }} className={drawingStyles.boardInk} width={size.width} height={size.height} listening={false}>
           <Layer listening={false} x={view.offsetX} y={view.offsetY} scaleX={view.scale} scaleY={view.scale}>{strokes.filter(stroke => groupVisible(board, stroke.id)).map(stroke => <Stroke key={stroke.id} stroke={stroke} scale={view.scale} ghost={ghost.includes(stroke.id)} />)}</Layer>
         </Stage>
         {!blocked && (inkMode === 'select' || inkMode === 'eraser') && <InkSurface key={'ink-' + inkMode} mode={inkMode} eraserWidth={width}

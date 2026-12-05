@@ -6,4 +6,7 @@
 
 @layer overrides {
   .base .input { border: 0; background-color: transparent; }
+  /* Percentage as the button that opens the slider: 30 × 25 px in the toolbar, growing with the module zoom
+     (above the toolbar rule that makes every button square). */
+  .base .valueButton { width: calc(30px * var(--module-zoom, 1)); min-width: calc(30px * var(--module-zoom, 1)); padding: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
 }

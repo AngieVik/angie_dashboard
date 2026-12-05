@@ -1,0 +1,11 @@
+@layer components {
+  .base { display: inline-flex; align-items: center; flex: 0 0 auto; gap: var(--control-gap); margin: 0; color: var(--color-text-secondary); font-size: var(--field-font-size-base); }
+  .base .input { appearance: textfield; flex: none; width: calc(4ch + 2 * var(--field-padding-base) + 2px); text-align: right; font-variant-numeric: tabular-nums; }
+  /* Percentage as the button that opens the slider: 30 × 25 px in the toolbar, growing with the module zoom. */
+  .valueButton { width: calc(30px * var(--module-zoom, 1)); min-width: calc(30px * var(--module-zoom, 1)); padding: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .input::-webkit-inner-spin-button, .input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+}
+
+@layer overrides {
+  .base .input { border: 0; background-color: transparent; }
+}

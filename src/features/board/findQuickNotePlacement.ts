@@ -19,7 +19,7 @@ export function getQuickNoteObstacles(board: Board, elements: readonly DocumentE
   return boxes
 }
 export function findQuickNotePlacement(visible: NotePlacementBox, size: Size, occupied: readonly NotePlacementBox[], gap = 12): { position: Position; overlapped: boolean } {
-  const left = Math.max(0, visible.x) + gap, top = Math.max(0, visible.y) + gap
+  const left = visible.x + gap, top = visible.y + gap
   const right = visible.x + visible.width - gap, bottom = visible.y + visible.height - gap
   const xs = [...new Set([left, ...occupied.map(box => box.x + box.width + gap)])].filter(x => x >= left).sort((a, b) => a - b)
   const ys = [...new Set([top, ...occupied.map(box => box.y + box.height + gap)])].filter(y => y >= top).sort((a, b) => a - b)
@@ -29,6 +29,6 @@ export function findQuickNotePlacement(visible: NotePlacementBox, size: Size, oc
       return { position: { x: x + size.width / 2, y: y + size.height / 2 }, overlapped: false }
     }
   }
-  return { position: { x: Math.max(0, visible.x) + Math.max(0, Math.min(gap, visible.width - size.width)) + size.width / 2,
-    y: Math.max(0, visible.y) + Math.max(0, Math.min(gap, visible.height - size.height)) + size.height / 2 }, overlapped: true }
+  return { position: { x: visible.x + Math.max(0, Math.min(gap, visible.width - size.width)) + size.width / 2,
+    y: visible.y + Math.max(0, Math.min(gap, visible.height - size.height)) + size.height / 2 }, overlapped: true }
 }

@@ -85,6 +85,9 @@ function createSettingsStore(repository: SettingsStorage) {
     async updateOperations(operations: AppSettings['operations']) {
       return this.save({ ...state.settings, operations }, state.revision)
     },
+    async updateDrawing(drawing: AppSettings['drawing']) {
+      return this.save({ ...state.settings, drawing }, state.revision)
+    },
     async saveDesktopView(name: string, desktop: DesktopViewState) {
       if (!state.ready || state.loading || state.saving) return null
       const id = crypto.randomUUID()

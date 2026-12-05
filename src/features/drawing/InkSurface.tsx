@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { DrawingObjects, Position } from '@/domain/document/types'
 import type { InkPath, InkChanges, InkPiece } from './inkGeometry'
 import { eraseInk, sweptShapes } from './eraseInk'
-import { distance, offset, direction, screenPoints, translated, turned, type Projection } from './shapeGeometry'
-import { MoveHandle, RotateHandle, SelectionBox, type Turn } from './SelectionBox'
+import { distance, offset, direction, frameOf, placePoints, refit, screenPoints, translated, turned, type Frame, type Projection } from './shapeGeometry'
+import { RotateHandle, ScaleFrame, SelectionBox, type Turn } from './SelectionBox'
 import styles from './drawing.module.css'
 
 export function InkSurface({ mode, eraserWidth, projection, paths, objects, selected, select, selection, selectMany, preview, commit, clear, rotate, onGhost }: {
@@ -24,7 +24,9 @@ export function InkSurface({ mode, eraserWidth, projection, paths, objects, sele
   const [pointer, setPointer] = useState<Position | null>(null)
   // A stroke being moved or turned is drawn here in its new place; the module fades the old one.
   const [shift, setShift] = useState<Position | null>(null), [turning, setTurning] = useState<Turn | null>(null)
-  const moving = (shift || turning) && paths.find(path => path.id === selected), ghostKey = moving ? moving.id : ''
+  // A stroke being resized from its frame, in its new size.
+  const [scaled, setScaled] = useState<InkPath | null>(null)
+  const moving = (shift || turning || scaled) && paths.find(path => path.id === selected), ghostKey = moving ? moving.id : ''
   useEffect(() => { onGhost?.(ghostKey ? [ghostKey] : []) }, [ghostKey, onGhost])
   function point(e: React.PointerEvent) {
     const el = node.current!, rect = el.getBoundingClientRect()
@@ -57,6 +59,10 @@ export function InkSurface({ mode, eraserWidth, projection, paths, objects, sele
   function translate(path: InkPath, delta: Position): InkChanges {
     return new Map([[path.id, [{ id: path.id, points: screenPoints(path, projection).map(p => offset(p, delta.x, delta.y)) }]]])
   }
+  function stretch(path: InkPath, next: Frame) {
+    const points = screenPoints(path, projection)
+    return refit(points, frameOf(points), next)
+  }
   return <div data-ink-surface ref={node} className={styles.ink} style={{ pointerEvents: mode === 'eraser' ? 'auto' : 'none', cursor: mode === 'eraser' ? 'none' : undefined }} tabIndex={-1}
     onKeyDown={e => { if (e.key === 'Escape' && (gesture.current || sweep.current)) cancel() }}
     onPointerLeave={() => setPointer(null)}
@@ -78,8 +84,7 @@ export function InkSurface({ mode, eraserWidth, projection, paths, objects, sele
       if (e.ctrlKey || e.metaKey) {
         selectMany(selection.includes(path.id) ? selection.filter(id => id !== path.id) : [...selection, path.id]); return
       }
-      // Pressing the stroke only selects it; it moves from the move handle.
-      if (!(e.target as Element).closest('[data-move]')) { select(path.id); return }
+      // Pressing the stroke selects it and dragging it moves it.
       const start = point(e)
       gesture.current = { id: e.pointerId, start, path }; e.currentTarget.setPointerCapture(e.pointerId)
       select(path.id)
@@ -121,13 +126,16 @@ export function InkSurface({ mode, eraserWidth, projection, paths, objects, sele
         if (!first) return null
         const dot = pts.every(p => p.x === first.x && p.y === first.y)
         if (dot) return <g key={path.id} data-ink={path.id}><circle cx={first.x} cy={first.y} r={Math.max(4, path.width / 2)} fill="transparent" pointerEvents="all" />
-          {selected === path.id && <><SelectionBox points={pts} padding={path.width / 2 + 4} /><MoveHandle points={pts} padding={path.width / 2 + 4} /></>}</g>
+          {selected === path.id && <SelectionBox points={pts} padding={path.width / 2 + 4} />}</g>
         const points = pts.map(p => p.x + ',' + p.y).join(' ')
         return <g key={path.id} data-ink={path.id}><polyline points={points} fill="none" stroke="transparent" strokeWidth={Math.max(path.width, 8)} pointerEvents="stroke" />
-          {selected === path.id && <>{!turning && <><SelectionBox points={pts} padding={path.width / 2 + 4} /><MoveHandle points={pts} padding={path.width / 2 + 4} /></>}
-            {rotate && !shift && <RotateHandle points={pts} padding={path.width / 2 + 4} base={direction(pts, true)} onTurn={setTurning} onRotate={rotate} />}</>}</g>
+          {selected === path.id && <>{!turning && <ScaleFrame frame={frameOf(scaled ? screenPoints(scaled, projection) : pts)} padding={path.width / 2 + 4} shiftCorner="ratio"
+              onScale={next => setScaled(next && placePoints(path, stretch(path, next), projection))}
+              onCommit={next => commit(new Map([[path.id, [{ id: path.id, points: stretch(path, next) }]]]))} />}
+            {rotate && !shift && !scaled && <RotateHandle points={pts} padding={path.width / 2 + 4} base={direction(pts, true)} onTurn={setTurning} onRotate={rotate} />}</>}</g>
       })}
       {moving && shift && <InkPreview path={translated(moving, shift, projection)} projection={projection} />}
+      {moving && scaled && <InkPreview path={scaled} projection={projection} />}
       {moving && turning && <InkPreview path={turned(moving, turning.center, turning.angle, projection)} projection={projection} />}</svg>}
   </div>
 }

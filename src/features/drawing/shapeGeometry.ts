@@ -107,6 +107,18 @@ export function selectionCenter(shapes: DrawingShape[], strokes: Placed[], pins:
   const xs = points.map(p => p.x), ys = points.map(p => p.y)
   return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }
 }
+/** Box of a selection frame, before it is turned around its centre. */
+export interface Frame { left: number; top: number; right: number; bottom: number }
+export function frameOf(points: Position[]): Frame {
+  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity
+  for (const p of points) { left = Math.min(left, p.x); right = Math.max(right, p.x); top = Math.min(top, p.y); bottom = Math.max(bottom, p.y) }
+  return { left, top, right, bottom }
+}
+/** Stretches points from one frame to another; on a flat side (no width or no height) they keep that coordinate. */
+export function refit(points: Position[], from: Frame, to: Frame) {
+  const w = from.right - from.left, h = from.bottom - from.top
+  return points.map(p => ({ x: w ? to.left + (p.x - from.left) * (to.right - to.left) / w : p.x, y: h ? to.top + (p.y - from.top) * (to.bottom - to.top) / h : p.y }))
+}
 /** Direction in degrees of the first side (or from the first to the last point of a stroke). */
 export function direction(points: Position[], ends = false) {
   const a = points[0], b = ends ? points.at(-1) : points.find(q => a && (q.x !== a.x || q.y !== a.y))

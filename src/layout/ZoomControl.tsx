@@ -9,8 +9,12 @@ import controlStyles from './controlButton.module.css'
 import { VIEWPORT_ZOOM_MAX, VIEWPORT_ZOOM_MIN, ZOOM_STEP_DEFAULT } from './viewportMath'
 import { useSettings } from '@/features/settings/useSettings'
 
-export function ZoomControl({ scale, onChange, label, disabled = false, showValue = true }: {
+export function ZoomControl({ scale, onChange, label, disabled = false, showValue = true, valueButton = false, min = VIEWPORT_ZOOM_MIN, max = VIEWPORT_ZOOM_MAX }: {
   scale: number; onChange: (scale: number) => void; label: string; disabled?: boolean
+  /** The button itself shows the percentage (no text field); pressing it opens the slider (Pizarra canvas). */
+  valueButton?: boolean
+  /** Zoom limits, as factors (the desktop's by default; the Pizarra canvas reaches 400 %). */
+  min?: number; max?: number
   /** false leaves only the button that opens the slider (app header). */
   showValue?: boolean
 }) {
@@ -52,13 +56,13 @@ export function ZoomControl({ scale, onChange, label, disabled = false, showValu
   }, [open, disabled, scale])
   function commit() {
     if (draft !== null && draft.trim() && Number.isFinite(Number(draft))) {
-      onChange(Math.min(VIEWPORT_ZOOM_MAX, Math.max(VIEWPORT_ZOOM_MIN, Number(draft) / 100)))
+      onChange(Math.min(max, Math.max(min, Number(draft) / 100)))
     }
     setDraft(null)
     replaceInput.current = true
   }
   const percentage = <>
-    <Input ref={input} id={inputId} data-slot="zoom-input" className={styles.input} type="number" inputMode="decimal" aria-label={label} min={VIEWPORT_ZOOM_MIN * 100} max={VIEWPORT_ZOOM_MAX * 100} step={1}
+    <Input ref={input} id={inputId} data-slot="zoom-input" className={styles.input} type="number" inputMode="decimal" aria-label={label} min={min * 100} max={max * 100} step={1}
       disabled={disabled} value={draft ?? percent}
       onFocus={() => { replaceInput.current = true }} onPointerDown={() => { replaceInput.current = true }}
       onChange={event => { replaceInput.current = false; setDraft(event.target.value) }} onBlur={commit}
@@ -68,23 +72,26 @@ export function ZoomControl({ scale, onChange, label, disabled = false, showValu
           const value = draft !== null && draft.trim() && Number.isFinite(Number(draft)) ? Number(draft) : percent
           const next = value + (event.key === 'ArrowUp' ? step : -step)
           setDraft(null); replaceInput.current = true
-          onChange(Math.min(VIEWPORT_ZOOM_MAX, Math.max(VIEWPORT_ZOOM_MIN, next / 100)))
+          onChange(Math.min(max, Math.max(min, next / 100)))
         }
         if (event.key === 'Enter') { event.preventDefault(); commit() }
         if (event.key === 'Escape') { event.preventDefault(); setDraft(null); replaceInput.current = true }
       }} /><span aria-hidden="true">%</span>
   </>
   return <div data-slot="zoom-control" className={`${styles.base} technical-data`}>
-    {showValue && percentage}
+    {showValue && !valueButton && percentage}
     <Popover open={open && !disabled} onOpenChange={setOpen}>
-      <PopoverTrigger asChild><Button ref={trigger} className={controlStyles.base} disabled={disabled}
-        aria-label={`Abrir deslizador: ${label}`}><GitCommitHorizontal aria-hidden="true" /></Button></PopoverTrigger>
+      <PopoverTrigger asChild>{valueButton
+        ? <Button ref={trigger} variant="icon" className={styles.valueButton} disabled={disabled} title={label}
+          aria-label={`Abrir deslizador: ${label}, ${percent} %`}>{percent}%</Button>
+        : <Button ref={trigger} className={controlStyles.base} disabled={disabled}
+          aria-label={`Abrir deslizador: ${label}`}><GitCommitHorizontal aria-hidden="true" /></Button>}</PopoverTrigger>
       <PopoverContent compact side="bottom" aria-label={label}
         onPointerDownCapture={() => { sliderPointer.current = true }}
         onPointerUpCapture={() => { sliderPointer.current = false }}
         onPointerCancelCapture={() => { sliderPointer.current = false }}
         onKeyDownCapture={() => { sliderPointer.current = false }} onCloseAutoFocus={event => { event.preventDefault(); trigger.current?.focus() }}>
-        <Slider label={label} value={percent} min={VIEWPORT_ZOOM_MIN * 100} max={VIEWPORT_ZOOM_MAX * 100} step={step} stepOrigin={100} midpoint={100} disabled={disabled} onValueChange={value => {
+        <Slider label={label} value={percent} min={min * 100} max={max * 100} step={step} stepOrigin={100} midpoint={100} disabled={disabled} onValueChange={value => {
           const nearest = Math.round(value / 10) * 10
           const percent = step === ZOOM_STEP_DEFAULT && sliderPointer.current && Math.abs(value - nearest) <= 2 ? nearest : value
           setDraft(null); onChange(percent / 100)

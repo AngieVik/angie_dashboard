@@ -73,9 +73,12 @@
   .selectionBox { fill: none; }
   .guideOutline { stroke: var(--color-selection-guide-outline); stroke-width: 1px; }
   .guideAxes { opacity: .5; }
+  /* Opacity of the selection mark, chosen in Configuración > Pizarra / Plano operativo. */
+  :is(.selectionBox, .moveHandle, .vertexHandle) { opacity: var(--selection-opacity, 1); }
   .guide { stroke: var(--color-selection-guide); stroke-width: 1px; stroke-dasharray: 5 3; }
   .moveHandle { color: var(--color-selection-guide); filter: drop-shadow(0 0 1px var(--color-selection-guide-outline)) drop-shadow(0 0 1px var(--color-selection-guide-outline)); cursor: move; }
   .rotateHandle { cursor: grab; }
+  .groupMember { cursor: move; }
   /* Old version of what is being moved, turned or edited; the same fade as a dragged label. */
   .ghost { opacity: .35; }
   .rotateHandle:active { cursor: grabbing; }
@@ -106,17 +109,11 @@
   .toolbar .panelGroup { margin-inline-start: auto; }
   /* Between groups: 1px of air, a 1px line 3px shorter than the controls at each end, 1px of air (the toolbar gap gives the first one). */
   .toolGroup + .toolGroup { padding-inline-start: calc(var(--toolbar-gap-base) * var(--module-zoom, 1) + 1px); background: linear-gradient(var(--color-border), var(--color-border)) left center / 1px calc(100% - 6px * var(--module-zoom, 1)) no-repeat; }
-  .colorTarget { display: inline-flex; align-items: center; gap: var(--space-1); padding: 1px; border: 1px solid var(--color-field-border); border-radius: var(--radius-control); background: var(--surface-inset); color: var(--color-text-secondary); font: inherit; }
-  :is(.row, .colorTarget, .swatches button):focus-visible { outline: 2px solid var(--color-selection-border); outline-offset: -2px; }
-  .colorTarget { cursor: pointer; font-family: var(--font-interface); }
+  :is(.row, .swatches button):focus-visible { outline: 2px solid var(--color-selection-border); outline-offset: -2px; }
   .toolbar .unit { width: var(--control-height); min-width: var(--control-height); }
   .cursorIcon { color: var(--color-text); filter: drop-shadow(0 0 1px var(--color-background)) drop-shadow(0 0 1px var(--color-background)); }
-  .colorTarget span { padding: 2px; }
-  .colorTarget [data-current="true"] { color: var(--color-text); background: var(--surface-button); box-shadow: var(--shadow-button); border-radius: var(--radius-control); }
   .palette { box-sizing: border-box; width: 18rem; max-width: min(calc(100vw - 1rem), var(--radix-popover-content-available-width, 100vw)); overscroll-behavior: contain; }
   .colorPicker, .draftActions { gap: var(--control-gap); }
-  .colorTarget { width: 100%; margin-bottom: var(--section-gap); }
-  .colorTarget span { flex: 1; }
   .colorPicker { display: grid; min-width: 0; }
   .swatches { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--control-gap); }
   .swatches button, .sample { min-width: 0; min-height: var(--control-height); border: 1px solid var(--color-field-border); border-radius: var(--radius-field); }
@@ -131,7 +128,7 @@
   .draftActions button { min-height: max(40px, var(--control-height)); }
   @media (any-pointer: coarse) {
     .swatches { grid-template-columns: repeat(4, 1fr); }
-    .swatches button, .panel .row, .colorTarget { min-height: 40px; }
+    .swatches button, .panel .row { min-height: 40px; }
     .handle::after { content: ''; position: absolute; inset: 50% auto auto 50%; width: max(100%, 32px); height: max(100%, 32px); transform: translate(-50%, -50%); }
     .draftActions button, .actions button, .flip button { min-width: 40px; min-height: 40px; }
     .vertexTarget { transform-box: fill-box; transform-origin: center; transform: scale(2); }
