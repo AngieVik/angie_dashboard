@@ -46,9 +46,9 @@
 @layer components {
   .images { position: absolute; inset: 0; pointer-events: none; }
   :global(.plan-module) .images { z-index: 630; }
-  .image { position: absolute; touch-action: none; cursor: move; }
+  .image { position: absolute; touch-action: none; }
   .imagePixels, .imagePixels div, .imagePixels img { width: 100%; height: 100%; display: block; pointer-events: none; }
-  .handle { position: absolute; transform: translate(-50%, -50%); width: calc(2 * var(--space-2)); height: calc(2 * var(--space-2)); padding: 0; background: var(--color-field); border: 1px solid var(--color-selection-border); touch-action: none; }
+  .handle { position: absolute; transform: translate(-50%, -50%); width: calc(2 * var(--space-2)); height: calc(2 * var(--space-2)); padding: 0; background: var(--color-field); border: 1px solid var(--color-selection-border); touch-action: none; cursor: pointer; }
   .flip { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; gap: var(--control-gap); background: var(--surface-toolbar); border: 1px solid var(--color-border); border-radius: var(--radius-control); }
   .panel label, .panel form { display: grid; gap: var(--space-1); }
   .panel form.inlineForm { grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--control-gap); }
@@ -63,7 +63,9 @@
   .ink { position: absolute; inset: 0; touch-action: none; outline: none; }
   .ink:has([data-slot="drawing-cursor"]:not([hidden])) { cursor: none; }
   .inkPaths { overflow: hidden; pointer-events: none; }
-  :is(.shapeHit, .vertexTarget, .ink [data-ink]) { cursor: pointer; }
+  /* System cursors: open hand on what is moved, pointing hand on points, handles and turn arcs, closed hand while held. */
+  :is(.shapeHit, .ink [data-ink], .groupMember, .image, .label[data-drawing-label], :global(.leaflet-tooltip.drawing-label)) { cursor: grab; }
+  .vertexTarget { cursor: pointer; }
   :global(.plan-module) .ink { z-index: 635; }
 }
 
@@ -74,14 +76,20 @@
   .guideOutline { stroke: var(--color-selection-guide-outline); stroke-width: 1px; }
   .guideAxes { opacity: .5; }
   /* Opacity of the selection mark, chosen in Configuración > Pizarra / Plano operativo. */
-  :is(.selectionBox, .moveHandle, .vertexHandle) { opacity: var(--selection-opacity, 1); }
+  :is(.selectionBox, .vertexHandle) { opacity: var(--selection-opacity, 1); }
   .guide { stroke: var(--color-selection-guide); stroke-width: 1px; stroke-dasharray: 5 3; }
-  .moveHandle { color: var(--color-selection-guide); filter: drop-shadow(0 0 1px var(--color-selection-guide-outline)) drop-shadow(0 0 1px var(--color-selection-guide-outline)); cursor: move; }
-  .rotateHandle { cursor: grab; }
-  .groupMember { cursor: move; }
-  /* Old version of what is being moved, turned or edited; the same fade as a dragged label. */
-  .ghost { opacity: .35; }
-  .rotateHandle:active { cursor: grabbing; }
+  .turnArc { cursor: pointer; }
+  /* Old version of what is being moved, turned or edited: hidden while the new one is shown. */
+  .ghost { opacity: 0; }
+  /* Turn arc of a frame corner: black with a light edge, shown on the corner, on the arc and while turning. */
+  .turnArc { fill: none; opacity: 0; }
+  .turnArc:hover, .turnArc[data-turning], svg:has([data-resize="0"]:hover) .turnArc[data-turn-arc="0"], svg:has([data-resize="1"]:hover) .turnArc[data-turn-arc="1"],
+  svg:has([data-resize="2"]:hover) .turnArc[data-turn-arc="2"], svg:has([data-resize="3"]:hover) .turnArc[data-turn-arc="3"] { opacity: calc(.6 * var(--selection-opacity, 1)); }
+  /* While one arc is dragged the others stay hidden. */
+  svg:has(.turnArc[data-turning]) .turnArc:not([data-turning]) { opacity: 0; }
+  .turnArcOutline { stroke: var(--color-selection-guide); stroke-width: 4px; stroke-linecap: round; }
+  .turnArcLine { stroke: var(--color-selection-guide-outline); stroke-width: 2px; stroke-linecap: round; }
+  .turnArcHit { stroke: transparent; stroke-width: 8px; pointer-events: stroke; }
   .snapRing { fill: none; }
   .snapOutline { stroke: var(--color-selection-guide); stroke-width: 5px; }
   .snapLine { stroke: var(--color-selection-guide-outline); stroke-width: 2.5px; }
@@ -126,6 +134,13 @@
   .channel output { text-align: end; font-variant-numeric: tabular-nums; }
   .draftActions { position: absolute; z-index: 680; bottom: var(--space-2); left: var(--space-2); right: var(--space-2); display: flex; flex-wrap: wrap; width: fit-content; max-width: calc(100% - 2 * var(--space-2)); padding: var(--space-1); background: var(--surface-toolbar); border: 1px solid var(--color-border); border-radius: var(--radius-control); box-shadow: var(--shadow-panel); }
   .draftActions button { min-height: max(40px, var(--control-height)); }
+  /* Regla: the measure on the surface and its bar (total, save, clear). */
+  .ruler { fill: none; }
+  .rulerPoint { fill: var(--color-selection-guide); stroke: var(--color-selection-guide-outline); stroke-width: 1px; }
+  .rulerText { fill: var(--color-text-active); stroke: var(--color-background); stroke-width: 3px; paint-order: stroke; font: 600 12px var(--font-interface); text-anchor: middle; }
+  .rulerText[data-total] { text-anchor: start; }
+  .rulerActions { position: absolute; z-index: 680; bottom: var(--space-2); left: var(--space-2); display: flex; align-items: center; gap: var(--control-gap); max-width: calc(100% - 2 * var(--space-2)); padding: 2px; background: var(--surface-toolbar); border: 1px solid var(--color-border); border-radius: var(--radius-control); }
+  .rulerActions output { padding: 0 var(--space-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
   @media (any-pointer: coarse) {
     .swatches { grid-template-columns: repeat(4, 1fr); }
     .swatches button, .panel .row { min-height: 40px; }
@@ -161,3 +176,26 @@
 :global(.app-shell) :global(.module-frame) .panel::-webkit-scrollbar { display: block; width: var(--scrollbar-size); height: 0; }
 /* Side column scrolls: its content must not raise the window minimum while measuring. */
 :global(.module-scaled-content)[data-measuring] .panel { contain: size; }
+
+@layer overrides {
+  /* Closed hand while something on the canvas is held (setGrabbing in components/iconCursors.ts). */
+  :global(:root[data-grabbing]), :global(:root[data-grabbing] *) { cursor: grabbing !important; }
+}
+
+/* Pizarra mesh: coordinates of each corner crossing (beside it, on the inner side), X and Y at the positive ends of the axes and 0.0 at the origin; text without background. */
+@layer components {
+  .gridCorners { position: absolute; inset: 0; overflow: hidden; pointer-events: none; color: var(--grid-text-color); font: var(--grid-text-size, 10px)/1.2 var(--font-interface); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .gridCorners > span { position: absolute; display: flex; flex-direction: column; }
+  .gridCorners > [data-corner="top-left"] { transform: translate(2px, 2px); }
+  .gridCorners > [data-corner="top-right"] { transform: translate(calc(-100% - 2px), 2px); text-align: right; }
+  .gridCorners > [data-corner="bottom-right"] { transform: translate(calc(-100% - 2px), calc(-100% - 2px)); text-align: right; }
+  .gridCorners > [data-corner="bottom-left"] { transform: translate(2px, calc(-100% - 2px)); }
+  .gridCorners > [data-axis="x"] { transform: translate(calc(-100% - 3px), calc(-100% - 1px)); }
+  .gridCorners > [data-axis="y"] { transform: translate(3px, 1px); }
+  .gridCorners > [data-axis="origin"] { transform: translate(3px, 1px); }
+}
+
+/* Right-click menu of figures: opens at the pointer. */
+@layer components {
+  .menuAnchor { position: absolute; width: 0; height: 0; pointer-events: none; }
+}

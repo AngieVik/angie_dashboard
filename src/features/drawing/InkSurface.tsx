@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { DrawingObjects, Position } from '@/domain/document/types'
 import type { InkPath, InkChanges, InkPiece } from './inkGeometry'
 import { eraseInk, sweptShapes } from './eraseInk'
-import { distance, offset, direction, frameOf, placePoints, refit, screenPoints, translated, turned, type Frame, type Projection } from './shapeGeometry'
+import { distance, offset, direction, placePoints, refitTilted, screenPoints, tiltedFrame, translated, turned, type Frame, type Projection } from './shapeGeometry'
+import { setGrabbing } from '@/components/iconCursors'
 import { RotateHandle, ScaleFrame, SelectionBox, type Turn } from './SelectionBox'
 import styles from './drawing.module.css'
 
@@ -32,7 +33,8 @@ export function InkSurface({ mode, eraserWidth, projection, paths, objects, sele
     const el = node.current!, rect = el.getBoundingClientRect()
     return { x: (e.clientX - rect.left) * el.clientWidth / rect.width, y: (e.clientY - rect.top) * el.clientHeight / rect.height }
   }
-  function cancel() { gesture.current = null; sweep.current = null; setShift(null); clear() }
+  useEffect(() => () => setGrabbing(false), [])
+  function cancel() { setGrabbing(false); gesture.current = null; sweep.current = null; setShift(null); clear() }
   function erase(to: Position) {
     const s = sweep.current!, from = s.last
     s.last = to
@@ -59,9 +61,10 @@ export function InkSurface({ mode, eraserWidth, projection, paths, objects, sele
   function translate(path: InkPath, delta: Position): InkChanges {
     return new Map([[path.id, [{ id: path.id, points: screenPoints(path, projection).map(p => offset(p, delta.x, delta.y)) }]]])
   }
+  // The stroke's frame turns with it.
   function stretch(path: InkPath, next: Frame) {
-    const points = screenPoints(path, projection)
-    return refit(points, frameOf(points), next)
+    const points = screenPoints(path, projection), angle = path.rotation ?? 0
+    return refitTilted(points, angle, tiltedFrame(points, angle), next)
   }
   return <div data-ink-surface ref={node} className={styles.ink} style={{ pointerEvents: mode === 'eraser' ? 'auto' : 'none', cursor: mode === 'eraser' ? 'none' : undefined }} tabIndex={-1}
     onKeyDown={e => { if (e.key === 'Escape' && (gesture.current || sweep.current)) cancel() }}
@@ -86,7 +89,7 @@ export function InkSurface({ mode, eraserWidth, projection, paths, objects, sele
       }
       // Pressing the stroke selects it and dragging it moves it.
       const start = point(e)
-      gesture.current = { id: e.pointerId, start, path }; e.currentTarget.setPointerCapture(e.pointerId)
+      gesture.current = { id: e.pointerId, start, path }; setGrabbing(true); e.currentTarget.setPointerCapture(e.pointerId)
       select(path.id)
     }} onPointerMove={e => {
       if (mode === 'eraser') {
@@ -129,16 +132,20 @@ export function InkSurface({ mode, eraserWidth, projection, paths, objects, sele
           {selected === path.id && <SelectionBox points={pts} padding={path.width / 2 + 4} />}</g>
         const points = pts.map(p => p.x + ',' + p.y).join(' ')
         return <g key={path.id} data-ink={path.id}><polyline points={points} fill="none" stroke="transparent" strokeWidth={Math.max(path.width, 8)} pointerEvents="stroke" />
-          {selected === path.id && <>{!turning && <ScaleFrame frame={frameOf(scaled ? screenPoints(scaled, projection) : pts)} padding={path.width / 2 + 4} shiftCorner="ratio"
+          {selected === path.id && <>{!turning && <ScaleFrame frame={tiltedFrame(scaled ? screenPoints(scaled, projection) : pts, path.rotation ?? 0)} angle={path.rotation ?? 0}
+              padding={path.width / 2 + 4} shiftCorner="ratio"
               onScale={next => setScaled(next && placePoints(path, stretch(path, next), projection))}
               onCommit={next => commit(new Map([[path.id, [{ id: path.id, points: stretch(path, next) }]]]))} />}
-            {rotate && !shift && !scaled && <RotateHandle points={pts} padding={path.width / 2 + 4} base={direction(pts, true)} onTurn={setTurning} onRotate={rotate} />}</>}</g>
+            {rotate && !shift && !scaled && <RotateHandle points={frameCorners(tiltedFrame(pts, path.rotation ?? 0))} tilt={path.rotation ?? 0} padding={path.width / 2 + 4}
+              base={direction(pts, true)} onTurn={setTurning} onRotate={rotate} />}</>}</g>
       })}
       {moving && shift && <InkPreview path={translated(moving, shift, projection)} projection={projection} />}
       {moving && scaled && <InkPreview path={scaled} projection={projection} />}
       {moving && turning && <InkPreview path={turned(moving, turning.center, turning.angle, projection)} projection={projection} />}</svg>}
   </div>
 }
+
+const frameCorners = (f: Frame) => [{ x: f.left, y: f.top }, { x: f.right, y: f.bottom }]
 
 // A stroke drawn in its new place while it moves or turns, with its own colour and width in screen pixels.
 export function InkPreview({ path, projection }: { path: InkPath; projection: Projection }) {

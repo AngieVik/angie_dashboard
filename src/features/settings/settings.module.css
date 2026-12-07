@@ -53,11 +53,16 @@
   .savedViewActions { display: flex; align-items: center; gap: var(--control-gap); }
   .panel { flex: 1; min-height: 0; min-width: 0; overflow: auto; }
   .panel[hidden] { display: none; }
-  .moduleZoom { margin-bottom: var(--section-gap); }
   /* Pizarra and Plano operativo: background colour and opacity of the selection mark. */
   .drawingOption { display: flex; flex-direction: column; align-items: flex-start; gap: var(--control-gap); width: min(100%, 16rem); margin-bottom: var(--section-gap); }
   .drawingOption [data-slot="slider"] { align-self: stretch; }
   .drawingOption > div:first-child { align-self: stretch; }
+  /* Title on the left, its control on the right (buttons line up in one column). */
+  .settingRow { display: flex; align-items: center; gap: var(--control-gap); margin-bottom: var(--section-gap); }
+  .settingRow > span:first-child { flex: none; min-width: 18ch; white-space: nowrap; }
+  .settingRow > input, .gridSpacing input { flex: none; width: 9ch; }
+  .gridSpacing { display: flex; align-items: center; gap: var(--control-gap); margin-right: var(--section-gap); }
+  .settingSeparator { width: 100%; margin: 0 0 var(--section-gap); border: 0; border-top: 1px solid var(--color-border); }
   .location, .form { display: flex; flex-direction: column; gap: var(--section-gap); min-width: 0; }
   .search { display: flex; flex: none; width: 32ch; max-width: 100%; }
   .form label { display: flex; flex-direction: column; gap: var(--control-gap); min-width: 0; color: var(--color-text-secondary); }

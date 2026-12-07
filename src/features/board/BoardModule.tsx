@@ -14,6 +14,8 @@ import type { BoardAction } from './boardTypes'
 import { boardReducer, createBoardState } from './boardReducer'
 import { INPUT_BUDGETS, budgetIssue } from '../../domain/input/inputBudgets'
 import { BOARD_ZOOM_MAX, BOARD_ZOOM_MIN, boardDelta, getBoardBounds, toBoardPosition } from './boardViewport'
+import { REAL_SIZE_METERS_PER_UNIT, boardMeters, formatGridValue, gridEdgeInset, gridLayout } from './boardGrid'
+import { GRID_UNITS, gridUnit } from '../settings/drawingPreferences'
 import { useBoardViewportGestures } from './useBoardViewportGestures'
 import { transformBoardImage } from './boardImageGeometry'
 import type { BoardImageLayout, ImageAction } from './boardImageGeometry'
@@ -25,11 +27,11 @@ import { DrawingImages, ImageTools, type ImageActions, type ImageMode } from '..
 import { InkSurface } from '../drawing/InkSurface'
 import { inkAt, inkReferences, replaceInk } from '../drawing/inkGeometry'
 import { ShapeSurface } from '../drawing/ShapeSurface'
+import { figureName, syncLinks } from '../drawing/shapeLinks'
 import { distance, drawingMembers, groupVisible, isFixed, offset, placePoints, screenPoints, setAnchored, translated, turn, turned, turnedShape, flipped, flippedShape, mirror, withUnit, ghostOpacity, selectionCenter, type Projection } from '../drawing/shapeGeometry'
 import { useDrawingTools } from '../drawing/useDrawingTools'
 import drawingStyles from '../drawing/drawing.module.css'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { applyDocumentCommands } from '@/domain/document/documentCommand'
 import { togglePinVisibility } from '../elements/elementCommands'
 import { DrawingCursor } from '@/components/DrawingCursor'
@@ -41,8 +43,9 @@ import { getPinBox } from '../elements/iconCatalog'
 import { updateElement } from '../elements/elementCommands'
 import { useViewportInteraction } from '../../layout/ViewportContext'
 import { useSettings } from '../settings/useSettings'
+import type { Ruler } from '../drawing/measure'
 import { useModuleZoom } from '../../layout/ModuleZoomContext'
-import { readNavigation, writeNavigation } from '../../layout/navigationStorage'
+import { hasNavigation, readNavigation, writeNavigation } from '../../layout/navigationStorage'
 import { toast } from '@/components/ui/sonner'
 import styles from './board.module.css'
 import { Textarea } from '@/components/ui/textarea'
@@ -85,7 +88,6 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
   const tools = useDrawingTools()
   const workspace = useRef<HTMLDivElement>(null), imageActions = useRef<ImageActions>(null)
   const [imageMode, setImageMode] = useState<ImageMode>('move')
-  const [calibration, setCalibration] = useState<Position[]>([]), [meters, setMeters] = useState('')
   const [locate, setLocate] = useState<{ id: string; revision: number } | null>(null)
   const toolbar = useRef<HTMLDivElement>(null), noteMeasure = useRef<HTMLDivElement>(null)
   function focusTool() { toolbar.current?.querySelector<HTMLButtonElement>('[data-board-mode][aria-pressed="true"]')?.focus() }
@@ -102,6 +104,8 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
   const { scale, navigationKey, fitContentRef } = useModuleZoom()
   const canvasKey = navigationKey ? navigationKey + '.canvas' : undefined
   const [view, setView] = useState(() => readNavigation(canvasKey))
+  // A Pizarra opened for the first time in this session shows 0,0 in the middle of the canvas.
+  const centred = useRef(hasNavigation(canvasKey))
   useEffect(() => { writeNavigation(canvasKey, view) }, [canvasKey, view])
   // Canvas area already seen, in board units: the navigation limits keep it reachable.
   const [explored, setExplored] = useState({ left: 0, top: 0, right: 0, bottom: 0 })
@@ -113,7 +117,10 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
   const cancelImage = useCallback(() => { imageGesture.current = null; setImagePreview(null) }, [])
   const imageLayout = imagePreview?.image === imageSession.image && !blocked && !imageSession.busy ? imagePreview?.layout ?? imageSession.layout : imageSession.layout
   const imageBounds = imageSession.image && imageLayout ? { right: Math.max(0, imageLayout.x + imageLayout.width), bottom: Math.max(0, imageLayout.y + imageLayout.height) } : { right: 0, bottom: 0 }
-  const objectBounds = getBoardBounds({ width: 0, height: 0 }, document.board, document.elements)
+  // Scale 1:N from Configuración (real size at 1:1); it replaces the old per-document calibration.
+  const boardScale = useSettings().settings.drawing.boardScale
+  const scaledBoard = { ...document.board, metersPerUnit: REAL_SIZE_METERS_PER_UNIT * boardScale }
+  const objectBounds = getBoardBounds({ width: 0, height: 0 }, scaledBoard, document.elements)
   const actualBounds = { ...objectBounds, right: Math.max(objectBounds.right, imageBounds.right), bottom: Math.max(objectBounds.bottom, imageBounds.bottom) }
   useLayoutEffect(() => {
     if (!fitContentRef) return
@@ -135,6 +142,11 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
       right: Math.max(previous.right, (size.width - next.offsetX) / next.scale), bottom: Math.max(previous.bottom, (size.height - next.offsetY) / next.scale) }))
   }, [size])
   const navigation = useBoardViewportGestures(view, size, bounds, navigate, surface, state.mode === 'pan')
+  useLayoutEffect(() => {
+    if (centred.current || !size.width || !size.height) return
+    centred.current = true
+    navigate({ scale: view.scale, offsetX: size.width / 2, offsetY: size.height / 2 })
+  }, [size, view.scale, navigate])
   useLayoutEffect(() => {
     if (!area.current) return
     const node = area.current
@@ -293,13 +305,16 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
     window.addEventListener('keydown', cancelDrawing)
     return () => window.removeEventListener('keydown', cancelDrawing)
   }, [dispatch])
-  const board = document.board
+  const board = scaledBoard
   const projection: Projection = {
     screen: p => ({ x: p.x * view.scale + view.offsetX, y: p.y * view.scale + view.offsetY }),
     world: p => ({ x: (p.x - view.offsetX) / view.scale, y: (p.y - view.offsetY) / view.scale }),
-    pixelsPerUnit: () => view.scale / (board.metersPerUnit ?? 1),
+    pixelsPerUnit: () => view.scale / (boardMeters(board)),
   }
-  const change = (patch: Partial<typeof board>) => !blockedRef.current && apply(d => replaceBoard(d, { ...d.board, ...patch }))
+  // Unified points of figures follow the one that moved (shapeLinks).
+  const patchBoard = (d: typeof document, patch: Partial<typeof board>) => replaceBoard(d, { ...d.board, ...patch,
+    ...(patch.shapes ? { shapes: syncLinks(patch.shapes, d.board.shapes ?? []) } : {}) })
+  const change = (patch: Partial<typeof board>) => !blockedRef.current && apply(d => patchBoard(d, patch))
   function activate(mode: DrawingTool) {
     cancelImage(); pointer.current = null; emptyPointer.current = null
     setInkPreview(null); dispatch({ type: 'mode', mode })
@@ -330,7 +345,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
   function removeSelection() {
     if (blockedRef.current) return
     const drawn = new Set(selection.filter(id => !elementIds.has(id)))
-    if (apply(d => applyDocumentCommands(d, [doc => replaceBoard(doc, { ...doc.board, ...removeDrawingObjects(board, drawn) }),
+    if (apply(d => applyDocumentCommands(d, [doc => patchBoard(doc, removeDrawingObjects(board, drawn)),
       ...selectedPins.map(e => (doc: typeof d) => updateElement(doc, e.id, { position: null }))]))) selectDrawing(null)
   }
   function chooseTool(next: DrawingTool) {
@@ -369,7 +384,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
   function fit(ids: string[]) {
     const points = pins.filter(e => ids.includes(e.id)).map(e => e.position!)
     for (const s of board.shapes ?? []) if (ids.includes(s.id)) {
-      const r = s.radii, c = s.points[0]!, factor = s.unit === 'world' ? 1 / (board.metersPerUnit ?? 1) : 1 / view.scale
+      const r = s.radii, c = s.points[0]!, factor = s.unit === 'world' ? 1 / (boardMeters(board)) : 1 / view.scale
       if (r) points.push({ x: c.x - r.x * factor, y: c.y - r.y * factor }, { x: c.x + r.x * factor, y: c.y + r.y * factor })
       else points.push(...screenPoints(s, projection).map(projection.world))
     }
@@ -379,8 +394,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
     for (const p of points) { left = Math.min(left, p.x); right = Math.max(right, p.x); top = Math.min(top, p.y); bottom = Math.max(bottom, p.y) }
     center({ x: (left + right) / 2, y: (top + bottom) / 2 }, Math.max(.25, Math.min(2, (size.width - 32) / Math.max(1, right - left), (size.height - 32) / Math.max(1, bottom - top))))
   }
-  const pick = state.mode === 'calibrate' ? (p: Position) => { if (!calibration.length || distance(calibration[0]!, p) > 0) setCalibration([...calibration.slice(0, 1), p]) }
-    : state.mode === 'place' && selectedId ? (p: Position) => place(selectedId, p)
+  const pick = state.mode === 'place' && selectedId ? (p: Position) => place(selectedId, p)
     : state.mode === 'note' ? (p: Position) => addNote(p) : undefined
   // The unit buttons show and convert the selected figures and strokes (none pressed when they differ);
   // with nothing selected they show and change the user's choice.
@@ -405,7 +419,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
   function chooseUnit(fixed: boolean) {
     if (!units.length) { tools.setFixed(fixed); return }
     if (blockedRef.current) return
-    const pixelsPerMetre = view.scale / (board.metersPerUnit ?? 1)
+    const pixelsPerMetre = view.scale / (boardMeters(board))
     // One undo step for the figures and the pins.
     apply(d => applyDocumentCommands(d, [
       ...(chosenShapes.length || chosenStrokes.length ? [(doc: typeof d) => replaceBoard(doc, { ...doc.board,
@@ -418,7 +432,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
   function transformSelection(patch: (ids: Set<string>) => Partial<typeof board>, move: (p: Position) => Position) {
     if (blockedRef.current) return
     const ids = new Set(selection.filter(id => !elementIds.has(id)))
-    apply(d => applyDocumentCommands(d, [doc => replaceBoard(doc, { ...doc.board, ...patch(ids) }),
+    apply(d => applyDocumentCommands(d, [doc => patchBoard(doc, patch(ids)),
       ...selectedPins.map(e => (doc: typeof d) => updateElement(doc, e.id, { position: projection.world(move(projection.screen(e.position!))) }))]))
   }
   function moveSelection(delta: Position) {
@@ -443,7 +457,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
   }
   // Outline of each shown pin on screen, as BoardPin draws it (centred on its position).
   const pinOutlines = (surfaceProjection: Projection) => shownPins.map(e => {
-    const at = surfaceProjection.screen(e.position!), box = getPinBox(pinShape(e.visual, boardPinScale(e.visual, board.metersPerUnit, view.scale, scale) * view.scale))
+    const at = surfaceProjection.screen(e.position!), box = getPinBox(pinShape(e.visual, boardPinScale(e.visual, boardMeters(board), view.scale, scale) * view.scale))
     return { id: e.id, at, points: pinCorners(at, box) }
   })
   // Edición's flip buttons mirror the selection across the axes of its mark.
@@ -458,14 +472,24 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
   const editPin = document.elements.find(e => e.id === selectedId)
   const located = pins.find(e => e.id === locate?.id)?.position
   const image = imageSession.image
-  const ink = board.strokes.filter(s => s.tool === 'pen' && groupVisible(board, s.id)).map(s => ({ id: s.id, points: s.points, anchor: s.anchor, width: s.width, color: s.color ?? undefined }))
+  const ink = board.strokes.filter(s => s.tool === 'pen' && groupVisible(board, s.id)).map(s => ({ id: s.id, points: s.points, anchor: s.anchor, rotation: s.rotation, width: s.width, color: s.color ?? undefined }))
   const inkMode = state.mode
   // Configuración > Pizarra: opacity of the selection mark and background colour (user preferences).
-  const { selectionOpacity: { board: selectionOpacity }, boardBackground } = useSettings().settings.drawing
+  const settings = useSettings().settings, { selectionOpacity: { board: selectionOpacity }, boardBackground, boardGrid } = settings.drawing
+  // Mesh at the board's scale: lines, axes through 0,0 and the window corners that lie in their own quadrant.
+  const { axes: gridAxes, text: gridText } = boardGrid
+  const grid = (boardGrid.visible || gridAxes.visible || gridText.visible) && size.width && size.height
+    ? gridLayout(view, size, boardMeters(board), boardGrid.spacing, gridEdgeInset(gridText.size)) : null
+  const gridColor = boardGrid.color ?? tokenColor('--color-board-grid'), axisColor = gridAxes.color ?? tokenColor('--color-board-grid-axis')
+  const gridUnits = { x: GRID_UNITS[gridUnit(boardGrid.spacing.x)], y: GRID_UNITS[gridUnit(boardGrid.spacing.y)] }
+  // Odd widths sit on half pixels so 1 px lines stay sharp.
+  const crisp = (value: number, width: number) => Math.round(value) + (width % 2 ? .5 : 0)
+  // Regla: lengths at the 1:N scale of Configuración; no bearing on the Pizarra.
+  const ruler: Ruler = { length: (a, b) => distance(a, b) * (boardMeters(board)), units: settings.formats.units }
   const committed = !blocked && (state.mode === 'eraser' || state.mode === 'select') ? inkPreview ?? board.strokes : board.strokes
   const strokes = state.draft && !blocked ? [...committed, state.draft] : committed
   return <div className={`board-module ${styles.base}`} data-mode={state.mode} onKeyDown={selectionKeys} style={{ '--selection-opacity': selectionOpacity / 100 } as CSSProperties}>
-    <div className="module-zoom-scope" style={{ '--module-zoom': scale } as CSSProperties}><DrawingToolbar module="board" toolbarRef={toolbar} mode={state.mode} fixed={shownFixed} onFixed={chooseUnit} panels={tools.panels} toggle={tools.toggle} onMode={chooseTool}
+    <div className="module-zoom-scope" style={{ '--module-zoom': scale } as CSSProperties}><DrawingToolbar module="board" toolbarRef={toolbar} mode={state.mode} fixed={shownFixed} onFixed={chooseUnit} connect={tools.connect} onConnect={tools.setConnect} panels={tools.panels} toggle={tools.toggle} onMode={chooseTool}
       canUndo={!!history.undo.length} canRedo={!!history.redo.length} replay={replay}
       zoom={{ scale: view.scale, min: BOARD_ZOOM_MIN, max: BOARD_ZOOM_MAX, onChange: next => navigation.zoomBy(next / view.scale) }}
       color={shownColor} onColor={color => restyle({ color })} width={shownWidth} onWidth={width => restyle({ width })} blocked={blocked} /></div>
@@ -503,8 +527,30 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
             <Group x={view.offsetX} y={view.offsetY} scaleX={view.scale} scaleY={view.scale}>
               {image && imageLayout && <Image image={image.image} {...imageLayout} />}
             </Group>
+            {grid && <Group listening={false}>
+              {boardGrid.visible && <Group opacity={boardGrid.opacity / 100}>
+                {grid.columns.map(x => <Line key={'c' + x} points={[crisp(x, boardGrid.width), 0, crisp(x, boardGrid.width), size.height]} stroke={gridColor} strokeWidth={boardGrid.width} />)}
+                {grid.rows.map(y => <Line key={'r' + y} points={[0, crisp(y, boardGrid.width), size.width, crisp(y, boardGrid.width)]} stroke={gridColor} strokeWidth={boardGrid.width} />)}
+              </Group>}
+              <Group opacity={gridAxes.opacity / 100}>
+                {gridAxes.visible && grid.axisX !== null && <Line points={[crisp(grid.axisX, gridAxes.width), 0, crisp(grid.axisX, gridAxes.width), size.height]} stroke={axisColor} strokeWidth={gridAxes.width} />}
+                {gridAxes.visible && grid.axisY !== null && <Line points={[0, crisp(grid.axisY, gridAxes.width), size.width, crisp(grid.axisY, gridAxes.width)]} stroke={axisColor} strokeWidth={gridAxes.width} />}
+                {/* Corner crossings go with the coordinates, drawn like the axes. */}
+                {gridText.visible && [...new Set(grid.corners.map(c => c.x))].map(x => <Line key={'ex' + x} points={[crisp(x, gridAxes.width), 0, crisp(x, gridAxes.width), size.height]} stroke={axisColor} strokeWidth={gridAxes.width} />)}
+                {gridText.visible && [...new Set(grid.corners.map(c => c.y))].map(y => <Line key={'ey' + y} points={[0, crisp(y, gridAxes.width), size.width, crisp(y, gridAxes.width)]} stroke={axisColor} strokeWidth={gridAxes.width} />)}
+              </Group>
+            </Group>}
           </Layer>
         </Stage>
+        {grid && gridText.visible && <div className={drawingStyles.gridCorners} aria-hidden="true"
+          style={{ '--grid-text-color': gridText.color ?? 'var(--color-board-grid-text)', '--grid-text-size': gridText.size + 'px', opacity: gridText.opacity / 100 } as CSSProperties}>
+          {/* Each corner's coordinates sit in the small square between its crossing and the window corner. */}
+          {grid.corners.map(c => <span key={c.corner} data-corner={c.corner} style={{ left: c.corner.endsWith('right') ? size.width : 0, top: c.corner.startsWith('bottom') ? size.height : 0 }}>
+            <span>{formatGridValue(c.at.x, gridUnits.x)}</span><span>{formatGridValue(c.at.y, gridUnits.y)}</span></span>)}
+          {gridAxes.visible && grid.axisY !== null && <span data-axis="x" style={{ left: size.width, top: grid.axisY }}>X</span>}
+          {gridAxes.visible && grid.axisX !== null && <span data-axis="y" style={{ left: grid.axisX, top: 0 }}>Y</span>}
+          {gridAxes.visible && grid.axisX !== null && grid.axisY !== null && <span data-axis="origin" style={{ left: grid.axisX, top: grid.axisY }}>0.0</span>}
+        </div>}
         <DrawingImages images={board.images ?? []} actions={imageActions} projection={projection} mode={imageMode} enabled={!blocked && state.mode === 'select'}
           selected={tools.selected} select={id => { selectDrawing(id); activate('select') }} save={images => change({ images })} warn={message => toast.error(message, { notice: 'boardImage' })} />
         <Stage ref={stage => { stages.current[1] = stage }} className={drawingStyles.boardInk} width={size.width} height={size.height} listening={false}>
@@ -518,7 +564,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
           color={color} width={width} fixed={tools.fixed} objects={board} projection={projection} ink={ink} selection={selection} selectMany={selectDrawings} pins={pinOutlines} previewPins={setMoving} moveSelection={moveSelection} rotateSelection={rotateSelection} onGhost={setGhost}
           ownerVisible={id => placed.get(id) !== false}
           anchorAt={p => pins.findLast(e => e.pinVisible && groupVisible(board, e.id) && distance(projection.screen(e.position!), projection.screen(p)) < 12)?.id ?? inkAt(ink, projection, p)}
-          selected={tools.selected} select={selectDrawing} change={change} pick={pick} onLabel={id => { tools.show('edit'); setNewLabel(id) }} warn={message => toast.error(message, { notice: 'boardPoints' })} />
+          selected={tools.selected} select={selectDrawing} change={change} pick={pick} ruler={ruler} connect={tools.connect} flip={flipChosen} remove={removeSelection} onLabel={id => { tools.show('edit'); setNewLabel(id) }} warn={message => toast.error(message, { notice: 'boardPoints' })} />
         {locate && located && <span key={locate.revision} className={drawingStyles.locate} onAnimationEnd={() => setLocate(null)} style={{ left: projection.screen(located).x, top: projection.screen(located).y }} />}
         {image && imageLayout && state.mode === 'image' && !blocked && !imageSession.busy && <div className="board-image-editor"
           aria-label="Mover imagen de fondo" data-image-action="move"
@@ -530,7 +576,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
         <div className="board-notes board-pins" style={{ transform: `translate(${view.offsetX}px, ${view.offsetY}px) scale(${view.scale})` }}>
           {document.elements.filter(element => element.pinVisible && groupVisible(board, element.id)).map(element =>
             <BoardPin key={element.id} element={moving?.has(element.id) ? { ...element, position: moving.get(element.id)! } : element} surface={surface} view={view} viewportSize={size}
-              metersPerUnit={board.metersPerUnit} zoom={scale} selected={selection.includes(element.id)} grouped={selection.length > 1} enabled={state.mode === 'select'}
+              metersPerUnit={boardMeters(board)} zoom={scale} selected={selection.includes(element.id)} grouped={selection.length > 1} enabled={state.mode === 'select'}
               onSelect={options => choosePin(element.id, options)}
               onEdit={() => {
                 if (blockedRef.current) return
@@ -553,7 +599,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
         </div>
       </div>
     </div>
-    {tools.panels.length > 0 && <DrawingPanel close={tools.hide} container={workspace} width={tools.panelWidth} setWidth={tools.setPanelWidth} panels={tools.panels} blocked={blocked}
+    {tools.panels.length > 0 && <DrawingPanel editTitle={figureName(board.shapes ?? [], selection)} close={tools.hide} container={workspace} width={tools.panelWidth} setWidth={tools.setPanelWidth} panels={tools.panels} blocked={blocked}
       elements={document.elements} placed={placed} selection={tools.selection.length ? tools.selection : selectedId ? [selectedId] : []} select={id => { tools.select(null); onSelect?.(id) }} choose={selectDrawings}
       placing={state.mode === 'place'} cancelPlace={() => activate('select')}
       place={(id, client) => {
@@ -576,12 +622,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectedId = n
         {image && <><Button onClick={() => dispatch({ type: 'mode', mode: 'image' })}>Mover imagen de fondo</Button><Button onClick={imageSession.clear}>Retirar imagen de fondo</Button></>}</>}
       annotations={<AnnotationTools mode={state.mode} onMode={chooseTool} blocked={blocked} onImage={file => imageActions.current?.insert(file)}
         onAddNote={() => dispatch({ type: 'mode', mode: state.mode === 'note' ? 'select' : 'note' })} />}
-      src={<>
-        <Button onClick={() => { setCalibration([]); setMeters(''); dispatch({ type: 'mode', mode: 'calibrate' }) }}>Calibrar escala</Button>
-        {state.mode === 'calibrate' && (calibration.length < 2 ? <span>{calibration.length ? 'Marca el segundo punto' : 'Marca el primer punto'}</span> :
-          <form onSubmit={e => { e.preventDefault(); const value = Number(meters) / distance(calibration[0]!, calibration[1]!); if (value > 0 && Number.isFinite(value) && change({ metersPerUnit: value })) activate('select') }}>
-            <label>Distancia real (m)<Input type="number" min="0" step="any" required value={meters} onChange={e => setMeters(e.target.value)} /></label><Button type="submit">Aplicar escala</Button></form>)}
-        {board.metersPerUnit && <output>{Number(board.metersPerUnit.toPrecision(6))} m por unidad</output>}</>} />}
+      src={<output>Escala 1:{boardScale.toLocaleString('es-ES')} (se cambia en Configuración)</output>} />}
     </div>
   </div>
 }

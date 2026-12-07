@@ -1,0 +1,68 @@
+@import 'leaflet/dist/leaflet.css' layer(vendor);
+
+@layer overrides {
+  .map-canvas.leaflet-container,
+  .map-canvas.leaflet-container .leaflet-control-zoom-in,
+  .map-canvas.leaflet-container .leaflet-control-zoom-out,
+  .map-canvas.leaflet-container a.leaflet-popup-close-button {
+    font-family: var(--font-interface);
+  }
+
+  .map-canvas { background: var(--color-map-background); }
+  /* Night map: the grey IGN map inverted. Black map: local tiles, no requests. */
+  .map-canvas .map-tiles-night { filter: invert(1) contrast(1.15); }
+  .map-canvas .map-tile-blank { background: var(--color-map-night); }
+  /* UTM grid: 1 px lines alternating white and black, values on the top and left edges. */
+  .map-canvas .map-grid-line { stroke: var(--color-map-grid); fill: none; }
+  .map-canvas .map-grid-halo { stroke: var(--color-map-grid-outline); fill: none; }
+  .map-canvas .map-grid-label { overflow: visible; font-variant-numeric: tabular-nums; color: var(--color-map-grid); font-size: var(--font-size-technical); line-height: 1; white-space: nowrap; text-shadow: 1px 0 var(--color-map-grid-outline), -1px 0 var(--color-map-grid-outline), 0 1px var(--color-map-grid-outline), 0 -1px var(--color-map-grid-outline); }
+  .map-canvas .map-grid-label-top { transform-origin: 0 0; translate: -50% 2px; }
+  .map-canvas .map-grid-label-left { translate: 2px -50%; }
+  .map-canvas.leaflet-container.leaflet-grab { cursor: default; }
+  .leaflet-dragging .map-canvas.leaflet-container.leaflet-grab,
+  .leaflet-dragging .map-canvas.leaflet-container.leaflet-grab .leaflet-interactive { cursor: grabbing; }
+  .map-canvas.leaflet-container .leaflet-control-attribution { background: var(--surface-map-attribution); color: var(--color-text); font-size: var(--font-size-technical); }
+  .map-canvas.leaflet-container .leaflet-control-attribution a { color: var(--color-text); }
+  .map-canvas.leaflet-container .leaflet-control-attribution[hidden] { display: none; }
+  /* Attribution in the module's bottom bar: one line, cut with an ellipsis. */
+  .module-status .map-attribution + button { flex: none; width: var(--attribution-bar-height); min-width: var(--attribution-bar-height); height: var(--attribution-bar-height); min-height: var(--attribution-bar-height); padding: 0; }
+  /* Same style as the Coordenadas credits; the (i) follows the text and stays visible (only the text ends in «…»). */
+  .module-status .map-attribution { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--color-credit); font-family: var(--font-interface); font-size: var(--font-size-credit); font-style: italic; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+  :is(.module-status .map-attribution, .map-attribution-full) a { color: inherit; text-decoration: none; }
+  :is(.module-status .map-attribution, .map-attribution-full) a:is(:hover, :focus-visible) { color: var(--color-text-active); }
+  :is(.module-status .map-attribution, .map-attribution-full) svg { vertical-align: baseline; }
+  .map-attribution-full { max-width: 280px; margin: 0; color: var(--color-text); font-size: var(--font-size-technical); overflow-wrap: anywhere; }
+  .map-canvas.leaflet-container .leaflet-control-attribution a:is(:hover, :focus-visible) { color: var(--color-text-active); }
+  /* Zoom level and scale sit in the floating column with the zoom buttons. */
+  .map-zoom .map-zoom-level { display: grid; place-items: center; box-sizing: border-box; width: var(--control-height); height: var(--control-height); border: 0; background: var(--surface-map-control); color: var(--color-text); font: var(--font-size-technical) / 1 var(--font-interface); font-variant-numeric: tabular-nums; }
+  .map-zoom .leaflet-control-scale { margin: 0; float: none; }
+  .map-zoom .leaflet-control-scale-line { padding: calc(2px * var(--module-zoom, 1)) calc(5px * var(--module-zoom, 1)) calc(1px * var(--module-zoom, 1)); font-size: var(--font-size-technical); background: var(--surface-map-scale); border-color: var(--color-text-secondary); color: var(--color-text); text-shadow: none; }
+
+  .map-canvas.leaflet-container .map-selection-pin { background: transparent; border: 0; cursor: pointer; filter: var(--filter-map-selection-pin); }
+  .map-canvas.leaflet-container .map-selection-pin svg { display: block; width: 100%; height: 100%; }
+  /* Points of interest (DEA, hospitals): fixed-size icons; clickable only where markers are. */
+  .map-canvas.leaflet-container .map-poi { filter: var(--filter-map-marker-flag); }
+  .map-canvas.leaflet-container .map-poi:not(.leaflet-interactive) { pointer-events: none; }
+  .map-canvas.leaflet-container .map-poi[data-selected="true"] { outline: 2px solid var(--color-map-control-text); outline-offset: 2px; border-radius: 3px; }
+  .map-canvas.leaflet-container .map-poi-hospital { box-sizing: border-box; display: grid; place-items: center; border: 1px solid var(--color-poi-hospital-text); border-radius: 3px; background: var(--color-poi-hospital); color: var(--color-poi-hospital-text); font: 700 12px/1 var(--font-interface); }
+  .map-canvas.leaflet-container .map-marker { background: transparent; border: 0; touch-action: none; cursor: pointer; }
+  .map-canvas.leaflet-container .map-marker-flag,
+  .map-canvas.leaflet-container .map-marker-flag svg { display: block; width: 100%; height: 100%; pointer-events: none; }
+  .map-canvas.leaflet-container .map-marker-flag { filter: var(--filter-map-marker-flag); }
+  .map-canvas.leaflet-container .map-marker-label { background: var(--color-module); border-color: var(--color-border); color: var(--color-text); font-family: var(--font-interface); }
+  .map-canvas.leaflet-container .map-kilometer { display: flex; align-items: center; justify-content: center; pointer-events: none; }
+  .map-canvas.leaflet-container .map-kilometer span { min-width: 20px; padding: 1px 3px; border: 2px solid; border-radius: 3px; background: var(--color-module); color: var(--color-text); font: 11px var(--font-interface); text-align: center; box-shadow: var(--shadow-map-kilometer); }
+
+  .map-canvas.leaflet-container .plan-pin { background: none; border: 0; touch-action: none; }
+  .map-canvas.leaflet-container .plan-pin-content { position: relative; width: 100%; height: 100%; border: 0; box-sizing: border-box; }
+  .map-canvas.leaflet-container .leaflet-zoom-anim .plan-pin-content { transition: transform .25s cubic-bezier(0, 0, .25, 1); }
+  .map-canvas.leaflet-container .plan-pin-content[data-selected="true"] { box-shadow: var(--shadow-map-pin-selected); outline: 1px solid var(--color-accent); outline-offset: 2px; }
+  .map-canvas.leaflet-container .plan-pin-visual { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; object-fit: contain; transform-origin: center; user-select: none; pointer-events: none; }
+  .map-canvas.leaflet-container .plan-pin-name { position: absolute; display: block; transform: translate(-50%, -50%); box-sizing: border-box; max-width: 24ch; margin: 0; padding: 1px 4px; border: 0; border-radius: var(--radius-control); font-family: var(--font-interface); font-weight: normal; line-height: 1.25; text-align: center; white-space: pre; user-select: none; cursor: grab; touch-action: none; }
+  .map-canvas.leaflet-container .plan-pin-name:disabled { opacity: 1; cursor: inherit; }
+  .map-canvas.leaflet-container .plan-pin-resize { display: none; position: absolute; left: 100%; top: 100%; z-index: 1; translate: -50% -50%; transform-origin: center; width: calc(14px * var(--module-zoom, 1)); height: calc(14px * var(--module-zoom, 1)); padding: 0; border: 1px solid var(--color-text); border-radius: 1px; background: var(--color-accent); cursor: nwse-resize; touch-action: none; }
+  .map-canvas.leaflet-container .plan-pin-content[data-selected="true"][data-enabled="true"]:not([data-group="true"]) .plan-pin-resize { display: block; }
+  .map-canvas.leaflet-container .plan-pin-anchor { display: none; position: absolute; z-index: 1; translate: -50% -50%; transform-origin: center; color: var(--color-accent); filter: var(--filter-anchor-mark); pointer-events: none; }
+  .map-canvas.leaflet-container .plan-pin-anchor svg { display: block; width: 100%; height: 100%; }
+  .map-canvas.leaflet-container .plan-pin-content[data-selected="true"] .plan-pin-anchor { display: block; }
+}

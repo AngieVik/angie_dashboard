@@ -9,8 +9,10 @@ import controlStyles from './controlButton.module.css'
 import { VIEWPORT_ZOOM_MAX, VIEWPORT_ZOOM_MIN, ZOOM_STEP_DEFAULT } from './viewportMath'
 import { useSettings } from '@/features/settings/useSettings'
 
-export function ZoomControl({ scale, onChange, label, disabled = false, showValue = true, valueButton = false, min = VIEWPORT_ZOOM_MIN, max = VIEWPORT_ZOOM_MAX }: {
+export function ZoomControl({ scale, onChange, label, disabled = false, showValue = true, valueButton = false, min = VIEWPORT_ZOOM_MIN, max = VIEWPORT_ZOOM_MAX, side = 'bottom' }: {
   scale: number; onChange: (scale: number) => void; label: string; disabled?: boolean
+  /** Where the slider opens (Configuración: to the right of the button). */
+  side?: 'bottom' | 'right'
   /** The button itself shows the percentage (no text field); pressing it opens the slider (Pizarra canvas). */
   valueButton?: boolean
   /** Zoom limits, as factors (the desktop's by default; the Pizarra canvas reaches 400 %). */
@@ -86,7 +88,7 @@ export function ZoomControl({ scale, onChange, label, disabled = false, showValu
           aria-label={`Abrir deslizador: ${label}, ${percent} %`}>{percent}%</Button>
         : <Button ref={trigger} className={controlStyles.base} disabled={disabled}
           aria-label={`Abrir deslizador: ${label}`}><GitCommitHorizontal aria-hidden="true" /></Button>}</PopoverTrigger>
-      <PopoverContent compact side="bottom" aria-label={label}
+      <PopoverContent compact side={side} aria-label={label}
         onPointerDownCapture={() => { sliderPointer.current = true }}
         onPointerUpCapture={() => { sliderPointer.current = false }}
         onPointerCancelCapture={() => { sliderPointer.current = false }}

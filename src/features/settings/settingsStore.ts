@@ -11,10 +11,17 @@ import type { SettingsNumberDrafts, SettingsNumberKey } from './settingsNumberDr
 function createSettingsStore(repository: SettingsStorage) {
   let state = { settings: emptySettings(), numberDrafts: {} as SettingsNumberDrafts, revision: null as number | null, ready: false, loading: false, saving: false, error: null as string | null }
   const listeners = new Set<() => void>()
-  function update(patch: Partial<typeof state>) { state = { ...state, ...patch }; listeners.forEach(listener => listener()) }
+  // While Configuración is open, the app shows its unsaved values (except Avisos); Save keeps them, closing without saving drops them.
+  let preview: AppSettings | null = null, shown = state
+  function refresh() {
+    shown = preview ? { ...state, settings: { ...preview, notices: state.settings.notices, noticesAlwaysVisible: state.settings.noticesAlwaysVisible } } : state
+    listeners.forEach(listener => listener())
+  }
+  function update(patch: Partial<typeof state>) { state = { ...state, ...patch }; refresh() }
   const message = (error: unknown) => error instanceof Error ? error.message : 'No se pudo acceder a la configuración.'
   return {
-    getSnapshot: () => state,
+    getSnapshot: () => shown,
+    setPreview(settings: AppSettings | null) { if (settings !== preview) { preview = settings; refresh() } },
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener) } },
     async reload() {
       if (state.loading || state.saving) return

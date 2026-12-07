@@ -94,6 +94,87 @@
           "calendar"
         ]
       }
+    },
+    "board": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "strokes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/boardStroke"
+          }
+        },
+        "shapes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/drawingShape"
+          }
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/drawingLabel"
+          }
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/drawingGroup"
+          }
+        }
+      }
+    },
+    "plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "strokes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/planStroke"
+          }
+        },
+        "shapes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/drawingShape"
+          }
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/drawingLabel"
+          }
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/drawingGroup"
+          }
+        },
+        "pins": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/planPin"
+          }
+        }
+      }
+    },
+    "map": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "markers"
+      ],
+      "properties": {
+        "markers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/mapMarker"
+          }
+        }
+      }
     }
   },
   "$defs": {
@@ -145,7 +226,29 @@
         },
         "text": {
           "type": "string"
+        },
+        "scale": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "position": {
+          "$ref": "#/$defs/position"
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0
         }
+      },
+      "dependentRequired": {
+        "position": [
+          "scale",
+          "width",
+          "height"
+        ]
       }
     },
     "operational": {
@@ -229,6 +332,9 @@
         },
         "icon": {
           "$ref": "#/$defs/icon"
+        },
+        "pin": {
+          "$ref": "#/$defs/pin"
         }
       },
       "if": {
@@ -573,6 +679,464 @@
           }
         }
       ]
+    },
+    "position": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y"
+      ],
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      }
+    },
+    "geoPosition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "latitude",
+        "longitude"
+      ],
+      "properties": {
+        "latitude": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "longitude": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        }
+      }
+    },
+    "color": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "drawingShape": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "points",
+        "color",
+        "width",
+        "unit"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "kind": {
+          "enum": [
+            "line",
+            "polygon",
+            "rectangle",
+            "ellipse"
+          ]
+        },
+        "points": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/position"
+          }
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "unit": {
+          "enum": [
+            "world",
+            "screen"
+          ]
+        },
+        "anchor": {
+          "$ref": "#/$defs/position"
+        },
+        "radii": {
+          "$ref": "#/$defs/position"
+        },
+        "rotation": {
+          "type": "number"
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "compound": {
+          "$ref": "#/$defs/uuid"
+        }
+      }
+    },
+    "boardStroke": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "width",
+        "points",
+        "tool",
+        "color"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "points": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/position"
+          }
+        },
+        "anchor": {
+          "$ref": "#/$defs/position"
+        },
+        "rotation": {
+          "type": "number"
+        },
+        "tool": {
+          "enum": [
+            "pen",
+            "eraser"
+          ]
+        },
+        "color": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/color"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "tool": {
+            "const": "pen"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "color": {
+            "$ref": "#/$defs/color"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "color": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    "planStroke": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "color",
+        "width",
+        "points"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "rotation": {
+          "type": "number"
+        },
+        "anchor": {
+          "$ref": "#/$defs/geoPosition"
+        },
+        "points": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/position"
+              },
+              {
+                "$ref": "#/$defs/geoPosition"
+              }
+            ]
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "anchor": {
+            "$ref": "#/$defs/geoPosition"
+          }
+        },
+        "required": [
+          "anchor"
+        ]
+      },
+      "then": {
+        "properties": {
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/position"
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/geoPosition"
+            }
+          }
+        }
+      }
+    },
+    "drawingLabel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "text",
+        "point"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "text": {
+          "type": "string"
+        },
+        "point": {
+          "$ref": "#/$defs/position"
+        },
+        "owner": {
+          "$ref": "#/$defs/uuid"
+        },
+        "size": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "background": {
+          "$ref": "#/$defs/color"
+        }
+      }
+    },
+    "drawingGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "visible",
+        "members"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "name": {
+          "type": "string"
+        },
+        "visible": {
+          "type": "boolean"
+        },
+        "members": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/uuid"
+          }
+        }
+      }
+    },
+    "planPin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "elementId",
+        "visible",
+        "latitude",
+        "longitude"
+      ],
+      "properties": {
+        "elementId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "visible": {
+          "type": "boolean"
+        },
+        "latitude": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "longitude": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        }
+      }
+    },
+    "mapMarker": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "latitude",
+        "longitude",
+        "color"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "name": {
+          "type": "string"
+        },
+        "latitude": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "longitude": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "labelVisible": {
+          "type": "boolean"
+        }
+      }
+    },
+    "pin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "position",
+        "visible",
+        "size",
+        "unit"
+      ],
+      "properties": {
+        "position": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/position"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "visible": {
+          "type": "boolean"
+        },
+        "size": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "unit": {
+          "enum": [
+            "world",
+            "screen"
+          ]
+        },
+        "rotation": {
+          "type": "number"
+        },
+        "flipX": {
+          "type": "boolean"
+        },
+        "nameFontSize": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "nameHidden": {
+          "type": "boolean"
+        },
+        "nameOffset": {
+          "$ref": "#/$defs/position"
+        },
+        "nameColor": {
+          "enum": [
+            "dark",
+            "light",
+            "yellow",
+            "blue",
+            "green",
+            "red"
+          ]
+        },
+        "anchor": {
+          "oneOf": [
+            {
+              "enum": [
+                "top-left",
+                "top",
+                "top-right",
+                "left",
+                "center",
+                "right",
+                "bottom-left",
+                "bottom",
+                "bottom-right"
+              ]
+            },
+            {
+              "$ref": "#/$defs/position"
+            }
+          ]
+        }
+      }
     }
   }
 }

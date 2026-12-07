@@ -124,8 +124,8 @@ export function PlanShapes(props: Omit<ShapeSurfaceProps, 'projection' | 'native
             const ring = ellipseRing(s, projection, 96).map(q => map!.containerPointToLatLng([q.x, q.y]))
             L.polygon(ring, options).addTo(group)
           }
-        } else if (s.kind === 'rectangle') L.rectangle(L.latLngBounds(points), options).addTo(group)
-        else if (s.kind === 'polygon') L.polygon(points, options).addTo(group)
+        } else if (s.kind === 'rectangle' && !s.rotation) L.rectangle(L.latLngBounds(points), options).addTo(group)
+        else if (s.kind !== 'line') L.polygon(points, options).addTo(group)
         else L.polyline(points, options).addTo(group)
       }
       for (const label of labels ?? []) {

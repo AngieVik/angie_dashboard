@@ -7,12 +7,13 @@
   /* Placing or relocating a pin: the same cross as the shape tools. */
   .base[data-mode="place"] :global(.board-surface) { cursor: crosshair; }
   :where(.base) :global(.board-notes) { position: absolute; top: 0; left: 0; transform-origin: 0 0; pointer-events: none; }
-  :where(.base) :global(.board-image-editor) { position: absolute; z-index: 3; outline: 1px solid var(--color-image-editor-line); box-shadow: 0 0 0 2px var(--color-image-editor-outline); cursor: move; touch-action: none; }
+  :where(.base) :global(.board-image-editor) { position: absolute; z-index: 3; outline: 1px solid var(--color-image-editor-line); box-shadow: 0 0 0 2px var(--color-image-editor-outline); cursor: grab; touch-action: none; }
+  :where(.base) :global(.board-image-editor):active { cursor: grabbing; }
   :where(.base) :global(.board-image-resize) { position: absolute; width: 14px; height: 14px; padding: 0; border: 1px solid var(--color-image-editor-outline); background: var(--color-image-editor-line); border-radius: 1px; touch-action: none; }
-  :where(.base) :global(.board-image-resize)[data-corner="nw"] { left: 0; top: 0; cursor: nw-resize; }
-  :where(.base) :global(.board-image-resize)[data-corner="ne"] { right: 0; top: 0; cursor: ne-resize; }
-  :where(.base) :global(.board-image-resize)[data-corner="sw"] { left: 0; bottom: 0; cursor: sw-resize; }
-  :where(.base) :global(.board-image-resize)[data-corner="se"] { right: 0; bottom: 0; cursor: se-resize; }
+  :where(.base) :global(.board-image-resize)[data-corner="nw"] { left: 0; top: 0; cursor: pointer; }
+  :where(.base) :global(.board-image-resize)[data-corner="ne"] { right: 0; top: 0; cursor: pointer; }
+  :where(.base) :global(.board-image-resize)[data-corner="sw"] { left: 0; bottom: 0; cursor: pointer; }
+  :where(.base) :global(.board-image-resize)[data-corner="se"] { right: 0; bottom: 0; cursor: pointer; }
 }
 
 

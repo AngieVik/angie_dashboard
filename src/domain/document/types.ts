@@ -31,6 +31,8 @@ export type BoardStroke = {
   points: Position[]
   /** Only in screen-pixel strokes: points are pixel offsets from this point. */
   anchor?: Position
+  /** Clockwise turn in degrees on screen of the stroke's own axes (its selection frame). */
+  rotation?: number
 } & ({ tool: 'pen'; color: string } | { tool: 'eraser'; color: null })
 
 export interface DrawingShape {
@@ -43,8 +45,13 @@ export interface DrawingShape {
   /** Only in screen-pixel lines and polygons: points are pixel offsets from this point. */
   anchor?: Position
   radii?: Position
-  /** Only in ellipses: clockwise turn in degrees on screen. */
+  /** Clockwise turn in degrees on screen of the figure's own axes (an ellipse's radii, the selection frame). */
   rotation?: number
+  /** Lines and polygons in metres: per point, the id of the point it is unified with (null: on its own). Points with the
+   * same id, in this or other figures, stay in one place and move together. */
+  nodes?: (string | null)[]
+  /** Lines and polygons combined into one compound path: the same id in every figure of it (they are selected and moved as one). */
+  compound?: string
 }
 // size is in screen pixels; colours are the user's HEX choice. Without them the label uses the theme.
 export interface DrawingLabel { id: string; text: string; point: Position; owner?: string; size?: number; color?: string; background?: string }
@@ -104,7 +111,7 @@ export type TimelineEntry = { revisions: TimelineRevision[] } & (
 
 export interface ModuleLayout { x: number; y: number; width: number; height: number; referenceSize: { width: number; height: number } }
 
-/** Working state. Geometry and resources live only for the current session. */
+/** Working state. Window geometry, images, GPX and other resources live only for the current session. */
 export interface AngieDocument {
   document: { readonly id: string; title: string; readonly createdAt: string; updatedAt: string }
   board: DrawingObjects & { metersPerUnit?: number; strokes: BoardStroke[]; quickNotes: QuickNote[]; backgroundImage?: ReferencedBoardImage }
@@ -138,25 +145,37 @@ export interface MapDocument { overlays?: MapOverlay[]; markers: MapMarker[]; gp
 export interface GeographicPosition { latitude: number; longitude: number }
 export interface PlanPin extends GeographicPosition { elementId: string; visible: boolean }
 /** A screen-pixel stroke keeps its anchor on the map and its points as pixel offsets. */
-export type PlanStroke = { id: string; color: string; width: number }
+export type PlanStroke = { id: string; color: string; width: number; rotation?: number }
   & ({ anchor?: undefined; points: GeographicPosition[] } | { anchor: GeographicPosition; points: Position[] })
 interface OperationalPlanDocument extends DrawingObjects { quickNotes?: QuickNote[]; pins: PlanPin[]; strokes: PlanStroke[] }
 export interface ReferencedBoardImage { resourceId: string; layout: { x: number; y: number; width: number; height: number } }
 
 type ElementIcon = { type: 'asset'; assetId: AssetId } | { type: 'emoji'; value: string }
+/** The element's pin: its place on the Pizarra (null: not placed) and how it looks there and on the Plano. */
+export interface UIBoardPin {
+  position: Position | null; visible: boolean; size: number; unit: PinUnit; rotation?: number; flipX?: boolean
+  nameFontSize?: number; nameHidden?: boolean; nameOffset?: Position; nameColor?: PinNameColor; anchor?: PinAnchor
+}
 export type UIBoardElement = {
-  id: string; name: string; icon: ElementIcon; information: string
+  id: string; name: string; icon: ElementIcon; information: string; pin?: UIBoardPin
 } & ({ isUnit: true; operational: UnitOperational } | { isUnit: false; operational: null })
+/** Notes saved before their place was kept have only their text and are laid out again. */
+export type UIBoardQuickNote = Pick<QuickNote, 'id' | 'title' | 'text'> & Partial<Pick<QuickNote, 'scale' | 'position' | 'width' | 'height'>>
+/** Drawn objects of the Pizarra or the Plano. Images are not kept (they are files of the session). */
+export interface UIBoardDrawing<Stroke> { strokes?: Stroke[]; shapes?: DrawingShape[]; labels?: DrawingLabel[]; groups?: DrawingGroup[] }
 
-/** The only file and recovery contract. No resources or presentation fields. */
+/** The only file and recovery contract: drawings, pins, quick notes and markers, never images, GPX or other resources. */
 export interface UIBoardData {
   format: 'angie-uiboard'
   document: AngieDocument['document']
   elements: UIBoardElement[]
   notebook: NotebookBlock[]
   timeline: TimelineEntry[]
-  quickNotes: Pick<QuickNote, 'id' | 'title' | 'text'>[]
-  planQuickNotes?: Pick<QuickNote, 'id' | 'title' | 'text'>[]
+  quickNotes: UIBoardQuickNote[]
+  planQuickNotes?: UIBoardQuickNote[]
+  board?: UIBoardDrawing<BoardStroke>
+  plan?: UIBoardDrawing<PlanStroke> & { pins?: PlanPin[] }
+  map?: { markers: MapMarker[] }
   openModules: DocumentModuleId[]
 }
 

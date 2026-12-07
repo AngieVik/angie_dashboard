@@ -1,5 +1,6 @@
 import { createEmptyDocument } from './defaultDocument'
-import type { AngieDocument, DocumentModuleId, TimelineEntry, UIBoardData } from './types'
+import type { AngieDocument, BoardStroke, DocumentElement, DocumentModuleId, DrawingGroup, DrawingLabel, DrawingObjects, DrawingShape, MapMarker,
+  PlanPin, PlanStroke, Position, QuickNote, TimelineEntry, UIBoardData, UIBoardDrawing, UIBoardPin, UIBoardQuickNote } from './types'
 import { DEFAULT_PIN_SIZE } from './types'
 
 // Only compare allowlisted projections, never the working document (which also
@@ -23,9 +24,68 @@ function captureItems<Source, Value>(items: Source[], previous: Source[] | undef
   return captured && next.length === captured.length && next.every((item, index) => item === captured[index]) ? captured : next
 }
 
+const DRAWING_KEYS = ['strokes', 'shapes', 'labels', 'groups', 'pins'] as const
+function sameDrawing(left: Partial<Record<typeof DRAWING_KEYS[number], unknown>> | undefined, right: typeof left): boolean {
+  return left === right || !!left && !!right && DRAWING_KEYS.every(key => left[key] === right[key])
+}
+
 export function sameUIBoardContent(left: UIBoardData, right: UIBoardData): boolean {
   return left.document.title === right.document.title && left.elements === right.elements && left.notebook === right.notebook
     && left.timeline === right.timeline && left.quickNotes === right.quickNotes && left.planQuickNotes === right.planQuickNotes && left.openModules === right.openModules
+    && sameDrawing(left.board, right.board) && sameDrawing(left.plan, right.plan) && left.map?.markers === right.map?.markers
+}
+
+// Optional fields are copied only when present, so absent ones stay absent in the file.
+function optional<T extends object>(value: T): Partial<T> {
+  return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as Partial<T>
+}
+const copyPosition = (p: Position): Position => ({ x: p.x, y: p.y })
+const copyGeo = (p: { latitude: number; longitude: number }) => ({ latitude: p.latitude, longitude: p.longitude })
+function copyShape(shape: DrawingShape): DrawingShape {
+  return { id: shape.id, kind: shape.kind, points: shape.points.map(copyPosition), color: shape.color, width: shape.width, unit: shape.unit,
+    ...optional({ anchor: shape.anchor && copyPosition(shape.anchor), radii: shape.radii && copyPosition(shape.radii), rotation: shape.rotation,
+      nodes: shape.nodes && [...shape.nodes], compound: shape.compound }) }
+}
+function copyBoardStroke(stroke: BoardStroke): BoardStroke {
+  const common = { id: stroke.id, width: stroke.width, points: stroke.points.map(copyPosition),
+    ...optional({ anchor: stroke.anchor && copyPosition(stroke.anchor), rotation: stroke.rotation }) }
+  return stroke.tool === 'pen' ? { ...common, tool: 'pen', color: stroke.color } : { ...common, tool: 'eraser', color: null }
+}
+function copyPlanStroke(stroke: PlanStroke): PlanStroke {
+  const common = { id: stroke.id, color: stroke.color, width: stroke.width, ...optional({ rotation: stroke.rotation }) }
+  return stroke.anchor ? { ...common, anchor: copyGeo(stroke.anchor), points: stroke.points.map(copyPosition) } : { ...common, points: stroke.points.map(copyGeo) }
+}
+const copyLabel = (label: DrawingLabel): DrawingLabel => ({ id: label.id, text: label.text, point: copyPosition(label.point),
+  ...optional({ owner: label.owner, size: label.size, color: label.color, background: label.background }) })
+const copyGroup = (group: DrawingGroup): DrawingGroup => ({ id: group.id, name: group.name, visible: group.visible, members: [...group.members] })
+const copyPlanPin = (pin: PlanPin): PlanPin => ({ elementId: pin.elementId, visible: pin.visible, ...copyGeo(pin) })
+const copyMarker = (marker: MapMarker): MapMarker => ({ id: marker.id, name: marker.name, ...copyGeo(marker), color: marker.color,
+  ...optional({ labelVisible: marker.labelVisible }) })
+const copyNote = (note: QuickNote): UIBoardQuickNote => ({ id: note.id, title: note.title, text: note.text, scale: note.scale,
+  position: copyPosition(note.position), width: note.width, height: note.height })
+function copyPin(element: DocumentElement): UIBoardPin {
+  const anchor = element.pinAnchor
+  return { position: element.position && copyPosition(element.position), visible: element.pinVisible, size: element.visual.size, unit: element.visual.unit,
+    ...optional({ rotation: element.visual.rotation, flipX: element.visual.flipX, nameFontSize: element.nameFontSize, nameHidden: element.nameHidden,
+      nameOffset: element.nameOffset && copyPosition(element.nameOffset), nameColor: element.nameColor,
+      anchor: anchor && (typeof anchor === 'string' ? anchor : copyPosition(anchor)) }) }
+}
+
+type DrawingSource<Stroke> = DrawingObjects & { strokes?: Stroke[]; pins?: PlanPin[] }
+type Captured<Stroke> = UIBoardDrawing<Stroke> & { pins?: PlanPin[] }
+// Each list keeps its captured copy while unchanged; empty lists are left out of the file.
+function captureDrawing<Stroke>(current: DrawingSource<Stroke> | undefined, previous: DrawingSource<Stroke> | undefined, captured: Captured<Stroke> | undefined,
+  copyStroke: (stroke: Stroke) => Stroke): Captured<Stroke> | undefined {
+  const lists = {
+    strokes: current?.strokes?.length ? captureItems(current.strokes, previous?.strokes, captured?.strokes, copyStroke) : undefined,
+    shapes: current?.shapes?.length ? captureItems(current.shapes, previous?.shapes, captured?.shapes, copyShape) : undefined,
+    labels: current?.labels?.length ? captureItems(current.labels, previous?.labels, captured?.labels, copyLabel) : undefined,
+    groups: current?.groups?.length ? captureItems(current.groups, previous?.groups, captured?.groups, copyGroup) : undefined,
+    pins: current?.pins?.length ? captureItems(current.pins, previous?.pins, captured?.pins, copyPlanPin) : undefined,
+  }
+  const result = optional(lists)
+  if (!Object.keys(result).length) return undefined
+  return captured && sameDrawing(result, captured) ? captured : result
 }
 
 function copyTimeline(entry: TimelineEntry): TimelineEntry {
@@ -49,7 +109,8 @@ export function captureUIBoard(document: AngieDocument, openModules: readonly Do
     document: { id: document.document.id, title: document.document.title, createdAt: document.document.createdAt, updatedAt: document.document.updatedAt },
     elements: captureItems(document.elements, source?.elements, data?.elements, element => {
       const common = { id: element.id, name: element.name, information: element.information,
-        icon: element.visual.type === 'asset' ? { type: 'asset' as const, assetId: element.visual.assetId } : { type: 'emoji' as const, value: element.visual.value } }
+        icon: element.visual.type === 'asset' ? { type: 'asset' as const, assetId: element.visual.assetId } : { type: 'emoji' as const, value: element.visual.value },
+        pin: copyPin(element) }
       return element.isUnit ? { ...common, isUnit: true, operational: {
         status: element.operational.status, currentEntryId: element.operational.currentEntryId,
         notes: element.operational.notes, tags: [...element.operational.tags],
@@ -60,27 +121,50 @@ export function captureUIBoard(document: AngieDocument, openModules: readonly Do
       ? { id: block.id, type: block.type, title: block.title, text: block.text }
       : { id: block.id, type: block.type, title: block.title, items: block.items.map(item => ({ id: item.id, text: item.text, checked: item.checked })) }),
     timeline: captureItems(document.timeline, source?.timeline, data?.timeline, copyTimeline),
-    quickNotes: captureItems(document.board.quickNotes, source?.board.quickNotes, data?.quickNotes, note => ({ id: note.id, title: note.title, text: note.text })),
-    ...(document.plan?.quickNotes?.length ? { planQuickNotes: captureItems(document.plan.quickNotes, source?.plan?.quickNotes, data?.planQuickNotes,
-      note => ({ id: note.id, title: note.title, text: note.text })) } : {}),
+    quickNotes: captureItems(document.board.quickNotes, source?.board.quickNotes, data?.quickNotes, copyNote),
+    ...(document.plan?.quickNotes?.length ? { planQuickNotes: captureItems(document.plan.quickNotes, source?.plan?.quickNotes, data?.planQuickNotes, copyNote) } : {}),
+    ...optional({ board: captureDrawing(document.board, source?.board, data?.board, copyBoardStroke),
+      plan: captureDrawing(document.plan, source?.plan, data?.plan, copyPlanStroke) }),
+    ...(document.map?.markers.length ? { map: { markers: captureItems(document.map.markers, source?.map?.markers, data?.map?.markers, copyMarker) } } : {}),
     openModules: data && samePortableValue(openModules, data.openModules) ? data.openModules : [...openModules],
   }
+}
+
+// References to objects that are not in the file (images, removed pins) are dropped instead of rejecting it.
+function restoreDrawing<Stroke extends { id: string }>(data: UIBoardDrawing<Stroke> | undefined, known: Set<string>) {
+  const strokes = structuredClone(data?.strokes ?? []), shapes = structuredClone(data?.shapes ?? []), labels = structuredClone(data?.labels ?? [])
+  for (const item of [...strokes, ...shapes, ...labels]) known.add(item.id)
+  for (const shape of shapes) if (shape.nodes && shape.nodes.length !== shape.points.length) delete shape.nodes
+  for (const label of labels) if (label.owner && !known.has(label.owner)) delete label.owner
+  const groups = (data?.groups ?? []).map(group => ({ ...group, members: group.members.filter(id => known.has(id)) }))
+  return { strokes, ...(shapes.length ? { shapes } : {}), ...(labels.length ? { labels } : {}), ...(groups.length ? { groups } : {}) }
 }
 
 export function openUIBoard(data: UIBoardData): AngieDocument {
   const document = createEmptyDocument(data.document.title)
   document.document = { ...data.document }
   document.elements = data.elements.map(element => {
+    const pin = element.pin
     const common = { id: element.id, name: element.name, information: element.information,
-      visual: { ...element.icon, ...DEFAULT_PIN_SIZE }, position: null, pinVisible: true }
+      visual: { ...element.icon, ...(pin ? { size: pin.size, unit: pin.unit, ...optional({ rotation: pin.rotation, flipX: pin.flipX }) } : DEFAULT_PIN_SIZE) },
+      position: pin?.position ? { ...pin.position } : null, pinVisible: pin?.visible ?? true,
+      ...(pin ? optional({ nameFontSize: pin.nameFontSize, nameHidden: pin.nameHidden, nameOffset: pin.nameOffset && { ...pin.nameOffset },
+        nameColor: pin.nameColor, pinAnchor: pin.anchor && (typeof pin.anchor === 'string' ? pin.anchor : { ...pin.anchor }) }) : {}) }
     return element.isUnit ? { ...common, isUnit: true, operational: structuredClone(element.operational) }
       : { ...common, isUnit: false, operational: null }
   })
   document.notebook = structuredClone(data.notebook)
   document.timeline = structuredClone(data.timeline)
-  const restoreNotes = (notes: UIBoardData['quickNotes']) => notes.map((note, index) => ({ ...note, scale: 1, width: 180, height: 64,
-    position: { x: 110 + index % 4 * 200, y: 60 + Math.floor(index / 4) * 84 } }))
-  document.board.quickNotes = restoreNotes(data.quickNotes)
-  if (data.planQuickNotes?.length) document.plan = { pins: [], strokes: [], quickNotes: restoreNotes(data.planQuickNotes) }
+  const restoreNotes = (notes: UIBoardData['quickNotes']): QuickNote[] => notes.map((note, index) => note.position
+    ? { id: note.id, title: note.title, text: note.text, scale: note.scale ?? 1, width: note.width ?? 180, height: note.height ?? 64, position: { ...note.position } }
+    : { id: note.id, title: note.title, text: note.text, scale: 1, width: 180, height: 64,
+      position: { x: 110 + index % 4 * 200, y: 60 + Math.floor(index / 4) * 84 } })
+  const elements = new Set(document.elements.map(element => element.id))
+  document.board = { ...document.board, ...restoreDrawing(data.board, new Set(elements)), quickNotes: restoreNotes(data.quickNotes) }
+  if (data.planQuickNotes?.length || data.plan) {
+    const pins = (data.plan?.pins ?? []).filter(pin => elements.has(pin.elementId)).map(pin => ({ ...pin }))
+    document.plan = { ...restoreDrawing(data.plan, new Set(elements)), pins, quickNotes: restoreNotes(data.planQuickNotes ?? []) }
+  }
+  if (data.map?.markers.length) document.map = { markers: structuredClone(data.map.markers), gpx: [] }
   return document
 }

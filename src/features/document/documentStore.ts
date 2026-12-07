@@ -167,13 +167,20 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
       update({ ready: true, autosaveUnavailable: true, localStorageMessage: message(error) })
     } finally { update({ fileBusy: false }) }
   }
+  // Only the lists the UIBoard keeps: other changes (images, GPX, view) skip the capture.
+  function sameDrawingLists(left: AngieDocument, right: AngieDocument) {
+    const keys = ['strokes', 'shapes', 'labels', 'groups'] as const
+    return keys.every(key => left.board[key] === right.board[key] && left.plan?.[key] === right.plan?.[key])
+      && left.plan?.pins === right.plan?.pins && left.map?.markers === right.map?.markers
+  }
   function commitDocument(document: AngieDocument) {
     const budget = measureWork('document.budget', () => checkDocumentBudget(document))
     if (budget) { update({ fileMessage: budget.message }); return false }
     const candidate = { ...document, document: { ...document.document, id: state.document.document.id,
       createdAt: state.document.document.createdAt, updatedAt: state.document.document.updatedAt } }
     if (candidate.document.title === state.document.document.title && candidate.elements === state.document.elements &&
-      candidate.notebook === state.document.notebook && candidate.timeline === state.document.timeline && candidate.board.quickNotes === state.document.board.quickNotes && candidate.plan?.quickNotes === state.document.plan?.quickNotes) {
+      candidate.notebook === state.document.notebook && candidate.timeline === state.document.timeline && candidate.board.quickNotes === state.document.board.quickNotes && candidate.plan?.quickNotes === state.document.plan?.quickNotes
+      && sameDrawingLists(candidate, state.document)) {
       update({ document: candidate }); return true
     }
     const captured = measureWork('document.capture', () => captureUIBoard(candidate, state.openModules, data ? { document: state.document, data } : undefined))

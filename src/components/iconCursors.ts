@@ -10,6 +10,8 @@ const cursors: [name: string, icon: LucideIcon, fallback: string, hotspot?: stri
   // Placing a map marker: the hotspot is the foot of the flag pole.
   ['--cursor-place-marker', FlagTriangleRight, 'crosshair', '9 24'],
 ]
+/** While something on the canvas is held, the system's closed hand stays wherever the pointer goes (see drawing.module.css). */
+export function setGrabbing(on: boolean) { document.documentElement.toggleAttribute('data-grabbing', on) }
 
 function iconPaths(icon: LucideIcon) {
   const host = document.createElement('div'), root = createRoot(host)

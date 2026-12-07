@@ -1,0 +1,15 @@
+@layer components {
+  .base { position: absolute; display: flex; flex-direction: column; transform: translate(-50%, -50%); border: 1px solid var(--color-quick-note-edge); border-top-color: var(--color-quick-note-edge-light); border-left-color: var(--color-quick-note-edge-light); border-radius: 2px; background: linear-gradient(135deg, var(--color-quick-note-start), var(--color-quick-note-end)); box-shadow: var(--shadow-quick-note); }
+  .base[data-selected="true"] { outline: 1px solid var(--color-selection-border); outline-offset: -1px; }
+  .measurement { visibility: hidden; pointer-events: none; transform: none; width: 180px; height: auto; }
+  :where(.base) :global(.quick-note-body) { flex: 1; min-height: 0; overflow: hidden; }
+  :where(.base) :global(.quick-note-header) { position: absolute; z-index: 1; top: 0; left: 0; right: 25px; height: 6px; cursor: var(--cursor-hand); touch-action: none; }
+  :where(.base) :global(.quick-note-header):active { cursor: var(--cursor-hand-grab); }
+  :where(.base) :global(.quick-note-delete) { position: absolute; z-index: 2; top: 0; right: 0; }
+  :where(.base) :global(.quick-note-resize) { position: absolute; z-index: 3; right: 0; bottom: 0; width: 12px; height: 12px; padding: 0; border: 0; border-radius: 0; background: transparent; cursor: se-resize; touch-action: none; }
+  :where(.base) :global(.quick-note-resize)::before { content: ''; position: absolute; right: 1px; bottom: 1px; width: 8px; height: 8px; background: repeating-linear-gradient(135deg, transparent 0 3px, var(--color-quick-note-grip) 3px 4px); pointer-events: none; }
+}
+
+@layer overrides {
+  :where(.base) :global(.quick-note-text) { height: 100%; min-height: 0; padding: var(--space-2) 26px var(--space-1) 5px; border: 0; border-radius: 0; background: transparent; color: var(--color-quick-note-text); text-align: left; line-height: 1.25; white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; cursor: text; }
+}

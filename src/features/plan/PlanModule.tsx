@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { useSettings } from '../settings/useSettings'
+import { geographicBearing, type Ruler } from '../drawing/measure'
+import { figureName, syncLinks } from '../drawing/shapeLinks'
+import { geographicDistance } from '../map/gpxMetrics'
+import { decimalYear, magneticDeclination } from '../coordinates/magneticDeclination'
 import { Copy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
@@ -104,7 +108,9 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
     if (blockedRef.current) return
     setInkPreview(null); setMode(next)
   }
-  const planPatch = (patch: Partial<typeof plan>) => (d: AngieDocument) => commandResult(d, { ...d, plan: { ...d.plan ?? EMPTY_PLAN, ...patch } })
+  // Unified points of figures follow the one that moved (shapeLinks).
+  const planPatch = (patch: Partial<typeof plan>) => (d: AngieDocument) => commandResult(d, { ...d, plan: { ...d.plan ?? EMPTY_PLAN, ...patch,
+    ...(patch.shapes ? { shapes: syncLinks(patch.shapes, d.plan?.shapes ?? []) } : {}) } })
   function change(patch: Partial<typeof plan>) { return apply(planPatch(patch)) }
   function selectObject(id: string | null) { tools.select(id); onSelect(null) }
   // One selection for pins, figures and strokes. A single pin is the app's selected element (Edición shows it);
@@ -230,9 +236,14 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
     }))
   }
   const placed = new Map(plan.pins.map(p => [p.elementId, p.visible]))
-  const selectionOpacity = useSettings().settings.drawing.selectionOpacity.plan
+  const settings = useSettings().settings, selectionOpacity = settings.drawing.selectionOpacity.plan
+  // Regla: distance on the sphere and bearing from geographic north, or from magnetic north (WMM) when Configuración says so.
+  const magnetic = settings.drawing.planBearing === 'magnetic'
+  const ruler: Ruler = { units: settings.formats.units, magnetic,
+    length: (a, b) => geographicDistance({ latitude: a.y, longitude: a.x }, { latitude: b.y, longitude: b.x }),
+    bearing: (a, b) => geographicBearing(a, b) - (magnetic ? magneticDeclination(a.y, a.x, decimalYear(new Date())) : 0) }
   return <div className={`plan-module ${styles.base}`} data-mode={mode} onKeyDown={selectionKeys} style={{ '--selection-opacity': selectionOpacity / 100 } as CSSProperties}>
-    <DrawingToolbar module="plan" mode={mode} fixed={shownFixed} onFixed={chooseUnit} panels={tools.panels} toggle={tools.toggle} closeColumn={tools.hideAll} onMode={chooseTool} replay={replay}
+    <DrawingToolbar module="plan" mode={mode} fixed={shownFixed} onFixed={chooseUnit} connect={tools.connect} onConnect={tools.setConnect} panels={tools.panels} toggle={tools.toggle} closeColumn={tools.hideAll} onMode={chooseTool} replay={replay}
       canUndo={!!history.undo.length} canRedo={!!history.redo.length} color={shownColor} width={shownWidth} blocked={blocked} onWidth={width => restyle({ width })} onColor={color => restyle({ color })} />
     <div className={drawingStyles.workspace} ref={workspace}>
     <div className={styles.mapArea}>
@@ -250,7 +261,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
         color={color} width={width} fixed={tools.fixed} selected={tools.selected} select={selectObject}
         selection={selection} selectMany={chooseMany} pins={pinOutlines} previewPins={previewPins} moveSelection={moveSelection} rotateSelection={rotateSelection} onGhost={setGhost} faded={ghost}
         pick={mode === 'note' ? (_, at) => { notes.current?.add(at); setMode('select') } : undefined}
-        change={change} onLabel={id => { tools.show('edit'); setNewLabel(id) }} warn={message => toast.error(message, { notice: 'planInput', id: noticeId })} />
+        change={change} ruler={ruler} connect={tools.connect} flip={flipChosen} remove={removeSelection} onLabel={id => { tools.show('edit'); setNewLabel(id) }} warn={message => toast.error(message, { notice: 'planInput', id: noticeId })} />
       <PlanNotes notes={plan.quickNotes ?? []} enabled={!blocked && mode === 'select'} store={store} generation={documentGeneration} actions={notes}
         selected={tools.selected} select={selectObject} activate={() => activate('select')} save={update => apply(d => {
           const current = d.plan ?? EMPTY_PLAN
@@ -262,7 +273,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
         onPlace={(id, point) => { if (apply(document => placePlanPin(document, id, point))) { setMode('select'); onCoordinateSelect?.(point) } }} />
     </>} />
     </div>
-    {tools.panels.length > 0 && <DrawingPanel minimum={227} close={tools.hide} container={workspace} width={tools.panelWidth} setWidth={tools.setPanelWidth} panels={tools.panels} blocked={blocked}
+    {tools.panels.length > 0 && <DrawingPanel editTitle={figureName(plan.shapes ?? [], selection)} minimum={227} close={tools.hide} container={workspace} width={tools.panelWidth} setWidth={tools.setPanelWidth} panels={tools.panels} blocked={blocked}
       elements={document.elements} selection={tools.selection.length ? tools.selection : selectedId ? [selectedId] : []} placed={placed} select={id => { tools.select(null); onSelect(id) }} choose={chooseMany}
       placing={mode === 'place'} cancelPlace={() => setMode('select')}
       place={(id, client) => {

@@ -85,6 +85,15 @@ export function validateDocument(input: unknown): ValidationResult<UIBoardData> 
   for (const [index, note] of (document.planQuickNotes ?? []).entries()) {
     if (identify(note.id, `planQuickNotes[${index}].id`)) return invalid()
   }
+  // Drawn objects, groups and markers own their ids too (unified points and compound paths only share theirs).
+  for (const [name, drawing] of [['board', document.board], ['plan', document.plan]] as const) {
+    for (const key of ['strokes', 'shapes', 'labels', 'groups'] as const) {
+      for (const [index, item] of (drawing?.[key] ?? []).entries()) if (identify(item.id, `${name}.${key}[${index}].id`)) return invalid()
+    }
+  }
+  for (const [index, marker] of (document.map?.markers ?? []).entries()) {
+    if (identify(marker.id, `map.markers[${index}].id`)) return invalid()
+  }
   if (compareUtcDates(document.document.updatedAt, document.document.createdAt) < 0) {
     if (add('document.updatedAt', 'no puede ser anterior a createdAt')) return invalid()
   }

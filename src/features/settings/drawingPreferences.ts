@@ -1,11 +1,27 @@
 // Pizarra and Plano operativo: opacity of the selection mark (box, axes and handles), in percent,
-// and the Pizarra background colour (null: the theme's default).
+// the Pizarra background colour (null: the theme's default), mesh and scale, and the north of the Regla's bearing in the Plano operativo.
 export const SELECTION_OPACITY_MIN = 10
 export const SELECTION_OPACITY_MAX = 100
-export interface DrawingPreferences { selectionOpacity: { board: number; plan: number }; boardBackground: string | null }
+export type BearingNorth = 'geographic' | 'magnetic'
+/** One kind of mesh stroke (lines or axes): shown or not, colour (null: the theme's), opacity in percent and width in px. */
+export interface GridStroke { visible: boolean; color: string | null; opacity: number; width: number }
+/** Pizarra mesh: lines with their gap in metres of the board's scale, axes through 0,0 and corner coordinates (size in px). */
+export interface BoardGrid extends GridStroke { spacing: { x: number; y: number }; axes: GridStroke; text: { visible: boolean; color: string | null; opacity: number; size: number } }
+export const GRID_TEXT_MIN = 8, GRID_TEXT_MAX = 24
+export const GRID_WIDTH_MIN = 1, GRID_WIDTH_MAX = 5
+export const GRID_OPACITY_MIN = 5
+export const GRID_SPACING_MIN = .0001, GRID_SPACING_MAX = 100000
+/** Pizarra scale 1:N (1 = real size, 96 px = 25,4 mm). */
+export const BOARD_SCALE_MIN = 1, BOARD_SCALE_MAX = 10000000
+export interface DrawingPreferences { selectionOpacity: { board: number; plan: number }; boardBackground: string | null; boardGrid: BoardGrid; boardScale: number; planBearing: BearingNorth }
+
+export function defaultBoardGrid(): BoardGrid {
+  return { visible: true, color: null, opacity: 30, width: 1, spacing: { x: .01, y: .01 },
+    axes: { visible: true, color: null, opacity: 60, width: 1 }, text: { visible: true, color: null, opacity: 100, size: 10 } }
+}
 
 export function defaultDrawingPreferences(): DrawingPreferences {
-  return { selectionOpacity: { board: SELECTION_OPACITY_MAX, plan: SELECTION_OPACITY_MAX }, boardBackground: null }
+  return { selectionOpacity: { board: SELECTION_OPACITY_MAX, plan: SELECTION_OPACITY_MAX }, boardBackground: null, boardGrid: defaultBoardGrid(), boardScale: 1, planBearing: 'geographic' }
 }
 
 export function validateDrawingPreferences(value: unknown): DrawingPreferences {
@@ -17,5 +33,45 @@ export function validateDrawingPreferences(value: unknown): DrawingPreferences {
   if (!valid(opacity.board) || !valid(opacity.plan)) throw invalid()
   const background = 'boardBackground' in value ? value.boardBackground : null
   if (background !== null && (typeof background !== 'string' || !/^#[0-9A-F]{6}$/i.test(background))) throw invalid()
-  return { selectionOpacity: { board: opacity.board, plan: opacity.plan }, boardBackground: background?.toUpperCase() ?? null }
+  const bearing = 'planBearing' in value ? value.planBearing : 'geographic'
+  if (bearing !== 'geographic' && bearing !== 'magnetic') throw invalid()
+  const grid = 'boardGrid' in value ? validateGrid(value.boardGrid) : defaultBoardGrid()
+  if (!grid) throw invalid()
+  const scale = 'boardScale' in value ? value.boardScale : 1
+  if (typeof scale !== 'number' || !Number.isFinite(scale) || scale < BOARD_SCALE_MIN || scale > BOARD_SCALE_MAX) throw invalid()
+  return { selectionOpacity: { board: opacity.board, plan: opacity.plan }, boardBackground: background?.toUpperCase() ?? null, boardGrid: grid, boardScale: scale, planBearing: bearing }
 }
+
+type Fields = Record<string, unknown>
+const isObject = (value: unknown): value is Fields => !!value && typeof value === 'object' && !Array.isArray(value)
+const hex = (c: unknown): c is string | null => c === null || (typeof c === 'string' && /^#[0-9A-F]{6}$/i.test(c))
+const whole = (n: unknown, min: number, max: number): n is number => typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max
+// Missing fields (older configurations) take their default; wrong ones make the whole configuration invalid.
+function field<T>(source: Fields, key: string, fallback: T, valid: (value: unknown) => value is T): T | undefined {
+  if (!(key in source)) return fallback
+  return valid(source[key]) ? source[key] : undefined
+}
+function validateGrid(value: unknown): BoardGrid | null {
+  if (!isObject(value) || !isObject(value.spacing)) return null
+  const base = defaultBoardGrid(), axesIn = isObject(value.axes) ? value.axes : {}, textIn = isObject(value.text) ? value.text : {}
+  const bool = (v: unknown): v is boolean => typeof v === 'boolean'
+  const opacity = (v: unknown): v is number => whole(v, GRID_OPACITY_MIN, 100)
+  const width = (v: unknown): v is number => whole(v, GRID_WIDTH_MIN, GRID_WIDTH_MAX)
+  const gap = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= GRID_SPACING_MIN && n <= GRID_SPACING_MAX
+  const grid = { visible: field(value, 'visible', base.visible, bool), color: field(value, 'color', base.color, hex), opacity: field(value, 'opacity', base.opacity, opacity),
+    width: field(value, 'width', base.width, width), x: field(value.spacing, 'x', base.spacing.x, gap), y: field(value.spacing, 'y', base.spacing.y, gap) }
+  const axes = { visible: field(axesIn, 'visible', base.axes.visible, bool), color: field(axesIn, 'color', field(value, 'axisColor', null, hex), hex),
+    opacity: field(axesIn, 'opacity', base.axes.opacity, opacity), width: field(axesIn, 'width', base.axes.width, width) }
+  const text = { visible: field(textIn, 'visible', base.text.visible, bool), color: field(textIn, 'color', field(value, 'textColor', null, hex), hex),
+    opacity: field(textIn, 'opacity', base.text.opacity, opacity), size: field(textIn, 'size', field(value, 'textSize', base.text.size, (v): v is number => whole(v, GRID_TEXT_MIN, GRID_TEXT_MAX)), (v): v is number => whole(v, GRID_TEXT_MIN, GRID_TEXT_MAX)) }
+  const upper = (c: string | null) => c?.toUpperCase() ?? null
+  if ([...Object.values(grid), ...Object.values(axes), ...Object.values(text)].some(v => v === undefined)) return null
+  return { visible: grid.visible!, color: upper(grid.color!), opacity: grid.opacity!, width: grid.width!, spacing: { x: grid.x!, y: grid.y! },
+    axes: { visible: axes.visible!, color: upper(axes.color!), opacity: axes.opacity!, width: axes.width! },
+    text: { visible: text.visible!, color: upper(text.color!), opacity: text.opacity!, size: text.size! } }
+}
+
+export type GridUnit = 'mm' | 'cm' | 'm'
+export const GRID_UNITS: Record<GridUnit, number> = { mm: .001, cm: .01, m: 1 }
+/** Unit of a mesh gap; the corner coordinates along that axis are given in it too. */
+export const gridUnit = (meters: number): GridUnit => meters < .01 ? 'mm' : meters < 1 ? 'cm' : 'm'

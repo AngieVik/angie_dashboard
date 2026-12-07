@@ -1,6 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import type { DrawingImage, Position } from '@/domain/document/types'
 import { Button } from '@/components/ui/button'
+import { setGrabbing } from '@/components/iconCursors'
 import { Crop, Move, RotateCw, Trash2, TrianglesCenterlineDashedHorizontal, TrianglesCenterlineDashedVertical } from 'lucide-react'
 import { loadBoardImage } from '../board/imageLoader'
 import type { Projection } from './shapeGeometry'
@@ -117,12 +118,13 @@ export function DrawingImages({ images, selected, select, enabled, mode, actions
       const action = (e.target as HTMLElement).dataset.action ?? 'move'
       if (action === 'move' && active && mode !== 'move') return
       drag.current = { id: e.pointerId, image: base, start: local(e), action, next: base }; e.currentTarget.setPointerCapture(e.pointerId)
+      setGrabbing(true)
     }} onPointerMove={move} onPointerUp={e => {
       const g = drag.current
       if (g?.id !== e.pointerId) return
-      e.stopPropagation(); drag.current = null; setPreview(null)
+      e.stopPropagation(); drag.current = null; setPreview(null); setGrabbing(false)
       if (enabled && g.image !== g.next) save(images.map(image => image === base ? g.next : image))
-    }} onLostPointerCapture={() => { drag.current = null; setPreview(null) }}>
+    }} onLostPointerCapture={() => { drag.current = null; setPreview(null); setGrabbing(false) }}>
       <div className={styles.imagePixels} style={{ clipPath: 'inset(' + [crop.top, crop.right, crop.bottom, crop.left].map(n => n * 100 + '%').join(' ') + ')' }}>
         <div style={{ transform: 'scale(' + (item.flipX ? -1 : 1) + ',' + (item.flipY ? -1 : 1) + ')' }}><ImagePixels source={item.source} /></div>
       </div>

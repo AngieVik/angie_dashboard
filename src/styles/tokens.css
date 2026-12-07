@@ -143,6 +143,9 @@
   --color-default-label-background: var(--palette-gray-96);
   --color-default-label-on-background: var(--palette-gray-08);
   --color-default-board-background: var(--palette-gray-16);
+  --color-board-grid: var(--palette-gray-84);
+  --color-board-grid-axis: var(--palette-gray-84);
+  --color-board-grid-text: var(--palette-gray-84);
   /* Paleta de rutas GPX y marcadores del mapa, en orden de uso. */
   --color-gpx-1: var(--palette-red);
   --color-gpx-2: var(--palette-blue-sky);

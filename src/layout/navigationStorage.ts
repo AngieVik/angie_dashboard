@@ -9,6 +9,7 @@ const empty = (): NavigationState => ({ scale: 1, offsetX: 0, offsetY: 0 })
 export function readNavigation(key?: string): NavigationState {
   return key ? navigation.get(key) ?? empty() : empty()
 }
+export function hasNavigation(key?: string) { return !!key && navigation.has(key) }
 export function writeNavigation(key: string | undefined, value: NavigationState) {
   if (key) navigation.set(key, value)
 }

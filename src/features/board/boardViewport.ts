@@ -1,3 +1,4 @@
+import { boardMeters } from './boardGrid'
 import type { DocumentElement, Position } from '../../domain/document/types'
 import type { Size, ViewportState } from '../../layout/layoutTypes'
 import type { Board } from './boardTypes'
@@ -18,7 +19,7 @@ function contentBounds(board: Board, elements: DocumentElement[]): BoardBounds |
   const at = (item: { anchor?: Position }, p: Position) => item.anchor ? { x: item.anchor.x + p.x, y: item.anchor.y + p.y } : p
   for (const stroke of board.strokes) for (const point of stroke.points.map(p => at(stroke, p))) include(point.x, point.y, stroke.width / 2, stroke.width / 2)
   for (const shape of board.shapes ?? []) {
-    const factor = shape.unit === 'world' ? 1 / (board.metersPerUnit ?? 1) : 1
+    const factor = shape.unit === 'world' ? 1 / boardMeters(board) : 1
     for (const point of shape.points.map(p => at(shape, p))) include(point.x, point.y, (shape.radii?.x ?? shape.width / 2) * factor, (shape.radii?.y ?? shape.width / 2) * factor)
   }
   for (const image of board.images ?? []) for (const p of image.corners) include(p.x, p.y, 0, 0)
@@ -26,7 +27,7 @@ function contentBounds(board: Board, elements: DocumentElement[]): BoardBounds |
   for (const note of board.quickNotes) include(note.position.x, note.position.y, note.width / 2, note.height / 2)
   // Pins count at canvas zoom 1, like the pixel offsets above.
   for (const source of elements) if (source.pinVisible && source.position) {
-    const element = pinAtScale(source, boardPinScale(source.visual, board.metersPerUnit)), position = source.position
+    const element = pinAtScale(source, boardPinScale(source.visual, boardMeters(board))), position = source.position
     const box = getRotatedPinBox(element.visual)
     include(position.x, position.y, box.width / 2, box.height / 2)
     if (!element.nameHidden) {

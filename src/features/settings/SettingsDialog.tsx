@@ -17,7 +17,7 @@ import { ZoomSettings } from './ZoomSettings'
 import { CoordinateSettings } from './CoordinateSettings'
 import { ModuleZoomSetting } from './ModuleZoomSetting'
 import { OperationsSettings } from './OperationsSettings'
-import { BoardBackgroundSetting, SelectionOpacitySetting } from './DrawingSettings'
+import { BearingSetting, BoardBackgroundSetting, BoardGridSetting, BoardScaleSetting, SelectionOpacitySetting } from './DrawingSettings'
 import { SavedViewsSettings } from './SavedViewsSettings'
 import type { DesktopViewsController } from './savedDesktopViews'
 import { SETTINGS_MODULE_IDS } from './settingsModuleOrder'
@@ -75,6 +75,12 @@ export function SettingsDialog({ initialSection = 'general', onClose, onCloseFoc
   const exitActions = useRef({ save: () => {}, close: () => {} })
   const noticeId = useId()
   useEffect(() => { void store.reload() }, [store])
+  // Every change shows at once in the app (Avisos excepted); closing without saving goes back to the saved values.
+  useEffect(() => {
+    if (!snapshot.ready) return
+    try { source.setPreview(applySettingsNumberDrafts(snapshot.settings, snapshot.numberDrafts)) } catch { source.setPreview(snapshot.settings) }
+  }, [source, snapshot.ready, snapshot.settings, snapshot.numberDrafts])
+  useEffect(() => () => source.setPreview(null), [source])
   useEffect(() => { if (snapshot.error && !snapshot.loading && !snapshot.saving) toast.error(snapshot.error, { notice: 'settingsError', id: noticeId }) }, [snapshot.error, snapshot.loading, snapshot.saving, noticeId])
   useEffect(() => () => { toast.dismiss(noticeId); toast.dismiss(exitNoticeId) }, [noticeId, exitNoticeId])
   useEffect(() => { if (snapshot.ready && !dirty) toast.dismiss(exitNoticeId) }, [snapshot.ready, dirty, exitNoticeId])
@@ -153,7 +159,10 @@ export function SettingsDialog({ initialSection = 'general', onClose, onCloseFoc
             {id === 'coordinates' && <CoordinateSettings store={store} />}
             {id === 'operations' && <OperationsSettings store={store} />}
             {id === 'board' && <BoardBackgroundSetting store={store} settings={snapshot} />}
+            {id === 'board' && <BoardScaleSetting store={store} settings={snapshot} />}
+            {id === 'board' && <BoardGridSetting store={store} settings={snapshot} />}
             {(id === 'board' || id === 'plan') && <SelectionOpacitySetting store={store} module={id} settings={snapshot} />}
+            {id === 'plan' && <BearingSetting store={store} settings={snapshot} />}
             {(id === 'coordinates' || id === 'operations' || id === 'board' || id === 'plan') && snapshot.error && <Button disabled={snapshot.loading || snapshot.saving} onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" />Recargar configuración</Button>}
           </section>)}
           <section className={styles.panel} hidden={section !== 'magnet'} aria-label="Iman">

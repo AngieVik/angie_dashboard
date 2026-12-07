@@ -1,5 +1,5 @@
 import { useRef, useState, type Ref } from 'react'
-import { Earth, SquareMousePointer, SplinePointer, Undo, Redo, Pencil, Waypoints, DraftingCompass, Eraser, StickyNote, NotebookPen, ImagePlus, Pin, Group, SquarePi, SlidersHorizontal, Flag, Route, X } from 'lucide-react'
+import { Earth, SquareMousePointer, SplinePointer, Undo, Redo, Pencil, Waypoints, DraftingCompass, Eraser, StickyNote, NotebookPen, ImagePlus, Pin, Group, SquarePi, SlidersHorizontal, Flag, Route, X, Ruler, Cable } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import toolbar from '@/layout/moduleToolbar.module.css'
 import { DrawingControls } from './DrawingControls'
@@ -14,6 +14,7 @@ const tools = [
   { mode: 'circle', name: 'Circunferencia', icon: DraftingCompass },
   { mode: 'eraser', name: 'Goma', icon: Eraser },
   { mode: 'label', name: 'Etiqueta de texto', icon: NotebookPen },
+  { mode: 'measure', name: 'Regla', icon: Ruler },
 ] as const
 export type DrawingTool = typeof tools[number]['mode']
 const panels = [{ id: 'resources', name: 'Pines', icon: Pin }, { id: 'edit', name: 'Edición', icon: SlidersHorizontal }, { id: 'groups', name: 'Grupos', icon: Group }, { id: 'src', name: 'SRC', icon: SquarePi },
@@ -27,6 +28,8 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
   panels: Panel[]; toggle: (panel: Panel) => void
   /** Plan: closes the side column with all its groups. */
   closeColumn?: () => void
+  /** «Cable»: dragged points join the point or line they are dropped on. */
+  connect: boolean; onConnect: (connect: boolean) => void
   /** Pizarra: canvas zoom shown as a percentage with its slider. */
   zoom?: { scale: number; min: number; max: number; onChange: (scale: number) => void }
 }) {
@@ -69,6 +72,9 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
     </div>
     <div className={styles.toolGroup} role="group" aria-label="Dibujo">
       {tools.slice(2, 6).map(tool)}
+      {tool(tools[7])}
+      <Button disabled={props.blocked} aria-label="Conectar puntos" title="Conectar puntos" aria-pressed={props.connect}
+        onClick={() => props.onConnect(!props.connect)}><Cable /></Button>
       <DrawingControls {...props} />
     </div>
     {props.zoom && <div className={styles.toolGroup} role="group" aria-label="Zoom del lienzo">

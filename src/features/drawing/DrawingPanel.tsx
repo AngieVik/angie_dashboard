@@ -26,6 +26,8 @@ interface Props {
   fit: (ids: string[]) => void; editor: ReactNode; src: ReactNode; blocked: boolean
   /** Closes one group of the column (the X right of its title). */
   close: (panel: Panel) => void
+  /** Name of the selected compound figure, shown after «Edición». */
+  editTitle?: string | null
   /** Quick note, label and image tools, right under the «Edición» title. */
   annotations?: ReactNode
   /** Narrowest column in unzoomed px; the plan needs room for its SRC fields. */
@@ -68,7 +70,7 @@ export function DrawingPanel({ srcSection, markersSection, gpxSection, ...p }: P
     <ReportSelectionResize container={p.container} value={p.width} onChange={p.setWidth} controls={id} disabled={p.blocked} label="Cambiar ancho de la columna" keep={p.minimum ?? panelMinimum} pixels />
     {/* Fixed width in unzoomed px: resizing the window only changes the canvas. */}
     <aside ref={aside} className={styles.panel} id={id} aria-label="Panel de dibujo" inert={p.blocked} style={{ flex: `0 1 calc(${p.width}px * var(--module-zoom, 1))` }}>
-      {p.panels.includes('edit') && <section aria-label="Edición">{heading('Edición', 'edit')}{p.annotations}{p.editor}</section>}
+      {p.panels.includes('edit') && <section aria-label="Edición">{heading(p.editTitle ? 'Edición · ' + p.editTitle : 'Edición', 'edit')}{p.annotations}{p.editor}</section>}
       {p.panels.includes('resources') && <>
         <section aria-label="Pines">{heading('Pines', 'resources')}
           <div className={styles.actions}>

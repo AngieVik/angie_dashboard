@@ -18,9 +18,9 @@ Consulta el apartado del área afectada. El [diseño](design.md) reúne medidas,
 
 ### Documento portable y recuperación
 
-`domain/document/types.ts` define `UIBoardData`; `uiBoardData.ts` proyecta y reabre el formato estricto `angie-uiboard`, sin versiones históricas. Conserva identidad y fechas, Elementos/Dotaciones con información operativa y referencia de catálogo o emoji, notas y checklists, Registro con revisiones, texto de notas rápidas de Pizarra y Plano operativo y módulos abiertos.
+`domain/document/types.ts` define `UIBoardData`; `uiBoardData.ts` proyecta y reabre el formato estricto `angie-uiboard`, sin versiones históricas. Conserva identidad y fechas, Elementos/Dotaciones con información operativa y referencia de catálogo o emoji, notas y checklists, Registro con revisiones, notas rápidas de Pizarra y Plano operativo (texto, posición y tamaño), dibujos de Pizarra y Plano operativo (trazos, figuras con puntos unidos y trazos compuestos, etiquetas y grupos), pines (posición y aspecto en Pizarra; posición en Plano operativo), marcadores del mapa y módulos abiertos. Al reabrir se descartan las referencias a objetos que no están en el archivo (imágenes, pines retirados).
 
-La geometría y navegación de ventanas, posiciones y transformaciones de pines, imágenes y otros binarios, dibujos, GPX e informes generados pertenecen a la sesión. Reabrir un UIBoard reconstruye únicamente sus datos portables.
+La geometría y navegación de ventanas, imágenes y otros binarios, GPX, capas del mapa e informes generados pertenecen a la sesión. Reabrir un UIBoard reconstruye únicamente sus datos portables.
 
 `features/document/documentStore.ts` coordina edición, sustitución y guardado. `platform/files/fileAccess.ts` guarda `*.uiboard.json` mediante File System Access API o inicia una descarga cuando falta el selector. Confirma por separado el resultado de archivo y copia local; una descarga iniciada requiere comprobar el archivo recibido.
 
