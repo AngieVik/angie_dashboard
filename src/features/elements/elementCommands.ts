@@ -3,22 +3,24 @@ import type { AngieDocument, DocumentElement, ElementVisual, Position } from '..
 import type { CreateElementInput, ElementBatchPatch, ElementPatch } from './elementTypes'
 import { ICON_CATALOG } from './iconCatalog'
 import { PIN_ANCHORS, PIN_NAME_COLORS } from './pinPresentation'
-import { clampPinSize } from './pinSize'
+import { clampPinSize, PIN_SIZE_BOUNDS } from './pinSize'
 import { commandResult, sameRecord } from '../../domain/document/documentCommand'
 
 export function clampPinPosition(position: Position, _visual: ElementVisual) {
   // Keep the command's existing interface; a stable center no longer depends on its box.
   void _visual
   if (!Number.isFinite(position.x) || !Number.isFinite(position.y)) throw new Error('La posición debe contener números finitos.')
-  return { x: Math.max(0, position.x), y: Math.max(0, position.y) }
+  // The Pizarra spreads in every direction from its 0,0 (no firm upper-left origin): any finite place is valid.
+  return { x: position.x, y: position.y }
 }
 function normalizeVisual(visual: ElementVisual): ElementVisual {
   if (visual.rotation !== undefined && (!Number.isFinite(visual.rotation) || visual.rotation < 0 || visual.rotation > 360)) throw new Error('El giro debe estar entre 0 y 360 grados.')
   if (visual.flipX !== undefined && typeof visual.flipX !== 'boolean') throw new Error('La inversión debe ser un valor booleano.')
+  if (visual.opacity !== undefined && !(visual.opacity >= .1 && visual.opacity <= 1)) throw new Error('La opacidad debe estar entre el 10 y el 100 %.')
   const transform = { ...(visual.rotation === undefined ? {} : { rotation: visual.rotation }),
-    ...(visual.flipX === undefined ? {} : { flipX: visual.flipX }) }
+    ...(visual.flipX === undefined ? {} : { flipX: visual.flipX }), ...(visual.opacity === undefined ? {} : { opacity: visual.opacity }) }
   if (visual.unit !== 'world' && visual.unit !== 'screen') throw new Error('Unidad de tamaño no reconocida.')
-  const size = { size: clampPinSize(visual.unit, visual.size), unit: visual.unit }
+  const size = { size: clampPinSize(visual.unit, visual.size, PIN_SIZE_BOUNDS[visual.unit]), unit: visual.unit }
   if (visual.type === 'asset') {
     if (!ICON_CATALOG[visual.assetId]) throw new Error('Icono no reconocido.')
     return { type: 'asset', assetId: visual.assetId, ...size, ...transform }
@@ -120,7 +122,7 @@ export function updateElements(document: AngieDocument, ids: readonly string[], 
     const representation = icon ?? (current.type === 'asset' ? { type: 'asset', assetId: current.assetId } as const : { type: 'emoji', value: current.value } as const)
     next = updateElement(next, id, { ...common, visual: { ...representation, size: current.size, unit: current.unit,
       ...(current.rotation === undefined ? {} : { rotation: current.rotation }),
-      ...(current.flipX === undefined ? {} : { flipX: current.flipX }), ...changes } }).document
+      ...(current.flipX === undefined ? {} : { flipX: current.flipX }), ...(current.opacity === undefined ? {} : { opacity: current.opacity }), ...changes } }).document
   }
   return commandResult(document, next)
 }

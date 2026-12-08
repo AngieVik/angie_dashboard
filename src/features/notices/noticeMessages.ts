@@ -135,6 +135,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "El aspecto del pin no es válido.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "El bloque no es un checklist.",
     "levels": [
       "error"
@@ -568,6 +574,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "La inversión debe ser un valor booleano.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "La opacidad debe estar entre el 10 y el 100 %.",
     "levels": [
       "error"
     ]

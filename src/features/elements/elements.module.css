@@ -23,18 +23,11 @@
   :where(.base) :global(.elements-empty) { color: var(--color-text-secondary); margin: 0; padding: 0; }
   :where(.base) :global(.element-editor) { display: flex; flex: 1; flex-direction: column; min-height: 0; padding: 2px; overflow-x: hidden; overflow-y: auto; }
   :where(.base) :global(.element-editor) fieldset { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; }
-  :where(.base) :global(.element-editor) fieldset > :not(:global(.element-preview-frame)) { flex: 0 0 auto; }
+  :where(.base) :global(.element-editor) fieldset > * { flex: 0 0 auto; }
   :where(.base) :global(.element-representation-row) { display: flex; align-items: center; gap: var(--section-gap); margin-block: var(--section-gap); }
   :where(.base) :global(.element-representation-control) { display: inline-flex; flex: 0 0 auto; }
   :where(.base) :global(.element-editor) label { display: flex; align-items: center; gap: var(--control-gap); color: var(--color-text-secondary); }
   :where(.base) :global(.element-editor) :global(.element-pin-choice) { margin-block: 0 var(--section-gap); }
-  :where(.base) :global(.element-preview) { position: absolute; inset: 0; padding: 2px; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: transparent; }
-  :where(.base) :global(.element-preview-scene) { position: relative; width: 100%; height: 100%; }
-  :where(.base) :global(.element-preview-pin) { position: absolute; text-align: center; }
-  :where(.base) :global(.element-preview-pin) img { display: block; }
-  :where(.base) :global(.element-preview-frame) { position: relative; flex: 1 0 auto; min-height: calc(var(--element-preview-diameter) + 4 * var(--control-gap) + 2px); margin-block-start: var(--control-gap); }
-  :where(.base) :global(.element-anchor-picker) { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; cursor: crosshair; touch-action: none; user-select: none; }
-  :where(.base) :global(.element-anchor-mark) { position: absolute; width: 20px; height: 20px; transform: translate(-50%, -50%); color: var(--color-accent); filter: var(--filter-anchor-mark); pointer-events: none; }
 }
 
 @layer overrides {

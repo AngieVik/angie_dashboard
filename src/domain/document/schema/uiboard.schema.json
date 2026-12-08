@@ -786,6 +786,18 @@
             ]
           }
         },
+        "marks": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "ring": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/uuid"
+          }
+        },
         "compound": {
           "$ref": "#/$defs/uuid"
         }
@@ -1019,6 +1031,9 @@
           "type": "number",
           "minimum": -180,
           "maximum": 180
+        },
+        "look": {
+          "$ref": "#/$defs/pinLook"
         }
       }
     },
@@ -1096,6 +1111,11 @@
         "flipX": {
           "type": "boolean"
         },
+        "opacity": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 1
+        },
         "nameFontSize": {
           "type": "number",
           "exclusiveMinimum": 0
@@ -1115,6 +1135,67 @@
             "green",
             "red"
           ]
+        },
+        "anchor": {
+          "oneOf": [
+            {
+              "enum": [
+                "top-left",
+                "top",
+                "top-right",
+                "left",
+                "center",
+                "right",
+                "bottom-left",
+                "bottom",
+                "bottom-right"
+              ]
+            },
+            {
+              "$ref": "#/$defs/position"
+            }
+          ]
+        }
+      }
+    },
+    "pinLook": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "size",
+        "unit"
+      ],
+      "properties": {
+        "size": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "unit": {
+          "enum": [
+            "world",
+            "screen"
+          ]
+        },
+        "rotation": {
+          "type": "number"
+        },
+        "flipX": {
+          "type": "boolean"
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 1
+        },
+        "nameFontSize": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "nameHidden": {
+          "type": "boolean"
+        },
+        "nameOffset": {
+          "$ref": "#/$defs/position"
         },
         "anchor": {
           "oneOf": [

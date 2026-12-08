@@ -13,7 +13,8 @@ import { eraserBox, rectangleHits } from './rectangleErase'
 import { keepTouching, touchedOwner, type Box } from './labelPlacement'
 import { formatBearing, formatLength, type Ruler } from './measure'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { combine, connected, link, linkable, separate, nodeOf, sliceNodes, spliceNodes, syncLinks, unlinkNode, unlinkPoint, withNodes } from './shapeLinks'
+import { markPoints, nearestOnRing, ringAngle, syncRings } from './shapeRing'
+import { combine, connected, joinable, link, linkable, withRing, separate, nodeOf, sliceNodes, spliceNodes, syncLinks, unlinkNode, unlinkPoint, withNodes } from './shapeLinks'
 import styles from './drawing.module.css'
 
 export interface ShapeSurfaceProps {
@@ -41,19 +42,24 @@ export interface ShapeSurfaceProps {
   warn: (message: string) => void
   /** Regla: how lengths (and, in the Plano, bearings) are measured. */
   ruler?: Ruler
-  /** «Cable» button: a dragged point joins the point or line it is dropped on (also while Ctrl is held). */
+  /** «Cable» button: a dragged point joins the point or line it is dropped on (also while Alt is held). */
   connect?: boolean
   /** Context menu: flips the selection (x: upside down, y: left to right) and deletes it. */
   flip?: (axis: 'x' | 'y') => void
   remove?: () => void
 }
 type Drag = { id: number; start: Position; started: number; tolerance: number; initial?: DrawingShape; handle?: number; still?: boolean; locked?: Position; horizontal?: boolean
-  /** With the cable (or Ctrl), the grabbed point was taken out of its unified point. */
-  detach?: boolean }
+  /** With the cable (or Alt), the grabbed point was taken out of its unified point. */
+  detach?: boolean
+  /** With the cable (or Alt) on a vertex between two sides: the figure splits there on the first move (`rest`: the other part). */
+  split?: boolean; rest?: DrawingShape[]
+  /** A point made on the circumference of the circle being dragged along it (its index in `marks`). */
+  mark?: number }
 /** Where a dragged point joins: a point of a figure, or a side (a new vertex there, like a T). */
-type LinkTarget = { id: string; index: number; at: Position; side: boolean }
+/** `ring`: on the circumference of circle `id` (index -1). */
+type LinkTarget = { id: string; index: number; at: Position; side: boolean; ring?: true }
 /** While drawing: a new point joined to a point of the line being drawn (its index there). */
-type VertexLink = LinkTarget | { self: number; at: Position }
+type VertexLink = LinkTarget | { self: number; at: Position; side?: true }
 const holdTime = 500
 const hitRadius = 8
 const touchHitRadius = 16
@@ -77,7 +83,6 @@ const ShapeGraphic = memo(function ShapeGraphic({ shape: s, projection, show, hi
   </g>
 })
 
-const pointsFigure = (s: DrawingShape) => s.kind === 'line' || s.kind === 'polygon'
 
 function LabelText({ label: l, at, selected, ghost = false, ...props }: { label: DrawingLabel; at: Position; selected: boolean; ghost?: boolean } & SVGAttributes<SVGTextElement> & { 'data-drawing-label'?: string }) {
   const filter = 'label-background-' + l.id + (ghost ? '-ghost' : '')
@@ -95,26 +100,29 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
   // Magnet: the vertex a dragged point is pulled to, shown with a ring.
   const [snap, setSnap] = useState<Position | null>(null)
   const [preview, setPreview] = useState<DrawingShape | null>(null)
-  // While drawing a line: whether the cable or Ctrl joins the new points, and where each one was joined (by vertex).
-  const [ctrlHeld, setCtrlHeld] = useState(false)
-  const drawLinking = connect || ctrlHeld
+  // The part of a figure split by a drag that stays where it was, drawn with the preview.
+  const [splitRest, setSplitRest] = useState<DrawingShape[]>([])
+  // Where a circle drawn by its diameter started: its point shows while it is drawn, as the centre does by radius.
+  const [origin, setOrigin] = useState<Position | null>(null)
+  // While drawing a line: whether the cable or Alt joins the new points, and where each one was joined (by vertex).
+  const [altHeld, setAltHeld] = useState(false)
+  const drawLinking = connect || altHeld
   const [vertexLinks, setVertexLinks] = useState<(VertexLink | null)[]>([])
   // Right click on a figure (not while drawing): Combinar, Separar, Voltear and Eliminar for the selection.
-  const [menu, setMenu] = useState<{ x: number; y: number; id: string; ids: string[] } | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; id: string; ids: string[]; chosen: boolean } | null>(null)
   const lastPoint = useRef<Position | null>(null)
   const holdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => { clearTimeout(holdTimer.current); setGrabbing(false) }, [])
   const drag = useRef<Drag | null>(null)
   const lastTap = useRef<{ time: number; id: string; p: Position; handle?: number } | null>(null)
-  // An open figure being continued from one of its ends works like a polyline in progress.
-  const [continuing, setContinuing] = useState<DrawingShape | null>(null)
-  const mode = continuing ? 'polyline' : tool
+  const mode = tool
   const { screen, world } = projection
   const shapes = objects.shapes ?? [], labels = objects.labels ?? []
   // Regla: points in the world, chained; done once the last point is clicked again (or Enter). It is not saved unless asked.
   const measuring = mode === 'measure' && Boolean(ruler)
   const [measure, setMeasure] = useState<{ points: Position[]; done: boolean }>({ points: [], done: false })
-  const creating = mode === 'polyline' || mode === 'circle' || mode === 'label' || measuring || Boolean(pick)
+  const unplugging = mode === 'unplug', addingVertex = mode === 'vertex'
+  const creating = mode === 'polyline' || mode === 'circle' || mode === 'label' || unplugging || addingVertex || measuring || Boolean(pick)
   const editing = mode === 'select'
   const pointTool = mode === 'polyline' || mode === 'circle'
   const hasPointDraft = pointTool && vertices.length > 0
@@ -123,10 +131,11 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
   const held = pointTool && !vertices.length && Boolean(selectedShape)
   const shapeEditing = editing || held
   // With the Polilínea tool (no line in progress) a click on a line or polygon selects it and shows its points to edit
-  // them; the Selector shows its frame instead. What was already selected when the tool changed keeps its frame.
-  const pointsMode = mode === 'polyline' && !vertices.length
-  const [frameKept, setFrameKept] = useState(() => pointTool ? selected : null)
-  if (frameKept && selected !== frameKept) setFrameKept(null)
+  // them; the Selector shows its frame instead (Polilínea and Circunferencia never show it).
+  const pointsMode = pointTool && !vertices.length
+  // Polilínea edits lines, polygons, rectangles (a moved corner makes it a polygon) and circles (their centre); Circunferencia only circles.
+  const linesMode = mode === 'polyline' && !vertices.length
+  const pointsFigure = (s: DrawingShape) => mode === 'circle' ? Boolean(s.radii) : s.kind === 'line' || s.kind === 'polygon' || s.kind === 'rectangle' || Boolean(s.radii)
   const grab = shapeEditing || pointsMode
   const [marquee, setMarquee] = useState<ReturnType<typeof eraserBox> | null>(null)
   const groupDrag = useRef<{ id: number; start: Position } | null>(null)
@@ -249,7 +258,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     const node = root.current!, rect = node.getBoundingClientRect()
     return { x: (e.clientX - rect.left) * node.clientWidth / rect.width, y: (e.clientY - rect.top) * node.clientHeight / rect.height }
   }
-  function cancel() { setGrabbing(false); drag.current = null; setVertices([]); setMeasure({ points: [], done: false }); setHover(null); setPreview(null); setContinuing(null); setSnap(null); setVertexLinks([]) }
+  function cancel() { setGrabbing(false); setOrigin(null); drag.current = null; setVertices([]); setMeasure({ points: [], done: false }); setHover(null); setPreview(null); setSnap(null); setVertexLinks([]) }
   // Points in screen pixels; in «px» lines and polygons keep an anchor and pixel offsets.
   function shape(kind: DrawingShape['kind'], points: Position[]): DrawingShape {
     const base = { id: crypto.randomUUID(), color, width, kind }
@@ -264,10 +273,10 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     if (change({ shapes: [...shapes, s] })) { select(s.id); cancel() }
   }
   function finish(kind: DrawingShape['kind']) {
-    const points = vertices.map(screen), base = continuing
-    const made = base ? squared(placePoints({ ...base, kind }, points, projection), projection) : squared(shape(kind, points), projection)
-    let list = base ? shapes.map(s => s.id === base.id ? made : s) : [...shapes, made]
-    // Points placed with the cable (or Ctrl) on other lines join them; each target is found again, as earlier joins add vertices.
+    const points = vertices.map(screen)
+    const made = squared(shape(kind, points), projection)
+    let list = [...shapes, made]
+    // Points placed with the cable (or Alt) on other lines join them; each target is found again, as earlier joins add vertices.
     vertexLinks.forEach((target, i) => {
       if (!target || i >= points.length) return
       if ('self' in target) { list = link(list.map(s => s.id === made.id ? withUnit(s, false, projection) : s), { id: made.id, index: i }, { id: made.id, index: target.self }); return }
@@ -317,48 +326,36 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     const c = { x: p.x - w.y * gap, y: p.y + w.x * gap }
     return (r: number) => `M${c.x + w.x * r},${c.y + w.y * r}A${r},${r} 0 0 ${side} ${c.x - w.x * r},${c.y - w.y * r}Z`
   }
-  // Double click on a vertex: an end of an open figure continues it; an inner vertex of an open figure splits it in two;
-  // a vertex of a closed figure opens it there. Nothing moves: both new ends stay on the vertex, drawn as two halves.
-  function vertexAction(base: DrawingShape, index: number) {
-    if (base.radii || base.kind === 'rectangle') return
-    const points = screenPoints(base, projection), n = points.length, at = points[index]!
-    if (base.kind === 'line') {
-      // Continued from its first point, the figure is turned round so the new points go after the old ones (with their unified points).
-      if (index === 0 || index === n - 1) {
-        setContinuing(index === 0 && base.nodes ? withNodes(base, [...base.points.map((_, i) => nodeOf(base, i))].reverse()) : base)
-        setVertices((index === 0 ? [...points].reverse() : points).map(world)); return
-      }
-      // The first part keeps the figure (its id, labels and groups); the second is a new figure in the same groups.
-      const id = crypto.randomUUID()
-      const first = withNodes(placePoints(base, points.slice(0, index + 1), projection), sliceNodes(base, 0, index))
-      const second = withNodes(placePoints({ ...base, id }, points.slice(index), projection), sliceNodes(base, index, n - 1))
-      change({ shapes: shapes.flatMap(s => s.id === base.id ? [first, second] : [s]),
-        groups: objects.groups?.map(g => g.members.includes(base.id) ? { ...g, members: [...g.members, id] } : g) })
-      return
-    }
-    const ring = [...points.slice(index), ...points.slice(0, index)], nodes = points.map((_, i) => nodeOf(base, (i + index) % n))
-    const next = withNodes(placePoints({ ...base, kind: 'line' as const }, [at, ...ring.slice(1), at], projection), [...nodes, nodes[0]!])
-    change({ shapes: shapes.map(s => s.id === base.id ? next : s) })
-  }
-  // With the cable (or Ctrl): the nearest point of any line or polygon (not this one's neighbours, nor a point already
-  // unified with it), else the nearest side of another figure, where a new vertex makes a T.
+  // With the cable (or Alt): the nearest point of any line or polygon (not this one's neighbours, nor a point already
+  // unified with it), else the nearest side of any figure (of its own too, but the two sides that meet at it), where a new vertex makes a T.
   // `base` and `h`: the point being dragged (none while drawing a new line, which skips the figure being continued).
   function linkTarget(base: DrawingShape | null, h: number, p: Position, radius: number, list = shapes): LinkTarget | null {
-    if (base && !linkable(base)) return null
+    if (base && !joinable(base)) return null
     const own = base ? nodeOf(base, h) : null, n = base?.points.length ?? 0
     const near = !base ? [] : base.kind === 'polygon' ? [(h + n - 1) % n, h, (h + 1) % n] : [h - 1, h, h + 1]
     let best: LinkTarget | null = null, nearest = radius
-    const others = list.filter(s => linkable(s) && groupVisible(objects, s.id) && s.id !== continuing?.id)
+    const others = list.filter(s => joinable(s) && groupVisible(objects, s.id))
     for (const s of others) screenPoints(s, projection).forEach((q, index) => {
       if ((s.id === base?.id && near.includes(index)) || (own && nodeOf(s, index) === own)) return
       const d = distance(p, q)
       if (d <= nearest) { nearest = d; best = { id: s.id, index, at: q, side: false } }
     })
+    // The points made on a circumference count as points.
+    for (const s of others) if (s.radii && s.id !== base?.id) for (const q of markPoints(s, projection)) {
+      const d = distance(p, q)
+      if (d <= nearest) { nearest = d; best = { id: s.id, index: -1, at: q, side: false, ring: true } }
+    }
     if (best) return best
-    for (const s of others) {
+    // A circle joins by its centre (above) and anywhere on its circumference.
+    for (const s of others) if (s.radii) {
       if (s.id === base?.id) continue
+      const { at, d } = nearestOnRing(s, p, projection)
+      if (d <= nearest) { nearest = d; best = { id: s.id, index: -1, at, side: false, ring: true } }
+    }
+    for (const s of others) if (!s.radii) {
       const q = screenPoints(s, projection), sides = s.kind === 'line' ? q.length - 1 : q.length
       for (let i = 0; i < sides; i++) {
+        if (s.id === base?.id && (i === h || (i + 1) % q.length === h)) continue
         const a = q[i]!, b = q[(i + 1) % q.length]!, dx = b.x - a.x, dy = b.y - a.y
         const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1))), at = offset(a, dx * t, dy * t), d = distance(p, at)
         if (d <= nearest) { nearest = d; best = { id: s.id, index: i, at, side: true } }
@@ -367,8 +364,8 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     return best
   }
   // Joins the dragged point `h` of `next` (already in its new place) to the target; both figures pass to metres.
-  function linkTo(base: DrawingShape, next: DrawingShape, h: number, target: LinkTarget) {
-    change({ shapes: joinPoint(shapes.map(s => s.id === base.id ? next : s), base.id, h, target) })
+  function linkTo(base: DrawingShape, next: DrawingShape, h: number, target: LinkTarget, list = shapes, groups = objects.groups) {
+    change({ shapes: joinPoint(list.map(s => s.id === base.id ? next : s), base.id, h, target), groups })
   }
   // In `list`: point `h` of figure `id` goes to the target (a new vertex on a side) and is unified with it.
   function joinPoint(shapesIn: DrawingShape[], id: string, h: number, target: LinkTarget) {
@@ -376,11 +373,19 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     const other = list.find(s => s.id === target.id)
     if (!other) return shapesIn
     let into = withUnit(other, false, projection), index = target.index
+    // On a circumference: the point goes there and the circle keeps its id among its ring.
+    if (target.ring) {
+      const mine = list.find(s => s.id === id)!, node = nodeOf(mine, h) ?? crypto.randomUUID()
+      const placed = withNodes({ ...mine, points: mine.points.map((q, i) => i === h ? world(target.at) : q) }, mine.points.map((_, i) => i === h ? node : nodeOf(mine, i)))
+      return list.map(s => s.id === id ? placed : s.id === into.id ? withRing(into, [...into.ring ?? [], node]) : s)
+    }
     if (target.side) {
       index = target.index + 1
       into = spliceNodes({ ...into, kind: into.kind === 'rectangle' ? 'polygon' : into.kind, points: [...into.points.slice(0, index), world(target.at), ...into.points.slice(index)] }, index, 0, 1)
     }
     list = list.map(s => s.id === into.id ? into : s)
+    // A T on a side of its own figure puts the new vertex before the dragged point too.
+    if (target.side && target.id === id && h >= index) h++
     const mine = list.find(s => s.id === id)!, exact = list.find(s => s.id === target.id)!.points[index]!
     list = list.map(s => s.id === id ? { ...mine, points: mine.points.map((q, i) => i === h ? exact : q) } : s)
     return link(list, { id, index: h }, { id: target.id, index })
@@ -388,33 +393,44 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
   // Points a dragged vertex can join: its neighbours, and the other end of an open figure, which closes it.
   function joinTargets(base: DrawingShape, h: number) {
     const points = screenPoints(base, projection), n = points.length
-    if (base.kind !== 'line' && base.kind !== 'polygon') return { close: undefined, neighbours: [] }
-    const near = base.kind === 'polygon' ? [(h + n - 1) % n, (h + 1) % n] : [h - 1, h + 1].filter(i => i >= 0 && i < n)
+    if (base.kind !== 'line' && base.kind !== 'polygon' && base.kind !== 'rectangle') return { close: undefined, neighbours: [] }
+    const near = base.kind !== 'line' ? [(h + n - 1) % n, (h + 1) % n] : [h - 1, h + 1].filter(i => i >= 0 && i < n)
     return { close: base.kind === 'line' && n >= 4 && (h === 0 || h === n - 1) ? points[h === 0 ? n - 1 : 0] : undefined,
       neighbours: n > (base.kind === 'line' ? 2 : 3) ? near.map(i => points[i]!) : [] }
   }
-  // Only with the cable (or Ctrl) a dragged point is pulled: to its neighbours and the other end (to merge or close), and to
-  // the points and sides it can join. Without it points just pile up where they are dropped.
+  // A dragged point is pulled: without the cable (or Alt) only to its neighbours, which it merges with (the point goes away);
+  // with it to the other end (to close) and to the points and sides it can join. Elsewhere points pile up where they are dropped.
   function magnet(current: Drag, p: Position, radius: number, linking: boolean) {
-    if (!linking || !current.initial || current.handle === undefined || current.initial.radii) return null
+    // A point made on a circumference (only without the cable) is pulled to the other points of that circumference, to merge.
+    if (current.initial && current.mark !== undefined && !linking) return markPoints(current.initial, projection).find((q, i) => i !== current.mark && distance(q, p) <= radius) ?? null
+    if (!current.initial || current.handle === undefined) return null
     const { close, neighbours } = joinTargets(current.initial, current.handle)
-    return [close, ...neighbours].find(q => q && distance(q, p) <= radius) ?? linkTarget(current.initial, current.handle, p, radius)?.at ?? null
+    if (!linking) return neighbours.find(q => distance(q, p) <= radius) ?? null
+    return close && distance(close, p) <= radius ? close : linkTarget(current.initial, current.handle, p, radius)?.at ?? null
   }
-  // While drawing, the pointer is pulled to the first vertex (to close) and to the last one (to finish).
-  // With the cable (or Ctrl) a new point is also pulled to the points and sides of the other lines, and joins them.
+  // While drawing, the pointer is pulled to the last vertex (to finish); with the cable (or Alt) also to the first one (to close)
+  // and to the points and sides of the other lines and of its own, which it joins.
   function drawMagnet(p: Position) {
     if (measuring) return measureMagnet(p)
     if (mode !== 'polyline') return null
     const first = vertices.length >= 2 ? screen(vertices[0]!) : null, last = vertices.length >= 2 ? screen(vertices.at(-1)!) : null
-    if (first && vertices.length >= 3 && distance(first, p) <= hitRadius) return first
+    if (drawLinking && first && vertices.length >= 3 && distance(first, p) <= hitRadius) return first
     if (last && distance(last, p) <= hitRadius) return last
     return drawLinking ? ownPoint(p, hitRadius)?.at ?? linkTarget(null, -1, p, hitRadius)?.at ?? null : null
   }
-  // The points of the line being drawn (but the last), where a new point can join it.
+  // The points of the line being drawn (but the last), where a new point can join it; else its sides (but the last one),
+  // where the point makes a T (`side`: a vertex is put there first). A figure being continued only offers its points.
   function ownPoint(p: Position, radius: number) {
-    let best: { self: number; at: Position } | null = null, nearest = radius
+    let best: { self: number; at: Position; side?: true } | null = null, nearest = radius
     vertices.slice(0, -1).forEach((v, self) => { const at = screen(v), d = distance(p, at); if (d <= nearest) { nearest = d; best = { self, at } } })
-    return best as { self: number; at: Position } | null
+    if (best) return best as { self: number; at: Position; side?: true } | null
+    const q = vertices.map(screen)
+    for (let i = 0; i < q.length - 2; i++) {
+      const a = q[i]!, b = q[i + 1]!, dx = b.x - a.x, dy = b.y - a.y
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1))), at = offset(a, dx * t, dy * t), d = distance(p, at)
+      if (d <= nearest) { nearest = d; best = { self: i, at, side: true } }
+    }
+    return best as { self: number; at: Position; side?: true } | null
   }
   // Regla: the pointer is pulled to the vertices of figures, the ends of strokes, the pins and its own points.
   function measureMagnet(p: Position) {
@@ -441,7 +457,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     if (!ruler || points.length < 2) return ''
     const total = points.slice(1).reduce((sum, q, i) => sum + ruler.length(points[i]!, q), 0)
     const bearing = ruler.bearing && points.length === 2 ? ' · ' + formatBearing(ruler.bearing(points[0]!, points[1]!), ruler.magnetic) : ''
-    return (points.length > 2 ? 'Total ' : '') + formatLength(total, ruler.units) + bearing
+    return (points.length > 2 ? 'Total ' : '') + (ruler.format?.(total) ?? formatLength(total, ruler.units)) + bearing
   }
   // Saves the measure as a polyline in metres with its label at the end.
   function saveMeasure() {
@@ -477,27 +493,46 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
       const other = Math.max(.5, fixedRadius + delta)
       return ellipse(midpoint(current.start, lock), current.horizontal ? fixedRadius : other, current.horizontal ? other : fixedRadius)
     }
+    if (current.mark !== undefined && base.radii) {
+      const angle = Math.round(ringAngle(base, p, projection) * 180 / Math.PI * 100) / 100
+      return { ...base, marks: (base.marks ?? []).map((a, i) => i === current.mark ? angle : a) }
+    }
     const index = current.handle
     const points = screenPoints(base, projection)
     if (index === undefined) return placePoints(base, points.map(q => offset(q, p.x - current.start.x, p.y - current.start.y)), projection)
     // Shift: an end keeps its side in steps of 15° from the screen axes; a vertex between two others gets a light pull (cornerSnap).
     const n = points.length, closed = base.kind === 'polygon'
     const before = index > 0 ? points[index - 1] : closed ? points[n - 1] : undefined, after = index < n - 1 ? points[index + 1] : closed ? points[0] : undefined
-    const at = !shift ? p : before && after ? cornerSnap(before, after, p) : before ?? after ? angleSnap((before ?? after)!, p) : p
-    return placePoints(base, points.map((q, i) => i === index ? at : q), projection)
+    let at = !shift ? p : before && after ? cornerSnap(before, after, p) : before ?? after ? angleSnap((before ?? after)!, p) : p
+    // A point joined on a circumference slides along it.
+    const node = nodeOf(base, index), circle = node ? shapes.find(s => s.radii && s.ring?.includes(node)) : undefined
+    if (circle) at = nearestOnRing(circle, at, projection).at
+    return placePoints(base.kind === 'rectangle' ? { ...base, kind: 'polygon' as const } : base, points.map((q, i) => i === index ? at : q), projection)
   }
   function down(e: PointerEvent<SVGSVGElement>) {
+    // With the figure menu open, a press elsewhere on the canvas only closes it (the menu cannot see it: drawing tools keep the pointer).
+    if (menu) { e.preventDefault(); setMenu(null); return }
     if (suspended || !e.isPrimary) { drag.current = null; setPreview(null); setHover(null); return }
     const touch = e.pointerType === 'touch'
     setTouchInput(touch)
     if (e.button !== 0) return
     lastPoint.current = coords(e)
+    // «Desconectar»: a click separates the unified point under it.
+    if (unplugging) {
+      e.preventDefault(); e.stopPropagation()
+      const separated = separateAt(coords(e), touch ? touchHitRadius : hitRadius)
+      if (separated) change(separated)
+      return
+    }
+    // «Añadir vértice»: a click on a line puts a vertex there.
+    if (addingVertex) { e.preventDefault(); e.stopPropagation(); addVertexAt(coords(e), touch ? touchHitRadius : hitRadius); return }
     const target = e.target as Element, id = target.closest('[data-shape]')?.getAttribute('data-shape')
-    // With the Polilínea tool and the cable (or Ctrl), a click on a line (not on its points) starts a new line joined there.
-    const startsLine = pointsMode && (connect || e.ctrlKey || e.metaKey) && !target.closest('[data-handle]')
-    const initial = startsLine ? undefined : shapes.find(s => s.id === id), p = coords(e)
+    // With the Polilínea tool and the cable (or Alt held), a click on a line (not on its points) starts a new line joined there.
+    const startsLine = linesMode && (connect || e.altKey) && !target.closest('[data-handle],[data-mark]')
+    let initial = startsLine ? undefined : shapes.find(s => s.id === id)
+    const p = coords(e)
     // With several selected, dragging any of their figures or strokes moves them all; Ctrl + click takes one out.
-    const member = target.closest('[data-group-member]')?.getAttribute('data-group-member') ?? (initial && group.some(item => item.id === initial.id) ? initial.id : null)
+    const member = target.closest('[data-group-member]')?.getAttribute('data-group-member') ?? (initial && group.some(item => item.id === initial!.id) ? initial.id : null)
     if (editing && moveSelection && member && !target.closest('[data-handle],[data-rotate]')) {
       e.preventDefault(); e.stopPropagation(); root.current?.focus({ preventScroll: true })
       if (e.ctrlKey || e.metaKey) { selectMany(selection.filter(id => id !== member)); return }
@@ -516,46 +551,150 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
       selectMany([...figure]); groupDrag.current = { id: e.pointerId, start: p }; setGrabbing(true); e.currentTarget.setPointerCapture(e.pointerId); return
     }
     if (pointTool && !held && !initial) setHover(p)
-    const index = target.closest('[data-handle]')?.getAttribute('data-handle')
+    const index = target.closest('[data-handle]')?.getAttribute('data-handle'), markIndex = target.closest('[data-mark]')?.getAttribute('data-mark')
+    let mark = markIndex == null || !initial?.radii ? undefined : Number(markIndex)
+    if (pointsMode && !(connect || e.altKey) && mark === undefined) {
+      const near = grabbableNear(p, touch ? touchHitRadius : hitRadius)
+      if (near?.mark !== undefined) { initial = near.shape; mark = near.mark }
+    }
+    const markTaken = mark !== undefined
     if (grab && initial) select(initial.id)
-    let handle = index == null ? undefined : Number(index)
-    if (touch && grab && initial?.id === selected && initial) {
-      let nearest = touchHitRadius
+    let handle = index == null || markTaken ? undefined : Number(index)
+    // By touch, or pressing near a point of a figure not chosen yet (its points are not handles yet), the nearest point is taken.
+    if (grab && initial && handle === undefined && mark === undefined && ((touch && initial.id === selected) || (pointsMode && pointsFigure(initial)))) {
+      let nearest = touch ? touchHitRadius : hitRadius
       editHandles(initial).forEach((vertex, i) => {
         const d = distance(p, vertex)
         if (d <= nearest) { nearest = d; handle = i }
       })
+      markPoints(initial, projection).forEach((q, i) => {
+        const d = distance(p, q)
+        if (d <= nearest) { nearest = d; handle = undefined; mark = i }
+      })
     }
-    // With the cable (or Ctrl) a unified point is taken out alone: only this line's point moves.
-    const detach = grab && initial && handle !== undefined && (connect || e.ctrlKey || e.metaKey) && Boolean(nodeOf(initial, handle))
+    // With the cable (or Alt held) a unified point is taken out alone: only this line's point moves.
+    const detach = grab && initial && handle !== undefined && (connect || e.altKey) && Boolean(nodeOf(initial, handle))
+    const split = Boolean(grab && initial && handle !== undefined && (connect || e.altKey) && !detach && splitFigure(initial!, handle!))
+    setSplitRest([])
     const current: Drag = { id: e.pointerId, start: p, started: performance.now(), tolerance: touch ? touchDragThreshold : 4,
-      initial: grab ? (detach ? unlinkPoint([initial!], initial!.id, handle!)[0] : initial) : undefined, handle, detach,
+      initial: grab ? (detach ? unlinkPoint([initial!], initial!.id, handle!)[0] : initial) : undefined, handle, detach, split, mark,
       // Pressing the line selects the figure and dragging it moves it; with the Polilínea tool a double click there adds a vertex.
-      still: grab && handle === undefined }
+      still: grab && handle === undefined && mark === undefined }
     drag.current = current
     if (current.initial) setGrabbing(true)
     clearTimeout(holdTimer.current)
     if (pointTool && !vertices.length && !current.initial) {
       holdTimer.current = setTimeout(() => {
-        if (drag.current === current && lastPoint.current) setPreview(edit(current, lastPoint.current, false))
+        if (drag.current === current && lastPoint.current) { setPreview(edit(current, lastPoint.current, false)); if (mode === 'circle') setOrigin(current.start) }
       }, holdTime)
     }
     e.currentTarget.setPointerCapture(e.pointerId)
   }
-  function insertVertex(base: DrawingShape, p: Position, radius: number) {
-    if (base.kind === 'ellipse' || base.points.length >= INPUT_BUDGETS.strokePoints) return
-    let best = Infinity, index = -1
+  // Vertex `i` of a line (not an end) or of a polygon or rectangle, split: a line gives two (the first keeps the figure),
+  // a closed figure opens there into one line. `ends`: the new ends at the vertex, with the next point of their side.
+  function splitFigure(base: DrawingShape, i: number) {
+    const points = screenPoints(base, projection), n = points.length, at = points[i]!
+    if (base.radii || n < 3 || (base.kind === 'line' && (i === 0 || i === n - 1))) return null
+    if (base.kind === 'line') {
+      const first = withNodes(placePoints(base, points.slice(0, i + 1), projection), sliceNodes(base, 0, i))
+      const second = withNodes(placePoints({ ...base, id: crypto.randomUUID() }, points.slice(i), projection), sliceNodes(base, i, n - 1))
+      return { pieces: [first, second], ends: [{ piece: 0, index: i, towards: points[i - 1]! }, { piece: 1, index: 0, towards: points[i + 1]! }] }
+    }
+    const ring = [...points.slice(i), ...points.slice(0, i)], nodes = points.map((_, k) => nodeOf(base, (k + i) % n))
+    const open = withNodes(placePoints({ ...base, kind: 'line' as const }, [at, ...ring.slice(1), at], projection), [...nodes, nodes[0]!])
+    return { pieces: [open], ends: [{ piece: 0, index: 0, towards: ring[1]! }, { piece: 0, index: n, towards: ring[n - 1]! }] }
+  }
+  // New figures of a split go into the groups of the figure they come from.
+  function groupsWith(from: string, ids: string[]) {
+    return ids.length ? objects.groups?.map(g => g.members.includes(from) ? { ...g, members: [...g.members, ...ids] } : g) : objects.groups
+  }
+  // «Desconectar»: the vertex nearest to `p` within `radius` comes apart completely: every line unified there is separated and
+  // every figure that passes through it is split or opened there. Null when there is nothing to separate.
+  // With Polilínea or Circunferencia: the point nearest to `p` that a press takes (vertex, centre or point made on a circumference).
+  function grabbableNear(p: Position, radius: number) {
+    let best = radius, found: { shape: DrawingShape; at: Position; handle?: number; mark?: number } | null = null
+    const figures = shapes.filter(s => groupVisible(objects, s.id) && pointsFigure(s))
+    for (const s of figures) screenPoints(s, projection).forEach((q, i) => { const d = distance(p, q); if (d <= best) { best = d; found = { shape: s, at: q, handle: i } } })
+    // A point made on a circumference wins over the end of a line joined there.
+    for (const s of figures) markPoints(s, projection).forEach((q, i) => { const d = distance(p, q); if (d <= best + .5) { best = Math.min(best, d); found = { shape: s, at: q, mark: i } } })
+    return found as { shape: DrawingShape; at: Position; handle?: number; mark?: number } | null
+  }
+  function vertexNear(p: Position, radius: number) {
+    let best = radius, at: Position | null = null
+    for (const s of shapes) if (groupVisible(objects, s.id)) for (const q of [...screenPoints(s, projection), ...markPoints(s, projection)]) { const d = distance(p, q); if (d <= best) { best = d; at = q } }
+    return at
+  }
+  function separateAt(p: Position, radius: number) {
+    const at = vertexNear(p, radius)
+    if (!at) return null
+    const near = (q: Position) => distance(q, at!) < .5
+    // A point made on a circumference goes away.
+    let list = shapes.map(s => { const marks = markPoints(s, projection); return marks.some(near) ? { ...s, marks: s.marks!.filter((_, i) => !near(marks[i]!)) } : s }), groups = objects.groups
+    for (const s of shapes) screenPoints(s, projection).forEach((q, i) => { const node = nodeOf(s, i); if (node && near(q)) list = unlinkNode(list, node) })
+    list = list.flatMap(s => {
+      if (s.radii || !groupVisible(objects, s.id)) return [s]
+      const i = screenPoints(s, projection).findIndex(near), split = i >= 0 ? splitFigure(s, i) : null
+      if (!split) return [s]
+      const added = split.pieces.filter(piece => piece.id !== s.id).map(piece => piece.id)
+      if (added.length) groups = groups?.map(g => g.members.includes(s.id) ? { ...g, members: [...g.members, ...added] } : g)
+      return split.pieces
+    })
+    return list.every((s, i) => s === shapes[i]) && list.length === shapes.length ? null : { shapes: list.map(s => s.marks?.length === 0 ? (({ marks: _, ...rest }) => rest)(s) : s), groups }
+  }
+  // The side of a line, polygon or rectangle nearest to `p`: its first point and the distance.
+  function sideAt(base: DrawingShape, p: Position) {
+    let best = Infinity, index = -1, at = p
+    if (base.radii) { const ring = nearestOnRing(base, p, projection); return { index, best: ring.d, at: ring.at } }
     const points = screenPoints(base, projection)
     for (let i = 0; i < points.length - (base.kind === 'line' ? 1 : 0); i++) {
       const a = points[i]!, b = points[(i + 1) % points.length]!, dx = b.x - a.x, dy = b.y - a.y
       const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)))
       const d = distance(p, offset(a, dx * t, dy * t))
-      if (d < best) { best = d; index = i }
+      if (d < best) { best = d; index = i; at = offset(a, dx * t, dy * t) }
     }
+    return { index, best, at }
+  }
+  // «Añadir vértice» away from a selection: on the nearest line within `radius`.
+  function addVertexAt(p: Position, radius: number) {
+    const found = sideNear(p, radius)
+    if (found) insertVertex(found.shape, p, radius)
+  }
+  // The line, side of a polygon or circumference within `radius` of `p` where a vertex can go, and the point there.
+  function sideNear(p: Position, radius: number) {
+    let found: { shape: DrawingShape; at: Position } | null = null, nearest = radius
+    for (const s of shapes) if (groupVisible(objects, s.id) && (s.radii || (s.kind !== 'ellipse' && s.points.length < INPUT_BUDGETS.strokePoints))) {
+      const { best, at } = sideAt(s, p)
+      if (best <= nearest) { nearest = best; found = { shape: s, at } }
+    }
+    return found
+  }
+  function insertVertex(base: DrawingShape, p: Position, radius: number) {
+    // On a circle: a point made on its circumference.
+    if (base.radii) {
+      if (nearestOnRing(base, p, projection).d > radius) return
+      const angle = Math.round(ringAngle(base, p, projection) * 180 / Math.PI * 100) / 100
+      change({ shapes: shapes.map(s => s === base ? { ...s, marks: [...s.marks ?? [], angle] } : s) }); return
+    }
+    if (base.kind === 'ellipse' || base.points.length >= INPUT_BUDGETS.strokePoints) return
+    const { index, best } = sideAt(base, p), points = screenPoints(base, projection)
     if (best > radius) return
     points.splice(index + 1, 0, p)
     const next = spliceNodes(placePoints({ ...base, kind: base.kind === 'rectangle' ? 'polygon' : base.kind }, points, projection), index + 1, 0, 1)
     change({ shapes: shapes.map(s => s === base ? next : s) })
+  }
+  // A point made on a circumference dropped on another one of it: it goes away, and the lines joined at it go to the other
+  // point and are unified with the lines joined there.
+  function mergeMark(circle: DrawingShape, from: number, to: number) {
+    const marks = circle.marks ?? []
+    const list = syncRings(shapes.map(s => s.id === circle.id ? { ...circle, marks: marks.map((a, i) => i === from ? marks[to]! : a) } : s), shapes, projection)
+    const now = list.find(s => s.id === circle.id)!, at = markPoints(now, projection)[to]!
+    const there = (now.ring ?? []).filter(node => list.some(s => screenPoints(s, projection).some((q, i) => nodeOf(s, i) === node && distance(q, at) < .5)))
+    const keep = there[0], gone = new Set(there.slice(1))
+    return list.map(s => {
+      let next = s.nodes?.some(node => node && gone.has(node)) ? withNodes(s, s.points.map((_, i) => { const node = nodeOf(s, i); return node && gone.has(node) ? keep! : node })) : s
+      if (s.id === circle.id) next = { ...withRing(next, (next.ring ?? []).filter(node => !gone.has(node))), marks: marks.filter((_, i) => i !== from) }
+      return next.marks?.length === 0 ? (({ marks: _, ...rest }) => rest)(next) : next
+    })
   }
   function up(e: PointerEvent<SVGSVGElement>) {
     setGrabbing(false)
@@ -570,53 +709,63 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
       if (p.x < 0 || p.y < 0 || p.x > node.clientWidth || p.y > node.clientHeight) return
     }
     const radius = e.pointerType === 'touch' ? touchHitRadius : hitRadius
-    if (current.initial) {
+    setOrigin(null)
+    // With the Polilínea tool and the connector, a click (not a drag) on a point starts a new line joined there.
+    const startHere = Boolean(current.initial) && !moved && (current.handle !== undefined || current.mark !== undefined) && linesMode && (connect || e.altKey)
+    if (startHere) select(null)
+    else if (current.initial) {
       const base = current.initial
       if (!moved) {
         const last = lastTap.current
         if (last && last.id === base.id && performance.now() - last.time < 400 && distance(last.p, p) < radius && last.handle === current.handle) {
-          if (current.still) { if (base.kind === 'rectangle' || (pointsMode && pointsFigure(base))) insertVertex(base, p, radius) }
-          // A double click on a unified point separates every line there; elsewhere it continues, splits or opens the figure.
-          else if (current.handle !== undefined) {
-            const node = nodeOf(shapes.find(s => s.id === base.id) ?? base, current.handle)
-            if (node) change({ shapes: unlinkNode(shapes, node) })
-            else vertexAction(base, current.handle)
-          }
+          // A double click on a line adds a vertex there (Polilínea, or a rectangle); on a point it does nothing.
+          if (current.still && (base.kind === 'rectangle' || (pointsMode && pointsFigure(base)))) insertVertex(base, p, radius)
           lastTap.current = null
         } else lastTap.current = { time: performance.now(), id: base.id, p, handle: current.handle }
         return
       }
-      const linking = connect || e.ctrlKey || e.metaKey
+      setSplitRest([])
+      // A split figure: its other part joins the figures, in the same groups.
+      const pool = current.rest ? shapes.flatMap(s => s.id === base.id ? [s, ...current.rest!] : [s]) : shapes
+      const groups = current.rest ? groupsWith(base.id, current.rest.map(item => item.id)) : objects.groups
+      const linking = connect || e.altKey
+      // With the cable (or Alt) the points made on a circumference do not move.
+      if (current.mark !== undefined && linking) return
+      if (current.mark !== undefined && base.radii) {
+        const onto = markPoints(base, projection).findIndex((q, i) => i !== current.mark && distance(q, p) <= radius)
+        if (onto >= 0) { change({ shapes: mergeMark(base, current.mark, onto) }); return }
+      }
       let next = edit(current, magnet(current, p, radius, linking) ?? p, e.shiftKey)!
       const points = screenPoints(next, projection), h = current.handle
-      if (h !== undefined && linking) {
-        // Dropping a vertex on a neighbour merges them; dropping one end of an open figure on the other end closes it;
-        // dropping it on another point or on a side joins them (the merged point keeps the unified point of either).
+      if (h !== undefined) {
+        // Without the cable (or Alt) dropping a vertex on a neighbour merges them. With it, dropping one end of an open figure
+        // on the other end closes it, and dropping it on another point or on a side joins them (the merged point keeps the unified point of either).
         const { close, neighbours } = joinTargets(base, h), n = points.length
         const keep = (survivor: number) => { const node = nodeOf(next, h) ?? nodeOf(next, survivor); next = spliceNodes(next, h, 1); if (node) next = withNodes(next, next.points.map((_, i) => i === (survivor > h ? survivor - 1 : survivor) ? node : nodeOf(next, i))) }
         const neighbour = neighbours.findIndex(q => distance(q, p) <= radius)
-        if (close && distance(close, p) <= radius) { const survivor = h === 0 ? n - 1 : 0; points.splice(h, 1); next = placePoints({ ...next, kind: 'polygon' as const }, points, projection); keep(survivor) }
-        else if (neighbour >= 0) {
-          const index = base.kind === 'polygon' ? [(h + n - 1) % n, (h + 1) % n][neighbour]! : [h - 1, h + 1].filter(i => i >= 0 && i < n)[neighbour]!
+        if (linking && close && distance(close, p) <= radius) { const survivor = h === 0 ? n - 1 : 0; points.splice(h, 1); next = placePoints({ ...next, kind: 'polygon' as const }, points, projection); keep(survivor) }
+        else if (!linking && neighbour >= 0) {
+          const index = base.kind !== 'line' ? [(h + n - 1) % n, (h + 1) % n][neighbour]! : [h - 1, h + 1].filter(i => i >= 0 && i < n)[neighbour]!
           points.splice(h, 1); next = placePoints(next, points, projection); keep(index)
-        } else {
+        } else if (linking) {
           const target = linkTarget(base, h, p, radius)
-          if (target) { linkTo(base, next, h, target); return }
+          if (target) { linkTo(base, next, h, target, pool, groups); return }
         }
       }
       next = squared(next, projection)
       const dx = p.x - current.start.x, dy = p.y - current.start.y
-      change({ shapes: shapes.map(s => s.id === base.id ? next : s),
-        labels: current.handle === undefined ? labels.map(l => l.owner === base.id ? { ...l, point: world(offset(screen(l.point), dx, dy)) } : l) : labels })
+      change({ shapes: pool.map(s => s.id === base.id ? next : s), groups,
+        labels: current.handle === undefined && current.mark === undefined ? labels.map(l => l.owner === base.id ? { ...l, point: world(offset(screen(l.point), dx, dy)) } : l) : labels })
       return
     }
     if (pick) { if (!moved) pick(world(p), p); return }
     if (measuring) { if (!moved) addMeasurePoint(p, e.shiftKey, radius); return }
-    if (pointTool && !vertices.length && performance.now() - current.started >= holdTime) {
-      if (moved) { const s = edit(current, p, e.shiftKey); if (s) create(s) }
+    if (!startHere && pointTool && !vertices.length && performance.now() - current.started >= holdTime) {
+      // Released back on its starting point, a circle by its diameter is not created.
+      if (moved && !(mode === 'circle' && distance(current.start, p) <= radius)) { const s = edit(current, p, e.shiftKey); if (s) create(s) }
       setHover(null); return
     }
-    if (moved && !pointTool) return
+    if (moved && !pointTool && !startHere) return
     const at = world(p)
     if (mode === 'label') {
       const target = document.elementFromPoint(e.clientX, e.clientY)
@@ -626,26 +775,36 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
       return
     }
     if (mode === 'circle' && vertices.length) {
-      const c = screen(vertices[0]!), radius = distance(c, p)
-      if (radius > 0) create(ellipse(c, radius, radius))
+      const c = screen(vertices[0]!), length = distance(c, p)
+      // A click on the centre again cancels the circle.
+      if (length <= radius) cancel(); else create(ellipse(c, length, length))
       return
     }
     if (vertices.length) {
       const firstDistance = distance(p, screen(vertices[0]!))
       const lastDistance = distance(p, screen(vertices.at(-1)!))
       if (vertices.length === 1 && firstDistance <= radius) { cancel(); return }
-      if (vertices.length >= 3 && firstDistance <= radius && firstDistance <= lastDistance) {
+      // Closing on the first point is a join too: only with the cable (or Alt); without it the point piles up there.
+      if (vertices.length >= 3 && firstDistance <= radius && firstDistance <= lastDistance && (connect || e.altKey)) {
         finish('polygon'); return
       }
       if (vertices.length >= 2 && lastDistance <= radius) { finish('line'); return }
     }
     // Shift keeps the new side in steps of 30° from the screen axes.
-    const linking = mode === 'polyline' && (connect || e.ctrlKey || e.metaKey)
+    const linking = mode === 'polyline' && (connect || e.altKey)
     const target: VertexLink | null = linking ? ownPoint(p, radius) ?? linkTarget(null, -1, p, radius) : null
     const q = target?.at ?? (e.shiftKey && mode === 'polyline' && vertices.length ? sideSnap(p) : p)
-    if (!(target && 'self' in target) && vertices.some(v => distance(q, screen(v)) <= radius)) return
     if (vertices.length >= INPUT_BUDGETS.strokePoints) { warn('Se ha alcanzado el máximo de vértices.'); return }
-    setVertexLinks([...vertices.map((_, i) => vertexLinks[i] ?? null), target])
+    const links = vertices.map((_, i) => vertexLinks[i] ?? null)
+    if (target && 'self' in target && target.side) {
+      // A T on a side of the line being drawn: a vertex goes there and the new point joins it; later links move up one.
+      const index = target.self + 1
+      const moved = links.map(l => l && 'self' in l && l.self >= index ? { ...l, self: l.self + 1 } : l)
+      setVertexLinks([...moved.slice(0, index), null, ...moved.slice(index), { self: index, at: q }])
+      setVertices([...vertices.slice(0, index), world(q), ...vertices.slice(index), world(q)]); setHover(e.pointerType === 'touch' ? null : q)
+      return
+    }
+    setVertexLinks([...links, target])
     setVertices([...vertices, world(q)]); setHover(e.pointerType === 'touch' ? null : q)
   }
   function graphic(s: DrawingShape, draft = false) {
@@ -654,7 +813,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
   }
   const active = preview ?? selectedShape
   // While a point or a figure moves, the figures unified with it follow.
-  const linked = preview ? syncLinks(shapes.map(s => s.id === preview.id ? preview : s), shapes).filter((s, i) => s !== shapes[i] && s.id !== preview.id) : []
+  const linked = preview ? syncRings(syncLinks(shapes.map(s => s.id === preview.id ? preview : s), shapes), shapes, projection).filter((s, i) => s !== shapes[i] && s.id !== preview.id) : []
   // Several selected figures and strokes share one mark, as if they were one.
   const group = editing && selection.length > 1 ? [
     ...shapes.filter(s => selection.includes(s.id) && groupVisible(objects, s.id))
@@ -692,13 +851,17 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     if (commit && distance(g.start, p) >= 3) moveSelection?.({ x: p.x - g.start.x, y: p.y - g.start.y })
   }
   const markers = shapeEditing && active ? editHandles(active) : vertices.map(screen)
-  const activeFrame = shapeEditing && active && (!pointsMode || !pointsFigure(active) || active.id === frameKept) ? frameFor(active) : null
+  const activeFrame = shapeEditing && active && !pointsMode ? frameFor(active) : null
   const framePoints = activeFrame ? [{ x: activeFrame.frame.left, y: activeFrame.frame.top }, { x: activeFrame.frame.right, y: activeFrame.frame.bottom }] : []
   const provisional = vertices.length && hover && mode === 'circle' ? ellipse(screen(vertices[0]!), distance(screen(vertices[0]!), hover), distance(screen(vertices[0]!), hover)) : null
   const overFirst = vertices.length > 0 && hover && distance(screen(vertices[0]!), hover) <= hitRadius
   const overLast = vertices.length > 1 && hover && distance(screen(vertices.at(-1)!), hover) <= hitRadius
-  const ring = snap ?? labelDrag?.ring ?? (hover && drawMagnet(hover))
-  const Cursor = held ? null : mode === 'polyline' ? (!vertices.length ? null : overFirst && vertices.length === 1 ? SquareDashedX : overLast || overFirst && vertices.length > 2 ? SquareDashedPlus : SquareDashedMousePointer)
+  // Desconectar and Añadir vértice: where a click acts, marked like a point under the pointer (with the pointing hand).
+  const actionAt = !hover || touchInput ? null : unplugging ? (separateAt(hover, hitRadius) ? vertexNear(hover, hitRadius) : null) : addingVertex ? sideNear(hover, hitRadius)?.at ?? null : null
+  // Polilínea and Circunferencia: the point a press would take, marked like a magnet (the cable shows where it joins instead).
+  const pointAt = pointsMode && hover && !preview && !touchInput && !drawLinking ? grabbableNear(hover, hitRadius)?.at ?? null : null
+  const ring = snap ?? labelDrag?.ring ?? actionAt ?? (hover && drawMagnet(hover)) ?? pointAt
+  const Cursor = held ? null : mode === 'polyline' ? (!vertices.length ? null : overFirst && vertices.length === 1 ? SquareDashedX : overLast || overFirst && vertices.length > 2 && (connect || altHeld) ? SquareDashedPlus : SquareDashedMousePointer)
     : mode === 'circle' && preview ? Diameter : mode === 'circle' && vertices.length ? Radius : mode === 'place' ? Crosshair : null
   function shiftPreview(shift: boolean) {
     const g = drag.current, p = lastPoint.current
@@ -706,18 +869,32 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
   }
   return <>
     <svg ref={root} tabIndex={-1} aria-label="Figuras y etiquetas" className={styles.surface} data-drawing-surface
-      style={{ visibility: suspended ? 'hidden' : undefined, pointerEvents: creating ? 'auto' : 'none', cursor: Cursor && hover ? 'none' : creating && !held ? 'crosshair' : undefined }} onPointerDown={down} onPointerUp={up}
+      style={{ visibility: suspended ? 'hidden' : undefined, pointerEvents: creating ? 'auto' : 'none', cursor: Cursor && hover ? 'none' : unplugging || addingVertex ? (actionAt ? 'pointer' : 'default') : pointAt ? 'pointer' : creating && !held ? 'crosshair' : undefined }} onPointerDown={down} onPointerUp={up}
       onPointerMove={e => { const p = coords(e), current = drag.current, g = groupDrag.current
         if (g?.id === e.pointerId) { e.stopPropagation(); setGroupShift({ x: p.x - g.start.x, y: p.y - g.start.y }) }
         else if (current?.id === e.pointerId) {
           if (hasPointDraft) setHover(p)
           else if ((current.initial || performance.now() - current.started >= holdTime) && distance(current.start, p) > current.tolerance) {
-            const pulled = magnet(current, p, e.pointerType === 'touch' ? touchHitRadius : hitRadius, connect || e.ctrlKey || e.metaKey)
-            setSnap(pulled); setPreview(edit(current, pulled ?? p, e.shiftKey))
+            if (current.split && current.initial && current.handle !== undefined) {
+              // The part carried away is the side the pointer goes towards (across the line between both sides).
+              const made = splitFigure(current.initial, current.handle)!, at = screenPoints(current.initial, projection)[current.handle]!
+              const unit = (q: Position) => { const d = distance(at, q) || 1; return { x: (q.x - at.x) / d, y: (q.y - at.y) / d } }
+              const [a, b] = made.ends.map(end => unit(end.towards)) as [Position, Position], way = unit(p)
+              const cross = (u: Position, v: Position) => u.x * v.y - u.y * v.x
+              const w = Math.hypot(a.x + b.x, a.y + b.y) > 1e-6 ? { x: a.x + b.x, y: a.y + b.y } : { x: -a.y, y: a.x }
+              const end = made.ends[Math.sign(cross(w, way)) === Math.sign(cross(w, a)) ? 0 : 1]!, piece = made.pieces[end.piece]!
+              // The carried part keeps the figure's id, so the figure hides while the preview moves.
+              const carried = piece.id === current.initial.id ? piece : { ...piece, id: current.initial.id }
+              current.rest = made.pieces.filter(item => item !== piece).map(item => item.id === current.initial!.id ? { ...item, id: piece.id } : item)
+              current.initial = carried; current.handle = end.index; current.split = false
+              setSplitRest(current.rest)
+            }
+            const pulled = magnet(current, p, e.pointerType === 'touch' ? touchHitRadius : hitRadius, connect || e.altKey)
+            if (!(current.mark !== undefined && (connect || e.altKey))) { setSnap(pulled); setPreview(edit(current, pulled ?? p, e.shiftKey)) }
           }
         }
         lastPoint.current = p
-        if (ctrlHeld !== (e.ctrlKey || e.metaKey)) setCtrlHeld(e.ctrlKey || e.metaKey)
+        if (altHeld !== e.altKey) setAltHeld(e.altKey)
         if (creating && e.pointerType !== 'touch') {
           if (touchInput) setTouchInput(false)
           setHover(measuring ? measurePoint(p, e.shiftKey) : drawMagnet(p) ?? (e.shiftKey && mode === 'polyline' && vertices.length ? sideSnap(p) : p))
@@ -728,13 +905,13 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
         if (drag.current?.id === e.pointerId) { drag.current = null; setPreview(null); setHover(null) }
       }} onPointerCancel={e => { setGrabbing(false); if (groupDrag.current?.id === e.pointerId) endGroupDrag(e, false); drag.current = null; setPreview(null); setHover(null) }} onContextMenu={e => {
         // While a line or a measure is being drawn the right click cancels it and the menu does not open.
-        if (vertices.length || measure.points.length || continuing) { e.preventDefault(); if (!touchInput) cancel(); return }
+        if (vertices.length || measure.points.length) { e.preventDefault(); if (!touchInput) cancel(); return }
         const id = (e.target as Element).closest('[data-shape]')?.getAttribute('data-shape'), s = shapes.find(item => item.id === id)
-        if (!s || suspended || !(editing || pointsMode)) { if (creating) e.preventDefault(); return }
+        if (!s || suspended || !(editing || pointsMode || unplugging || addingVertex)) { if (creating) e.preventDefault(); return }
         e.preventDefault()
-        const ids = selection.includes(s.id) ? selection : [...(editing ? connected(shapes, s.id) : [s.id])]
-        if (!selection.includes(s.id)) selectMany(ids)
-        const p = coords(e); setMenu({ x: p.x, y: p.y, id: s.id, ids })
+        const chosen = selection.includes(s.id), ids = chosen ? selection : [...(editing ? connected(shapes, s.id) : [s.id])]
+        if (!chosen) selectMany(ids)
+        const p = coords(e); setMenu({ x: p.x, y: p.y, id: s.id, ids, chosen })
       }}
       onKeyDown={e => {
         if (e.key === 'Shift') shiftPreview(true)
@@ -743,6 +920,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
         if (e.key === 'Enter' && measuring && measure.points.length >= 2) { e.preventDefault(); setMeasure({ points: measure.points, done: true }) }
       }} onKeyUp={e => { if (e.key === 'Shift') shiftPreview(false) }}>
       {shapes.filter(s => groupVisible(objects, s.id)).map(s => graphic(s))}
+      {preview && splitRest.map(s => graphic(s, true))}
       {preview && graphic(preview, true)}
       {linked.map(s => graphic(s, true))}
       {provisional && graphic(provisional, true)}
@@ -766,6 +944,12 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
       </g>}
       {activeFrame && active && !preview && rotateSelection && <RotateHandle points={framePoints} padding={active.width / 2 + 4} tilt={activeFrame.angle}
         base={direction(handles(active, projection))} onTurn={setTurning} onRotate={rotateSelection} />}
+      {/* The points made on the circumference of the circle chosen with Polilínea or Circunferencia: they slide along it. */}
+      {shapeEditing && pointsMode && active?.radii && markPoints(active, projection).map((q, i) =>
+        <g key={'mark-' + i} data-shape={active.id} data-mark={i} pointerEvents="all">
+          <circle cx={q.x} cy={q.y} r={5} fill={active.color} stroke="white" strokeWidth={2} className={styles.anchorDot} />
+          <rect className={styles.vertexTarget} x={q.x - hitRadius} y={q.y - hitRadius} width={hitRadius * 2} height={hitRadius * 2} fill="transparent" />
+        </g>)}
       {/* The points of a line or polygon, as they are drawn while it is created. */}
       {markers.map((p, i) => {
         const half = shapeEditing && active ? halfPoint(active, markers, i) : null, fill = shapeEditing && active ? active.color : color
@@ -776,9 +960,15 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
             : <rect className={styles.vertexTarget} x={p.x - hitRadius} y={p.y - hitRadius} width={hitRadius * 2} height={hitRadius * 2} fill="transparent" />}
         </g>
       })}
+      {/* With Polilínea, Circunferencia, Desconectar, Añadir vértice or the connector, every point of the canvas shows: vertices,
+          centres of circles and points made on circumferences (those of the figure being edited show as its handles). */}
+      {(pointTool || unplugging || addingVertex || connect || altHeld) && shapes.filter(c => groupVisible(objects, c.id) && !ghost.has(c.id))
+        .flatMap(c => [...(c.id === active?.id && markers.length ? [] : screenPoints(c, projection)), ...(c.id === active?.id && shapeEditing && pointsMode ? [] : markPoints(c, projection))]
+          .map((q, i) => <circle key={c.id + '-point-' + i} cx={q.x} cy={q.y} r={4} fill={c.color} stroke="white" strokeWidth={2} className={styles.anchorDot} pointerEvents="none" />))}
       {!native && labels.filter(l => !l.owner || (groupVisible(objects, l.owner) && ownerVisible?.(l.owner) !== false)).map(l =>
         <LabelText key={l.id} label={l} at={screen(l.point)} selected={selected === l.id} data-drawing-label={l.id} pointerEvents={editing ? 'bounding-box' : 'none'} />)}
       {labelDrag && <LabelText label={labelDrag.label} at={labelDrag.at} selected={false} ghost pointerEvents="none" />}
+      {origin && preview && mode === 'circle' && <circle cx={origin.x} cy={origin.y} r={5} fill={color} stroke="white" strokeWidth={2} className={styles.anchorDot} pointerEvents="none" />}
       {hasPointDraft && hover && <circle cx={hover.x} cy={hover.y} r={4} fill={color} stroke="white" strokeWidth={2} className={styles.anchorDot} pointerEvents="none" />}
       {measuring && measure.points.length > 0 && (() => {
         // The measure: dashed line, its points, the length (and bearing) of each side and the total.
@@ -804,6 +994,12 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
             onSelect={() => { if (style) change({ shapes: combine(shapes, new Set(menu.ids), style) }); close() }}>Combinar</DropdownMenuItem>
           <DropdownMenuItem disabled={!chosen.some(item => item.compound)}
             onSelect={() => { change({ shapes: separate(shapes, new Set(menu.ids)) }); close() }}>Separar</DropdownMenuItem>
+          {/* Desconectar: the vertex under the click comes apart completely. */}
+          {(() => { const separated = separateAt(menu, touchInput ? touchHitRadius : hitRadius)
+            return <DropdownMenuItem disabled={!separated} onSelect={() => { if (separated) change(separated); close() }}>Desconectar</DropdownMenuItem> })()}
+          {(() => { const shape = shapes.find(item => item.id === menu.id), radius = touchInput ? touchHitRadius : hitRadius
+            const can = !!shape && sideAt(shape, menu).best <= radius
+            return <DropdownMenuItem disabled={!can} onSelect={() => { if (shape) insertVertex(shape, menu, radius); close() }}>Añadir vértice</DropdownMenuItem> })()}
           <DropdownMenuSeparator />
           <DropdownMenuItem disabled={!flip} onSelect={() => { flip?.('y'); close() }}>Voltear horizontal</DropdownMenuItem>
           <DropdownMenuItem disabled={!flip} onSelect={() => { flip?.('x'); close() }}>Voltear vertical</DropdownMenuItem>

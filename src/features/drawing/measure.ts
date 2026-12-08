@@ -10,6 +10,8 @@ export interface Ruler {
   bearing?: (a: Position, b: Position) => number
   magnetic?: boolean
   units: FormatPreferences['units']
+  /** Pizarra: lengths in its own unit (mm, cm or m) instead of the format preferences. */
+  format?: (meters: number) => string
 }
 
 /** Short length: centimetres under 1 m (metric), metres (or feet) up to 1 km (or 1 mi), then kilometres (or miles) with two decimals. */
@@ -24,7 +26,8 @@ export function formatLength(meters: number, units: FormatPreferences['units']) 
 /** Bearing as three digits, with M when it is magnetic. */
 export function formatBearing(degrees: number, magnetic = false) {
   const value = Math.round(((degrees % 360) + 360) % 360) % 360
-  return String(value).padStart(3, '0') + '°' + (magnetic ? ' M' : '')
+  // G: from geographic north; M: from magnetic north.
+  return String(value).padStart(3, '0') + '°' + (magnetic ? ' M' : ' G')
 }
 
 const radians = Math.PI / 180

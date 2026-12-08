@@ -99,7 +99,9 @@ export function flipped<T extends Placed>(item: T, c: Position, axis: 'x' | 'y',
 }
 export function flippedShape(shape: DrawingShape, c: Position, axis: 'x' | 'y', projection: Projection): DrawingShape {
   if (!shape.radii) return flipped(shape, c, axis, projection)
-  return withRotation({ ...shape, points: [projection.world(mirror(projection.screen(shape.points[0]!), c, axis))] }, -(shape.rotation ?? 0))
+  // The points made on its circumference turn with it: mirrored across its own axes.
+  const marks = shape.marks?.map(angle => axis === 'x' ? -angle : 180 - angle)
+  return withRotation({ ...shape, points: [projection.world(mirror(projection.screen(shape.points[0]!), c, axis))], ...(marks ? { marks } : {}) }, -(shape.rotation ?? 0))
 }
 /** Centre on screen of the selection mark: the box of the figures, strokes and pin outlines, as the surfaces draw it. */
 export function selectionCenter(shapes: DrawingShape[], strokes: Placed[], pins: Position[][], projection: Projection): Position | null {

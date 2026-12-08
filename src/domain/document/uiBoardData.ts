@@ -1,6 +1,7 @@
 import { createEmptyDocument } from './defaultDocument'
+import { pinLookOf } from './pinLook'
 import type { AngieDocument, BoardStroke, DocumentElement, DocumentModuleId, DrawingGroup, DrawingLabel, DrawingObjects, DrawingShape, MapMarker,
-  PlanPin, PlanStroke, Position, QuickNote, TimelineEntry, UIBoardData, UIBoardDrawing, UIBoardPin, UIBoardQuickNote } from './types'
+  PinLook, PlanPin, PlanStroke, Position, QuickNote, TimelineEntry, UIBoardData, UIBoardDrawing, UIBoardPin, UIBoardQuickNote } from './types'
 import { DEFAULT_PIN_SIZE } from './types'
 
 // Only compare allowlisted projections, never the working document (which also
@@ -44,7 +45,7 @@ const copyGeo = (p: { latitude: number; longitude: number }) => ({ latitude: p.l
 function copyShape(shape: DrawingShape): DrawingShape {
   return { id: shape.id, kind: shape.kind, points: shape.points.map(copyPosition), color: shape.color, width: shape.width, unit: shape.unit,
     ...optional({ anchor: shape.anchor && copyPosition(shape.anchor), radii: shape.radii && copyPosition(shape.radii), rotation: shape.rotation,
-      nodes: shape.nodes && [...shape.nodes], compound: shape.compound }) }
+      nodes: shape.nodes && [...shape.nodes], ring: shape.ring && [...shape.ring], marks: shape.marks && [...shape.marks], compound: shape.compound }) }
 }
 function copyBoardStroke(stroke: BoardStroke): BoardStroke {
   const common = { id: stroke.id, width: stroke.width, points: stroke.points.map(copyPosition),
@@ -58,7 +59,10 @@ function copyPlanStroke(stroke: PlanStroke): PlanStroke {
 const copyLabel = (label: DrawingLabel): DrawingLabel => ({ id: label.id, text: label.text, point: copyPosition(label.point),
   ...optional({ owner: label.owner, size: label.size, color: label.color, background: label.background }) })
 const copyGroup = (group: DrawingGroup): DrawingGroup => ({ id: group.id, name: group.name, visible: group.visible, members: [...group.members] })
-const copyPlanPin = (pin: PlanPin): PlanPin => ({ elementId: pin.elementId, visible: pin.visible, ...copyGeo(pin) })
+const copyLook = (look: PinLook): PinLook => ({ size: look.size, unit: look.unit, ...optional({ rotation: look.rotation, flipX: look.flipX, opacity: look.opacity,
+  nameFontSize: look.nameFontSize, nameHidden: look.nameHidden, nameOffset: look.nameOffset && copyPosition(look.nameOffset),
+  anchor: look.anchor && (typeof look.anchor === 'string' ? look.anchor : copyPosition(look.anchor)) }) })
+const copyPlanPin = (pin: PlanPin): PlanPin => ({ elementId: pin.elementId, visible: pin.visible, ...copyGeo(pin), ...optional({ look: pin.look && copyLook(pin.look) }) })
 const copyMarker = (marker: MapMarker): MapMarker => ({ id: marker.id, name: marker.name, ...copyGeo(marker), color: marker.color,
   ...optional({ labelVisible: marker.labelVisible }) })
 const copyNote = (note: QuickNote): UIBoardQuickNote => ({ id: note.id, title: note.title, text: note.text, scale: note.scale,
@@ -66,7 +70,7 @@ const copyNote = (note: QuickNote): UIBoardQuickNote => ({ id: note.id, title: n
 function copyPin(element: DocumentElement): UIBoardPin {
   const anchor = element.pinAnchor
   return { position: element.position && copyPosition(element.position), visible: element.pinVisible, size: element.visual.size, unit: element.visual.unit,
-    ...optional({ rotation: element.visual.rotation, flipX: element.visual.flipX, nameFontSize: element.nameFontSize, nameHidden: element.nameHidden,
+    ...optional({ rotation: element.visual.rotation, flipX: element.visual.flipX, opacity: element.visual.opacity, nameFontSize: element.nameFontSize, nameHidden: element.nameHidden,
       nameOffset: element.nameOffset && copyPosition(element.nameOffset), nameColor: element.nameColor,
       anchor: anchor && (typeof anchor === 'string' ? anchor : copyPosition(anchor)) }) }
 }
@@ -135,6 +139,8 @@ function restoreDrawing<Stroke extends { id: string }>(data: UIBoardDrawing<Stro
   const strokes = structuredClone(data?.strokes ?? []), shapes = structuredClone(data?.shapes ?? []), labels = structuredClone(data?.labels ?? [])
   for (const item of [...strokes, ...shapes, ...labels]) known.add(item.id)
   for (const shape of shapes) if (shape.nodes && shape.nodes.length !== shape.points.length) delete shape.nodes
+  for (const shape of shapes) if (shape.ring && !shape.radii) delete shape.ring
+  for (const shape of shapes) if (shape.marks && !shape.radii) delete shape.marks
   for (const label of labels) if (label.owner && !known.has(label.owner)) delete label.owner
   const groups = (data?.groups ?? []).map(group => ({ ...group, members: group.members.filter(id => known.has(id)) }))
   return { strokes, ...(shapes.length ? { shapes } : {}), ...(labels.length ? { labels } : {}), ...(groups.length ? { groups } : {}) }
@@ -146,7 +152,7 @@ export function openUIBoard(data: UIBoardData): AngieDocument {
   document.elements = data.elements.map(element => {
     const pin = element.pin
     const common = { id: element.id, name: element.name, information: element.information,
-      visual: { ...element.icon, ...(pin ? { size: pin.size, unit: pin.unit, ...optional({ rotation: pin.rotation, flipX: pin.flipX }) } : DEFAULT_PIN_SIZE) },
+      visual: { ...element.icon, ...(pin ? { size: pin.size, unit: pin.unit, ...optional({ rotation: pin.rotation, flipX: pin.flipX, opacity: pin.opacity }) } : DEFAULT_PIN_SIZE) },
       position: pin?.position ? { ...pin.position } : null, pinVisible: pin?.visible ?? true,
       ...(pin ? optional({ nameFontSize: pin.nameFontSize, nameHidden: pin.nameHidden, nameOffset: pin.nameOffset && { ...pin.nameOffset },
         nameColor: pin.nameColor, pinAnchor: pin.anchor && (typeof pin.anchor === 'string' ? pin.anchor : { ...pin.anchor }) }) : {}) }
@@ -162,7 +168,9 @@ export function openUIBoard(data: UIBoardData): AngieDocument {
   const elements = new Set(document.elements.map(element => element.id))
   document.board = { ...document.board, ...restoreDrawing(data.board, new Set(elements)), quickNotes: restoreNotes(data.quickNotes) }
   if (data.planQuickNotes?.length || data.plan) {
-    const pins = (data.plan?.pins ?? []).filter(pin => elements.has(pin.elementId)).map(pin => ({ ...pin }))
+    // A pin saved before the Plano kept its own look starts with the element's.
+    const pins = (data.plan?.pins ?? []).filter(pin => elements.has(pin.elementId))
+      .map(pin => ({ ...structuredClone(pin), look: pin.look ? structuredClone(pin.look) : pinLookOf(document.elements.find(element => element.id === pin.elementId)!) }))
     document.plan = { ...restoreDrawing(data.plan, new Set(elements)), pins, quickNotes: restoreNotes(data.planQuickNotes ?? []) }
   }
   if (data.map?.markers.length) document.map = { markers: structuredClone(data.map.markers), gpx: [] }

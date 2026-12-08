@@ -17,7 +17,7 @@ import { ZoomSettings } from './ZoomSettings'
 import { CoordinateSettings } from './CoordinateSettings'
 import { ModuleZoomSetting } from './ModuleZoomSetting'
 import { OperationsSettings } from './OperationsSettings'
-import { BearingSetting, BoardBackgroundSetting, BoardGridSetting, BoardScaleSetting, SelectionOpacitySetting } from './DrawingSettings'
+import { BearingSetting, BoardBackgroundSetting, BoardGridSetting, BoardScaleSetting, BoardUnitSetting, PinSetting, SelectionOpacitySetting } from './DrawingSettings'
 import { SavedViewsSettings } from './SavedViewsSettings'
 import type { DesktopViewsController } from './savedDesktopViews'
 import { SETTINGS_MODULE_IDS } from './settingsModuleOrder'
@@ -160,7 +160,9 @@ export function SettingsDialog({ initialSection = 'general', onClose, onCloseFoc
             {id === 'operations' && <OperationsSettings store={store} />}
             {id === 'board' && <BoardBackgroundSetting store={store} settings={snapshot} />}
             {id === 'board' && <BoardScaleSetting store={store} settings={snapshot} />}
+            {id === 'board' && <BoardUnitSetting store={store} settings={snapshot} />}
             {id === 'board' && <BoardGridSetting store={store} settings={snapshot} />}
+            {(id === 'board' || id === 'plan') && <PinSetting store={store} module={id} settings={snapshot} />}
             {(id === 'board' || id === 'plan') && <SelectionOpacitySetting store={store} module={id} settings={snapshot} />}
             {id === 'plan' && <BearingSetting store={store} settings={snapshot} />}
             {(id === 'coordinates' || id === 'operations' || id === 'board' || id === 'plan') && snapshot.error && <Button disabled={snapshot.loading || snapshot.saving} onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" />Recargar configuración</Button>}

@@ -183,7 +183,6 @@ export function App() {
   const [cleanupBusy, setCleanupBusy] = useState(false)
   const cleanupInFlight = useRef(false)
   const [selectionReset, setSelectionReset] = useState(0)
-  const [editRequest, setEditRequest] = useState<{ id: string; generation: number } | null>(null)
   const blankPointer = useRef<{ x: number; y: number; moved: boolean } | null>(null)
   const [active, setActive] = useState<ModuleId | null>(null)
   const highlightSequence = useRef(0)
@@ -193,12 +192,9 @@ export function App() {
     else toast.dismiss('module-arrangement')
   }
   const moduleActions = useRef<Partial<Record<ModuleId, ModuleActions>>>({})
-  const pendingEditModule = useRef<ModuleId | null>(null)
   const registerModuleActions = useCallback((id: ModuleId, actions: ModuleActions | null) => {
-    if (actions) {
-      moduleActions.current[id] = actions
-      if (pendingEditModule.current === id) { pendingEditModule.current = null; actions('expand') }
-    } else delete moduleActions.current[id]
+    if (actions) moduleActions.current[id] = actions
+    else delete moduleActions.current[id]
   }, [])
   const [layers, setLayers] = useState<ModuleId[]>([])
   const visibleBounds = { width: Math.max(1, Math.ceil(viewport.size.width / viewport.state.scale)), height: Math.max(1, Math.ceil(viewport.size.height / viewport.state.scale)) }
@@ -231,7 +227,7 @@ export function App() {
     return timers.getReportRecords()
   }, [timers])
   const selectElement = (id: string | null) => {
-    setEditRequest(null); setSelection({ generation: documentGeneration, id })
+    setSelection({ generation: documentGeneration, id })
     const pin = store.getSnapshot().document.plan?.pins.find(pin => pin.elementId.toLowerCase() === id?.toLowerCase())
     if (pin) selectCoordinate(pin)
   }
@@ -326,7 +322,6 @@ export function App() {
   function close(id: ModuleId) {
     setGrowth(null)
     if (locationHighlight?.id === id) setLocationHighlight(null)
-    if (id === 'elements' || id === 'dotations') { setEditRequest(null); pendingEditModule.current = null }
     modulesTrigger.current?.focus()
     setModules(previous => previous.filter(module => module.id !== id))
     setLayers(previous => previous.filter(other => other !== id))
@@ -470,19 +465,9 @@ export function App() {
         <MobileViewport state={viewport.state} size={viewport.size} bounds={sceneBounds} headerHeight={36} onChange={state => setViewport(previous => ({ ...previous, state }))}>
           <DashboardGrid onActions={registerModuleActions} revisions={moduleRevisions} locationHighlight={locationHighlight?.generation === documentGeneration ? locationHighlight : undefined} viewOrigin={{ x: Math.max(0, -viewport.state.offsetX / viewport.state.scale), y: Math.max(0, -viewport.state.offsetY / viewport.state.scale) }} navigationKey={document.document.id} magnet={magnet ?? false}
             magnetOptions={{ distance: preferences.settings.magnetDistance, alignEdges: preferences.settings.magnetAlignEdges }} generation={documentGeneration} modules={open} bounds={sceneBounds} visible={visibleBounds} layers={layers} scale={viewport.state.scale} active={active} onActive={activate} onClose={close} onLayout={saveLayout} onGrow={grow} onGrowEnd={endGrowth}
-            onRetry={retryModule} renderModule={id => id === 'board' ? <BoardModule selectionReset={selectionReset} key={documentGeneration} store={store} imageSession={boardImage} imageInputRef={boardImageInput} selectedId={selectedId} onSelect={selectElement}
-              onEditElement={elementId => {
-                const element = document.elements.find(element => element.id === elementId)
-                if (!element) return
-                const id = element.isUnit ? 'dotations' : 'elements'
-                selectElement(elementId); setEditRequest({ id: elementId, generation: documentGeneration })
-                if (open.some(module => module.id === id)) { moduleActions.current[id]?.('expand'); activate(id) }
-                else { pendingEditModule.current = id; toggle(id) }
-              }} /> :
-              id === 'elements' ? <ElementsModule key={documentGeneration} store={store} selectedId={selectedId} onSelect={selectElement}
-                editRequest={editRequest?.generation === documentGeneration && editRequest.id === selectedId ? editRequest : undefined} /> :
-              id === 'dotations' ? <DotationsModule key={documentGeneration} store={store} selectedId={selectedId} onSelect={selectElement}
-                editRequest={editRequest?.generation === documentGeneration && editRequest.id === selectedId ? editRequest : undefined} /> :
+            onRetry={retryModule} renderModule={id => id === 'board' ? <BoardModule selectionReset={selectionReset} key={documentGeneration} store={store} imageSession={boardImage} imageInputRef={boardImageInput} /> :
+              id === 'elements' ? <ElementsModule key={documentGeneration} store={store} selectedId={selectedId} onSelect={selectElement} /> :
+              id === 'dotations' ? <DotationsModule key={documentGeneration} store={store} selectedId={selectedId} onSelect={selectElement} /> :
               id === 'information' ? <InformationModule key={documentGeneration} store={store} selectedId={selectedId} onSelect={selectElement} /> :
               id === 'operations' ? <OperationsModule key={documentGeneration} store={store} selectedId={selectedId} onSelect={selectElement} /> :
               id === 'timeline' ? <TimelineModule key={documentGeneration} store={store} /> :
@@ -491,16 +476,7 @@ export function App() {
               id === 'calendar' ? <CalendarModule key={moduleRevisions.calendar ?? 0} store={calendar} /> :
               id === 'coordinates' ? <CoordinatesModule generation={documentGeneration} selectedCoordinate={selectedCoordinate} onInputChange={rememberCoordinateInput} radar={{ active: radarActive, onToggle: toggleRadar }} /> :
               id === 'plan' ? <PlanModule key={`${documentGeneration}.${moduleRevisions.plan ?? 0}`} navigationKey={document.document.id} store={store} onNoticesChange={updateMapNotices}
-                selectedId={selectedId} onSelect={selectElement} onCoordinateSelect={selectCoordinate}
-
-                onEditElement={elementId => {
-                  const element = document.elements.find(element => element.id === elementId)
-                  if (!element) return
-                  const id = element.isUnit ? 'dotations' : 'elements'
-                  selectElement(elementId); setEditRequest({ id: elementId, generation: documentGeneration })
-                  if (open.some(module => module.id === id)) { moduleActions.current[id]?.('expand'); activate(id) }
-                  else { pendingEditModule.current = id; toggle(id) }
-                }} /> :
+                selectedId={selectedId} onSelect={selectElement} onCoordinateSelect={selectCoordinate} /> :
               id === 'map' ? <MapModule key={documentGeneration} navigationKey={document.document.id} store={store} onCoordinateSelect={selectCoordinate} onNoticesChange={updateMapNotices} /> :
               id === 'notebook' ? <NotebookModule key={documentGeneration} store={store} /> :
               id === 'calculator' ? <CalculatorModule generation={documentGeneration} radar={{ active: radarActive, onToggle: toggleRadar }} radarPoint={radarPoint} calendar={calendar} /> : null} />

@@ -1,19 +1,17 @@
-# Política de seguridad
+# Seguridad
 
-## Soporte
+Angie Dashboard es una app personal sin backend: los datos viven en el navegador (IndexedDB y almacenamiento local) y en los archivos UIBoard que guarda el usuario. Las conexiones externas son cartografía, búsqueda y servicios públicos de capas. Se mantiene la última versión publicada.
 
-El soporte se limita a la última versión publicada de Angie Dashboard. Identifica la revisión y el artefacto efectivamente servidos antes de determinar su alcance; [CHANGELOG.md](CHANGELOG.md#registro-de-publicaciones) conserva la identidad documentada de publicaciones. Las versiones anteriores requieren actualizar.
+## Comunicar una vulnerabilidad
 
-## Comunicación de vulnerabilidades
+Usa el aviso privado de GitHub del repositorio: pestaña **Security → Advisories → Report a vulnerability**. El informe queda visible solo para Angie y quien lo envía. Funciona en repositorios públicos con *Private vulnerability reporting* activado en *Settings → Advanced Security*.
 
-Comparte los informes con los responsables del proyecto mediante un medio privado de acceso restringido. El canal externo específico está pendiente de definir; comprueba el destinatario y los permisos antes de enviar detalles sensibles.
+Incluye fecha, versión o revisión, navegador y sistema, pasos mínimos con datos ficticios, resultado esperado y observado e impacto. Deja fuera credenciales, datos personales y datos operativos reales.
 
-Incluye fecha, versión/revisión, entorno, descripción, pasos mínimos con datos ficticios, resultado esperado/observado e impacto acreditado o posible. Conserva credenciales, datos personales y datos operativos reales fuera del informe; limita la evidencia a lo necesario para reproducirlo.
+## Dependencias
 
-Mantén el seguimiento y los detalles de explotación en un entorno restringido. El cierre debe identificar motivo, evidencia, revisión de la corrección y versión publicada cuando exista. Los plazos de respuesta y corrección quedan pendientes de acuerdo.
+1. Revisa el estado con `npm audit` (árbol completo) y `npm audit --omit=dev` (lo que llega a la app publicada).
+2. Para cada aviso, comprueba qué paquete lo trae, quién lo consume y si afecta a la app servida o solo a herramientas de desarrollo.
+3. Corrige la causa (actualizar, sustituir o mitigar) con el visto bueno de Angie, y valida según [Operaciones](docs/OPERATIONS.md#validación).
 
-## Mantenimiento
-
-Los cambios de dependencias y mitigaciones siguen el alcance autorizado y la [validación del proyecto](docs/OPERATIONS.md#validación). Los overrides y su revisión pertenecen a [Arquitectura](docs/architecture.md#overrides-temporales-de-herramientas); manifiesto y lock son sus fuentes ejecutables.
-
-Para evaluar dependencias, ejecuta una auditoría actual del árbol completo y otra sin desarrollo, contrasta alcance y consumidores y distingue un aviso detectado de una explotación demostrada. Vincula las conclusiones a fecha y revisión verificadas. Una corrección requiere retirar o mitigar la causa y comprobar el resultado; eliminar el aviso de un informe conserva el problema sin resolver.
+Los overrides temporales y su revisión están en [Arquitectura](docs/architecture.md#overrides-temporales-de-herramientas). Las cabeceras HTTP del servidor incluido, en [Políticas HTTP](docs/architecture.md#políticas-http-del-servidor-estático).

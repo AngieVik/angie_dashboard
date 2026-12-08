@@ -1,3 +1,4 @@
+import { defaultPinPreferences, validatePinPreferences, type PinPreferences, type PinSurface } from './pinPreferences'
 // Pizarra and Plano operativo: opacity of the selection mark (box, axes and handles), in percent,
 // the Pizarra background colour (null: the theme's default), mesh and scale, and the north of the Regla's bearing in the Plano operativo.
 export const SELECTION_OPACITY_MIN = 10
@@ -13,7 +14,10 @@ export const GRID_OPACITY_MIN = 5
 export const GRID_SPACING_MIN = .0001, GRID_SPACING_MAX = 100000
 /** Pizarra scale 1:N (1 = real size, 96 px = 25,4 mm). */
 export const BOARD_SCALE_MIN = 1, BOARD_SCALE_MAX = 10000000
-export interface DrawingPreferences { selectionOpacity: { board: number; plan: number }; boardBackground: string | null; boardGrid: BoardGrid; boardScale: number; planBearing: BearingNorth }
+/** `boardUnit`: the Pizarra's one unit for the mesh gaps, its coordinates, the ruler, the unit button and pin sizes. */
+/** `pins`: size of new pins and size limits on each surface (pinPreferences.ts). */
+export interface DrawingPreferences { selectionOpacity: { board: number; plan: number }; boardBackground: string | null; boardGrid: BoardGrid; boardScale: number; boardUnit: GridUnit; planBearing: BearingNorth
+  pins: Record<PinSurface, PinPreferences> }
 
 export function defaultBoardGrid(): BoardGrid {
   return { visible: true, color: null, opacity: 30, width: 1, spacing: { x: .01, y: .01 },
@@ -21,7 +25,8 @@ export function defaultBoardGrid(): BoardGrid {
 }
 
 export function defaultDrawingPreferences(): DrawingPreferences {
-  return { selectionOpacity: { board: SELECTION_OPACITY_MAX, plan: SELECTION_OPACITY_MAX }, boardBackground: null, boardGrid: defaultBoardGrid(), boardScale: 1, planBearing: 'geographic' }
+  return { selectionOpacity: { board: SELECTION_OPACITY_MAX, plan: SELECTION_OPACITY_MAX }, boardBackground: null, boardGrid: defaultBoardGrid(), boardScale: 1, boardUnit: 'cm', planBearing: 'geographic',
+    pins: { board: defaultPinPreferences('board'), plan: defaultPinPreferences('plan') } }
 }
 
 export function validateDrawingPreferences(value: unknown): DrawingPreferences {
@@ -39,7 +44,13 @@ export function validateDrawingPreferences(value: unknown): DrawingPreferences {
   if (!grid) throw invalid()
   const scale = 'boardScale' in value ? value.boardScale : 1
   if (typeof scale !== 'number' || !Number.isFinite(scale) || scale < BOARD_SCALE_MIN || scale > BOARD_SCALE_MAX) throw invalid()
-  return { selectionOpacity: { board: opacity.board, plan: opacity.plan }, boardBackground: background?.toUpperCase() ?? null, boardGrid: grid, boardScale: scale, planBearing: bearing }
+  const unit = 'boardUnit' in value ? value.boardUnit : 'cm'
+  if (unit !== 'mm' && unit !== 'cm' && unit !== 'm') throw invalid()
+  const pinsIn = 'pins' in value && isObject(value.pins) ? value.pins : {}
+  const pins = { board: validatePinPreferences(pinsIn.board, 'board'), plan: validatePinPreferences(pinsIn.plan, 'plan') }
+  if (!pins.board || !pins.plan) throw invalid()
+  return { selectionOpacity: { board: opacity.board, plan: opacity.plan }, boardBackground: background?.toUpperCase() ?? null, boardGrid: grid, boardScale: scale, boardUnit: unit, planBearing: bearing,
+    pins: { board: pins.board, plan: pins.plan } }
 }
 
 type Fields = Record<string, unknown>
@@ -73,5 +84,3 @@ function validateGrid(value: unknown): BoardGrid | null {
 
 export type GridUnit = 'mm' | 'cm' | 'm'
 export const GRID_UNITS: Record<GridUnit, number> = { mm: .001, cm: .01, m: 1 }
-/** Unit of a mesh gap; the corner coordinates along that axis are given in it too. */
-export const gridUnit = (meters: number): GridUnit => meters < .01 ? 'mm' : meters < 1 ? 'cm' : 'm'

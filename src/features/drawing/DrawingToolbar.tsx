@@ -1,5 +1,5 @@
 import { useRef, useState, type Ref } from 'react'
-import { Earth, SquareMousePointer, SplinePointer, Undo, Redo, Pencil, Waypoints, DraftingCompass, Eraser, StickyNote, NotebookPen, ImagePlus, Pin, Group, SquarePi, SlidersHorizontal, Flag, Route, X, Ruler, Cable } from 'lucide-react'
+import { Earth, SquareMousePointer, SplinePointer, Undo, Redo, Pencil, Waypoints, DraftingCompass, Eraser, StickyNote, NotebookPen, ImagePlus, Pin, Group, SquarePi, SlidersHorizontal, Flag, Route, X, Ruler, Cable, Unplug, Bolt } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import toolbar from '@/layout/moduleToolbar.module.css'
 import { DrawingControls } from './DrawingControls'
@@ -15,6 +15,8 @@ const tools = [
   { mode: 'eraser', name: 'Goma', icon: Eraser },
   { mode: 'label', name: 'Etiqueta de texto', icon: NotebookPen },
   { mode: 'measure', name: 'Regla', icon: Ruler },
+  { mode: 'unplug', name: 'Desconectar', icon: Unplug },
+  { mode: 'vertex', name: 'Añadir vértice', icon: Bolt },
 ] as const
 export type DrawingTool = typeof tools[number]['mode']
 const panels = [{ id: 'resources', name: 'Pines', icon: Pin }, { id: 'edit', name: 'Edición', icon: SlidersHorizontal }, { id: 'groups', name: 'Grupos', icon: Group }, { id: 'src', name: 'SRC', icon: SquarePi },
@@ -24,6 +26,8 @@ export type Panel = typeof panels[number]['id']
 export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<typeof DrawingControls> & {
   toolbarRef?: Ref<HTMLDivElement>; module: 'plan' | 'board'; mode: string
   fixed: boolean | null; onFixed: (fixed: boolean) => void
+  /** Unit of sizes at scale: the Pizarra's (mm, cm or m); the Plano's is metres. */
+  worldUnit?: string
   onMode: (mode: DrawingTool) => void; canUndo: boolean; canRedo: boolean; replay: (dir: 'undo' | 'redo') => void
   panels: Panel[]; toggle: (panel: Panel) => void
   /** Plan: closes the side column with all its groups. */
@@ -65,8 +69,8 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
         title={cursorActive ? `${cursorTool.name} · Otro clic: ${cursor === 'pan' ? 'Seleccionar/mover' : 'Desplazar vista'}` : cursorTool.name}
         onClick={chooseCursor}><CursorIcon /></Button>
       {/* Size unit of Trazo, Polilínea and Circunferencia, beside the cursor so both read together. */}
-      <Button variant="icon" className={styles.unit} disabled={props.blocked} aria-label={props.fixed ? 'Unidad: píxeles de pantalla' : 'Unidad: metros a escala'}
-        title={props.fixed ? 'Unidad: píxeles de pantalla' : 'Unidad: metros a escala'} onClick={() => props.onFixed(!props.fixed)}>{props.fixed ? 'px' : 'm'}</Button>
+      <Button variant="icon" className={styles.unit} disabled={props.blocked} aria-label={props.fixed ? 'Unidad: píxeles de pantalla' : `Unidad: ${props.worldUnit ?? 'm'} a escala`}
+        title={props.fixed ? 'Unidad: píxeles de pantalla' : `Unidad: ${props.worldUnit ?? 'm'} a escala`} onClick={() => props.onFixed(!props.fixed)}>{props.fixed ? 'px' : props.worldUnit ?? 'm'}</Button>
       <Button disabled={props.blocked || !props.canUndo} aria-label="Deshacer" title="Deshacer" onClick={() => props.replay('undo')}><Undo /></Button>
       <Button disabled={props.blocked || !props.canRedo} aria-label="Rehacer" title="Rehacer" onClick={() => props.replay('redo')}><Redo /></Button>
     </div>
@@ -75,6 +79,8 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
       {tool(tools[7])}
       <Button disabled={props.blocked} aria-label="Conectar puntos" title="Conectar puntos" aria-pressed={props.connect}
         onClick={() => props.onConnect(!props.connect)}><Cable /></Button>
+      {tool(tools[8])}
+      {tool(tools[9])}
       <DrawingControls {...props} />
     </div>
     {props.zoom && <div className={styles.toolGroup} role="group" aria-label="Zoom del lienzo">

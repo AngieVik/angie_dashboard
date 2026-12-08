@@ -97,7 +97,7 @@
   .objectEditor { display: grid; min-width: 0; gap: var(--control-gap); }
   .objectEditor textarea { width: 100%; min-height: 4em; resize: vertical; color: var(--color-text); background: var(--color-field); border: 1px solid var(--color-field-border); border-radius: var(--radius-field); font: inherit; }
   .label[data-selected="true"] { text-decoration: underline; stroke: var(--color-selection-border); }
-  .image[data-selected="true"], :global(.board-pin[data-selected="true"]), :global(.plan-pin-content[data-selected="true"]),
+  .image[data-selected="true"], :global(.board-pin[data-selected="true"][data-grouped="true"]), :global(.plan-pin-content[data-selected="true"][data-group="true"]),
   :global(.quick-note[data-selected="true"]), :global([data-drawing-label][data-selected="true"]) {
     outline: 2px dashed var(--color-selection-border); outline-offset: 2px;
   }

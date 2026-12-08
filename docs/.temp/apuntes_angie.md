@@ -31,16 +31,19 @@ añadir pruebas automáticas de geometría.
 
 Para completarlos (pensando en el puesto de mando):
 
-relleno de polígonos con opacidad, para zonas y perímetros;
-línea discontinua y flechas, para rutas y sentidos;
-área y perímetro de un polígono;
-copiar, pegar y duplicar (Ctrl+C/V/D) y mover con las flechas del teclado;
-traer al frente o enviar atrás, y bloquear objetos;
-imán a la malla;
-malla en el Plano, o usar la cuadrícula UTM que ya existe;
-exportar SVG/PNG, que está aparcado;
-circunferencias conectables.
+Relleno de polígonos y circunferencias con opacidad.
+Línea discontinua linea de puntos y flechas.
+Área y perímetro de un polígono o figura.
+Distancia de una linea, total de polilinea.
+Copiar, pegar y duplicar (Ctrl+C/V/D) y mover con las flechas del teclado.
+Traer al frente o enviar atrás, y bloquear objetos.
+Imán a la malla.
+Exportar SVG/PNG.
+Circunferencias conectables.
+Curva Bézier
 
+
+Malla en el Plano, o usar la cuadrícula UTM que ya existe;
 _**Trazados y líneas (Paths & Lines)**_
 
 - _Mano alzada (Freehand / Pencil / Brush)_: Trazo continuo que captura los puntos por donde pasa el cursor o lápiz, generalmente suavizado después mediante algoritmos.

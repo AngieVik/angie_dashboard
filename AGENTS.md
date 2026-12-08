@@ -1,62 +1,71 @@
 # Angie Dashboard
 
+PWA personal para el puesto de mando de eventos de montaña: escritorio con ventanas modulares (Pizarra, Mapa, Plano operativo, listas, Reloj, Informes…) que se guarda en un documento UIBoard. La desarrolla Angie con ayuda de agentes; trabaja en español de España y decide paso a paso.
+
 ## Dónde está cada cosa
 
-- Flujo de trabajo: [docs/development.md](docs/development.md)
-- Datos, contratos y persistencia: [docs/architecture.md](docs/architecture.md)
-- Diseño visual y componentes: [docs/design.md](docs/design.md)
-- Comandos y diagnósticos: [docs/guia_scripts.md](docs/guia_scripts.md)
-- Informes de auditoría generados: `output/` (no se versiona)
+| Tema | Archivo |
+| --- | --- |
+| Datos, contratos, persistencia y propietarios del código | [docs/architecture.md](docs/architecture.md) |
+| Medidas, colores, tipografía y estados comunes de la interfaz | [docs/design.md](docs/design.md) |
+| Validar, comprobar a mano, servir, publicar y resolver problemas | [docs/OPERATIONS.md](docs/OPERATIONS.md) |
+| Scripts de diagnóstico y auditoría | [docs/guia_scripts.md](docs/guia_scripts.md) |
+| Seguridad y dependencias | [SECURITY.md](SECURITY.md) |
 
-Cada tema se documenta en un solo archivo; los demás enlazan a él. En archivos largos, busca el encabezado y lee solo esa sección.
+Cada tema vive en un solo archivo y los demás enlazan a él. En los largos, busca el encabezado y lee solo esa sección. Los informes de auditoría van a `output/` y los archivos de trabajo, copias y borradores a `docs/.temp/`.
 
-## Proyecto y entorno
+## Entorno
 
-- Windows con PowerShell; Node.js 24.12.0 y npm 11.6.2.
-- Dependencias: lee `package.json` antes de importar. No instales ni actualices librerías sin autorización; si se autoriza, usa `npm ci` desde la raíz.
-- No modifiques los recursos originales de `public/assets`.
+- Copia de trabajo de Angie: Windows con PowerShell, Node.js 24.12.0 y npm 11.6.2.
+- Angie gestiona Git. Trabaja directamente sobre el árbol local, que puede tener cambios suyos sin confirmar; respétalos.
+- Si trabajas desde otro sistema (por ejemplo, una máquina Linux en la nube), compila en una copia aparte con `npm ci`: los `node_modules` de la copia local son de Windows.
+- Consulta `package.json` antes de importar. Para añadir o actualizar una librería, propónla con su motivo y la alternativa sin ella; con el visto bueno, instala desde la raíz y deja el lock coherente.
+- `public/assets` guarda los recursos originales: crea las variantes como archivos nuevos.
 
 ## Cómo trabajar
 
 ### Antes de editar
 
-- No supongas: si falta una decisión o la petición admite varias lecturas, pregunta antes de implementar.
-- Contrasta la petición con contratos, consumidores, casos borde, rendimiento, reutilización y deuda técnica. Si ves un problema, di en el chat dónde está, qué consecuencia tiene y qué alternativa recomiendas.
-- Si la petición rompería un contrato, causaría una regresión o depende de una decisión pendiente, espera la decisión de Angie para esa parte y avanza en lo independiente.
-- Pide autorización antes de cambiar el resultado pedido o ampliar el alcance. Los detalles que no cambian ninguna de las dos cosas, resuélvelos tú.
+1. Localiza el propietario en [Capas y propietarios](docs/architecture.md#capas-y-propietarios) y sigue componente → consumidores → datos.
+2. Contrasta la petición con contratos, casos borde, rendimiento, reutilización y deuda técnica. Si ves un problema, explica dónde está, qué consecuencia tiene y qué alternativa recomiendas.
+3. Decide tú los detalles que no cambian el resultado ni el alcance, y menciónalos al entregar. Cuando una decisión cambie el resultado, amplíe el alcance o admita varias lecturas, pregunta con opciones y una recomendación, y avanza mientras en lo independiente.
+4. En tareas complejas, propón un plan breve por pasos y espera el visto bueno de Angie antes de escribir código.
 
 ### Al editar
 
-- Conserva los parámetros y comportamientos existentes salvo que la petición los cambie.
-- Sigue el recorrido componente propietario → consumidores → datos. Mantén las convenciones del área y respeta los cambios locales sin guardar.
-- Reutiliza la base compartida: `src/components/ui`, tokens y CSS existentes.
+- Conserva los parámetros y comportamientos existentes salvo los que cambia la petición.
+- Mantén las convenciones del área y reutiliza la base compartida: `src/components/ui`, tokens y CSS existentes.
 - Al sustituir una implementación, retira el código que quede sin uso.
-- Si el código no confirma una decisión de diseño, márcala «Pendiente» en su documento.
-- Los planes y análisis van en el chat. No dejes en el repositorio documentos de trabajo, copias `.bak` ni informes sueltos, salvo que se pidan.
+- Antes de sobrescribir o reestructurar un archivo importante (documentación, módulos enteros), guarda una copia en `docs/.temp/copia_<tema>/`.
+- Los planes y análisis van en el chat; en el repositorio queda solo lo pedido.
+- Cuando el código no confirme una decisión documentada, márcala «Pendiente» en su documento.
+- Las decisiones anteriores se pueden revisar: si una regla o un contrato frena una solución mejor en rendimiento o funcionamiento, propón el cambio con su motivo.
 
 ### Interfaz
 
-- Una tarea funcional no cambia la apariencia; una tarea visual sí, según lo acordado.
-- No uses colores HEX ni medidas fijas si existe un token para ese uso.
-- Antes de crear un estilo o componente nuevo, busca uno existente que sirva; si no hay, propónlo antes de crearlo.
-- Etiquetas breves y directas. Añade textos de ayuda si se piden, y recomiéndalos si mejoran la claridad.
+- [docs/design.md](docs/design.md) es la referencia común y la app actual el ejemplo. Al cambiar una medida o regla común, actualiza design.md en el mismo cambio.
+- Usa los tokens de `src/styles/tokens.css` para colores, medidas y radios. Si falta uno para un uso nuevo, propónlo y añádelo allí.
+- Antes de crear un estilo o componente, busca uno existente que sirva; si hace falta uno nuevo, propónlo.
+- Una tarea funcional conserva la apariencia; una tarea visual aplica lo acordado. Para cambios visuales grandes, enseña capturas antes de darlos por hechos.
+- Campos, sliders e iconos tienen tamaño fijo y siempre visible: la interfaz no se mueve ni salta al interactuar.
+- Los controles de Configuración surten efecto en tiempo real (salvo los avisos); Guardar los persiste.
+- Etiquetas breves y directas; el tooltip dice solo la función. Añade textos de ayuda si se piden y recomiéndalos cuando mejoren la claridad.
+- Cuando Angie pide «sin X», aplícalo como regla estricta: cero X.
+- Corrige directamente los ajustes menores evidentes (unos px, desbordes detectados al probar) y avisa después.
 
-## Pruebas y depuración
+## Comprobar y entregar
 
-- No hay pruebas automáticas de interfaz: la validación funcional la hace Angie a mano. Al terminar, dile exactamente qué probar y cómo, paso a paso.
-- Antes de pedir esa prueba, pasa `npm run lint`, `npm run typecheck` y `npm run build`.
-- `npm run test:audit` solo cubre los scripts de auditoría: pásalo si los tocas.
-- Al depurar, no vuelques datos pesados ni el DOM completo en consola; imprime solo el error mínimo que identifica la línea que falla.
+1. Pasa `npm run check` (lint y build; el build comprueba tipos y regenera el catálogo de avisos). Si tocas los scripts de auditoría, pasa también `npm run test:audit`; si tocas la geometría de Pizarra y Plano (figuras, puntos unidos, circunferencia, pines, zoom, regla), pasa `npm run test:geometry`.
+2. Relee los archivos afectados y revisa el resultado. Todo cambio respeta los [límites de entrada](docs/architecture.md#límites-de-entrada-y-procesamiento).
+3. No hay pruebas automáticas de interfaz: Angie valida a mano. Pídele la prueba en el momento, en pocas líneas y paso a paso, eligiendo el área en la [comprobación manual](docs/OPERATIONS.md#comprobación-manual).
+4. Respuesta final breve: qué has hecho, archivos modificados (enlazados), comprobaciones hechas y qué queda pendiente o debe probar Angie. Las comprobaciones rutinarias sin incidencias se resumen en una línea.
 
-## Comprobaciones y entrega
+- Al depurar, imprime solo el error mínimo que identifica la línea que falla, sin volcar datos pesados ni el DOM completo.
+- Las auditorías completas del proyecto se hacen cuando Angie las pide; usa [la guía de scripts](docs/guia_scripts.md).
+- En revisiones, cada hallazgo lleva ubicación, consecuencia, evidencia y propuesta; distingue hechos comprobados de hipótesis y corrige dentro del alcance acordado.
+- Si cambias documentación, comprueba que sus enlaces siguen funcionando.
 
-- Antes de entregar, relee los archivos afectados y revisa el diff.
-- Todo cambio respeta los [límites de entrada y procesamiento](docs/architecture.md#límites-de-entrada-y-procesamiento).
-- Auditorías completas del proyecto: solo si se piden.
-- En revisiones, cada hallazgo lleva ubicación, consecuencia, evidencia y propuesta. Distingue hechos comprobados de hipótesis y corrige solo dentro del alcance acordado.
-- Respuesta final, breve: qué has hecho, archivos modificados (enlazados), comprobaciones hechas y qué queda pendiente o qué debe probar Angie. Omite las comprobaciones rutinarias sin incidencias.
+## Git y publicación
 
-## Git
-
-- No crees ramas ni hagas commit, pull, push o PR salvo petición expresa. Trabaja sobre el árbol local; Angie gestiona el control de versiones.
-- Si se pide: ramas en minúsculas con guiones y prefijo (`feat/`, `fix/`, `refactor/`), y mensajes claros sobre el cambio funcional.
+- Ramas, commits, push, PR y publicación los hace Angie o se hacen cuando él los pide.
+- Cuando se pidan: ramas en minúsculas con guiones y prefijo (`feat/`, `fix/`, `refactor/`) y mensajes que describan el cambio funcional. Para publicar, sigue [Publicar, actualizar o revertir](docs/OPERATIONS.md#publicar-actualizar-o-revertir).

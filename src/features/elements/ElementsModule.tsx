@@ -18,13 +18,13 @@ import { pinListName } from './pinPresentation'
 import styles from './elements.module.css'
 import pinSummaryStyles from './pinSummary.module.css'
 import toolbarStyles from '@/layout/moduleToolbar.module.css'
-export interface ElementsModuleProps { store: DocumentStore; selectedId: string | null; onSelect: (id: string | null) => void; editRequest?: { id: string } }
+export interface ElementsModuleProps { store: DocumentStore; selectedId: string | null; onSelect: (id: string | null) => void }
 type Props = ElementsModuleProps & { isUnit?: boolean }
 export function ElementsModule(props: Props) {
   const { documentGeneration } = useDocumentStore(props.store)
   return <ElementsContent key={documentGeneration} {...props} />
 }
-function ElementsContent({ store, selectedId, onSelect, editRequest, isUnit = false }: Props) {
+function ElementsContent({ store, selectedId, onSelect, isUnit = false }: Props) {
   const { document } = useDocumentStore(store)
   const { blocked, blockedRef } = useViewportInteraction()
   const formId = useId()
@@ -46,7 +46,6 @@ function ElementsContent({ store, selectedId, onSelect, editRequest, isUnit = fa
   const [selectionMode, setSelectionMode] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const [checkedIds, setCheckedIds] = useState<string[]>([])
-  const [handledEdit, setHandledEdit] = useState<typeof editRequest>(undefined)
   const cardPointer = useRef<{ id: number; elementId: string; x: number; y: number; held: boolean } | null>(null)
   const holdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const activePointers = useRef(new Set<number>())
@@ -66,10 +65,6 @@ function ElementsContent({ store, selectedId, onSelect, editRequest, isUnit = fa
   const edited = editor?.id ? document.elements.find(element => element.id === editor.id && element.isUnit === isUnit) : undefined
   if (editor?.kind === 'edit' && editor.id !== selected?.id) setEditor(null)
   if (editor?.kind === 'batch' && !checked.length) setEditor(null)
-  if (editRequest !== handledEdit) {
-    setHandledEdit(editRequest)
-    if (editRequest && document.elements.some(element => element.id === editRequest.id && element.isUnit === isUnit)) setEditor({ kind: 'edit', id: editRequest.id })
-  }
   const focusList = useRef(false)
   useLayoutEffect(() => {
     if (!editor && focusList.current) { addControl.current?.focus(); focusList.current = false }
@@ -181,14 +176,13 @@ function ElementsContent({ store, selectedId, onSelect, editRequest, isUnit = fa
       </div>}
     </div>
     {editor?.kind === 'batch' ? <ElementEditor key="batch" element={checked[0]} creating={false} isUnit={isUnit} formId={formId} batchCount={checked.length}
-      onSizeChange={patch => mutate(document => updateElements(document, checked.map(element => element.id), patch))}
       onSaveBatch={(patch, keepOpen) => {
         if (blockedRef.current) return false
         if (Object.keys(patch).length && !mutate(document => updateElements(document, checked.map(element => element.id), patch))) return false
         if (!keepOpen) { focusList.current = true; setEditor(null) }
         return true
       }} /> : editor ? <ElementEditor key={editor.kind === 'create' ? 'create' : editor.id} element={edited} creating={editor.kind === 'create'} isUnit={isUnit}
-      formId={formId} onSizeChange={edited ? patch => mutate(document => updateElements(document, [edited.id], patch)) : undefined} onSave={(input, keepOpen) => {
+      formId={formId} onSave={(input, keepOpen) => {
         if (blockedRef.current) return false
         let id: string | null = null
         if (!mutate(document => {

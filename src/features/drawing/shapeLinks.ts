@@ -2,8 +2,17 @@ import type { DrawingShape, Position } from '@/domain/document/types'
 
 /** Figures whose points can be unified with others: lines and polygons (a rectangle becomes a polygon when joined). */
 export const linkable = (s: DrawingShape) => !s.radii && (s.kind === 'line' || s.kind === 'polygon' || s.kind === 'rectangle')
+/** Figures that can be joined by their points: those, and circles by their centre. */
+export const joinable = (s: DrawingShape) => linkable(s) || Boolean(s.radii)
 export const nodeOf = (s: DrawingShape, index: number) => s.nodes?.[index] ?? null
 
+/** The circle with these unified points on its circumference (the field goes away when none is). */
+export function withRing(s: DrawingShape, ring: string[]): DrawingShape {
+  const next = { ...s }
+  if (ring.length) next.ring = [...new Set(ring)]
+  else delete next.ring
+  return next
+}
 /** The figure with these unified points (the field goes away when none is). */
 export function withNodes(s: DrawingShape, nodes: (string | null)[]): DrawingShape {
   const next = { ...s }
@@ -27,17 +36,25 @@ const same = (a: Position | undefined, b: Position | undefined) => !!a && !!b &&
 /** After an edit: every unified point takes the place of the one that moved (any of them), and ids left with a single
  * point go away. `before` are the figures as they were; figures that do not change are returned as they are. */
 export function syncLinks(next: DrawingShape[], before: DrawingShape[]): DrawingShape[] {
+  // A circle's unified points on its circumference are members with no point of their own (index -1): shapeRing places them.
   const members = new Map<string, { shape: number; index: number }[]>()
   next.forEach((s, shape) => s.nodes?.forEach((id, index) => { if (id && index < s.points.length) members.set(id, [...members.get(id) ?? [], { shape, index }]) }))
+  next.forEach((s, shape) => s.ring?.forEach(id => members.set(id, [...members.get(id) ?? [], { shape, index: -1 }])))
   if (!members.size && !next.some(s => s.nodes)) return next
   const old = new Map(before.map(s => [s.id, s]))
-  const points = next.map(s => s.points), nodes = next.map(s => s.nodes)
+  const points = next.map(s => s.points), nodes = next.map(s => s.nodes), rings = next.map(s => s.ring)
   const touched = new Set<number>()
-  for (const [id, list] of members) {
-    if (list.length < 2) {
-      for (const { shape, index } of list) { nodes[shape] = [...nodes[shape]!]; nodes[shape]![index] = null; touched.add(shape) }
+  for (const [id, all] of members) {
+    if (all.length < 2) {
+      for (const { shape, index } of all) {
+        if (index < 0) rings[shape] = rings[shape]!.filter(node => node !== id)
+        else { nodes[shape] = [...nodes[shape]!]; nodes[shape]![index] = null }
+        touched.add(shape)
+      }
       continue
     }
+    const list = all.filter(({ index }) => index >= 0)
+    if (list.length < 2) continue
     // The point that moved (or, for a new link, the last one listed: the point dropped on the others).
     const moved = list.find(({ shape, index }) => { const was = old.get(next[shape]!.id); return !was || nodeOf(was, index) !== id || !same(was.points[index], points[shape]![index]) })
     const at = moved ? points[moved.shape]![moved.index]! : points[list[0]!.shape]![list[0]!.index]!
@@ -48,7 +65,7 @@ export function syncLinks(next: DrawingShape[], before: DrawingShape[]): Drawing
   }
   for (const s of next) if (s.nodes && s.nodes.length !== s.points.length) touched.add(next.indexOf(s))
   if (!touched.size) return next
-  return next.map((s, i) => touched.has(i) ? withNodes({ ...s, points: points[i]! }, (nodes[i] ?? []).slice(0, s.points.length)) : s)
+  return next.map((s, i) => touched.has(i) ? withRing(withNodes({ ...s, points: points[i]! }, (nodes[i] ?? []).slice(0, s.points.length)), rings[i] ?? []) : s)
 }
 
 /** Unifies point `a.index` of figure `a.id` with point `b.index` of figure `b.id` (and with whatever either was already unified with). */
@@ -70,14 +87,15 @@ export function unlinkPoint(shapes: DrawingShape[], id: string, index: number) {
 }
 /** Separates every point unified at `node`: each figure keeps its own end there. */
 export function unlinkNode(shapes: DrawingShape[], node: string) {
-  return shapes.map(s => s.nodes?.includes(node) ? withNodes(s, s.points.map((_, i) => nodeOf(s, i) === node ? null : nodeOf(s, i))) : s)
+  return shapes.map(s => s.ring?.includes(node) ? withRing(s, s.ring.filter(id => id !== node))
+    : s.nodes?.includes(node) ? withNodes(s, s.points.map((_, i) => nodeOf(s, i) === node ? null : nodeOf(s, i))) : s)
 }
 /** Figures joined to this one through unified points or combined with it in a compound path, itself included (one figure). */
 export function connected(shapes: DrawingShape[], id: string): Set<string> {
   const found = new Set([id]), queue = [id]
   while (queue.length) {
-    const s = shapes.find(item => item.id === queue.shift())
-    for (const other of shapes) if (!found.has(other.id) && s && ((s.compound && other.compound === s.compound) || s.nodes?.some(node => node && other.nodes?.includes(node)))) {
+    const current = queue.shift(), s = shapes.find(item => item.id === current)
+    for (const other of shapes) if (!found.has(other.id) && s && ((s.compound && other.compound === s.compound) || [...s.nodes ?? [], ...s.ring ?? []].some(node => node && (other.nodes?.includes(node) || other.ring?.includes(node))))) {
       found.add(other.id); queue.push(other.id)
     }
   }

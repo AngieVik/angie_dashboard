@@ -14,7 +14,8 @@ export type DocumentModuleId = 'board' | 'elements' | 'dotations' | 'information
 export interface Position { x: number; y: number }
 export type PinNameColor = 'dark' | 'light' | 'yellow' | 'blue' | 'green' | 'red'
 export type PinAnchor = 'top-left' | 'top' | 'top-right' | 'left' | 'center' | 'right' | 'bottom-left' | 'bottom' | 'bottom-right' | Position
-interface PinTransform { rotation?: number; flipX?: boolean }
+/** `opacity`: 0.1–1 of the pin's icon and name on its surface (missing = 1). */
+interface PinTransform { rotation?: number; flipX?: boolean; opacity?: number }
 type PinIcon = { type: 'asset'; assetId: AssetId } | { type: 'emoji'; value: string }
 /** Like figures: `world` sizes are metres and follow the zoom; `screen` sizes are pixels that stay fixed. */
 export type PinUnit = 'world' | 'screen'
@@ -50,6 +51,10 @@ export interface DrawingShape {
   /** Lines and polygons in metres: per point, the id of the point it is unified with (null: on its own). Points with the
    * same id, in this or other figures, stay in one place and move together. */
   nodes?: (string | null)[]
+  /** Circles: unified points that lie on the circumference (lines joined there keep their point on it when the circle changes). */
+  ring?: string[]
+  /** Circles: points made on the circumference, as angles in degrees in the circle's own axes (lines can join there). */
+  marks?: number[]
   /** Lines and polygons combined into one compound path: the same id in every figure of it (they are selected and moved as one). */
   compound?: string
 }
@@ -143,7 +148,13 @@ export interface MapOverlay {
 }
 export interface MapDocument { overlays?: MapOverlay[]; markers: MapMarker[]; gpx: MapGpxReference[] }
 export interface GeographicPosition { latitude: number; longitude: number }
-export interface PlanPin extends GeographicPosition { elementId: string; visible: boolean }
+/** How a pin looks on one surface. Icon, name and name colour belong to the element; the Pizarra keeps its look on the
+ * element itself, the Plano on its pin (without `look`, a pin saved before shows the element's). */
+export interface PinLook {
+  size: number; unit: PinUnit; rotation?: number; flipX?: boolean; opacity?: number
+  nameFontSize?: number; nameHidden?: boolean; nameOffset?: Position; anchor?: PinAnchor
+}
+export interface PlanPin extends GeographicPosition { elementId: string; visible: boolean; look?: PinLook }
 /** A screen-pixel stroke keeps its anchor on the map and its points as pixel offsets. */
 export type PlanStroke = { id: string; color: string; width: number; rotation?: number }
   & ({ anchor?: undefined; points: GeographicPosition[] } | { anchor: GeographicPosition; points: Position[] })
@@ -153,7 +164,7 @@ export interface ReferencedBoardImage { resourceId: string; layout: { x: number;
 type ElementIcon = { type: 'asset'; assetId: AssetId } | { type: 'emoji'; value: string }
 /** The element's pin: its place on the Pizarra (null: not placed) and how it looks there and on the Plano. */
 export interface UIBoardPin {
-  position: Position | null; visible: boolean; size: number; unit: PinUnit; rotation?: number; flipX?: boolean
+  position: Position | null; visible: boolean; size: number; unit: PinUnit; rotation?: number; flipX?: boolean; opacity?: number
   nameFontSize?: number; nameHidden?: boolean; nameOffset?: Position; nameColor?: PinNameColor; anchor?: PinAnchor
 }
 export type UIBoardElement = {

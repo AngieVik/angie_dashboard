@@ -17,8 +17,25 @@ export const PIN_ANCHORS: readonly { value: Exclude<PinAnchor, Position>; label:
   { value: 'bottom-right', label: 'Inferior derecho', x: 1, y: 1 },
 ]
 
-export function getPinAnchorPoint(visual: PinShape, anchor: PinAnchor = 'center') {
+/** The anchor as a share of the pin's own (unturned) box, 0–1 on each side. */
+export function pinAnchorRatio(anchor: PinAnchor = 'center'): Position {
   const point = typeof anchor === 'string' ? PIN_ANCHORS.find(point => point.value === anchor) ?? PIN_ANCHORS[4]! : anchor
+  return { x: point.x, y: point.y }
+}
+
+/** Where the line from the anchor through the centre leaves the box grown by `padding` px, in the box's px (turned and flipped like the pin). */
+export function getPinOppositePoint(visual: PinShape, anchor: PinAnchor = 'center', padding = 0) {
+  const box = getPinBox(visual), angle = (visual.rotation ?? 0) * Math.PI / 180, ratio = pinAnchorRatio(anchor)
+  let x = (.5 - ratio.x) * box.width, y = (.5 - ratio.y) * box.height
+  // A centred anchor has no opposite side: the handle goes to the lower right corner.
+  if (Math.hypot(x, y) < 1e-9) { x = box.width / 2; y = box.height / 2 }
+  const t = Math.min(x ? (box.width / 2 + padding) / Math.abs(x) : Infinity, y ? (box.height / 2 + padding) / Math.abs(y) : Infinity)
+  x *= t * (visual.flipX ? -1 : 1); y *= t
+  return { x: box.width / 2 + x * Math.cos(angle) - y * Math.sin(angle), y: box.height / 2 + x * Math.sin(angle) + y * Math.cos(angle) }
+}
+
+export function getPinAnchorPoint(visual: PinShape, anchor: PinAnchor = 'center') {
+  const point = pinAnchorRatio(anchor)
   const box = getPinBox(visual), angle = (visual.rotation ?? 0) * Math.PI / 180
   const x = (point.x - .5) * box.width * (visual.flipX ? -1 : 1)
   const y = (point.y - .5) * box.height

@@ -12,8 +12,10 @@ import { DrawingColorPicker } from '../drawing/DrawingColorPicker'
 import drawingStyles from '../drawing/drawing.module.css'
 import { tokenColor } from '@/styles/tokenColors'
 import { BOARD_SCALE_MAX, BOARD_SCALE_MIN, GRID_OPACITY_MIN, GRID_SPACING_MAX, GRID_SPACING_MIN, GRID_TEXT_MAX, GRID_TEXT_MIN, GRID_UNITS, GRID_WIDTH_MAX, GRID_WIDTH_MIN,
-  SELECTION_OPACITY_MIN, gridUnit, type BoardGrid, type GridUnit } from './drawingPreferences'
+  SELECTION_OPACITY_MIN, type BoardGrid, type GridUnit } from './drawingPreferences'
 import type { SettingsStore } from './settingsStore'
+import { PIN_SIZE_BOUNDS, type SizeLimits } from '../elements/pinSize'
+import type { PinPreferences, PinSurface } from './pinPreferences'
 import styles from './settings.module.css'
 
 type Snapshot = ReturnType<SettingsStore['getSnapshot']>
@@ -78,24 +80,22 @@ export function BearingSetting({ store, settings }: { store: SettingsStore; sett
 }
 
 // Gap between mesh lines along one axis: number plus unit, applied on Enter or when leaving the field.
-function GridSpacing({ axis, meters, disabled, save }: { axis: 'X' | 'Y'; meters: number; disabled: boolean; save: (meters: number) => void }) {
-  const [unit, setUnit] = useState<GridUnit>(() => gridUnit(meters))
+function GridSpacing({ axis, meters, unit, disabled, save }: { axis: 'X' | 'Y'; meters: number; unit: GridUnit; disabled: boolean; save: (meters: number) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
   const shown = Number((meters / GRID_UNITS[unit]).toPrecision(6))
-  function commit(text = draft, to = unit) {
-    setDraft(null)
+  function apply(text: string | null, to = unit) {
     const value = Number(text?.replace(',', '.') ?? shown) * GRID_UNITS[to]
     if (Number.isFinite(value) && value >= GRID_SPACING_MIN && value <= GRID_SPACING_MAX && value !== meters) save(value)
   }
+  function commit(text = draft) { setDraft(null); apply(text) }
   return <span className={styles.gridSpacing}>
     <span>{axis}</span>
     <Input type="number" inputMode="decimal" min={0} step="any" aria-label={`Separación ${axis} de la malla`} disabled={disabled}
-      value={draft ?? shown} onChange={event => setDraft(event.target.value)} onBlur={() => commit()} onKeyDown={event => {
+      value={draft ?? shown} onChange={event => { setDraft(event.target.value); apply(event.target.value) }} onBlur={() => commit()} onKeyDown={event => {
         if (event.key === 'Enter') { event.preventDefault(); commit() }
         if (event.key === 'Escape' && draft !== null) { event.preventDefault(); event.stopPropagation(); setDraft(null) }
       }} />
-    <Select aria-label={`Unidad de la separación ${axis}`} disabled={disabled} value={unit} options={[{ value: 'mm', label: 'mm' }, { value: 'cm', label: 'cm' }, { value: 'm', label: 'm' }]}
-      onValueChange={value => { if (value === 'mm' || value === 'cm' || value === 'm') { setUnit(value); commit(draft ?? String(shown), value) } }} />
+    <span>{unit}</span>
   </span>
 }
 
@@ -116,8 +116,8 @@ export function BoardGridSetting({ store, settings }: { store: SettingsStore; se
       <OpacityButton title="Opacidad de la malla" min={GRID_OPACITY_MIN} value={grid.opacity} disabled={disabled} onChange={opacity => update({ opacity })} />
     </Row>
     <Row title="Separación">
-      <GridSpacing axis="X" meters={grid.spacing.x} disabled={disabled} save={x => update({ spacing: { ...grid.spacing, x } })} />
-      <GridSpacing axis="Y" meters={grid.spacing.y} disabled={disabled} save={y => update({ spacing: { ...grid.spacing, y } })} />
+      <GridSpacing axis="X" meters={grid.spacing.x} unit={drawing.boardUnit} disabled={disabled} save={x => update({ spacing: { ...grid.spacing, x } })} />
+      <GridSpacing axis="Y" meters={grid.spacing.y} unit={drawing.boardUnit} disabled={disabled} save={y => update({ spacing: { ...grid.spacing, y } })} />
     </Row>
     <hr className={styles.settingSeparator} />
     <Row title="Ejes">
@@ -143,18 +143,92 @@ export function BoardScaleSetting({ store, settings }: { store: SettingsStore; s
   const [draft, setDraft] = useState<string | null>(null)
   const drawing = settings.settings.drawing
   const disabled = blocked(settings)
-  function commit() {
-    const value = Number(draft?.replace(',', '.'))
-    setDraft(null)
-    if (draft !== null && Number.isFinite(value) && value >= BOARD_SCALE_MIN && value <= BOARD_SCALE_MAX && value !== drawing.boardScale && !disabled)
+  // Every valid value applies while typing; leaving the field drops an invalid draft.
+  function apply(text: string | null) {
+    const value = Number(text?.replace(',', '.'))
+    if (text !== null && Number.isFinite(value) && value >= BOARD_SCALE_MIN && value <= BOARD_SCALE_MAX && value !== drawing.boardScale && !disabled)
       void store.updateDrawing({ ...drawing, boardScale: value })
   }
+  function commit() { apply(draft); setDraft(null) }
   return <div className={styles.settingRow}>
     <span>Escala 1:N</span>
     <Input type="number" inputMode="decimal" min={BOARD_SCALE_MIN} max={BOARD_SCALE_MAX} step="any" aria-label="Escala de la Pizarra (1:N)" disabled={disabled}
-      value={draft ?? drawing.boardScale} onChange={event => setDraft(event.target.value)} onBlur={commit} onKeyDown={event => {
+      value={draft ?? drawing.boardScale} onChange={event => { setDraft(event.target.value); apply(event.target.value) }} onBlur={commit} onKeyDown={event => {
         if (event.key === 'Enter') { event.preventDefault(); commit() }
         if (event.key === 'Escape' && draft !== null) { event.preventDefault(); event.stopPropagation(); setDraft(null) }
       }} />
   </div>
+}
+
+// The Pizarra's unit: mesh gaps and coordinates, ruler, the unit button and pin sizes.
+export function BoardUnitSetting({ store, settings }: { store: SettingsStore; settings: Snapshot }) {
+  const drawing = settings.settings.drawing
+  const disabled = blocked(settings)
+  return <div className={styles.settingRow}>
+    <span>Unidad</span>
+    <Select sizeToOptions style={{ '--select-option-width': '3ch' } as CSSProperties} aria-label="Unidad de la Pizarra" disabled={disabled} value={drawing.boardUnit} options={[{ value: 'mm', label: 'mm' }, { value: 'cm', label: 'cm' }, { value: 'm', label: 'm' }]}
+      onValueChange={value => { if (!disabled && (value === 'mm' || value === 'cm' || value === 'm')) void store.updateDrawing({ ...drawing, boardUnit: value }) }} />
+  </div>
+}
+
+// Number field in a unit: every valid value applies while typing; leaving the field or Esc drops an invalid draft.
+function NumberField({ label, value, factor, disabled, valid, save }: {
+  label: string; value: number; factor: number; disabled: boolean; valid: (value: number) => boolean; save: (value: number) => void
+}) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const shown = Number((value / factor).toPrecision(6))
+  function apply(text: string | null) {
+    const next = Number(text?.replace(',', '.')) * factor
+    if (text !== null && text.trim() !== '' && Number.isFinite(next) && next !== value && valid(next) && !disabled) save(next)
+  }
+  function commit() { apply(draft); setDraft(null) }
+  return <Input type="number" inputMode="decimal" min={0} step="any" aria-label={label} title={label} disabled={disabled}
+    value={draft ?? shown} onChange={event => { setDraft(event.target.value); apply(event.target.value) }} onBlur={commit} onKeyDown={event => {
+      if (event.key === 'Enter') { event.preventDefault(); commit() }
+      if (event.key === 'Escape' && draft !== null) { event.preventDefault(); event.stopPropagation(); setDraft(null) }
+    }} />
+}
+
+// Minimum and maximum of one size range; each stays inside the bounds and below/above the other.
+function LimitsFields({ title, limits, bounds, factor, unit, disabled, save }: {
+  title: string; limits: SizeLimits; bounds: SizeLimits; factor: number; unit: string; disabled: boolean; save: (limits: SizeLimits) => void
+}) {
+  return <Row title={title}>
+    <span className={styles.gridSpacing}><span>mín.</span>
+      <NumberField label={`${title}: mínimo`} value={limits.min} factor={factor} disabled={disabled} valid={min => min >= bounds.min && min < limits.max}
+        save={min => save({ ...limits, min })} /></span>
+    <span className={styles.gridSpacing}><span>máx.</span>
+      <NumberField label={`${title}: máximo`} value={limits.max} factor={factor} disabled={disabled} valid={max => max <= bounds.max && max > limits.min}
+        save={max => save({ ...limits, max })} /><span>{unit}</span></span>
+  </Row>
+}
+
+// Pins of the Pizarra or the Plano: size when added (number plus unit/px switch) and the limits. The Pizarra shows metres in its unit.
+export function PinSetting({ store, module, settings }: { store: SettingsStore; module: PinSurface; settings: Snapshot }) {
+  const drawing = settings.settings.drawing, pins = drawing.pins[module]
+  const disabled = blocked(settings)
+  const unit = module === 'board' ? drawing.boardUnit : 'm', metres = module === 'board' ? GRID_UNITS[drawing.boardUnit] : 1
+  const update = (patch: Partial<PinPreferences>) => { if (!disabled) void store.updateDrawing({ ...drawing, pins: { ...drawing.pins, [module]: { ...pins, ...patch } } }) }
+  const initial = pins.initial, factor = initial.unit === 'world' ? metres : 1
+  // The switch keeps the number and reads it in the other unit, inside that unit's limits.
+  function switchUnit(next: typeof initial.unit) {
+    if (next === initial.unit) return
+    const range = pins[next], size = initial.size / factor * (next === 'world' ? metres : 1)
+    update({ initial: { unit: next, size: Math.max(range.min, Math.min(range.max, size)) } })
+  }
+  return <>
+    <Row title="Tamaño de pin nuevo">
+      <NumberField label="Tamaño de pin nuevo" value={initial.size} factor={factor} disabled={disabled}
+        valid={size => size >= pins[initial.unit].min && size <= pins[initial.unit].max} save={size => update({ initial: { ...initial, size } })} />
+      <span className={styles.unitSwitch} role="group" aria-label="Unidad del pin nuevo">
+        <Button aria-pressed={initial.unit === 'world'} disabled={disabled} title={`Unidad: ${unit} a escala`} onClick={() => switchUnit('world')}>{unit}</Button>
+        <Button aria-pressed={initial.unit === 'screen'} disabled={disabled} title="Unidad: píxeles de pantalla" onClick={() => switchUnit('screen')}>px</Button>
+      </span>
+    </Row>
+    <LimitsFields title={`Límites en ${unit}`} limits={pins.world} bounds={PIN_SIZE_BOUNDS.world} factor={metres} unit={unit} disabled={disabled} save={world => update({ world })} />
+    <LimitsFields title="Límites en px" limits={pins.screen} bounds={PIN_SIZE_BOUNDS.screen} factor={1} unit="px" disabled={disabled} save={screen => update({ screen })} />
+    {module === 'plan' && <LimitsFields title="Tope en pantalla" limits={pins.shown} bounds={PIN_SIZE_BOUNDS.screen} factor={1} unit="px" disabled={disabled}
+      save={shown => update({ shown })} />}
+    <hr className={styles.settingSeparator} />
+  </>
 }
