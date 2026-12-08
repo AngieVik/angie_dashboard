@@ -122,6 +122,13 @@
           "items": {
             "$ref": "#/$defs/drawingGroup"
           }
+        },
+        "locked": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/uuid"
+          }
         }
       }
     },
@@ -151,6 +158,13 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/drawingGroup"
+          }
+        },
+        "locked": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/uuid"
           }
         },
         "pins": {
@@ -741,7 +755,8 @@
             "line",
             "polygon",
             "rectangle",
-            "ellipse"
+            "ellipse",
+            "curve"
           ]
         },
         "points": {
@@ -798,8 +813,48 @@
             "$ref": "#/$defs/uuid"
           }
         },
+        "contacts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "node",
+              "angle"
+            ],
+            "properties": {
+              "node": {
+                "$ref": "#/$defs/uuid"
+              },
+              "angle": {
+                "type": "number"
+              }
+            }
+          }
+        },
         "compound": {
           "$ref": "#/$defs/uuid"
+        },
+        "fill": {
+          "$ref": "#/$defs/color"
+        },
+        "fillOpacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "dash": {
+          "enum": [
+            "dash",
+            "dot"
+          ]
+        },
+        "arrows": {
+          "enum": [
+            "start",
+            "end",
+            "both"
+          ]
         }
       }
     },

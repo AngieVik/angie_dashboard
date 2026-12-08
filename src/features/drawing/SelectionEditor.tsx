@@ -1,10 +1,13 @@
-import { ALargeSmall, Check, Highlighter, PaintBucket, Palette, Trash2, TrianglesCenterlineDashedHorizontal, TrianglesCenterlineDashedVertical, Unlink } from 'lucide-react'
+import { ALargeSmall, ArrowDown, ArrowUp, BringToFront, Check, Highlighter, Lock, LockOpen, SendToBack, PaintBucket, Palette, Tag, Trash2, TrianglesCenterlineDashedHorizontal, TrianglesCenterlineDashedVertical, Unlink } from 'lucide-react'
 import labelStyles from '@/layout/controlValueLabel.module.css'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Slider } from '@/components/ui/slider'
-import type { DocumentElement, DrawingLabel, DrawingObjects, PinUnit, QuickNote } from '@/domain/document/types'
+import type { DocumentElement, DrawingLabel, DrawingObjects, DrawingShape, PinUnit, QuickNote } from '@/domain/document/types'
+import { ShapeStyleEditor } from './ShapeStyleEditor'
+import type { OrderMove } from './drawingOrder'
+import type { FigureMeasureText } from './figureMeasure'
 import type { SizeLimits } from '../elements/pinSize'
 import type { ElementPatch } from '../elements/elementTypes'
 import { PinEditor } from '../elements/PinEditor'
@@ -18,7 +21,7 @@ import { tokenColor } from '@/styles/tokenColors'
 const labelSize = 13
 
 // Figures and strokes are edited on the canvas and with the toolbar; this panel keeps notes, labels and pins.
-export function SelectionEditor<S extends { id: string }>({ objects, selected, selection = [], pin, pinInformation = false, pinUnit, pinRanges, updatePin, previewPin, removePin, clear, change, flip, focusText = false, textFocused }: {
+export function SelectionEditor<S extends { id: string }>({ objects, selected, selection = [], pin, pinInformation = false, pinUnit, pinRanges, updatePin, previewPin, removePin, clear, change, previewShapes, measure, flip, arrange, lock, focusText = false, textFocused }: {
   objects: DrawingObjects & { strokes: S[]; quickNotes?: QuickNote[] }; selected: string | null; selection?: string[]; pin?: DocumentElement
   /** The pin's Información field (Plano operativo; the Pizarra has none). */
   pinInformation?: boolean
@@ -30,8 +33,15 @@ export function SelectionEditor<S extends { id: string }>({ objects, selected, s
   /** Shows a slider change on the pin without an undo step. */
   previewPin: (patch: ElementPatch) => void; removePin?: () => void; clear: () => void
   change: (patch: Partial<DrawingObjects & { strokes: S[]; quickNotes: QuickNote[] }>) => boolean
+  /** Shows the figures as they would be with a slider's value, without saving (null: as saved). */
+  previewShapes: (shapes: DrawingShape[] | null) => void
+  /** Length, perimeter and area of a figure as this surface measures them, and its measure label. */
+  measure?: (shape: DrawingShape) => FigureMeasureText | null
   /** Mirrors the selected figures, strokes and pins across the horizontal (x) or vertical (y) axis of their mark. */
   flip?: (axis: 'x' | 'y') => void
+  /** Order of figures, strokes and labels, and lock or unlock of any object. */
+  arrange?: (ids: string[], move: OrderMove) => void
+  lock?: (ids: string[], on: boolean) => void
   /** A label that was just created: its text is ready to type. */
   focusText?: boolean; textFocused?: () => void
 }) {
@@ -45,13 +55,38 @@ export function SelectionEditor<S extends { id: string }>({ objects, selected, s
     <Button aria-label="Voltear horizontal" title="Voltear horizontal" onClick={() => flip('y')}><TrianglesCenterlineDashedVertical /></Button>
     <Button aria-label="Voltear vertical" title="Voltear vertical" onClick={() => flip('x')}><TrianglesCenterlineDashedHorizontal /></Button>
   </div>
-  if (selection.length > 1) return <div className={styles.objectEditor}><strong>{selection.length} objetos</strong>{flipButtons}</div>
+  // Order (figures, strokes and labels; pins and notes have none) and lock, for the selection or the single object.
+  const orderedIds = new Set([...objects.shapes ?? [], ...objects.strokes, ...objects.labels ?? []].map(item => item.id))
+  const arrangeRow = (ids: string[]) => {
+    const ordered = !!arrange && ids.some(id => orderedIds.has(id))
+    const button = (move: OrderMove, text: string, Icon: typeof Lock) => <Button aria-label={text} title={text} disabled={!ordered} onClick={() => arrange?.(ids, move)}><Icon /></Button>
+    return (arrange || lock) && <div className={styles.actions} role="group" aria-label="Orden y bloqueo">
+      {button('front', 'Traer al frente', BringToFront)}{button('up', 'Subir uno', ArrowUp)}{button('down', 'Bajar uno', ArrowDown)}{button('back', 'Enviar atrás', SendToBack)}
+      <Button aria-label="Bloquear" title="Bloquear" disabled={!lock} onClick={() => lock?.(ids, true)}><Lock /></Button>
+    </div>
+  }
+  const allShapes = objects.shapes ?? []
+  const styleEditor = (chosen: DrawingShape[]) => chosen.length > 0 && <ShapeStyleEditor shapes={allShapes} chosen={chosen}
+    change={shapes => change({ shapes } as Partial<DrawingObjects & { strokes: S[]; quickNotes: QuickNote[] }>)} preview={previewShapes} />
+  if (selection.length > 1) return <div className={styles.objectEditor}><strong>{selection.length} objetos</strong>{flipButtons}{arrangeRow(selection)}
+    {styleEditor(allShapes.filter(s => selection.includes(s.id)))}</div>
   if (image) return <strong>{image.source.name}</strong>
   if (!pin && !drawn && !note && !label) return <p className={styles.empty}>Ningún objeto seleccionado</p>
-  const shapeName = shape && { line: 'Polilínea', rectangle: 'Rectángulo', polygon: 'Polígono', ellipse: 'Elipse' }[shape.kind]
+  const shapeName = shape && { line: 'Polilínea', rectangle: 'Rectángulo', polygon: 'Polígono', ellipse: 'Elipse', curve: 'Curva' }[shape.kind]
   const name = pin?.name ?? (note ? 'Nota rápida' : label ? 'Etiqueta' : shapeName ?? 'Trazo')
-  if (drawn) return <div className={styles.objectEditor}><strong>{name}</strong>{flipButtons}</div>
-  if (pin) return <PinEditor pin={pin} information={pinInformation} ranges={pinRanges} boardUnit={pinUnit} updatePin={updatePin} previewPin={previewPin} removePin={removePin} />
+  // A locked object (a pin chosen in the list) can only be unlocked.
+  const single = pin?.id ?? selected
+  if (single && objects.locked?.includes(single)) return <div className={styles.objectEditor}><strong>{name}</strong>
+    <div className={styles.actions}><Button aria-label="Desbloquear" title="Desbloquear" disabled={!lock} onClick={() => lock?.([single], false)}><LockOpen /></Button></div></div>
+  const measured = shape && measure?.(shape)
+  // The measure stays as a label of the figure (it does not change if the figure changes later).
+  const measureLabel = () => { if (shape && measured) change({ labels: [...objects.labels ?? [], { id: crypto.randomUUID(), text: measured.label, point: measured.at, owner: shape.id }] } as Partial<DrawingObjects & { strokes: S[]; quickNotes: QuickNote[] }>) }
+  if (drawn) return <div className={styles.objectEditor}><strong>{name}</strong>{flipButtons}{arrangeRow([drawn.id])}{shape && styleEditor([shape])}
+    {measured && <dl className={styles.measure}>{measured.rows.map(row => <div key={row.name}><dt>{row.name}</dt><dd>{row.value}</dd></div>)}</dl>}
+    {measured && <div className={styles.actions}><Button aria-label="Etiqueta con la medida" title="Etiqueta con la medida" onClick={measureLabel}><Tag aria-hidden /></Button></div>}
+  </div>
+  if (pin) return <><PinEditor pin={pin} information={pinInformation} ranges={pinRanges} boardUnit={pinUnit} updatePin={updatePin} previewPin={previewPin} removePin={removePin} />
+    {arrangeRow([pin.id])}</>
   function restyleLabel(patch: Partial<DrawingLabel>) {
     change({ labels: objects.labels?.map(l => l === label ? { ...l, ...patch } : l) })
   }
@@ -82,6 +117,7 @@ export function SelectionEditor<S extends { id: string }>({ objects, selected, s
       </>}
       <Button aria-label={removeName} title={removeName} onClick={remove}><Trash2 /></Button>
     </div>
+    {arrangeRow([(label ?? note)!.id])}
     {(label || note) && <form className={styles.inlineForm} key={selected + (label?.text ?? note?.text ?? '')} onSubmit={e => {
       e.preventDefault(); const text = String(new FormData(e.currentTarget).get('text') ?? '')
       if (label && text.trim()) change({ labels: objects.labels?.map(l => l === label ? { ...l, text: text.trim() } : l) })

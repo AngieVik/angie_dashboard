@@ -13,12 +13,15 @@ import { useMapSurface } from '../map/MapSurfaceContext'
 import type { PlanMode } from './planTypes'
 
 interface PinLimits { range: Record<PinUnit, SizeLimits>; shown: SizeLimits }
+const NONE: string[] = []
 const DEFAULT_LIMITS: PinLimits = { range: PIN_SIZE_RANGE, shown: PIN_SCREEN_LIMITS }
 
-export function PlanPins({ navigationKey, elements, pins, mode, selected: selection, moving, onSelect, onEdit, onMove, onNameMove, onTransform, onAnchor, limits = DEFAULT_LIMITS }: {
+export function PlanPins({ navigationKey, elements, pins, locked = NONE, mode, selected: selection, moving, onSelect, onEdit, onMove, onNameMove, onTransform, onAnchor, limits = DEFAULT_LIMITS }: {
   navigationKey: string
   elements: DocumentElement[]
   pins: PlanPin[]
+  /** Locked pins (by element id): drawn, but not selected or moved. */
+  locked?: string[]
   mode: PlanMode
   /** Selected pins (one, or several with figures and strokes). */
   selected: string[]
@@ -50,7 +53,7 @@ export function PlanPins({ navigationKey, elements, pins, mode, selected: select
     const group = L.layerGroup().addTo(map)
     const rendered = renderedPins.current
     const disposers: (() => void)[] = []
-    const enabled = mode === 'select' && !blocked
+    const surfaceEnabled = mode === 'select' && !blocked
     const pointers = new Set<number>()
     let interrupted = false
     let drag: {
@@ -84,7 +87,7 @@ export function PlanPins({ navigationKey, elements, pins, mode, selected: select
     for (const pin of pins) {
       const resource = elements.find(element => element.id.toLowerCase() === pin.elementId.toLowerCase())
       if (!pin.visible || !resource) continue
-      const element = resource
+      const element = resource, enabled = surfaceEnabled && !locked.includes(element.id)
       // The pin is built at the current map zoom: `factor` is screen px per base unit (metres or px, with
       // the limits); `mapScale` follows later zooms as a ratio, and resizing is a ratio `scale` of `factor`.
       const origin = L.latLng(pin.latitude, pin.longitude), buildZoom = map.getZoom()
@@ -216,6 +219,7 @@ export function PlanPins({ navigationKey, elements, pins, mode, selected: select
       const node = marker.getElement()
       if (!node) continue
       node.setAttribute('role', 'group')
+      node.dataset.elementId = element.id
       node.setAttribute('aria-label', element.name + (element.isUnit && element.operational.status ? ' · ' + element.operational.status : ''))
       // Solo el contenido escalado debería recibir clics, no el recuadro marcador sin escalar.
       node.style.pointerEvents = 'none'
@@ -400,7 +404,7 @@ export function PlanPins({ navigationKey, elements, pins, mode, selected: select
       rendered.clear()
       group.remove()
     }
-  }, [mapRef, suppressSelection, navigationKey, elements, pins, mode, blocked, blockedRef, zoom, limits])
+  }, [mapRef, suppressSelection, navigationKey, elements, pins, locked, mode, blocked, blockedRef, zoom, limits])
   useEffect(() => {
     const selected = new Set(selectionKey.split(','))
     for (const [id, marker] of renderedPins.current) {

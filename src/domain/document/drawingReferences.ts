@@ -16,12 +16,13 @@ export function removeDrawingReferences<T extends DrawingObjects>(objects: T, id
     result = { ...result, groups: objects.groups.map(group => group.members.some(id => ids.has(id))
       ? { ...group, members: group.members.filter(id => !ids.has(id)) } : group) }
   }
+  if (objects.locked?.some(id => ids.has(id))) result = { ...result, locked: objects.locked.filter(id => !ids.has(id)) }
   return result
 }
 
 // Removes figures, strokes, labels and images by id, with their labels and group memberships.
 export function removeDrawingObjects<S extends { id: string }>(objects: DrawingObjects & { strokes: S[] }, ids: ReadonlySet<string>) {
-  const { labels, groups } = removeDrawingReferences(objects, ids)
-  return { labels: labels?.filter(l => !ids.has(l.id)), groups, shapes: objects.shapes?.filter(s => !ids.has(s.id)),
+  const { labels, groups, locked } = removeDrawingReferences(objects, ids)
+  return { labels: labels?.filter(l => !ids.has(l.id)), groups, locked, shapes: objects.shapes?.filter(s => !ids.has(s.id)),
     strokes: objects.strokes.filter(s => !ids.has(s.id)), images: objects.images?.filter(i => !ids.has(i.id)) }
 }

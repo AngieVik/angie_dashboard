@@ -2,8 +2,8 @@ import type { DrawingShape, Position } from '@/domain/document/types'
 
 /** Figures whose points can be unified with others: lines and polygons (a rectangle becomes a polygon when joined). */
 export const linkable = (s: DrawingShape) => !s.radii && (s.kind === 'line' || s.kind === 'polygon' || s.kind === 'rectangle')
-/** Figures that can be joined by their points: those, and circles by their centre. */
-export const joinable = (s: DrawingShape) => linkable(s) || Boolean(s.radii)
+/** Figures that can be joined by their points: those, circles by their centre and curves by their anchors. */
+export const joinable = (s: DrawingShape) => linkable(s) || Boolean(s.radii) || s.kind === 'curve'
 export const nodeOf = (s: DrawingShape, index: number) => s.nodes?.[index] ?? null
 
 /** The circle with these unified points on its circumference (the field goes away when none is). */
@@ -11,6 +11,13 @@ export function withRing(s: DrawingShape, ring: string[]): DrawingShape {
   const next = { ...s }
   if (ring.length) next.ring = [...new Set(ring)]
   else delete next.ring
+  return next
+}
+/** The circle with these edge contacts (the field goes away when none is). */
+export function withContacts(s: DrawingShape, contacts: { node: string; angle: number }[]): DrawingShape {
+  const next = { ...s }
+  if (contacts.length) next.contacts = contacts
+  else delete next.contacts
   return next
 }
 /** The figure with these unified points (the field goes away when none is). */
@@ -87,7 +94,8 @@ export function unlinkPoint(shapes: DrawingShape[], id: string, index: number) {
 }
 /** Separates every point unified at `node`: each figure keeps its own end there. */
 export function unlinkNode(shapes: DrawingShape[], node: string) {
-  return shapes.map(s => s.ring?.includes(node) ? withRing(s, s.ring.filter(id => id !== node))
+  return shapes.map(s => s.contacts?.some(c => c.node === node) ? withContacts(s, s.contacts.filter(c => c.node !== node))
+    : s.ring?.includes(node) ? withRing(s, s.ring.filter(id => id !== node))
     : s.nodes?.includes(node) ? withNodes(s, s.points.map((_, i) => nodeOf(s, i) === node ? null : nodeOf(s, i))) : s)
 }
 /** Figures joined to this one through unified points or combined with it in a compound path, itself included (one figure). */
@@ -95,7 +103,8 @@ export function connected(shapes: DrawingShape[], id: string): Set<string> {
   const found = new Set([id]), queue = [id]
   while (queue.length) {
     const current = queue.shift(), s = shapes.find(item => item.id === current)
-    for (const other of shapes) if (!found.has(other.id) && s && ((s.compound && other.compound === s.compound) || [...s.nodes ?? [], ...s.ring ?? []].some(node => node && (other.nodes?.includes(node) || other.ring?.includes(node))))) {
+    const joints = (f: DrawingShape) => [...f.nodes ?? [], ...f.ring ?? [], ...(f.contacts ?? []).map(c => c.node)]
+    for (const other of shapes) if (!found.has(other.id) && s && ((s.compound && other.compound === s.compound) || joints(s).some(node => node && joints(other).includes(node)))) {
       found.add(other.id); queue.push(other.id)
     }
   }

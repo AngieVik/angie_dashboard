@@ -51,6 +51,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "canvas",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "Carácter no válido en la operación",
     "levels": [
       "error"
@@ -585,6 +591,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "La Pizarra no tiene nada que exportar.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "La posición debe contener números finitos.",
     "levels": [
       "error"
@@ -598,6 +610,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "La selección GPX ya no está activa.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "La selección no tiene nada que exportar.",
     "levels": [
       "error"
     ]
@@ -832,6 +850,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "No se pudo enviar la geometría GPX.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "No se pudo exportar la Pizarra.",
     "levels": [
       "error"
     ]
@@ -1089,6 +1113,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "png",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "Punto de coordenadas no reconocido.",
     "levels": [
       "error"
@@ -1156,6 +1186,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "Sonido bloqueado",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "svg",
     "levels": [
       "error"
     ]

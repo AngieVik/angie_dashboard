@@ -3,7 +3,7 @@ import { Stage, Layer, Rect, Image, Line, Circle, Group } from 'react-konva'
 import { flushSync } from 'react-dom'
 import type Konva from 'konva'
 import type { CSSProperties, PointerEvent, RefObject } from 'react'
-import type { BoardStroke, Position } from '../../domain/document/types'
+import type { BoardStroke, DrawingShape, Position } from '../../domain/document/types'
 import type { DocumentStore } from '../document/documentStore'
 import type { DocumentCommand } from '../../domain/document/documentCommand'
 import { replaceBoard } from '../document/documentEdits'
@@ -13,22 +13,24 @@ import type { BoardAction } from './boardTypes'
 import { boardReducer, createBoardState } from './boardReducer'
 import { INPUT_BUDGETS, budgetIssue } from '../../domain/input/inputBudgets'
 import { BOARD_ZOOM_MAX, BOARD_ZOOM_MIN, boardDelta, getBoardBounds, toBoardPosition } from './boardViewport'
-import { REAL_SIZE_METERS_PER_UNIT, boardMeters, formatGridValue, gridEdgeInset, gridLayout } from './boardGrid'
+import { REAL_SIZE_METERS_PER_UNIT, boardMeters, formatGridValue, gridEdgeInset, gridLayout, snapToGrid } from './boardGrid'
 import { GRID_UNITS } from '../settings/drawingPreferences'
 import { initialPinSize, pinRanges } from '../settings/pinPreferences'
 import { useBoardViewportGestures } from './useBoardViewportGestures'
 import { transformBoardImage } from './boardImageGeometry'
 import type { BoardImageLayout, ImageAction } from './boardImageGeometry'
 import { drawingHistory, recordDrawingEdit, replayDrawingEdit } from '../drawing/drawingHistory'
-import { AnnotationTools, DrawingToolbar, type DrawingTool } from '../drawing/DrawingToolbar'
+import { AnnotationTools, DrawingToolbar, type DrawingTool, type ExportFormat } from '../drawing/DrawingToolbar'
+import { boardSvg, canvasMeasure, exportName, pictureToPng, pinIcons, saveFile } from './boardExport'
 import { DrawingPanel } from '../drawing/DrawingPanel'
+import { isLocked, unlockedOf, withoutLocked } from '../drawing/drawingOrder'
 import { SelectionEditor } from '../drawing/SelectionEditor'
 import { DrawingImages, ImageTools, type ImageActions, type ImageMode } from '../drawing/DrawingImages'
 import { InkSurface } from '../drawing/InkSurface'
 import { inkAt, inkReferences, replaceInk } from '../drawing/inkGeometry'
 import { ShapeSurface } from '../drawing/ShapeSurface'
-import { figureName, syncLinks } from '../drawing/shapeLinks'
-import { syncRings } from '../drawing/shapeRing'
+import { figureName } from '../drawing/shapeLinks'
+import { syncFigures } from '../drawing/shapeRing'
 import { distance, drawingMembers, groupVisible, placePoints, screenPoints, setAnchored, ghostOpacity, type Projection } from '../drawing/shapeGeometry'
 import { useDrawingSelection } from '../drawing/useDrawingSelection'
 import { useDrawingTools } from '../drawing/useDrawingTools'
@@ -46,7 +48,8 @@ import { getPinBox } from '../elements/iconCatalog'
 import { updateElement } from '../elements/elementCommands'
 import { useViewportInteraction } from '../../layout/ViewportContext'
 import { useSettings } from '../settings/useSettings'
-import type { Ruler } from '../drawing/measure'
+import { planeArea, type Ruler } from '../drawing/measure'
+import { describeFigure } from '../drawing/figureMeasure'
 import { useModuleZoom } from '../../layout/ModuleZoomContext'
 import { hasNavigation, readNavigation, writeNavigation } from '../../layout/navigationStorage'
 import { toast } from '@/components/ui/sonner'
@@ -103,6 +106,8 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
   // A pin sized or turned with its frame, and whether a pin or its name is being dragged (the frame hides then).
   const [pinEdit, setPinEdit] = useState<(BoardPinChange & { id: string }) | null>(null)
   const [pinDragging, setPinDragging] = useState(false)
+  // «Imán a la malla» button of the toolbar (Pizarra only).
+  const [gridSnap, setGridSnap] = useState(false)
   const pointer = useRef<number | null>(null)
   const emptyPointer = useRef<{ id: number; x: number; y: number } | null>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
@@ -318,7 +323,9 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
     window.addEventListener('keydown', cancelDrawing)
     return () => window.removeEventListener('keydown', cancelDrawing)
   }, [dispatch])
-  const board = scaledBoard
+  // A slider of Edición shows its figures before they are saved.
+  const [shapeDraft, setShapeDraft] = useState<DrawingShape[] | null>(null)
+  const board = shapeDraft ? { ...scaledBoard, shapes: shapeDraft } : scaledBoard
   const projection: Projection = {
     screen: p => ({ x: p.x * view.scale + view.offsetX, y: p.y * view.scale + view.offsetY }),
     world: p => ({ x: (p.x - view.offsetX) / view.scale, y: (p.y - view.offsetY) / view.scale }),
@@ -326,7 +333,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
   }
   // Unified points of figures follow the one that moved (shapeLinks).
   const patchBoard = (d: typeof document, patch: Partial<typeof board>) => replaceBoard(d, { ...d.board, ...patch,
-    ...(patch.shapes ? { shapes: syncRings(syncLinks(patch.shapes, d.board.shapes ?? []), d.board.shapes ?? [], projection) } : {}) })
+    ...(patch.shapes ? { shapes: syncFigures(patch.shapes, d.board.shapes ?? [], projection) } : {}) })
   const change = (patch: Partial<typeof board>) => !blockedRef.current && apply(d => patchBoard(d, patch))
   function activate(mode: DrawingTool) {
     cancelImage(); pointer.current = null; emptyPointer.current = null
@@ -376,7 +383,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
   // Selection, Supr/Esc/Ctrl+Z, colour, width, unit and transforms, as in the Plano (useDrawingSelection).
   const {
     selection, chooseMany: selectDrawings, choosePin, removeSelection, chooseTool, selectionKeys,
-    shownFixed, shownColor, shownWidth, restyle, chooseUnit, moveSelection, rotateSelection, flipChosen,
+    shownFixed, shownColor, shownWidth, restyle, chooseUnit, moveSelection, rotateSelection, flipChosen, arrange, lock,
   } = useDrawingSelection<BoardStroke>({
     objects: board, tools, mode: state.mode, patch: patch => doc => patchBoard(doc, patch), apply, blocked: () => blockedRef.current,
     projection: () => projection, ink: stroke => stroke, withInk: (_stroke, ink) => ink as BoardStroke, styled: stroke => stroke.tool === 'pen',
@@ -389,6 +396,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
       return updateElement(doc, id, { visual: withPinUnit(e.visual, fixed ? 'screen' : 'world', view.scale / boardMeters(board), scale, { range: ranges, shown: null, step: unitMetres }) })
     },
     color, width, setColor, setWidth, canReplay: direction => !!history[direction].length, replay, activate, removeNotice: 'board-remove-selection',
+    name: 'board', blankStroke: (id, color, width) => ({ id, tool: 'pen', color, width, points: [] }), viewCenter: () => ({ x: size.width / 2, y: size.height / 2 }),
   })
   // Whether the clicks before a double click chose something (read once they have been drawn).
   const chosen = useRef<() => boolean>(() => false)
@@ -409,17 +417,43 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
   const { axes: gridAxes, text: gridText } = boardGrid
   const grid = (boardGrid.visible || gridAxes.visible || gridText.visible) && size.width && size.height
     ? gridLayout(view, size, boardMeters(board), boardGrid.spacing, gridEdgeInset(gridText.size)) : null
+  // Imán a la malla: new and dragged points go to the mesh lines (as drawn, thinned ×10 when dense) within 8 px.
+  const snapLines = gridSnap && size.width && size.height ? gridLayout(view, size, boardMeters(board), boardGrid.spacing, 0) : null
+  const pullToGrid = snapLines ? (p: Position) => snapToGrid(p, snapLines) : undefined
   const gridColor = boardGrid.color ?? tokenColor('--color-board-grid'), axisColor = gridAxes.color ?? tokenColor('--color-board-grid-axis')
   const gridUnits = { x: unitMetres, y: unitMetres }
+  // Exportar: the drawing at zoom 100 %, all of it or the selection, as SVG or PNG (×2).
+  const chosenIds = [...selection, tools.selected, state.selectedNoteId].filter((id): id is string => Boolean(id))
+  async function exportBoard(format: ExportFormat, onlySelection: boolean, withGrid: boolean) {
+    try {
+      const root = getComputedStyle(window.document.documentElement)
+      const family = root.getPropertyValue('--font-interface').trim() || 'sans-serif'
+      const noteText = noteMeasure.current?.querySelector('textarea')
+      const only = onlySelection ? chosenIds : null
+      const elements = document.elements.filter(e => !only || only.includes(e.id))
+      const picture = boardSvg({ board, elements, only, background: boardBackground ?? tokenColor('--color-default-board-background'),
+        grid: withGrid ? { spacing: boardGrid.spacing, color: gridColor, opacity: boardGrid.opacity / 100, width: boardGrid.width,
+          axes: gridAxes.visible ? { color: axisColor, opacity: gridAxes.opacity / 100, width: gridAxes.width } : null } : null,
+        colors: { stroke: tokenColor('--color-default-stroke'), label: tokenColor('--color-text'), labelOutline: tokenColor('--color-field'),
+          note: { start: tokenColor('--color-quick-note-start'), end: tokenColor('--color-quick-note-end'), edge: tokenColor('--color-quick-note-edge'), text: tokenColor('--color-quick-note-text') } },
+        fonts: { family, label: parseFloat(root.getPropertyValue('--control-font-size')) || 13, note: noteText ? parseFloat(getComputedStyle(noteText).fontSize) || 13 : 13 },
+        measure: canvasMeasure(), icons: await pinIcons(elements) })
+      if (!picture) { toast.error(onlySelection ? 'La selección no tiene nada que exportar.' : 'La Pizarra no tiene nada que exportar.', { notice: 'boardEdit' }); return }
+      const name = exportName(document.document.title, format)
+      saveFile(format === 'svg' ? new Blob([picture.svg], { type: 'image/svg+xml' }) : await pictureToPng(picture, family), name)
+    } catch { toast.error('No se pudo exportar la Pizarra.', { notice: 'boardEdit' }) }
+  }
   // Odd widths sit on half pixels so 1 px lines stay sharp.
   const crisp = (value: number, width: number) => Math.round(value) + (width % 2 ? .5 : 0)
   // Regla: lengths at the 1:N scale of Configuración; no bearing on the Pizarra.
   const ruler: Ruler = { length: (a, b) => distance(a, b) * (boardMeters(board)), units: settings.formats.units,
-    format: meters => (meters / unitMetres).toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' ' + boardUnit }
+    format: meters => (meters / unitMetres).toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' ' + boardUnit,
+    area: points => planeArea(points) * boardMeters(board) ** 2,
+    formatArea: squareMeters => (squareMeters / unitMetres ** 2).toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' ' + boardUnit + '²' }
   const committed = !blocked && (state.mode === 'eraser' || state.mode === 'select') ? inkPreview ?? board.strokes : board.strokes
   const strokes = state.draft && !blocked ? [...committed, state.draft] : committed
   return <div className={`board-module ${styles.base}`} data-mode={state.mode} onKeyDown={selectionKeys} style={{ '--selection-opacity': selectionOpacity / 100 } as CSSProperties}>
-    <div className="module-zoom-scope" style={{ '--module-zoom': scale } as CSSProperties}><DrawingToolbar module="board" worldUnit={boardUnit} toolbarRef={toolbar} mode={state.mode} fixed={shownFixed} onFixed={chooseUnit} connect={tools.connect} onConnect={tools.setConnect} panels={tools.panels} toggle={tools.toggle} onMode={chooseTool}
+    <div className="module-zoom-scope" style={{ '--module-zoom': scale } as CSSProperties}><DrawingToolbar module="board" worldUnit={boardUnit} toolbarRef={toolbar} mode={state.mode} fixed={shownFixed} onFixed={chooseUnit} connect={tools.connect} onConnect={tools.setConnect} gridSnap={gridSnap} onGridSnap={setGridSnap} panels={tools.panels} toggle={tools.toggle} onMode={chooseTool}
       canUndo={!!history.undo.length} canRedo={!!history.redo.length} replay={replay}
       zoom={{ scale: view.scale, min: BOARD_ZOOM_MIN, max: BOARD_ZOOM_MAX, onChange: next => navigation.zoomBy(next / view.scale) }}
       color={shownColor} onColor={color => restyle({ color })} width={shownWidth} onWidth={width => restyle({ width })} blocked={blocked} /></div>
@@ -488,14 +522,14 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
           <Layer listening={false} x={view.offsetX} y={view.offsetY} scaleX={view.scale} scaleY={view.scale}>{strokes.filter(stroke => groupVisible(board, stroke.id)).map(stroke => <Stroke key={stroke.id} stroke={stroke} scale={view.scale} ghost={ghost.includes(stroke.id)} />)}</Layer>
         </Stage>
         {!blocked && (inkMode === 'select' || inkMode === 'eraser') && <InkSurface key={'ink-' + inkMode} mode={inkMode} eraserWidth={width}
-          paths={ink} objects={board} projection={projection} selected={tools.selected} select={selectDrawing} selection={selection} selectMany={selectDrawings} rotate={rotateSelection} onGhost={setGhost}
+          paths={unlockedOf(board.locked, ink)} objects={withoutLocked(board)} projection={projection} selected={tools.selected} select={selectDrawing} selection={selection} selectMany={selectDrawings} rotate={rotateSelection} onGhost={setGhost}
           preview={changes => setInkPreview(replaceInk(board.strokes, changes, placeInk))} clear={() => setInkPreview(null)}
           commit={(changes, delta) => change({ strokes: replaceInk(board.strokes, changes, placeInk), ...inkReferences(board, changes, projection, delta) })} />}
         <ShapeSurface suspended={blocked} key={'shape-' + state.mode} mode={state.mode}
           color={color} width={width} fixed={tools.fixed} objects={board} projection={projection} ink={ink} selection={selection} selectMany={selectDrawings} pins={pinOutlines} previewPins={setMoving} moveSelection={moveSelection} rotateSelection={rotateSelection} onGhost={setGhost}
           ownerVisible={id => placed.get(id) !== false}
           anchorAt={p => pins.findLast(e => e.pinVisible && groupVisible(board, e.id) && distance(projection.screen(e.position!), projection.screen(p)) < 12)?.id ?? inkAt(ink, projection, p)}
-          selected={tools.selected} select={selectDrawing} change={change} pick={pick} ruler={ruler} connect={tools.connect} flip={flipChosen} remove={removeSelection} onLabel={id => { tools.show('edit'); setNewLabel(id) }} warn={message => toast.error(message, { notice: 'boardPoints' })} />
+          selected={tools.selected} select={selectDrawing} change={change} pick={pick} ruler={ruler} connect={tools.connect} flip={flipChosen} remove={removeSelection} arrange={arrange} lock={lock} gridSnap={pullToGrid} onLabel={id => { tools.show('edit'); setNewLabel(id) }} warn={message => toast.error(message, { notice: 'boardPoints' })} />
         {locate && located && <span key={locate.revision} className={drawingStyles.locate} onAnimationEnd={() => setLocate(null)} style={{ left: projection.screen(located).x, top: projection.screen(located).y }} />}
         {image && imageLayout && state.mode === 'image' && !blocked && !imageSession.busy && <div className="board-image-editor"
           aria-label="Mover imagen de fondo" data-image-action="move"
@@ -508,7 +542,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
           {document.elements.filter(element => element.pinVisible && groupVisible(board, element.id)).map(element =>
             <BoardPin key={element.id} element={moving?.has(element.id) ? { ...element, position: moving.get(element.id)! }
               : pinEdit?.id === element.id ? { ...element, visual: pinEdit.visual, position: pinEdit.position } : element} onGesture={setPinDragging} surface={surface} view={view} viewportSize={size}
-              metersPerUnit={boardMeters(board)} zoom={scale} selected={selection.includes(element.id)} grouped={selection.length > 1} enabled={state.mode === 'select'}
+              metersPerUnit={boardMeters(board)} zoom={scale} selected={selection.includes(element.id)} grouped={selection.length > 1} enabled={state.mode === 'select' && !isLocked(board.locked, element.id)}
               onSelect={options => choosePin(element.id, options)}
               onEdit={() => {
                 if (blockedRef.current) return
@@ -522,7 +556,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
           onPreview={change => setPinEdit(change && { ...change, id: framedPin.id })}
           onCommit={({ visual, position }) => { setPinEdit(null); if (!blockedRef.current) apply(document => updateElement(document, framedPin.id, { visual, position })) }} />}
         <div className="board-notes" style={{ transform: `translate(${view.offsetX}px, ${view.offsetY}px) scale(${view.scale})` }}>
-          {document.board.quickNotes.map(note => <QuickNote key={note.id} note={note} surface={surface} view={view} viewportSize={size} focusBody={focusNote === note.id} selected={state.selectedNoteId === note.id} enabled={state.mode === 'select'}
+          {document.board.quickNotes.map(note => <QuickNote key={note.id} note={note} surface={surface} view={view} viewportSize={size} focusBody={focusNote === note.id} selected={state.selectedNoteId === note.id} enabled={state.mode === 'select' && !isLocked(board.locked, note.id)}
             onSelect={() => { tools.select(null); onSelect?.(null); dispatch({ type: 'select-note', id: note.id }) }} onMove={position => dispatch({ type: 'move-note', id: note.id, position })}
             onResize={size => dispatch({ type: 'resize-note', id: note.id, size })}
             initialDraft={store.getQuickNoteDraft(note.id, documentGeneration)} onDraftChange={text => store.setQuickNoteDraft(note.id, text, documentGeneration)}
@@ -544,10 +578,10 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
       }} center={id => { const p = pins.find(e => e.id === id)?.position; if (p) { center(p); setLocate({ id, revision: performance.now() }) } }}
       pins={(ids, visible) => apply(d => applyDocumentCommands(d, ids.map(id => doc => visible === null ? updateElement(doc, id, { position: null })
         : doc.elements.find(e => e.id === id)?.pinVisible === visible ? { document: doc, value: undefined, changed: false } : togglePinVisibility(doc, id))))}
-      groups={board.groups ?? []} saveGroups={groups => change({ groups })} fit={fit}
+      groups={board.groups ?? []} saveGroups={groups => change({ groups })} fit={fit} locked={board.locked} lock={lock}
       members={[...pins.map(e => ({ id: e.id, name: e.name })), ...drawingMembers(board)]}
       editor={<><SelectionEditor selection={tools.selection} key={tools.selection.join() || (state.selectedNoteId ?? selectedId)} objects={board} pinUnit={pinUnitInfo} pinRanges={ranges} selected={tools.selected ?? state.selectedNoteId} focusText={!!newLabel && newLabel === tools.selected} textFocused={() => setNewLabel(null)} pin={editPin}
-        change={change} clear={() => selectDrawing(null)} flip={flipChosen}
+        change={change} previewShapes={setShapeDraft} measure={s => describeFigure(s, projection, ruler)} clear={() => selectDrawing(null)} flip={flipChosen} arrange={arrange} lock={lock}
         updatePin={patch => !!editPin && apply(d => updateElement(d, editPin.id, patch))}
         previewPin={patch => { if (editPin && !blockedRef.current) store.applyDocumentCommand(d => updateElement(d, editPin.id, patch)) }}
         removePin={editPin?.position ? () => { if (apply(d => updateElement(d, editPin.id, { position: null }))) selectDrawing(null) } : undefined} />
@@ -555,7 +589,8 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
         remove={() => change({ images: board.images?.filter(i => i.id !== tools.selected) })} />
         {image && <><Button onClick={() => dispatch({ type: 'mode', mode: 'image' })}>Mover imagen de fondo</Button><Button onClick={imageSession.clear}>Retirar imagen de fondo</Button></>}</>}
       annotations={<AnnotationTools mode={state.mode} onMode={chooseTool} blocked={blocked} onImage={file => imageActions.current?.insert(file)}
-        onAddNote={() => dispatch({ type: 'mode', mode: state.mode === 'note' ? 'select' : 'note' })} />}
+        onAddNote={() => dispatch({ type: 'mode', mode: state.mode === 'note' ? 'select' : 'note' })}
+        onExport={(format, onlySelection, withGrid) => { void exportBoard(format, onlySelection, withGrid) }} canExportSelection={chosenIds.length > 0} />}
       src={<output>Escala 1:{boardScale.toLocaleString('es-ES')} (se cambia en Configuración)</output>} />}
     </div>
   </div>

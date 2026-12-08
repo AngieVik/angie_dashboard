@@ -5,9 +5,12 @@ import { MAX_MAP_LATITUDE } from '../map/mapNavigation'
 import { unwrapLongitude } from '../map/longitudeGeometry'
 import { useMapSurface } from '../map/MapSurfaceContext'
 import { ShapeSurface, type ShapeSurfaceProps } from '../drawing/ShapeSurface'
-import { ellipseRing, ghostOpacity, groupVisible, placePoints, screenPoints, shapeScale, type Placed, type Projection } from '../drawing/shapeGeometry'
+import { ellipseRing, ghostOpacity, groupVisible, outlinePoints, placePoints, screenPoints, shapeScale, type Placed, type Projection } from '../drawing/shapeGeometry'
 import { fromPlanInk, planInk } from './planInk'
+import { arrowHeads, dashPattern, fillable, trimmedForArrows } from '../drawing/shapeStyle'
 import { InkSurface } from '../drawing/InkSurface'
+import { unlockedOf, withoutLocked } from '../drawing/drawingOrder'
+import { isOpen } from '../drawing/curveGeometry'
 import { inkAt, inkReferences, replaceInk } from '../drawing/inkGeometry'
 import { useModuleZoom } from '@/layout/ModuleZoomContext'
 import { DrawingImages, type ImageMode, type ImageActions } from '../drawing/DrawingImages'
@@ -29,6 +32,8 @@ export interface PlanSurfaceActions {
   drop: (p: Position) => Position | null
   center: (p: Position) => void
   fit: (ids: string[]) => void
+  /** Centre of the map on screen. */
+  viewCenter: () => Position | null
 }
 export function PlanShapes(props: Omit<ShapeSurfaceProps, 'projection' | 'native' | 'objects'> & {
   objects: NonNullable<AngieDocument['plan']>; actions: Ref<PlanSurfaceActions>; imageActions: Ref<ImageActions>; imageMode: ImageMode
@@ -50,6 +55,7 @@ export function PlanShapes(props: Omit<ShapeSurfaceProps, 'projection' | 'native
       if (!rect.width || !rect.height || p.x < rect.left || p.x > rect.right || p.y < rect.top || p.y > rect.bottom) return null
       return projectMap(ready).world({ x: (p.x - rect.left) * node.clientWidth / rect.width, y: (p.y - rect.top) * node.clientHeight / rect.height })
     },
+    viewCenter: () => ready ? { x: ready.getSize().x / 2, y: ready.getSize().y / 2 } : null,
     center(p) { if (ready) { ready.panTo([p.y, p.x], { animate: false }); setLocated({ p, time: performance.now() }) } },
     fit(ids) {
       if (!ready) return
@@ -89,7 +95,7 @@ export function PlanShapes(props: Omit<ShapeSurfaceProps, 'projection' | 'native
     setImageHost(host); sync(); map.on('move zoom resize', sync)
     return () => { map.off('move zoom resize', sync); host.remove() }
   }, [mapRef])
-  const { shapes, groups, labels, pins, strokes } = props.objects, { faded } = props
+  const { shapes, groups, labels, pins, strokes, locked } = props.objects, { faded } = props
   const { select, mode, suspended, selected } = props
   const selectLabel = useRef(select)
   const selectedLabel = useRef(selected)
@@ -113,9 +119,21 @@ export function PlanShapes(props: Omit<ShapeSurfaceProps, 'projection' | 'native
       group.clearLayers()
       for (const s of shapes ?? []) {
         if (!groupVisible({ groups }, s.id)) continue
-        const points = s.anchor ? screenPoints(s, projection).map(p => map!.containerPointToLatLng([p.x, p.y])) : s.points.map(latlng)
+        // A curve is drawn as its sampled path (sampled again at each zoom).
+        const points = s.kind === 'curve' ? outlinePoints(s, projection).map(p => map!.containerPointToLatLng([p.x, p.y]))
+          : s.anchor ? screenPoints(s, projection).map(p => map!.containerPointToLatLng([p.x, p.y])) : s.points.map(latlng)
         const at = points[0]!
-        const options = { pane: 'operational-figures', color: s.color, weight: s.width, opacity: faded.includes(s.id) ? ghostOpacity : 1, fill: false, interactive: false }
+        const fade = faded.includes(s.id) ? ghostOpacity : 1, dash = dashPattern(s.dash, s.width)
+        // Fill (closed figures) and dash as Leaflet draws them; the arrow heads of a line are filled triangles.
+        const options = { pane: 'operational-figures', color: s.color, weight: s.width, opacity: fade, interactive: false,
+          fill: Boolean(s.fill && fillable(s)), fillColor: s.fill, fillOpacity: (s.fillOpacity ?? 1) * fade,
+          dashArray: dash?.join(' '), lineCap: s.dash === 'dash' ? 'butt' as const : 'round' as const }
+        if (isOpen(s) && s.arrows) {
+          const screen = outlinePoints(s, projection), heads = arrowHeads(screen, s.arrows, s.width), toLatLng = (q: Position) => map!.containerPointToLatLng([q.x, q.y])
+          L.polyline(trimmedForArrows(screen, s.arrows, s.width).map(toLatLng), options).addTo(group)
+          for (const head of heads) L.polygon(head.map(toLatLng), { ...options, dashArray: undefined, weight: 0, fill: true, fillColor: s.color, fillOpacity: fade }).addTo(group)
+          continue
+        }
         if (s.kind === 'ellipse' && s.radii) {
           if (s.radii.x === s.radii.y) {
             if (s.unit === 'world') L.circle(at, { ...options, radius: s.radii.x }).addTo(group)
@@ -125,14 +143,14 @@ export function PlanShapes(props: Omit<ShapeSurfaceProps, 'projection' | 'native
             L.polygon(ring, options).addTo(group)
           }
         } else if (s.kind === 'rectangle' && !s.rotation) L.rectangle(L.latLngBounds(points), options).addTo(group)
-        else if (s.kind !== 'line') L.polygon(points, options).addTo(group)
+        else if (!isOpen(s)) L.polygon(points, options).addTo(group)
         else L.polyline(points, options).addTo(group)
       }
       for (const label of labels ?? []) {
         if (label.owner && (!groupVisible({ groups }, label.owner) || pins.some(p => p.elementId === label.owner && !p.visible))) continue
         const content = document.createElement('span')
         content.textContent = label.text
-        const interactive = mode === 'select' && !suspended
+        const interactive = mode === 'select' && !suspended && !locked?.includes(label.id)
         const tip = L.tooltip({ permanent: true, interactive, className: 'drawing-label' }).setContent(content).setLatLng(latlng(label.point)).addTo(group)
         const node = tip.getElement()
         if (node) {
@@ -160,7 +178,7 @@ export function PlanShapes(props: Omit<ShapeSurfaceProps, 'projection' | 'native
       if (frame !== undefined) cancelAnimationFrame(frame)
       group.remove()
     }
-  }, [mapRef, shapes, labels, groups, pins, mode, suspended, faded])
+  }, [mapRef, shapes, labels, groups, pins, locked, mode, suspended, faded])
   useEffect(() => {
     if (!ready || suspended || mode !== 'select') return
     const clear = () => select(null)
@@ -173,8 +191,8 @@ export function PlanShapes(props: Omit<ShapeSurfaceProps, 'projection' | 'native
   return <>
     {imageHost && createPortal(<DrawingImages images={props.objects.images ?? []} actions={props.imageActions} projection={projection} mode={props.imageMode} enabled={!suspended && props.mode === 'select'}
       selected={props.selected} select={props.selectImage} save={props.saveImages} warn={props.warn} />, imageHost)}
-    {!suspended && (props.mode === 'select' || props.mode === 'eraser') && <InkSurface key={'ink-' + props.mode} mode={props.mode} eraserWidth={props.width} paths={ink}
-      objects={props.objects} projection={projection} selected={props.selected} select={props.select} selection={props.selection} selectMany={props.selectMany} rotate={props.rotateSelection} onGhost={props.onGhost}
+    {!suspended && (props.mode === 'select' || props.mode === 'eraser') && <InkSurface key={'ink-' + props.mode} mode={props.mode} eraserWidth={props.width} paths={unlockedOf(locked, ink)}
+      objects={withoutLocked(props.objects)} projection={projection} selected={props.selected} select={props.select} selection={props.selection} selectMany={props.selectMany} rotate={props.rotateSelection} onGhost={props.onGhost}
       preview={changes => props.previewInk(replaceInk(props.objects.strokes, changes, placeInk))} clear={() => props.previewInk(null)}
       commit={(changes, delta) => props.saveInk({ strokes: replaceInk(props.objects.strokes, changes, placeInk), ...inkReferences(props.objects, changes, projection, delta) })} />}
     <ShapeSurface key={'shape-' + props.mode} {...props} projection={projection} native ink={ink} anchorAt={point => {

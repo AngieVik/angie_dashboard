@@ -1,6 +1,7 @@
 import type { DrawingObjects, DrawingShape, Position } from '@/domain/document/types'
 import type { InkPath } from './inkGeometry'
-import { ellipseRing, groupVisible, screenPoints, type Projection } from './shapeGeometry'
+import { ellipseRing, groupVisible, outlinePoints, screenPoints, type Projection } from './shapeGeometry'
+import { isOpen } from './curveGeometry'
 
 export interface Box { left: number; top: number; right: number; bottom: number }
 /** Gap, in screen pixels, at which a label still touches a figure or stroke. */
@@ -8,12 +9,12 @@ export const labelMargin = 8
 
 // The line of a figure, closed when the figure is, in screen pixels.
 function outline(shape: DrawingShape, projection: Projection): Position[] {
-  const points = screenPoints(shape, projection)
+  const points = outlinePoints(shape, projection)
   if (shape.radii) {
     const ring = ellipseRing(shape, projection)
     return [...ring, ring[0]!]
   }
-  return shape.kind === 'line' || points.length < 2 ? points : [...points, points[0]!]
+  return isOpen(shape) || points.length < 2 ? points : [...points, points[0]!]
 }
 function boxDistance(box: Box, q: Position) {
   return Math.hypot(Math.max(box.left - q.x, 0, q.x - box.right), Math.max(box.top - q.y, 0, q.y - box.bottom))

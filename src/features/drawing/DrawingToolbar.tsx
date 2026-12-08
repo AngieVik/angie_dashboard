@@ -1,5 +1,6 @@
 import { useRef, useState, type Ref } from 'react'
-import { Earth, SquareMousePointer, SplinePointer, Undo, Redo, Pencil, Waypoints, DraftingCompass, Eraser, StickyNote, NotebookPen, ImagePlus, Pin, Group, SquarePi, SlidersHorizontal, Flag, Route, X, Ruler, Cable, Unplug, Bolt } from 'lucide-react'
+import { Earth, SquareMousePointer, SplinePointer, Undo, Redo, Pencil, Waypoints, DraftingCompass, Eraser, StickyNote, NotebookPen, ImagePlus, Pin, Group, SquarePi, SlidersHorizontal, Flag, Route, X, Ruler, Cable, Unplug, Bolt, Grid3x3, Spline, Download } from 'lucide-react'
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
 import toolbar from '@/layout/moduleToolbar.module.css'
 import { DrawingControls } from './DrawingControls'
@@ -17,6 +18,7 @@ const tools = [
   { mode: 'measure', name: 'Regla', icon: Ruler },
   { mode: 'unplug', name: 'Desconectar', icon: Unplug },
   { mode: 'vertex', name: 'Añadir vértice', icon: Bolt },
+  { mode: 'curve', name: 'Curva Bézier', icon: Spline },
 ] as const
 export type DrawingTool = typeof tools[number]['mode']
 const panels = [{ id: 'resources', name: 'Pines', icon: Pin }, { id: 'edit', name: 'Edición', icon: SlidersHorizontal }, { id: 'groups', name: 'Grupos', icon: Group }, { id: 'src', name: 'SRC', icon: SquarePi },
@@ -34,6 +36,8 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
   closeColumn?: () => void
   /** «Cable»: dragged points join the point or line they are dropped on. */
   connect: boolean; onConnect: (connect: boolean) => void
+  /** Pizarra: «Imán a la malla» (new and dragged points go to the mesh lines near them). */
+  gridSnap?: boolean; onGridSnap?: (on: boolean) => void
   /** Pizarra: canvas zoom shown as a percentage with its slider. */
   zoom?: { scale: number; min: number; max: number; onChange: (scale: number) => void }
 }) {
@@ -75,10 +79,13 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
       <Button disabled={props.blocked || !props.canRedo} aria-label="Rehacer" title="Rehacer" onClick={() => props.replay('redo')}><Redo /></Button>
     </div>
     <div className={styles.toolGroup} role="group" aria-label="Dibujo">
-      {tools.slice(2, 6).map(tool)}
+      {/* Lápiz, Polilínea, Circunferencia, Curva Bézier and Goma. */}
+      {[2, 3, 4, 10, 5].map(i => tool(tools[i]!))}
       {tool(tools[7])}
       <Button disabled={props.blocked} aria-label="Conectar puntos" title="Conectar puntos" aria-pressed={props.connect}
         onClick={() => props.onConnect(!props.connect)}><Cable /></Button>
+      {props.onGridSnap && <Button disabled={props.blocked} aria-label="Imán a la malla" title="Imán a la malla" aria-pressed={props.gridSnap}
+        onClick={() => props.onGridSnap?.(!props.gridSnap)}><Grid3x3 /></Button>}
       {tool(tools[8])}
       {tool(tools[9])}
       <DrawingControls {...props} />
@@ -102,10 +109,14 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
 
 
 // Quick note, text label and image: shown under the «Edición» title of the side column.
-export function AnnotationTools({ mode, onMode, onAddNote, onImage, blocked }: {
+export type ExportFormat = 'svg' | 'png'
+export function AnnotationTools({ mode, onMode, onAddNote, onImage, blocked, onExport, canExportSelection = false }: {
   mode: string; onMode: (mode: DrawingTool) => void; onAddNote: () => void; onImage: (file: File) => void; blocked: boolean
+  /** Pizarra: Exportar the drawing (all or the selection) as SVG or PNG, with or without the mesh. */
+  onExport?: (format: ExportFormat, selection: boolean, grid: boolean) => void; canExportSelection?: boolean
 }) {
   const file = useRef<HTMLInputElement>(null)
+  const [withGrid, setWithGrid] = useState(false)
   const label = tools[6], LabelIcon = label.icon
   return <div className={styles.actions} role="group" aria-label="Anotaciones">
     <Button disabled={blocked} aria-label="Nota rápida" title="Nota rápida" aria-pressed={mode === 'note'}
@@ -113,6 +124,16 @@ export function AnnotationTools({ mode, onMode, onAddNote, onImage, blocked }: {
     <Button data-board-mode={label.mode} disabled={blocked} aria-label={label.name} title={label.name} aria-pressed={mode === label.mode}
       onClick={() => onMode(label.mode)}><LabelIcon /></Button>
     <Button disabled={blocked} aria-label="Insertar imagen" title="Insertar imagen" onClick={() => file.current?.click()}><ImagePlus /></Button>
+    {onExport && <DropdownMenu>
+      <DropdownMenuTrigger asChild><Button disabled={blocked} aria-label="Exportar" title="Exportar"><Download /></Button></DropdownMenuTrigger>
+      <DropdownMenuContent aria-label="Exportar">
+        <DropdownMenuCheckboxItem checked={withGrid} onCheckedChange={setWithGrid} onSelect={event => event.preventDefault()}>Incluir malla</DropdownMenuCheckboxItem>
+        <DropdownMenuSeparator />
+        {(['svg', 'png'] as const).flatMap(format => [false, true].map(selection =>
+          <DropdownMenuItem key={format + selection} disabled={selection && !canExportSelection} onSelect={() => onExport(format, selection, withGrid)}>
+            {format.toUpperCase()} · {selection ? 'selección' : 'todo'}</DropdownMenuItem>))}
+      </DropdownMenuContent>
+    </DropdownMenu>}
     <input type="file" hidden ref={file} accept="image/png,image/jpeg" onChange={e => { const image = e.target.files?.[0]; e.target.value = ''; if (image) onImage(image) }} />
   </div>
 }

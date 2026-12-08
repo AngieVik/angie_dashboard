@@ -1,0 +1,111 @@
+import { ALargeSmall, Check, Highlighter, PaintBucket, Palette, Tag, Trash2, TrianglesCenterlineDashedHorizontal, TrianglesCenterlineDashedVertical, Unlink } from 'lucide-react'
+import labelStyles from '@/layout/controlValueLabel.module.css'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Slider } from '@/components/ui/slider'
+import type { DocumentElement, DrawingLabel, DrawingObjects, DrawingShape, PinUnit, QuickNote } from '@/domain/document/types'
+import { ShapeStyleEditor } from './ShapeStyleEditor'
+import type { FigureMeasureText } from './figureMeasure'
+import type { SizeLimits } from '../elements/pinSize'
+import type { ElementPatch } from '../elements/elementTypes'
+import { PinEditor } from '../elements/PinEditor'
+import { INPUT_BUDGETS } from '@/domain/input/inputBudgets'
+import { DrawingColorPicker } from './DrawingColorPicker'
+import { useState } from 'react'
+import styles from './drawing.module.css'
+import { tokenColor } from '@/styles/tokenColors'
+
+// Default label size, the same as the interface text.
+const labelSize = 13
+
+// Figures and strokes are edited on the canvas and with the toolbar; this panel keeps notes, labels and pins.
+export function SelectionEditor<S extends { id: string }>({ objects, selected, selection = [], pin, pinInformation = false, pinUnit, pinRanges, updatePin, previewPin, removePin, clear, change, previewShapes, measure, flip, focusText = false, textFocused }: {
+  objects: DrawingObjects & { strokes: S[]; quickNotes?: QuickNote[] }; selected: string | null; selection?: string[]; pin?: DocumentElement
+  /** The pin's Información field (Plano operativo; the Pizarra has none). */
+  pinInformation?: boolean
+  /** Pizarra: its unit for pin sizes at scale. */
+  pinUnit?: { symbol: string; metres: number }
+  /** Sizes a pin may take on this surface, per unit (Configuración). */
+  pinRanges: Record<PinUnit, SizeLimits>
+  updatePin: (patch: ElementPatch) => boolean
+  /** Shows a slider change on the pin without an undo step. */
+  previewPin: (patch: ElementPatch) => void; removePin?: () => void; clear: () => void
+  change: (patch: Partial<DrawingObjects & { strokes: S[]; quickNotes: QuickNote[] }>) => boolean
+  /** Shows the figures as they would be with a slider's value, without saving (null: as saved). */
+  previewShapes: (shapes: DrawingShape[] | null) => void
+  /** Length, perimeter and area of a figure as this surface measures them, and its measure label. */
+  measure?: (shape: DrawingShape) => FigureMeasureText | null
+  /** Mirrors the selected figures, strokes and pins across the horizontal (x) or vertical (y) axis of their mark. */
+  flip?: (axis: 'x' | 'y') => void
+  /** A label that was just created: its text is ready to type. */
+  focusText?: boolean; textFocused?: () => void
+}) {
+  const [palette, setPalette] = useState(false), [backgroundPalette, setBackgroundPalette] = useState(false)
+  const shape = objects.shapes?.find(s => s.id === selected), stroke = objects.strokes.find(s => s.id === selected)
+  const note = objects.quickNotes?.find(n => n.id === selected), label = objects.labels?.find(l => l.id === selected)
+  const drawn = shape ?? stroke
+  const image = objects.images?.find(i => i.id === selected)
+  // Flip buttons for figures, strokes and several objects (a single pin flips its icon in its own fields).
+  const flipButtons = flip && <div className={styles.actions} role="group" aria-label="Voltear">
+    <Button aria-label="Voltear horizontal" title="Voltear horizontal" onClick={() => flip('y')}><TrianglesCenterlineDashedVertical /></Button>
+    <Button aria-label="Voltear vertical" title="Voltear vertical" onClick={() => flip('x')}><TrianglesCenterlineDashedHorizontal /></Button>
+  </div>
+  const allShapes = objects.shapes ?? []
+  const styleEditor = (chosen: DrawingShape[]) => chosen.length > 0 && <ShapeStyleEditor shapes={allShapes} chosen={chosen}
+    change={shapes => change({ shapes } as Partial<DrawingObjects & { strokes: S[]; quickNotes: QuickNote[] }>)} preview={previewShapes} />
+  if (selection.length > 1) return <div className={styles.objectEditor}><strong>{selection.length} objetos</strong>{flipButtons}
+    {styleEditor(allShapes.filter(s => selection.includes(s.id)))}</div>
+  if (image) return <strong>{image.source.name}</strong>
+  if (!pin && !drawn && !note && !label) return <p className={styles.empty}>Ningún objeto seleccionado</p>
+  const shapeName = shape && { line: 'Polilínea', rectangle: 'Rectángulo', polygon: 'Polígono', ellipse: 'Elipse' }[shape.kind]
+  const name = pin?.name ?? (note ? 'Nota rápida' : label ? 'Etiqueta' : shapeName ?? 'Trazo')
+  const measured = shape && measure?.(shape)
+  // The measure stays as a label of the figure (it does not change if the figure changes later).
+  const measureLabel = () => { if (shape && measured) change({ labels: [...objects.labels ?? [], { id: crypto.randomUUID(), text: measured.label, point: measured.at, owner: shape.id }] } as Partial<DrawingObjects & { strokes: S[]; quickNotes: QuickNote[] }>) }
+  if (drawn) return <div className={styles.objectEditor}><strong>{name}</strong>{flipButtons}{shape && styleEditor([shape])}
+    {measured && <dl className={styles.measure}>{measured.rows.map(row => <div key={row.name}><dt>{row.name}</dt><dd>{row.value}</dd></div>)}</dl>}
+    {measured && <div className={styles.actions}><Button aria-label="Etiqueta con la medida" title="Etiqueta con la medida" onClick={measureLabel}><Tag aria-hidden /></Button></div>}
+  </div>
+  if (pin) return <PinEditor pin={pin} information={pinInformation} ranges={pinRanges} boardUnit={pinUnit} updatePin={updatePin} previewPin={previewPin} removePin={removePin} />
+  function restyleLabel(patch: Partial<DrawingLabel>) {
+    change({ labels: objects.labels?.map(l => l === label ? { ...l, ...patch } : l) })
+  }
+  function remove() {
+    if (label) { if (change({ labels: objects.labels?.filter(l => l !== label) })) clear(); return }
+    if (note && change({ quickNotes: objects.quickNotes?.filter(n => n !== note) })) clear()
+  }
+  const removeName = 'Eliminar ' + name.toLowerCase()
+  return <div className={styles.objectEditor}>
+    <strong>{name}</strong>
+    <div className={styles.actions}>
+      {label && <>
+        <Popover><PopoverTrigger asChild><Button aria-label="Abrir deslizador: Tamaño de letra" title="Tamaño de letra"><ALargeSmall /></Button></PopoverTrigger>
+          <PopoverContent hideWhenDetached side="bottom" aria-label="Tamaño de letra">
+            <div className={labelStyles.base}><span>Tamaño de letra</span><output>{label.size ?? labelSize}</output></div>
+            <Slider label="Tamaño de letra" min={8} max={48} step={1} value={label.size ?? labelSize} onValueChange={size => restyleLabel({ size })} />
+          </PopoverContent></Popover>
+        <Popover open={palette} onOpenChange={setPalette}><PopoverTrigger asChild><Button aria-label="Color del texto" title="Color del texto"><Palette /></Button></PopoverTrigger>
+          <PopoverContent className={styles.palette}><DrawingColorPicker key={selected + '-text'} value={label.color ?? tokenColor('--color-default-label')} disabled={false}
+            apply={color => { restyleLabel({ color }); setPalette(false) }} /></PopoverContent></Popover>
+        <Button aria-label="Fondo" title="Fondo" aria-pressed={!!label.background}
+          onClick={() => restyleLabel(label.background ? { background: undefined } : { background: tokenColor('--color-default-label-background'), color: label.color ?? tokenColor('--color-default-label-on-background') })}><Highlighter /></Button>
+        {label.background && <Popover open={backgroundPalette} onOpenChange={setBackgroundPalette}><PopoverTrigger asChild>
+          <Button aria-label="Color del fondo" title="Color del fondo"><PaintBucket /></Button></PopoverTrigger>
+          <PopoverContent className={styles.palette}><DrawingColorPicker key={selected + '-background'} value={label.background} disabled={false}
+            apply={background => { restyleLabel({ background }); setBackgroundPalette(false) }} /></PopoverContent></Popover>}
+        {label.owner && <Button aria-label="Soltar de la figura" title="Soltar de la figura" onClick={() => restyleLabel({ owner: undefined })}><Unlink /></Button>}
+      </>}
+      <Button aria-label={removeName} title={removeName} onClick={remove}><Trash2 /></Button>
+    </div>
+    {(label || note) && <form className={styles.inlineForm} key={selected + (label?.text ?? note?.text ?? '')} onSubmit={e => {
+      e.preventDefault(); const text = String(new FormData(e.currentTarget).get('text') ?? '')
+      if (label && text.trim()) change({ labels: objects.labels?.map(l => l === label ? { ...l, text: text.trim() } : l) })
+      if (note) change({ quickNotes: objects.quickNotes?.map(n => n === note ? { ...n, title: '', text } : n) })
+    }}>
+      {note ? <textarea aria-label="Texto de la nota" name="text" defaultValue={[note.title, note.text].filter(Boolean).join('\n')} maxLength={INPUT_BUDGETS.textCharacters} /> :
+        <Input ref={input => { if (input && focusText) { input.focus({ preventScroll: true }); input.select(); textFocused?.() } }} aria-label="Texto de la etiqueta" name="text" defaultValue={label?.text} maxLength={INPUT_BUDGETS.textCharacters} required />}
+      <Button type="submit" aria-label="Guardar texto" title="Guardar texto"><Check /></Button>
+    </form>}
+  </div>
+}

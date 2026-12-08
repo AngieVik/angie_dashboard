@@ -169,7 +169,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
   }
   // Only the lists the UIBoard keeps: other changes (images, GPX, view) skip the capture.
   function sameDrawingLists(left: AngieDocument, right: AngieDocument) {
-    const keys = ['strokes', 'shapes', 'labels', 'groups'] as const
+    const keys = ['strokes', 'shapes', 'labels', 'groups', 'locked'] as const
     return keys.every(key => left.board[key] === right.board[key] && left.plan?.[key] === right.plan?.[key])
       && left.plan?.pins === right.plan?.pins && left.map?.markers === right.map?.markers
   }

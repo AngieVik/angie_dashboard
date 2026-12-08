@@ -44,6 +44,14 @@ export function gridLayout(view: ViewportState, size: { width: number; height: n
     axisX: inside(view.offsetX, width), axisY: inside(view.offsetY, height), corners }
 }
 
+/** Imán a la malla: the point pulled to the nearest mesh line within `radius` screen px, on each axis apart (null: none near). */
+export function snapToGrid(p: { x: number; y: number }, layout: Pick<GridLayout, 'columns' | 'rows'>, radius = 8) {
+  const nearest = (value: number, list: number[]) => list.reduce<number | null>((best, line) => Math.abs(line - value) <= radius
+    && (best === null || Math.abs(line - value) < Math.abs(best - value)) ? line : best, null)
+  const x = nearest(p.x, layout.columns), y = nearest(p.y, layout.rows)
+  return x === null && y === null ? null : { x: x ?? p.x, y: y ?? p.y }
+}
+
 /** Corner coordinate: number only, one decimal with a point, in the unit of that axis' gap (`unit` metres). */
 export function formatGridValue(meters: number, unit: number) {
   const text = (meters / unit).toFixed(1)

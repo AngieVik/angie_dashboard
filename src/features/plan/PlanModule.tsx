@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { useSettings } from '../settings/useSettings'
-import { geographicBearing, type Ruler } from '../drawing/measure'
+import { geographicArea, geographicBearing, type Ruler } from '../drawing/measure'
+import { describeFigure } from '../drawing/figureMeasure'
 import { figureName, syncLinks } from '../drawing/shapeLinks'
-import { syncRings } from '../drawing/shapeRing'
+import { syncFigures } from '../drawing/shapeRing'
 import { geographicDistance } from '../map/gpxMetrics'
 import { decimalYear, magneticDeclination } from '../coordinates/magneticDeclination'
 import { Copy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
 import { toast } from '@/components/ui/sonner'
-import type { AngieDocument, GeographicPosition, PlanPin, PlanStroke, Position } from '../../domain/document/types'
+import type { AngieDocument, DrawingShape, GeographicPosition, PlanPin, PlanStroke, Position } from '../../domain/document/types'
 import { useViewportInteraction } from '../../layout/ViewportContext'
 import { copyText } from '../../platform/clipboard'
 import type { GeographicCoordinate } from '../coordinates/coordinateTypes'
@@ -70,7 +71,10 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
   const { show: showPanel, hide: hidePanel } = tools
   const column = useMemo<MapColumn>(() => ({ markers: markersPanel, gpx: gpxPanel, show: showPanel, close: hidePanel }), [markersPanel, gpxPanel, showPanel, hidePanel])
   const imageActions = useRef<ImageActions>(null), [imageMode, setImageMode] = useState<ImageMode>('move')
-  const plan: NonNullable<typeof document.plan> = document.plan ?? EMPTY_PLAN
+  // A slider of Edición shows its figures before they are saved.
+  const [shapeDraft, setShapeDraft] = useState<DrawingShape[] | null>(null)
+  const savedPlan: NonNullable<typeof document.plan> = document.plan ?? EMPTY_PLAN
+  const plan = useMemo(() => shapeDraft ? { ...savedPlan, shapes: shapeDraft } : savedPlan, [shapeDraft, savedPlan])
   const visiblePins = useMemo(() => plan.pins.filter(pin => groupVisible(plan, pin.elementId)), [plan])
   const [inkPreview, setInkPreview] = useState<PlanStroke[] | null>(null)
   // What is being moved, turned or edited, drawn faded under its new version.
@@ -120,12 +124,12 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
     setInkPreview(null); setMode(next)
   }
   // Unified points of figures follow the one that moved (shapeLinks).
-  const ringed = (next: NonNullable<typeof plan.shapes>, before: NonNullable<typeof plan.shapes>) => {
+  const synced = (next: NonNullable<typeof plan.shapes>, before: NonNullable<typeof plan.shapes>) => {
     const projection = canvas.current?.projection()
-    return projection ? syncRings(next, before, projection) : next
+    return projection ? syncFigures(next, before, projection) : syncLinks(next, before)
   }
   const planPatch = (patch: Partial<typeof plan>) => (d: AngieDocument) => commandResult(d, { ...d, plan: { ...d.plan ?? EMPTY_PLAN, ...patch,
-    ...(patch.shapes ? { shapes: ringed(syncLinks(patch.shapes, d.plan?.shapes ?? []), d.plan?.shapes ?? []) } : {}) } })
+    ...(patch.shapes ? { shapes: synced(patch.shapes, d.plan?.shapes ?? []) } : {}) } })
   function change(patch: Partial<typeof plan>) { return apply(planPatch(patch)) }
   function selectObject(id: string | null) { tools.select(id); onSelect(null) }
   const elementIds = new Set(document.elements.map(e => e.id))
@@ -141,7 +145,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
   // Selection, Supr/Esc/Ctrl+Z, colour, width, unit and transforms, as in the Pizarra (useDrawingSelection).
   const {
     selection, chooseMany, choosePin, removeSelection, chooseTool, selectionKeys,
-    shownFixed, shownColor, shownWidth, restyle, chooseUnit, moveSelection, rotateSelection, flipChosen,
+    shownFixed, shownColor, shownWidth, restyle, chooseUnit, moveSelection, rotateSelection, flipChosen, arrange, lock,
   } = useDrawingSelection<PlanStroke>({
     objects: plan, tools, mode, patch: planPatch, apply, blocked: () => blockedRef.current,
     projection: () => canvas.current?.projection() ?? null, ink: planInk, withInk: fromPlanInk, styled: () => true,
@@ -157,12 +161,13 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
       return updatePlanPin(doc, id, { visual: withPinUnit(element.visual, fixed ? 'screen' : 'world', pixelsPerMetre, moduleZoom, pinLimits) })
     },
     color, width, setColor, setWidth, canReplay: direction => !!history[direction].length, replay, activate, removeNotice: noticeId + '-remove',
+    name: 'plan', blankStroke: (id, color, width) => ({ id, color, width, points: [] }), viewCenter: () => canvas.current?.viewCenter() ?? null,
   })
   const placed = new Map(plan.pins.map(p => [p.elementId, p.visible]))
   const settings = useSettings().settings, selectionOpacity = settings.drawing.selectionOpacity.plan
   // Regla: distance on the sphere and bearing from geographic north, or from magnetic north (WMM) when Configuración says so.
   const magnetic = settings.drawing.planBearing === 'magnetic'
-  const ruler: Ruler = { units: settings.formats.units, magnetic,
+  const ruler: Ruler = { units: settings.formats.units, magnetic, area: geographicArea,
     length: (a, b) => geographicDistance({ latitude: a.y, longitude: a.x }, { latitude: b.y, longitude: b.x }),
     bearing: (a, b) => geographicBearing(a, b) - (magnetic ? magneticDeclination(a.y, a.x, decimalYear(new Date())) : 0) }
   return <div className={`plan-module ${styles.base}`} data-mode={mode} onKeyDown={selectionKeys} style={{ '--selection-opacity': selectionOpacity / 100 } as CSSProperties}>
@@ -171,7 +176,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
     <div className={drawingStyles.workspace} ref={workspace}>
     <div className={styles.mapArea}>
     <MapModule srcPanel={srcPanel} column={column} toolMode={mode} markersInteractive={mode === 'select'} navigationKey={'plan.' + navigationKey} store={store} onCoordinateSelect={onCoordinateSelect} onNoticesChange={onNoticesChange} noticeSource="plan" overlay={<>
-      <PlanPins navigationKey={navigationKey} elements={planElements} pins={visiblePins} mode={mode} selected={selection} moving={moving}
+      <PlanPins navigationKey={navigationKey} elements={planElements} pins={visiblePins} locked={plan.locked} mode={mode} selected={selection} moving={moving}
         onSelect={choosePin} onEdit={id => { if (!blockedRef.current) { choosePin(id); tools.show('edit') } }} onMove={(id, point) => apply(document => placePlanPin(document, id, point, newPin))}
         onNameMove={(id, nameOffset) => apply(document => updatePlanPin(document, id, { nameOffset }))}
         onTransform={(id, size, rotation) => apply(document => {
@@ -187,8 +192,8 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
         color={color} width={width} fixed={tools.fixed} selected={tools.selected} select={selectObject}
         selection={selection} selectMany={chooseMany} pins={pinOutlines} previewPins={previewPins} moveSelection={moveSelection} rotateSelection={rotateSelection} onGhost={setGhost} faded={ghost}
         pick={mode === 'note' ? (_, at) => { notes.current?.add(at); setMode('select') } : undefined}
-        change={change} ruler={ruler} connect={tools.connect} flip={flipChosen} remove={removeSelection} onLabel={id => { tools.show('edit'); setNewLabel(id) }} warn={message => toast.error(message, { notice: 'planInput', id: noticeId })} />
-      <PlanNotes notes={plan.quickNotes ?? []} enabled={!blocked && mode === 'select'} store={store} generation={documentGeneration} actions={notes}
+        change={change} ruler={ruler} connect={tools.connect} flip={flipChosen} remove={removeSelection} arrange={arrange} lock={lock} onLabel={id => { tools.show('edit'); setNewLabel(id) }} warn={message => toast.error(message, { notice: 'planInput', id: noticeId })} />
+      <PlanNotes notes={plan.quickNotes ?? []} locked={plan.locked} enabled={!blocked && mode === 'select'} store={store} generation={documentGeneration} actions={notes}
         selected={tools.selected} select={selectObject} activate={() => activate('select')} save={update => apply(d => {
           const current = d.plan ?? EMPTY_PLAN
           return commandResult(d, { ...d, plan: { ...current, quickNotes: update(d.plan?.quickNotes ?? []) } })
@@ -210,10 +215,10 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
       }} center={id => { const p = pins.find(p => p.elementId === id); if (p) canvas.current?.center({ x: p.longitude, y: p.latitude }) }}
       pins={(ids, visible) => apply(d => applyDocumentCommands(d, ids.filter(id => visible === null || placed.get(id) !== visible).map(id =>
         doc => visible === null ? removePlanPin(doc, id) : togglePlanPin(doc, id))))}
-      groups={plan.groups ?? []} saveGroups={groups => change({ groups })} fit={ids => canvas.current?.fit(ids)}
+      groups={plan.groups ?? []} saveGroups={groups => change({ groups })} fit={ids => canvas.current?.fit(ids)} locked={plan.locked} lock={lock}
       members={[...document.elements.filter(e => placed.has(e.id)).map(e => ({ id: e.id, name: e.name })), ...drawingMembers(plan)]}
       editor={<><SelectionEditor selection={tools.selection} key={tools.selection.join() || selectedId} objects={plan} selected={tools.selected} focusText={!!newLabel && newLabel === tools.selected} textFocused={() => setNewLabel(null)} pin={selected} clear={() => selectObject(null)}
-        change={change} flip={flipChosen} pinRanges={pinLimits.range}
+        change={change} previewShapes={setShapeDraft} measure={s => { const p = canvas.current?.projection(); return p ? describeFigure(s, p, ruler) : null }} flip={flipChosen} arrange={arrange} lock={lock} pinRanges={pinLimits.range}
         pinInformation updatePin={patch => !!selected && apply(d => updatePlanPin(d, selected.id, patch))}
         previewPin={patch => { if (selected && !blockedRef.current) store.applyDocumentCommand(d => updatePlanPin(d, selected.id, patch)) }}
         removePin={pin ? () => { if (apply(d => removePlanPin(d, pin.elementId))) selectObject(null) } : undefined} />

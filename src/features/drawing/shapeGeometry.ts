@@ -1,3 +1,4 @@
+import { flattenCurve } from './curveGeometry'
 import type { DrawingShape, DrawingObjects, Position } from '@/domain/document/types'
 
 export interface Projection {
@@ -33,6 +34,11 @@ export function screenPoints(item: Placed, projection: Projection) {
   if (!item.anchor) return item.points.map(projection.screen)
   const c = projection.screen(item.anchor)
   return item.points.map(o => offset(c, o.x, o.y))
+}
+/** The line of a figure on screen as a polyline: its points, or a curve's sampled path (circles: see ellipseRing). */
+export function outlinePoints(shape: DrawingShape, projection: Projection) {
+  const points = screenPoints(shape, projection)
+  return shape.kind === 'curve' ? flattenCurve(points) : points
 }
 export function anchorPoints(points: Position[], projection: Projection) {
   let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity
@@ -100,8 +106,9 @@ export function flipped<T extends Placed>(item: T, c: Position, axis: 'x' | 'y',
 export function flippedShape(shape: DrawingShape, c: Position, axis: 'x' | 'y', projection: Projection): DrawingShape {
   if (!shape.radii) return flipped(shape, c, axis, projection)
   // The points made on its circumference turn with it: mirrored across its own axes.
-  const marks = shape.marks?.map(angle => axis === 'x' ? -angle : 180 - angle)
-  return withRotation({ ...shape, points: [projection.world(mirror(projection.screen(shape.points[0]!), c, axis))], ...(marks ? { marks } : {}) }, -(shape.rotation ?? 0))
+  const mirrored = (angle: number) => axis === 'x' ? -angle : 180 - angle
+  const marks = shape.marks?.map(mirrored), contacts = shape.contacts?.map(item => ({ ...item, angle: mirrored(item.angle) }))
+  return withRotation({ ...shape, points: [projection.world(mirror(projection.screen(shape.points[0]!), c, axis))], ...(marks ? { marks } : {}), ...(contacts ? { contacts } : {}) }, -(shape.rotation ?? 0))
 }
 /** Centre on screen of the selection mark: the box of the figures, strokes and pin outlines, as the surfaces draw it. */
 export function selectionCenter(shapes: DrawingShape[], strokes: Placed[], pins: Position[][], projection: Projection): Position | null {
@@ -213,7 +220,7 @@ export function groupVisible(objects: DrawingObjects, id: string) {
 export type ShapeMode = 'polyline' | 'circle' | 'label'
 
 
-const shapeNames = { line: 'Polilínea', polygon: 'Polígono', rectangle: 'Rectángulo', ellipse: 'Circunferencia u óvalo' }
+const shapeNames = { line: 'Polilínea', polygon: 'Polígono', rectangle: 'Rectángulo', ellipse: 'Circunferencia u óvalo', curve: 'Curva' }
 export function drawingMembers(objects: DrawingObjects & { strokes: { id: string; tool?: string }[] }) {
   return [...(objects.shapes ?? []).map((s, i) => ({ id: s.id, name: shapeNames[s.kind] + ' ' + (i + 1) })),
     ...objects.strokes.filter(s => s.tool !== 'eraser').map((s, i) => ({ id: s.id, name: 'Trazo ' + (i + 1) }))]

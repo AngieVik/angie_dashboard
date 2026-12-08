@@ -1,6 +1,7 @@
 import type { DrawingObjects, DrawingShape, Position } from '@/domain/document/types'
 import type { InkPath } from './inkGeometry'
-import { groupVisible, screenPoints, shapeScale, type Projection } from './shapeGeometry'
+import { groupVisible, outlinePoints, screenPoints, shapeScale, type Projection } from './shapeGeometry'
+import { isOpen } from './curveGeometry'
 
 interface Box { left: number; right: number; top: number; bottom: number }
 export function eraserBox(a: Position, b: Position): Box {
@@ -42,7 +43,7 @@ function cut(points: Position[], box: Box) {
 // With `contour`, only the line counts: a box fully inside a closed figure does not touch it.
 function touches(shape: DrawingShape, box: Box, projection: Projection, contour = false) {
   const scale = shapeScale(shape, projection), bounds = expand(box, shape.width / 2)
-  const pts = screenPoints(shape, projection), center = pts[0]
+  const pts = outlinePoints(shape, projection), center = pts[0]
   if (!center) return false
   if (shape.radii) {
     const dx = Math.max(bounds.left - center.x, 0, center.x - bounds.right)
@@ -52,7 +53,7 @@ function touches(shape: DrawingShape, box: Box, projection: Projection, contour 
     return !contour || rx <= 0 || ry <= 0 || [[box.left, box.top], [box.right, box.top], [box.left, box.bottom], [box.right, box.bottom]]
       .some(([x, y]) => Math.hypot((x! - center.x) / rx, (y! - center.y) / ry) >= 1)
   }
-  const closed = shape.kind !== 'line'
+  const closed = !isOpen(shape)
   let inside = false
   for (let i = 0; i < pts.length - (closed ? 0 : 1); i++) {
     const a = pts[i]!, b = pts[(i + 1) % pts.length]!

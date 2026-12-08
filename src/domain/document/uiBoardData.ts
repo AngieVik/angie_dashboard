@@ -25,7 +25,7 @@ function captureItems<Source, Value>(items: Source[], previous: Source[] | undef
   return captured && next.length === captured.length && next.every((item, index) => item === captured[index]) ? captured : next
 }
 
-const DRAWING_KEYS = ['strokes', 'shapes', 'labels', 'groups', 'pins'] as const
+const DRAWING_KEYS = ['strokes', 'shapes', 'labels', 'groups', 'locked', 'pins'] as const
 function sameDrawing(left: Partial<Record<typeof DRAWING_KEYS[number], unknown>> | undefined, right: typeof left): boolean {
   return left === right || !!left && !!right && DRAWING_KEYS.every(key => left[key] === right[key])
 }
@@ -45,7 +45,8 @@ const copyGeo = (p: { latitude: number; longitude: number }) => ({ latitude: p.l
 function copyShape(shape: DrawingShape): DrawingShape {
   return { id: shape.id, kind: shape.kind, points: shape.points.map(copyPosition), color: shape.color, width: shape.width, unit: shape.unit,
     ...optional({ anchor: shape.anchor && copyPosition(shape.anchor), radii: shape.radii && copyPosition(shape.radii), rotation: shape.rotation,
-      nodes: shape.nodes && [...shape.nodes], ring: shape.ring && [...shape.ring], marks: shape.marks && [...shape.marks], compound: shape.compound }) }
+      nodes: shape.nodes && [...shape.nodes], ring: shape.ring && [...shape.ring], marks: shape.marks && [...shape.marks], contacts: shape.contacts?.map(c => ({ node: c.node, angle: c.angle })), compound: shape.compound,
+      fill: shape.fill, fillOpacity: shape.fillOpacity, dash: shape.dash, arrows: shape.arrows }) }
 }
 function copyBoardStroke(stroke: BoardStroke): BoardStroke {
   const common = { id: stroke.id, width: stroke.width, points: stroke.points.map(copyPosition),
@@ -85,6 +86,7 @@ function captureDrawing<Stroke>(current: DrawingSource<Stroke> | undefined, prev
     shapes: current?.shapes?.length ? captureItems(current.shapes, previous?.shapes, captured?.shapes, copyShape) : undefined,
     labels: current?.labels?.length ? captureItems(current.labels, previous?.labels, captured?.labels, copyLabel) : undefined,
     groups: current?.groups?.length ? captureItems(current.groups, previous?.groups, captured?.groups, copyGroup) : undefined,
+    locked: current?.locked?.length ? captureItems(current.locked, previous?.locked, captured?.locked, id => id) : undefined,
     pins: current?.pins?.length ? captureItems(current.pins, previous?.pins, captured?.pins, copyPlanPin) : undefined,
   }
   const result = optional(lists)
@@ -135,15 +137,18 @@ export function captureUIBoard(document: AngieDocument, openModules: readonly Do
 }
 
 // References to objects that are not in the file (images, removed pins) are dropped instead of rejecting it.
-function restoreDrawing<Stroke extends { id: string }>(data: UIBoardDrawing<Stroke> | undefined, known: Set<string>) {
+function restoreDrawing<Stroke extends { id: string }>(data: UIBoardDrawing<Stroke> | undefined, known: Set<string>, notes: UIBoardData['quickNotes']) {
   const strokes = structuredClone(data?.strokes ?? []), shapes = structuredClone(data?.shapes ?? []), labels = structuredClone(data?.labels ?? [])
   for (const item of [...strokes, ...shapes, ...labels]) known.add(item.id)
   for (const shape of shapes) if (shape.nodes && shape.nodes.length !== shape.points.length) delete shape.nodes
   for (const shape of shapes) if (shape.ring && !shape.radii) delete shape.ring
   for (const shape of shapes) if (shape.marks && !shape.radii) delete shape.marks
+  for (const shape of shapes) if (shape.contacts && !shape.radii) delete shape.contacts
   for (const label of labels) if (label.owner && !known.has(label.owner)) delete label.owner
   const groups = (data?.groups ?? []).map(group => ({ ...group, members: group.members.filter(id => known.has(id)) }))
-  return { strokes, ...(shapes.length ? { shapes } : {}), ...(labels.length ? { labels } : {}), ...(groups.length ? { groups } : {}) }
+  for (const note of notes) known.add(note.id)
+  const locked = [...new Set(data?.locked ?? [])].filter(id => known.has(id))
+  return { strokes, ...(shapes.length ? { shapes } : {}), ...(labels.length ? { labels } : {}), ...(groups.length ? { groups } : {}), ...(locked.length ? { locked } : {}) }
 }
 
 export function openUIBoard(data: UIBoardData): AngieDocument {
@@ -166,12 +171,12 @@ export function openUIBoard(data: UIBoardData): AngieDocument {
     : { id: note.id, title: note.title, text: note.text, scale: 1, width: 180, height: 64,
       position: { x: 110 + index % 4 * 200, y: 60 + Math.floor(index / 4) * 84 } })
   const elements = new Set(document.elements.map(element => element.id))
-  document.board = { ...document.board, ...restoreDrawing(data.board, new Set(elements)), quickNotes: restoreNotes(data.quickNotes) }
+  document.board = { ...document.board, ...restoreDrawing(data.board, new Set(elements), data.quickNotes), quickNotes: restoreNotes(data.quickNotes) }
   if (data.planQuickNotes?.length || data.plan) {
     // A pin saved before the Plano kept its own look starts with the element's.
     const pins = (data.plan?.pins ?? []).filter(pin => elements.has(pin.elementId))
       .map(pin => ({ ...structuredClone(pin), look: pin.look ? structuredClone(pin.look) : pinLookOf(document.elements.find(element => element.id === pin.elementId)!) }))
-    document.plan = { ...restoreDrawing(data.plan, new Set(elements)), pins, quickNotes: restoreNotes(data.planQuickNotes ?? []) }
+    document.plan = { ...restoreDrawing(data.plan, new Set(elements), data.planQuickNotes ?? []), pins, quickNotes: restoreNotes(data.planQuickNotes ?? []) }
   }
   if (data.map?.markers.length) document.map = { markers: structuredClone(data.map.markers), gpx: [] }
   return document

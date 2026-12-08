@@ -15,12 +15,12 @@ import styles from '../drawing/drawing.module.css'
 type Look = { nameFontSize: number; size: number; rotation: number; opacity: number }
 
 // Icon that opens its slider below, in the compact panel (the value shows beside the pointer).
-function SliderButton({ title, icon: Icon, value, min, max, step = 1, midpoint, text, translucent = false, onChange, onCommit }: {
+export function SliderButton({ title, icon: Icon, value, min, max, step = 1, midpoint, text, translucent = false, disabled = false, onChange, onCommit }: {
   title: string; icon: ComponentType<{ 'aria-hidden'?: boolean }>; value: number; min: number; max: number; step?: number; midpoint?: number; text: string
-  translucent?: boolean; onChange: (value: number) => void; onCommit: () => void
+  translucent?: boolean; disabled?: boolean; onChange: (value: number) => void; onCommit: () => void
 }) {
   return <Popover onOpenChange={open => { if (!open) onCommit() }}>
-    <PopoverTrigger asChild><Button aria-label={'Abrir deslizador: ' + title} title={title}><Icon aria-hidden /></Button></PopoverTrigger>
+    <PopoverTrigger asChild><Button disabled={disabled} aria-label={'Abrir deslizador: ' + title} title={title}><Icon aria-hidden /></Button></PopoverTrigger>
     <PopoverContent compact translucent={translucent} hideWhenDetached side="bottom" aria-label={title}
       style={translucent ? { '--overlay-opacity': Math.round(value) + '%' } as CSSProperties : undefined}>
       <Slider label={title} min={min} max={max} step={step} midpoint={midpoint} value={value} valueText={text} onValueChange={onChange} onValueCommit={onCommit} />

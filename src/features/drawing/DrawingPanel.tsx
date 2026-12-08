@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useOutsideDismiss } from '@/hooks/useOutsideDismiss'
-import { Check, Eye, EyeOff, Focus, Group, MapPin, MapPinOff, Trash2 } from 'lucide-react'
+import { Check, Eye, EyeOff, Focus, Group, Lock, LockOpen, MapPin, MapPinOff, Trash2 } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Checkbox, CheckboxView } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
@@ -23,7 +23,10 @@ interface Props {
   placing: boolean; cancelPlace: () => void
   center: (id: string) => void; pins: (ids: string[], visible: boolean | null) => void
   groups: DrawingGroup[]; members: { id: string; name: string }[]; saveGroups: (groups: DrawingGroup[]) => boolean
-  fit: (ids: string[]) => void; editor: ReactNode; src: ReactNode; blocked: boolean
+  fit: (ids: string[]) => void
+  /** Locked objects of the surface, and lock or unlock (a member's lock button, or the whole group). */
+  locked?: string[]; lock?: (ids: string[], on: boolean) => void
+  editor: ReactNode; src: ReactNode; blocked: boolean
   /** Closes one group of the column (the X right of its title). */
   close: (panel: Panel) => void
   /** Name of the selected compound figure, shown after «Edición». */
@@ -131,6 +134,9 @@ export function DrawingPanel({ srcSection, markersSection, gpxSection, ...p }: P
           <Button aria-label={group ? (group.visible ? 'Ocultar ' : 'Mostrar ') + group.name : 'Ocultar grupo'} title={group?.visible === false ? 'Mostrar grupo' : 'Ocultar grupo'} disabled={!group}
             onClick={() => group && p.saveGroups(p.groups.map(item => item === group ? { ...group, visible: !group.visible } : item))}>{group?.visible === false ? <EyeOff /> : <Eye />}</Button>
           <Button aria-label={group ? 'Encuadrar ' + group.name : 'Encuadrar grupo'} title="Encuadrar grupo" disabled={!group?.members.length} onClick={() => group && p.fit(group.members)}><Focus /></Button>
+          {(() => { const shut = !!group?.members.length && group.members.every(key => p.locked?.includes(key)), text = shut ? 'Desbloquear grupo' : 'Bloquear grupo'
+            return <Button aria-label={group ? (shut ? 'Desbloquear ' : 'Bloquear ') + group.name : text} title={text} aria-pressed={shut} disabled={!group?.members.length || !p.lock}
+              onClick={() => group && p.lock?.(group.members, !shut)}>{shut ? <Lock /> : <LockOpen />}</Button> })()}
           <Button aria-label={group ? 'Borrar ' + group.name : 'Borrar grupo'} title="Borrar grupo" disabled={!group} onClick={() => group && toast.warning(`¿Borrar el grupo «${group.name}»? Sus objetos se conservan.`, { id: 'drawing-remove-group', requiredAction: true,
             action: { label: 'Borrar', onClick: () => { if (p.saveGroups(p.groups.filter(item => item.id !== group.id)) && active === group.id) setActive('') } },
             cancel: { label: 'Cancelar', onClick: () => {} } })}><Trash2 /></Button>
@@ -143,10 +149,14 @@ export function DrawingPanel({ srcSection, markersSection, gpxSection, ...p }: P
         }}><Input aria-label="Nombre del grupo" placeholder="Nombre del grupo" value={name} maxLength={INPUT_BUDGETS.textCharacters} onChange={e => setName(e.target.value)} /></form>
         {p.groups.map(g => <Button className={styles.groupName} key={g.id} aria-pressed={g.id === active} onClick={() => setActive(g.id)}>{g.name}</Button>)}
         {/* The pressed button already names the group: its members follow without a second title. */}
-        {group && p.members.map(m => <label key={m.id}>
-          <Checkbox aria-label={m.name} checked={group.members.includes(m.id)} onCheckedChange={checked => p.saveGroups(p.groups.map(item => item === group
-            ? { ...group, members: checked ? [...group.members, m.id] : group.members.filter(key => key !== m.id) } : item))} />{m.name}
-        </label>)}
+        {group && p.members.map(m => { const shut = !!p.locked?.includes(m.id), text = (shut ? 'Desbloquear ' : 'Bloquear ') + m.name
+          return <div key={m.id} className={styles.member}><label>
+            <Checkbox aria-label={m.name} checked={group.members.includes(m.id)} onCheckedChange={checked => p.saveGroups(p.groups.map(item => item === group
+              ? { ...group, members: checked ? [...group.members, m.id] : group.members.filter(key => key !== m.id) } : item))} />{m.name}
+          </label>
+          {/* Locked or not, always in the same place: the icon tells which. */}
+          <Button aria-label={text} title={shut ? 'Desbloquear' : 'Bloquear'} aria-pressed={shut} disabled={!p.lock} onClick={() => p.lock?.([m.id], !shut)}>{shut ? <Lock /> : <LockOpen />}</Button>
+        </div> })}
       </section>}
       {p.panels.includes('src') && <section aria-label={srcSection ? 'MapEngine' : 'SRC'}>{heading(srcSection ? 'MapEngine' : 'SRC', 'src')}<div className={styles.portal} ref={srcSection}>{p.src}</div></section>}
       {p.panels.includes('markers') && <section aria-label="Marcadores" ref={markersSection} />}

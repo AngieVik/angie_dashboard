@@ -8,40 +8,6 @@
 
 **Generales, transversales, tarea, en proceso**
 
-UIBoard solo guarda lo «portable» (elementos, Cuaderno, Registro y el texto de las notas)
-Hay que ampliar el formato UIBoard (esquema y validación).
-
-Paleta de colores
-Poner colores usables
-quitar aplicar
-
-Dialogo cerrar
-¿Cerrar «UIBoard»?
-
-SVG
-
-GPX
-
-1. Hay muchas cosas «pendiente de prueba». El Plano sí se abre en la nube, sin el mapa de fondo, así que puedo probarlo yo. En una prueba rápida funcionan el dibujo, el menú y la regla. Unir puntos con Ctrl no me salió y tengo que revisarlo.
-
-2. El código. Pizarra y Plano repiten unas 12 funciones de selección (borrar, voltear, girar, mover, color, unidad, teclas), y ShapeSurface.tsx tiene 830 líneas muy densas. Propongo:
-
-juntar esas funciones en un hook común;
-añadir pruebas automáticas de geometría.
-
-Para completarlos (pensando en el puesto de mando):
-
-Relleno de polígonos y circunferencias con opacidad.
-Línea discontinua linea de puntos y flechas.
-Área y perímetro de un polígono o figura.
-Distancia de una linea, total de polilinea.
-Copiar, pegar y duplicar (Ctrl+C/V/D) y mover con las flechas del teclado.
-Traer al frente o enviar atrás, y bloquear objetos.
-Imán a la malla.
-Exportar SVG/PNG.
-Circunferencias conectables.
-Curva Bézier
-
 
 Malla en el Plano, o usar la cuadrícula UTM que ya existe;
 _**Trazados y líneas (Paths & Lines)**_

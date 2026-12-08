@@ -38,7 +38,7 @@ export type BoardStroke = {
 
 export interface DrawingShape {
   id: string
-  kind: 'line' | 'polygon' | 'rectangle' | 'ellipse'
+  kind: 'line' | 'polygon' | 'rectangle' | 'ellipse' | 'curve'
   points: Position[]
   color: string
   width: number
@@ -55,8 +55,18 @@ export interface DrawingShape {
   ring?: string[]
   /** Circles: points made on the circumference, as angles in degrees in the circle's own axes (lines can join there). */
   marks?: number[]
+  /** Circles touching other circles by the edge: the shared contact (`node`, the same id in both) at `angle` degrees in this
+   * circle's own axes. When one of them changes, the other moves so the contact stays where both meet. */
+  contacts?: { node: string; angle: number }[]
   /** Lines and polygons combined into one compound path: the same id in every figure of it (they are selected and moved as one). */
   compound?: string
+  /** Polygons, rectangles and circles: fill colour (HEX of the user) and its opacity (0–1; without it, opaque). */
+  fill?: string
+  fillOpacity?: number
+  /** Trazo: dashed or dotted (without it, continuous). */
+  dash?: 'dash' | 'dot'
+  /** Open lines: arrow heads at the first point, the last one or both. */
+  arrows?: 'start' | 'end' | 'both'
 }
 // size is in screen pixels; colours are the user's HEX choice. Without them the label uses the theme.
 export interface DrawingLabel { id: string; text: string; point: Position; owner?: string; size?: number; color?: string; background?: string }
@@ -70,6 +80,8 @@ export interface DrawingObjects {
   shapes?: DrawingShape[]
   labels?: DrawingLabel[]
   groups?: DrawingGroup[]
+  /** Locked objects of this surface (figures, strokes, labels, pins by element id, quick notes): drawn, but not selected or changed. */
+  locked?: string[]
 }
 export interface QuickNote { id: string; title: string; text: string; scale: number; position: Position; width: number; height: number }
 export interface UnitOperational { status: OperationalStatus | null; currentEntryId: string | null; notes: string; notesColor?: string; tags: string[] }
@@ -173,7 +185,7 @@ export type UIBoardElement = {
 /** Notes saved before their place was kept have only their text and are laid out again. */
 export type UIBoardQuickNote = Pick<QuickNote, 'id' | 'title' | 'text'> & Partial<Pick<QuickNote, 'scale' | 'position' | 'width' | 'height'>>
 /** Drawn objects of the Pizarra or the Plano. Images are not kept (they are files of the session). */
-export interface UIBoardDrawing<Stroke> { strokes?: Stroke[]; shapes?: DrawingShape[]; labels?: DrawingLabel[]; groups?: DrawingGroup[] }
+export interface UIBoardDrawing<Stroke> { strokes?: Stroke[]; shapes?: DrawingShape[]; labels?: DrawingLabel[]; groups?: DrawingGroup[]; locked?: string[] }
 
 /** The only file and recovery contract: drawings, pins, quick notes and markers, never images, GPX or other resources. */
 export interface UIBoardData {
