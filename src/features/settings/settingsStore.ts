@@ -8,7 +8,8 @@ import type { DesktopViewState } from './savedDesktopViews'
 import { applySettingsNumberDrafts } from './settingsNumberDrafts'
 import type { SettingsNumberDrafts, SettingsNumberKey } from './settingsNumberDrafts'
 
-function createSettingsStore(repository: SettingsStorage) {
+/** `editing()`: true while a change only edits the draft (nothing is written), so it applies at once without the saving round. */
+function createSettingsStore(repository: SettingsStorage, editing?: () => boolean) {
   let state = { settings: emptySettings(), numberDrafts: {} as SettingsNumberDrafts, revision: null as number | null, ready: false, loading: false, saving: false, error: null as string | null }
   const listeners = new Set<() => void>()
   // While Configuración is open, the app shows its unsaved values (except Avisos); Save keeps them, closing without saving drops them.
@@ -52,6 +53,10 @@ function createSettingsStore(repository: SettingsStorage) {
     },
     async save(settings: AppSettings, expectedRevision: number | null) {
       if (!state.ready || state.loading || state.saving) return false
+      // A draft edit (a slider being dragged, for one) is one update, so none is dropped and the app follows it smoothly.
+      if (editing?.()) {
+        try { update({ settings: validateSettings(settings), error: null }); return true } catch (error) { update({ error: message(error) }); return false }
+      }
       update({ saving: true })
       try {
         const copy = validateSettings(settings), revision = await repository.save(copy, expectedRevision)
@@ -126,7 +131,7 @@ export function createSettingsDraft(source: SettingsStore) {
       savedSettings = source.getSnapshot().settings
       return baseRevision ?? 0
     },
-  })
+  }, () => !committing)
   return {
     store,
     getSavedSettings: () => savedSettings,

@@ -102,6 +102,11 @@
   --color-selection-guide: var(--palette-gray-96);
   --color-selection-guide-outline: var(--palette-gray-04);
   --color-selection-handle: var(--palette-gray-60);
+  /* Dibujo, Plumín: tiradores de curva (línea y extremo) y recuadro de cada figura elegida (borde celeste discontinuo al 50 % y fondo gris al 30 %). */
+  --color-curve-handle: #0000FF;
+  --color-curve-handle-point: #E00000;
+  --color-shape-choice-border: rgb(135 206 235 / 50%);
+  --color-shape-choice-fill: rgb(128 128 128 / 30%);
   /* Seleccionado único: filas, tarjetas, opciones, botones activos y día del Calendario. */
   --color-selected: var(--palette-gray-16);
   --color-selected-text: var(--palette-gray-96);

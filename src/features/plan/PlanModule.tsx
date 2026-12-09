@@ -196,7 +196,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
         color={color} width={width} fixed={tools.fixed} selected={tools.selected} select={selectObject}
         selection={selection} selectMany={chooseMany} pins={pinOutlines} previewPins={previewPins} moveSelection={moveSelection} rotateSelection={rotateSelection} onGhost={setGhost} faded={ghost}
         pick={mode === 'note' ? (_, at) => { notes.current?.add(at); setMode('select') } : undefined}
-        change={change} ruler={ruler} connect={tools.connect} flip={flipChosen} remove={removeSelection} arrange={arrange} lock={lock} onLabel={id => { tools.show('edit'); setNewLabel(id) }} warn={message => toast.error(message, { notice: 'planInput', id: noticeId })} />
+        change={change} ruler={ruler} connect={tools.connect} flip={flipChosen} remove={removeSelection} arrange={arrange} lock={lock} onLabel={id => { tools.show('edit'); setNewLabel(id); chooseTool('select') }} warn={message => toast.error(message, { notice: 'planInput', id: noticeId })} />
       <PlanNotes notes={plan.quickNotes ?? []} locked={plan.locked} enabled={!blocked && mode === 'select'} store={store} generation={documentGeneration} actions={notes}
         selected={tools.selected} select={selectObject} activate={() => activate('select')} save={update => apply(d => {
           const current = d.plan ?? EMPTY_PLAN

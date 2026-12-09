@@ -429,13 +429,15 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
   // Configuración > Pizarra: opacity of the selection mark and background colour (user preferences).
   const settings = useSettings().settings, { selectionOpacity: { board: selectionOpacity }, boardBackground, boardGrid } = settings.drawing
   // Mesh at the board's scale: lines, axes through 0,0 and the window corners that lie in their own quadrant.
-  const { axes: gridAxes, text: gridText } = boardGrid
+  const { axes: gridAxes, text: gridText } = boardGrid, cadences = [boardGrid.cadence, boardGrid.cadence2]
   const grid = (boardGrid.visible || gridAxes.visible || gridText.visible) && size.width && size.height
-    ? gridLayout(view, size, boardMeters(board), boardGrid.spacing, gridEdgeInset(gridText.size), boardGrid.cadence) : null
+    ? gridLayout(view, size, boardMeters(board), boardGrid.spacing, gridEdgeInset(gridText.size), cadences) : null
   // Imán a la malla: new and dragged points go to the mesh lines as drawn (cadence and density included) within 8 px.
-  const snapLines = gridSnap && size.width && size.height ? gridLayout(view, size, boardMeters(board), boardGrid.spacing, 0, boardGrid.cadence) : null
+  const snapLines = gridSnap && size.width && size.height ? gridLayout(view, size, boardMeters(board), boardGrid.spacing, 0, cadences) : null
   const pullToGrid = snapLines ? (p: Position) => snapToGrid(p, snapLines) : undefined
-  const gridColor = boardGrid.color ?? tokenColor('--color-board-grid'), majorColor = boardGrid.cadence.color ?? gridColor, axisColor = gridAxes.color ?? tokenColor('--color-board-grid-axis')
+  const gridGap = snapLines && snapLines.columns.length > 1 && snapLines.rows.length > 1
+    ? { x: snapLines.columns[1]! - snapLines.columns[0]!, y: snapLines.rows[1]! - snapLines.rows[0]! } : null
+  const gridColor = boardGrid.color ?? tokenColor('--color-board-grid'), majorColors = cadences.map(c => c.color ?? gridColor), axisColor = gridAxes.color ?? tokenColor('--color-board-grid-axis')
   const gridUnits = { x: unitMetres, y: unitMetres }
   // Exportar: the drawing at zoom 100 %, all of it or the selection, as SVG or PNG (×2).
   const chosenIds = [...selection, tools.selected, state.selectedNoteId].filter((id): id is string => Boolean(id))
@@ -448,7 +450,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
       const elements = document.elements.filter(e => !only || only.includes(e.id))
       const picture = boardSvg({ board, elements, only, background: boardBackground ?? tokenColor('--color-default-board-background'),
         grid: withGrid ? { spacing: boardGrid.spacing, color: gridColor, opacity: boardGrid.opacity / 100, width: boardGrid.width,
-          cadence: { ...boardGrid.cadence, color: majorColor, opacity: boardGrid.cadence.opacity / 100 },
+          cadences: cadences.map((c, i) => ({ ...c, color: majorColors[i]!, opacity: c.opacity / 100 })),
           axes: gridAxes.visible ? { color: axisColor, opacity: gridAxes.opacity / 100, width: gridAxes.width } : null } : null,
         colors: { stroke: tokenColor('--color-default-stroke'), label: tokenColor('--color-text'), labelOutline: tokenColor('--color-field'),
           note: { start: tokenColor('--color-quick-note-start'), end: tokenColor('--color-quick-note-end'), edge: tokenColor('--color-quick-note-edge'), text: tokenColor('--color-quick-note-text') } },
@@ -457,7 +459,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
       if (!picture) { toast.error(onlySelection ? 'La selección no tiene nada que exportar.' : 'La Pizarra no tiene nada que exportar.', { notice: 'boardEdit' }); return }
       const name = exportName(document.document.title, format)
       saveFile(format === 'svg' ? new Blob([picture.svg], { type: 'image/svg+xml' }) : await pictureToPng(picture, family), name)
-    } catch { toast.error('No se pudo exportar la Pizarra.', { notice: 'boardEdit' }) }
+    } catch (error) { console.error('Exportar Pizarra', error); toast.error('No se pudo exportar la Pizarra.', { notice: 'boardEdit' }) }
   }
   // Odd widths sit on half pixels so 1 px lines stay sharp.
   const crisp = (value: number, width: number) => Math.round(value) + (width % 2 ? .5 : 0)
@@ -513,9 +515,9 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
                 <GridLines columns={grid.columns} rows={grid.rows} size={size} width={boardGrid.width} color={gridColor} crisp={crisp} />
               </Group>}
               {/* Remarcar: each line of the cadence over the mesh, with its own colour and opacity. */}
-              {boardGrid.visible && <Group opacity={boardGrid.cadence.opacity / 100}>
-                <GridLines columns={grid.majorColumns} rows={grid.majorRows} size={size} width={boardGrid.width} color={majorColor} crisp={crisp} />
-              </Group>}
+              {boardGrid.visible && grid.marked.map((marked, i) => <Group key={i} opacity={cadences[i]!.opacity / 100}>
+                <GridLines columns={marked.columns} rows={marked.rows} size={size} width={boardGrid.width} color={majorColors[i]!} crisp={crisp} />
+              </Group>)}
               <Group opacity={gridAxes.opacity / 100}>
                 {gridAxes.visible && grid.axisX !== null && <Line points={[crisp(grid.axisX, gridAxes.width), 0, crisp(grid.axisX, gridAxes.width), size.height]} stroke={axisColor} strokeWidth={gridAxes.width} />}
                 {gridAxes.visible && grid.axisY !== null && <Line points={[0, crisp(grid.axisY, gridAxes.width), size.width, crisp(grid.axisY, gridAxes.width)]} stroke={axisColor} strokeWidth={gridAxes.width} />}
@@ -548,7 +550,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
           color={color} width={width} fixed={tools.fixed} objects={board} projection={projection} ink={ink} selection={selection} selectMany={selectDrawings} pins={pinOutlines} previewPins={setMoving} moveSelection={moveSelection} rotateSelection={rotateSelection} onGhost={setGhost}
           ownerVisible={id => placed.get(id) !== false}
           anchorAt={p => pins.findLast(e => e.pinVisible && groupVisible(board, e.id) && distance(projection.screen(e.position!), projection.screen(p)) < 12)?.id ?? inkAt(ink, projection, p)}
-          selected={tools.selected} select={selectDrawing} change={change} pick={pick} ruler={ruler} connect={tools.connect} flip={flipChosen} remove={removeSelection} arrange={arrange} lock={lock} gridSnap={pullToGrid} onLabel={id => { tools.show('edit'); setNewLabel(id) }} warn={message => toast.error(message, { notice: 'boardPoints' })} />
+          selected={tools.selected} select={selectDrawing} change={change} pick={pick} ruler={ruler} connect={tools.connect} flip={flipChosen} remove={removeSelection} arrange={arrange} lock={lock} gridSnap={pullToGrid} gridGap={gridGap} onLabel={id => { tools.show('edit'); setNewLabel(id); chooseTool('select') }} warn={message => toast.error(message, { notice: 'boardPoints' })} />
         {locate && located && <span key={locate.revision} className={drawingStyles.locate} onAnimationEnd={() => setLocate(null)} style={{ left: projection.screen(located).x, top: projection.screen(located).y }} />}
         {image && imageLayout && state.mode === 'image' && !blocked && !imageSession.busy && <div className="board-image-editor"
           aria-label="Mover imagen de fondo" data-image-action="move"

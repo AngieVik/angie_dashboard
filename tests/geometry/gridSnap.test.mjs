@@ -41,6 +41,12 @@ describe('cadencia de la malla', () => {
     const five = gridLayout(view, { width: 100, height: 10 }, metres, { x: .001, y: .001 }, 0, { step: 5, mode: 'mark' })
     assert.ok(Math.abs(five.columns[1] - 5 * .001 / metres * .25) < 1e-9)
   })
+  test('dos cadencias: Ocultar 1/2 y Remarcar 1/10 a la vez, cada una con sus líneas', () => {
+    const layout = gridLayout({ scale: 1, offsetX: 0, offsetY: 0 }, { width: 100, height: 100 }, 1, { x: 5, y: 5 }, 0, [{ step: 2, mode: 'hide' }, { step: 10, mode: 'mark' }])
+    assert.deepEqual(layout.columns, [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100])
+    assert.deepEqual(layout.marked[0].columns, [])
+    assert.deepEqual(layout.marked[1].columns, [0, 50, 100])
+  })
   test('Remarcar marca cada N-ésima línea y deja todas', () => {
     const layout = gridLayout({ scale: 1, offsetX: 0, offsetY: 0 }, { width: 100, height: 100 }, 1, { x: 10, y: 10 }, 0, { step: 5, mode: 'mark' })
     assert.deepEqual(layout.majorColumns, [0, 50, 100])

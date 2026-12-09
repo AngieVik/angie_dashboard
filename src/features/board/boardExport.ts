@@ -17,7 +17,7 @@ export interface BoardExport {
   background: string
   /** The mesh and axes as they are set in Configuración (null: without mesh). */
   grid: null | { spacing: { x: number; y: number }; color: string; opacity: number; width: number; axes: null | { color: string; opacity: number; width: number }
-    cadence: { step: number | null; mode: 'hide' | 'mark' | null; color: string; opacity: number } }
+    cadences: { step: number | null; mode: 'hide' | 'mark' | null; color: string; opacity: number }[] }
   colors: { stroke: string; label: string; labelOutline: string; note: { start: string; end: string; edge: string; text: string } }
   fonts: { family: string; label: number; note: number }
   /** Width in px of a text in a CSS font (a canvas measures it). */
@@ -184,16 +184,20 @@ function noteSvg(note: QuickNote, colors: BoardExport['colors']['note'], fonts: 
 }
 
 function gridSvg(grid: NonNullable<BoardExport['grid']>, metres: number, left: number, top: number, width: number, height: number) {
-  const layout = gridLayout({ scale: 1, offsetX: -left, offsetY: -top }, { width, height }, metres, grid.spacing, 0, grid.cadence)
+  const layout = gridLayout({ scale: 1, offsetX: -left, offsetY: -top }, { width, height }, metres, grid.spacing, 0, grid.cadences)
   const x = (v: number) => n(v + left), y = (v: number) => n(v + top)
   const mesh = layout.columns.map(c => `<line x1="${x(c)}" y1="${top}" x2="${x(c)}" y2="${top + height}"/>`).join('') +
     layout.rows.map(r => `<line x1="${left}" y1="${y(r)}" x2="${left + width}" y2="${y(r)}"/>`).join('')
   const axes = grid.axes ? (layout.axisX !== null ? `<line x1="${x(layout.axisX)}" y1="${top}" x2="${x(layout.axisX)}" y2="${top + height}"/>` : '') +
     (layout.axisY !== null ? `<line x1="${left}" y1="${y(layout.axisY)}" x2="${left + width}" y2="${y(layout.axisY)}"/>` : '') : ''
-  const major = layout.majorColumns.map(c => `<line x1="${x(c)}" y1="${top}" x2="${x(c)}" y2="${top + height}"/>`).join('') +
-    layout.majorRows.map(r => `<line x1="${left}" y1="${y(r)}" x2="${left + width}" y2="${y(r)}"/>`).join('')
+  const marks = layout.marked.map(({ columns, rows }, i) => {
+    const lines = columns.map(c => `<line x1="${x(c)}" y1="${top}" x2="${x(c)}" y2="${top + height}"/>`).join('') +
+      rows.map(r => `<line x1="${left}" y1="${y(r)}" x2="${left + width}" y2="${y(r)}"/>`).join('')
+    const cadence = grid.cadences[i]!
+    return lines ? `<g stroke="${esc(cadence.color)}" stroke-width="${n(grid.width)}" opacity="${n(cadence.opacity)}">${lines}</g>` : ''
+  }).join('')
   return `<g stroke="${esc(grid.color)}" stroke-width="${n(grid.width)}" opacity="${n(grid.opacity)}">${mesh}</g>` +
-    (major ? `<g stroke="${esc(grid.cadence.color)}" stroke-width="${n(grid.width)}" opacity="${n(grid.cadence.opacity)}">${major}</g>` : '') +
+    marks +
     (axes ? `<g stroke="${esc(grid.axes!.color)}" stroke-width="${n(grid.axes!.width)}" opacity="${n(grid.axes!.opacity)}">${axes}</g>` : '')
 }
 
@@ -230,6 +234,7 @@ export function canvasMeasure() {
   }
 }
 /** PNG of the picture at `ratio` × its size, with the interface font inside the SVG (an image cannot use the page's fonts). */
+const MAX_CANVAS_SIDE = 16000, MAX_CANVAS_AREA = 120_000_000
 export async function pictureToPng({ svg, width, height }: BoardPicture, family: string, ratio = 2): Promise<Blob> {
   let font = ''
   try { font = `<style>@font-face{font-family:"${family.split(',')[0]!.replace(/"/g, '').trim()}";src:url("${await dataUrl(FONT_FILE)}") format("woff2");font-weight:100 900}</style>` } catch { /* system font */ }
@@ -238,8 +243,10 @@ export async function pictureToPng({ svg, width, height }: BoardPicture, family:
   try {
     const image = new Image()
     await new Promise<void>((resolve, reject) => { image.onload = () => resolve(); image.onerror = () => reject(new Error('svg')); image.src = url })
+    // Browsers refuse canvases past about 16 384 px a side or 268 M px in all: a very large drawing gets a smaller ratio.
+    const fit = Math.min(ratio, MAX_CANVAS_SIDE / width, MAX_CANVAS_SIDE / height, Math.sqrt(MAX_CANVAS_AREA / (width * height)))
     const canvas = document.createElement('canvas')
-    canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio)
+    canvas.width = Math.max(1, Math.floor(width * fit)); canvas.height = Math.max(1, Math.floor(height * fit)); ratio = fit
     const context = canvas.getContext('2d')
     if (!context) throw new Error('canvas')
     context.scale(ratio, ratio); context.drawImage(image, 0, 0, width, height)

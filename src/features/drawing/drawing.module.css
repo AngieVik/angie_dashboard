@@ -70,6 +70,8 @@
   .surface[data-tool="label"] .shapeHit { cursor: pointer; }
   .vertexTarget { cursor: pointer; }
   :global(.plan-module) .ink { z-index: 635; }
+  /* Goma and Tijera: their mark goes over figures, pins and notes (they work out what they touch from the drawing itself). */
+  .ink[data-tool="eraser"], .ink[data-tool="scissors"], :global(.plan-module) :is(.ink[data-tool="eraser"], .ink[data-tool="scissors"]) { z-index: 660; }
 }
 
 @layer components {
@@ -120,8 +122,10 @@
   /* The plan's map portals its layers here: they lay out as children of the section. */
   .portal { display: contents; }
   /* Handles of a Bézier curve: thin line to its anchor and a hollow point. */
-  .curveHandle line { stroke: var(--color-selection-border); stroke-width: 1; }
-  .curveHandle circle { fill: var(--color-field); stroke: var(--color-selection-border); stroke-width: 1.5; }
+  .curveHandle line { stroke: var(--color-curve-handle); stroke-width: 1; }
+  .curveHandle circle { fill: var(--color-curve-handle-point); stroke: var(--color-selection-guide-outline); stroke-width: .75; }
+  /* Plumín: each chosen figure, stroke or pin in its own box. */
+  .shapeChoice { fill: var(--color-shape-choice-fill); stroke: var(--color-shape-choice-border); stroke-width: 1; stroke-dasharray: 4 3; pointer-events: none; }
   .member { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
   .member > label { flex: 1; min-width: 0; }
   .groupName { min-width: 0; width: 100%; height: auto; justify-content: flex-start; text-align: start; white-space: normal; overflow-wrap: anywhere; }

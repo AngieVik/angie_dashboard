@@ -14,8 +14,10 @@ export type GridCorner = 'top-left' | 'top-right' | 'bottom-right' | 'bottom-lef
 export interface GridLayout {
   /** Screen positions of the mesh lines (vertical: x, horizontal: y). */
   columns: number[]; rows: number[]
-  /** The lines of them marked by the cadence (Remarcar). */
+  /** The lines of them marked by the first cadence (Remarcar). */
   majorColumns: number[]; majorRows: number[]
+  /** The lines marked by each cadence, in the order given (empty for one that does not mark). */
+  marked: { columns: number[]; rows: number[] }[]
   /** Screen position of the axes through 0,0, when they are in view. */
   axisX: number | null; axisY: number | null
   /** Corners whose crossing lies in its own quadrant (top right: x+, y+…), with its coordinate in metres (y upwards). */
@@ -24,26 +26,32 @@ export interface GridLayout {
 
 export type GridCadenceChoice = { step: number | null; mode: 'hide' | 'mark' | null }
 
-/** Lines every `gap` from 0,0 (all of them unless the cadence says otherwise).
- *  Ocultar 1/N: only each N-th line stays. Remarcar 1/N: every line, and each N-th also in `major`.
- *  Closer than MIN_GAP on screen, only 1 of N (10 without cadence) stays, then 1 of N², …, counted from 0,0. */
-export function lines(offset: number, scale: number, gap: number, length: number, cadence: GridCadenceChoice = { step: null, mode: null }) {
-  const every = cadence.step && cadence.mode ? cadence.step : null
-  let step = gap * scale * (every && cadence.mode === 'hide' ? every : 1)
-  if (!(step > 0) || !Number.isFinite(step) || !(length > 0)) return { all: [], major: [] }
-  while (step < MIN_GAP) step *= every ?? cadence.step ?? 10
-  const mark = !!every && cadence.mode === 'mark'
-  const first = Math.ceil(-offset / step - 1e-9), all: number[] = [], major: number[] = []
+/** Lines every `gap` from 0,0 (all of them unless a cadence says otherwise). There may be several cadences:
+ *  Ocultar 1/N: only each N-th line stays (the coarsest Ocultar wins). Remarcar 1/N: each N-th line also goes in its `marked` list.
+ *  Closer than MIN_GAP on screen, only 1 of N (the Ocultar step, or the first cadence's, or 10) stays, then 1 of N², …, from 0,0. */
+export function lines(offset: number, scale: number, gap: number, length: number, cadences: GridCadenceChoice | GridCadenceChoice[] = []) {
+  const list = Array.isArray(cadences) ? cadences : [cadences]
+  const active = list.map(c => c.step && c.mode ? { step: c.step, mode: c.mode } : null)
+  const hide = Math.max(1, ...active.flatMap(c => c?.mode === 'hide' ? [c.step] : []))
+  // `every`: how many lines of the plain mesh there are from one drawn line to the next.
+  let every = hide, step = gap * scale * hide
+  const marked = list.map(() => [] as number[])
+  if (!(step > 0) || !Number.isFinite(step) || !(length > 0)) return { all: [], major: [], marked }
+  const thin = hide > 1 ? hide : list.find(c => c.step)?.step ?? 10
+  while (step < MIN_GAP) { step *= thin; every *= thin }
+  const first = Math.ceil(-offset / step - 1e-9), all: number[] = []
   for (let k = first; offset + k * step <= length + 1e-9; k++) {
-    all.push(offset + k * step)
-    if (mark && k % every === 0) major.push(offset + k * step)
+    // Counted on the plain mesh; once thinned for density, on the lines drawn (as the mesh widens, so do the marks).
+    const at = offset + k * step, index = every === hide ? k * hide : k
+    all.push(at)
+    active.forEach((c, i) => { if (c?.mode === 'mark' && index % c.step === 0) marked[i]!.push(at) })
   }
-  return { all, major }
+  return { all, major: marked[0] ?? [], marked }
 }
 
 /** Mesh with `spacing` (metres) and origin 0,0 of the board, on a viewport of `size` canvas pixels. */
 export function gridLayout(view: ViewportState, size: { width: number; height: number }, metersPerUnit: number, spacing: { x: number; y: number }, inset: number,
-  cadence: GridCadenceChoice = { step: null, mode: null }): GridLayout {
+  cadence: GridCadenceChoice | GridCadenceChoice[] = []): GridLayout {
   const { width, height } = size, unit = view.scale / metersPerUnit
   const inside = (value: number, length: number) => value >= 0 && value <= length ? value : null
   const metres = (sx: number, sy: number) => ({ x: (sx - view.offsetX) / unit, y: -(sy - view.offsetY) / unit })
@@ -54,7 +62,7 @@ export function gridLayout(view: ViewportState, size: { width: number; height: n
   const corners = width > 2 * inset && height > 2 * inset ? all.map(c => ({ ...c, at: metres(c.sx, c.sy) }))
     .filter(c => Math.sign(c.at.x) === c.x && Math.sign(c.at.y) === c.y).map(c => ({ corner: c.corner, x: c.sx, y: c.sy, at: c.at })) : []
   const x = lines(view.offsetX, unit, spacing.x, width, cadence), y = lines(view.offsetY, unit, spacing.y, height, cadence)
-  return { columns: x.all, rows: y.all, majorColumns: x.major, majorRows: y.major,
+  return { columns: x.all, rows: y.all, majorColumns: x.major, majorRows: y.major, marked: x.marked.map((columns, i) => ({ columns, rows: y.marked[i]! })),
     axisX: inside(view.offsetX, width), axisY: inside(view.offsetY, height), corners }
 }
 

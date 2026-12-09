@@ -13,7 +13,7 @@ import { DrawingColorPicker } from '../drawing/DrawingColorPicker'
 import drawingStyles from '../drawing/drawing.module.css'
 import { tokenColor } from '@/styles/tokenColors'
 import { BOARD_SCALE_MAX, BOARD_SCALE_MIN, GRID_CADENCES, GRID_OPACITY_MIN, GRID_SPACING_MAX, GRID_SPACING_MIN, GRID_TEXT_MAX, GRID_TEXT_MIN, GRID_UNITS, GRID_WIDTH_MAX, GRID_WIDTH_MIN,
-  SELECTION_OPACITY_MIN, type BoardGrid, type GridUnit } from './drawingPreferences'
+  SELECTION_OPACITY_MIN, type BoardGrid, type GridCadence, type GridUnit } from './drawingPreferences'
 import type { SettingsStore } from './settingsStore'
 import { PIN_SIZE_BOUNDS, type SizeLimits } from '../elements/pinSize'
 import type { PinPreferences, PinSurface } from './pinPreferences'
@@ -123,7 +123,6 @@ export function BoardGridSetting({ store, settings }: { store: SettingsStore; se
   const update = (patch: Partial<BoardGrid>) => { if (!disabled) void store.updateDrawing({ ...drawing, boardGrid: { ...grid, ...patch } }) }
   const axes = (patch: Partial<BoardGrid['axes']>) => update({ axes: { ...grid.axes, ...patch } })
   const text = (patch: Partial<BoardGrid['text']>) => update({ text: { ...grid.text, ...patch } })
-  const cadence = (patch: Partial<BoardGrid['cadence']>) => update({ cadence: { ...grid.cadence, ...patch } })
   const width = (title: string, value: number, change: (width: number) => void) =>
     <SliderButton title={title} icon={GitCommitHorizontal} min={GRID_WIDTH_MIN} max={GRID_WIDTH_MAX} step={1} unit=" px" value={value} disabled={disabled} onChange={change} />
   return <>
@@ -137,22 +136,24 @@ export function BoardGridSetting({ store, settings }: { store: SettingsStore; se
       <GridSpacing axis="X" meters={grid.spacing.x} unit={drawing.boardUnit} disabled={disabled} save={x => update({ spacing: { ...grid.spacing, x } })} />
       <GridSpacing axis="Y" meters={grid.spacing.y} unit={drawing.boardUnit} disabled={disabled} save={y => update({ spacing: { ...grid.spacing, y } })} />
     </Row>
-    {/* Nothing chosen: every line. Ocultar 1/N leaves each N-th line; Remarcar draws each N-th in its own colour. Clicking the chosen option clears it. */}
-    <Row title="Cadencia">
-      <RadioGroup className={styles.unitOptions} aria-label="Cadencia de la malla" disabled={disabled} value={grid.cadence.step === null ? '' : String(grid.cadence.step)}
-        onValueChange={value => { const step = GRID_CADENCES.find(c => String(c) === value); if (step) cadence({ step }) }}>
-        {GRID_CADENCES.map(step => <label key={step}><RadioGroupItem value={String(step)} onClick={() => { if (grid.cadence.step === step) cadence({ step: null }) }} />1/{step}</label>)}
-      </RadioGroup>
-    </Row>
-    <Row title="">
-      <RadioGroup className={styles.unitOptions} aria-label="Líneas de la cadencia" disabled={disabled} value={grid.cadence.mode ?? ''}
-        onValueChange={value => { if (value === 'hide' || value === 'mark') cadence({ mode: value }) }}>
-        <label><RadioGroupItem value="hide" onClick={() => { if (grid.cadence.mode === 'hide') cadence({ mode: null }) }} />Ocultar</label>
-        <label><RadioGroupItem value="mark" onClick={() => { if (grid.cadence.mode === 'mark') cadence({ mode: null }) }} />Remarcar</label>
-      </RadioGroup>
-      <ColorButton title="Color de las líneas remarcadas" color={grid.cadence.color ?? grid.color ?? tokenColor('--color-board-grid')} disabled={disabled || grid.cadence.mode !== 'mark'} apply={color => cadence({ color })} />
-      <OpacityButton title="Opacidad de las líneas remarcadas" min={GRID_OPACITY_MIN} value={grid.cadence.opacity} disabled={disabled || grid.cadence.mode !== 'mark'} onChange={opacity => cadence({ opacity })} />
-    </Row>
+    {/* Nothing chosen: every line. Ocultar 1/N leaves each N-th line; Remarcar draws each N-th in its own colour. Clicking the chosen option clears it.
+        Two rows alike: the second one hides or marks other lines. */}
+    {(['cadence', 'cadence2'] as const).map((key, row) => {
+      const value = grid[key], set = (patch: Partial<GridCadence>) => update({ [key]: { ...value, ...patch } })
+      return <Row key={key} title={row ? 'Cadencia 2' : 'Cadencia'}>
+        <RadioGroup className={`${styles.unitOptions} ${styles.cadenceOptions}`} aria-label={row ? 'Segunda cadencia de la malla' : 'Cadencia de la malla'} disabled={disabled} value={value.step === null ? '' : String(value.step)}
+          onValueChange={v => { const step = GRID_CADENCES.find(c => String(c) === v); if (step) set({ step }) }}>
+          {GRID_CADENCES.map(step => <label key={step}><RadioGroupItem value={String(step)} onClick={() => { if (value.step === step) set({ step: null }) }} />1/{step}</label>)}
+        </RadioGroup>
+        <RadioGroup className={`${styles.unitOptions} ${styles.cadenceOptions}`} aria-label={row ? 'Líneas de la segunda cadencia' : 'Líneas de la cadencia'} disabled={disabled} value={value.mode ?? ''}
+          onValueChange={v => { if (v === 'hide' || v === 'mark') set({ mode: v }) }}>
+          <label><RadioGroupItem value="hide" onClick={() => { if (value.mode === 'hide') set({ mode: null }) }} />Ocultar</label>
+          <label><RadioGroupItem value="mark" onClick={() => { if (value.mode === 'mark') set({ mode: null }) }} />Remarcar</label>
+        </RadioGroup>
+        <ColorButton title="Color de las líneas remarcadas" color={value.color ?? grid.color ?? tokenColor('--color-board-grid')} disabled={disabled || value.mode !== 'mark'} apply={color => set({ color })} />
+        <OpacityButton title="Opacidad de las líneas remarcadas" min={GRID_OPACITY_MIN} value={value.opacity} disabled={disabled || value.mode !== 'mark'} onChange={opacity => set({ opacity })} />
+      </Row>
+    })}
     <hr className={styles.settingSeparator} />
     <Row title="Ejes">
       <Shown title="Mostrar ejes" checked={grid.axes.visible} disabled={disabled} change={visible => axes({ visible })} />

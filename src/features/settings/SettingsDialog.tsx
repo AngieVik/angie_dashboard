@@ -119,7 +119,7 @@ export function SettingsDialog({ initialSection = 'general', onClose, onCloseFoc
     } catch (error) { locationNotice(error instanceof Error ? error.message : 'No se pudo guardar la ubicación.') }
   }
   return <Dialog.Root open modal={false} onOpenChange={open => { if (!open) close() }}>
-    <FileDialogContent title="Configuración" icon={Settings} onClose={close} modal={false} dismissOnOutside={false} width={720} height={520} className={styles.dialog}
+    <FileDialogContent title="Configuración" icon={Settings} onClose={close} modal={false} dismissOnOutside={false} width={744} height={520} className={styles.dialog}
       onCloseAutoFocus={event => { event.preventDefault(); onCloseFocus() }}>
       <div className={styles.base}>
         <div ref={setSheetContainer} className={styles.sidebarSlot} />
@@ -188,7 +188,10 @@ export function SettingsDialog({ initialSection = 'general', onClose, onCloseFoc
           </section>
         </div>
         <footer className={styles.footer}>
-          <Button disabled={!snapshot.ready || snapshot.loading || snapshot.saving || !dirty} onClick={() => { void save() }}>{snapshot.saving ? 'Guardando…' : 'Guardar'}</Button>
+          {/* Aplicar saves and stays; Guardar saves and closes; Cerrar closes (it warns about unsaved changes). */}
+          <Button disabled={!snapshot.ready || snapshot.loading || snapshot.saving || !dirty} onClick={() => { void save() }}>{snapshot.saving ? 'Guardando…' : 'Aplicar'}</Button>
+          <Button disabled={!snapshot.ready || snapshot.loading || snapshot.saving} onClick={() => { if (dirty) void save(true); else discardAndClose() }}>Guardar</Button>
+          <Button disabled={snapshot.saving} onClick={close}>Cerrar</Button>
         </footer>
       </div>
     </FileDialogContent>

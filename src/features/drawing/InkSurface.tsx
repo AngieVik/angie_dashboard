@@ -126,7 +126,7 @@ export function InkSurface({ mode, eraserWidth, projection, paths, objects, sele
   }
   // The mark only shows where a click would cut (not on an end).
   const cutting = mode === 'scissors', cutMark = cutting && pointer ? (() => { const best = cutAt(pointer, 8); return best?.cut() ? best : null })() : null
-  return <div data-ink-surface ref={node} className={styles.ink} style={{ pointerEvents: mode === 'eraser' || cutting ? 'auto' : 'none', cursor: mode === 'eraser' ? 'none' : cutting ? (cutMark ? 'pointer' : 'crosshair') : undefined }} tabIndex={-1}
+  return <div data-ink-surface data-tool={mode} ref={node} className={styles.ink} style={{ pointerEvents: mode === 'eraser' || cutting ? 'auto' : 'none', cursor: mode === 'eraser' ? 'none' : cutting ? (cutMark ? 'pointer' : 'crosshair') : undefined }} tabIndex={-1}
     onKeyDown={e => { if (e.key === 'Escape' && (gesture.current || sweep.current)) cancel() }}
     onPointerLeave={() => { nextPointer.current = null; setPointer(null) }}
     onPointerDown={e => {
