@@ -158,27 +158,6 @@
   .rulerText[data-total] { text-anchor: start; }
   .rulerActions { position: absolute; z-index: 680; bottom: var(--space-2); left: var(--space-2); display: flex; align-items: center; gap: var(--control-gap); max-width: calc(100% - 2 * var(--space-2)); padding: 2px; background: var(--surface-toolbar); border: 1px solid var(--color-border); border-radius: var(--radius-control); }
   .rulerActions output { padding: 0 var(--space-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
-  @media (any-pointer: coarse) {
-    .swatches { grid-template-columns: repeat(4, 1fr); }
-    .swatches button, .panel .row { min-height: 40px; }
-    .handle::after { content: ''; position: absolute; inset: 50% auto auto 50%; width: max(100%, 32px); height: max(100%, 32px); transform: translate(-50%, -50%); }
-    .draftActions button, .actions button, .flip button { min-width: 40px; min-height: 40px; }
-    .vertexTarget { transform-box: fill-box; transform-origin: center; transform: scale(2); }
-    .shapeHit { stroke-width: max(24px, var(--shape-hit-width, 0px)); }
-  }
-}
-
-@layer overrides {
-  @media (any-pointer: coarse) {
-    .toolbar {
-      --drawing-touch-size: max(40px, var(--control-height));
-      min-height: calc(var(--drawing-touch-size) + 2 * var(--toolbar-padding-block));
-    }
-    .toolbar .toolGroup [data-slot="button"] {
-      min-width: var(--drawing-touch-size);
-      min-height: var(--drawing-touch-size);
-    }
-  }
 }
 
 /* Plano labels are Leaflet tooltips: same look as the Pizarra ones. Overrides, like the rest of the Leaflet tweaks. */

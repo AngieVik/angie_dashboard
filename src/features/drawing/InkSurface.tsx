@@ -135,7 +135,7 @@ export function InkSurface({ mode, eraserWidth, projection, paths, objects, sele
       // Tijera: a click cuts the stroke or figure under it.
       if (cutting) {
         e.preventDefault(); e.stopPropagation(); e.currentTarget.focus({ preventScroll: true })
-        const done = cutAt(point(e), e.pointerType === 'touch' ? 16 : 8)?.cut()
+        const done = cutAt(point(e), 8)?.cut()
         if (done) { commit(done); setPointer(null) }
         return
       }

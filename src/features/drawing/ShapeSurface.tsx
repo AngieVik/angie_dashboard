@@ -90,8 +90,6 @@ const holdTime = 500
 const hitRadius = 8
 /** Mayús while dragging: share of the pointer's travel that counts. */
 const FINE = .5
-const touchHitRadius = 16
-const touchDragThreshold = 10
 // Where a press on the selection tool is not on empty space.
 const occupied = '[data-shape],[data-ink],[data-rotate],[data-resize],[data-handle],.board-pin,.quick-note,.plan-pin,[data-drawing-image],[data-image-action],' +
   '[data-drawing-label],.board-image-editor,.leaflet-control,.map-marker,.map-poi,.map-selection-pin,button,input,textarea,select,a,form,[role="slider"]'
@@ -787,19 +785,18 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     // With the figure menu open, a press elsewhere on the canvas only closes it (the menu cannot see it: drawing tools keep the pointer).
     if (menu) { e.preventDefault(); setMenu(null); return }
     if (suspended || !e.isPrimary) { drag.current = null; setPreview(null); setHover(null); return }
-    const touch = e.pointerType === 'touch'
-    setTouchInput(touch)
+    setTouchInput(e.pointerType === 'touch')
     if (e.button !== 0) return
     lastPoint.current = coords(e)
     // «Desconectar»: a click separates the unified point under it.
     if (unplugging) {
       e.preventDefault(); e.stopPropagation()
-      const separated = separateAt(coords(e), touch ? touchHitRadius : hitRadius)
+      const separated = separateAt(coords(e), hitRadius)
       if (separated) change(separated)
       return
     }
     // «Añadir vértice»: a click on a line puts a vertex there.
-    if (addingVertex) { e.preventDefault(); e.stopPropagation(); addVertexAt(coords(e), touch ? touchHitRadius : hitRadius); return }
+    if (addingVertex) { e.preventDefault(); e.stopPropagation(); addVertexAt(coords(e), hitRadius); return }
     const target = e.target as Element, id = target.closest('[data-shape]')?.getAttribute('data-shape')
     // With the Polilínea tool and the cable (or Alt held), a click on a line (not on its points) starts a new line joined there.
     const startsLine = linesMode && (connect || e.altKey) && Boolean(target.closest('[data-shape]')) && !target.closest('[data-handle],[data-mark]')
@@ -819,7 +816,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     // Plumín: a press on empty space (without Alt or the connector) draws a selection rectangle; a click there deselects.
     if (curving && !vertices.length && !initial && !startsLine && !(e.altKey || connect)) {
       // Ctrl + click on a stroke of the Lápiz adds it to the selection or takes it out.
-      const stroke = (e.ctrlKey || e.metaKey) ? strokeNear(p, touch ? touchHitRadius : hitRadius) : undefined
+      const stroke = (e.ctrlKey || e.metaKey) ? strokeNear(p, hitRadius) : undefined
       if (stroke) { selectMany(selection.includes(stroke.id) ? selection.filter(item => item !== stroke.id) : [...selection, stroke.id]); return }
       box.current = { id: e.pointerId, start: p, additive: e.ctrlKey || e.metaKey }; e.currentTarget.setPointerCapture(e.pointerId); return
     }
@@ -838,16 +835,16 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     const index = target.closest('[data-handle]')?.getAttribute('data-handle'), markIndex = target.closest('[data-mark]')?.getAttribute('data-mark')
     let mark = markIndex == null || !initial?.radii ? undefined : Number(markIndex)
     if (pointsMode && !(connect || e.altKey) && mark === undefined) {
-      const near = grabbableNear(p, touch ? touchHitRadius : hitRadius)
+      const near = grabbableNear(p, hitRadius)
       if (near?.mark !== undefined) { initial = near.shape; mark = near.mark }
     }
     const markTaken = mark !== undefined
     const adding = pointsMode && (e.ctrlKey || e.metaKey)
     if (grab && initial && !adding) select(initial.id)
     let handle = index == null || markTaken ? undefined : Number(index)
-    // By touch, or pressing near a point of a figure not chosen yet (its points are not handles yet), the nearest point is taken.
-    if (grab && initial && handle === undefined && mark === undefined && ((touch && initial.id === selected) || (pointsMode && pointsFigure(initial)))) {
-      let nearest = touch ? touchHitRadius : hitRadius
+    // Pressing near a point of a figure not chosen yet (its points are not handles yet) takes the nearest point.
+    if (grab && initial && handle === undefined && mark === undefined && (pointsMode && pointsFigure(initial))) {
+      let nearest = hitRadius
       editHandles(initial).forEach((vertex, i) => {
         if (initial!.kind === 'curve' && !isAnchor(i) && initial!.id !== selected) return
         const d = distance(p, vertex)
@@ -872,7 +869,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     // A chosen side (both its points chosen) dragged by its line moves the chosen points, not the whole figure.
     const sideChosen = !together && grab && initial && curving && pointsFigure(initial) && handle === undefined && mark === undefined && !adding && !(connect || e.altKey)
       && sideAnchors(initial, p).length === 2 && sideAnchors(initial, p).every(k => chosenPoints.some(q => q.id === initial!.id && q.anchor === k)) ? chosenPoints : undefined
-    const current: Drag = { id: e.pointerId, start: p, points: together ?? sideChosen, origin: !grab || !initial ? onGrid(p, e.shiftKey) : undefined, started: performance.now(), tolerance: touch ? touchDragThreshold : 4,
+    const current: Drag = { id: e.pointerId, start: p, points: together ?? sideChosen, origin: !grab || !initial ? onGrid(p, e.shiftKey) : undefined, started: performance.now(), tolerance: 4,
       initial: grab ? (detach ? unlinkPoint([initial!], initial!.id, handle!)[0] : initial) : undefined, handle, detach, split, mark,
       // Pressing the line selects the figure and dragging it moves it; with the Polilínea tool a double click there adds a vertex.
       still: grab && handle === undefined && mark === undefined }
@@ -1154,7 +1151,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
       const node = e.currentTarget
       if (p.x < 0 || p.y < 0 || p.x > node.clientWidth || p.y > node.clientHeight) return
     }
-    const radius = e.pointerType === 'touch' ? touchHitRadius : hitRadius
+    const radius = hitRadius
     setOrigin(null)
     // Plumín: a click on a point chooses it (Ctrl adds it or takes it out); with the connector a new line starts joined there.
     const pointClick = current.initial && !moved && linesMode && current.handle !== undefined && current.mark === undefined
@@ -1401,7 +1398,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
             }
             const whole = current.initial && current.handle === undefined && current.mark === undefined
             const moving = whole ? gridMove(anchorsOf(current.initial!), current.start, p, e.shiftKey) : null
-            const pulled = whole ? moving?.p ?? null : current.initial ? pull(current, p, e.pointerType === 'touch' ? touchHitRadius : hitRadius, connect || e.altKey, e.shiftKey) : null
+            const pulled = whole ? moving?.p ?? null : current.initial ? pull(current, p, hitRadius, connect || e.altKey, e.shiftKey) : null
             if (!(current.mark !== undefined && (connect || e.altKey))) { setSnap(whole ? moving?.at ?? null : pulled); setPreview(edit(current, pulled ?? (current.initial ? p : onGrid(p, e.shiftKey)), e.shiftKey)) }
           }
         }
@@ -1598,9 +1595,9 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
           <DropdownMenuItem disabled={!free || !chosen.some(item => item.compound)}
             onSelect={() => { change({ shapes: separate(shapes, new Set(menu.ids)) }); close() }}>Separar</DropdownMenuItem>
           {/* Desconectar: the vertex under the click comes apart completely. */}
-          {(() => { const separated = free && style ? separateAt(menu, touchInput ? touchHitRadius : hitRadius) : null
+          {(() => { const separated = free && style ? separateAt(menu, hitRadius) : null
             return <DropdownMenuItem disabled={!separated} onSelect={() => { if (separated) change(separated); close() }}>Desconectar</DropdownMenuItem> })()}
-          {(() => { const shape = shapes.find(item => item.id === menu.id), radius = touchInput ? touchHitRadius : hitRadius
+          {(() => { const shape = shapes.find(item => item.id === menu.id), radius = hitRadius
             const can = free && !!shape && sideAt(shape, menu).best <= radius
             return <DropdownMenuItem disabled={!can} onSelect={() => { if (shape) insertVertex(shape, menu, radius); close() }}>Añadir vértice</DropdownMenuItem> })()}
           <DropdownMenuSeparator />

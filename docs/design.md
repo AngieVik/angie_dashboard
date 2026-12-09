@@ -26,7 +26,7 @@ Guía común para que toda la interfaz sea homogénea. Recoge medidas, colores y
 | Tarjeta de lista (Elementos, Dotaciones, Información) | `--pin-card-width` × `--pin-card-height` (226 × 40), borde incluido                                                                            |
 | Lista de tarjetas                                     | padding y separación `--card-list-gap`                                                                                                         |
 | Miniatura de pin                                      | 80 × 40 px                                                                                                                                     |
-| Tirador de ventana                                    | icono 10 × 10 px a 1 px de la esquina, 50 % de opacidad; zona de agarre 4 px (8 px táctil)                                                     |
+| Tirador de ventana                                    | icono 10 × 10 px a 1 px de la esquina, 50 % de opacidad; zona de agarre 4 px (también táctil)                                                  |
 | Barra de desplazamiento (única en la app)             | agarre `--scrollbar-size`; trazo 4 px que pasa a 6 px al pasar o arrastrar; pista transparente; extremos libres `--scrollbar-handle-clearance` |
 | Separación entre controles / grupos                   | `--control-gap` / `--section-gap`                                                                                                              |
 | Padding                                               | 1 px filas, campos y avisos del mapa; 2 px contenedores (popover, desplegables, diálogos, hojas, avisos, grupos con borde, editores, paneles); 0 px Registro, Operativo y barras de título. Fuera: Nota rápida, Informes impresos, marcas del mapa |
@@ -127,6 +127,7 @@ Una regla para todos los controles:
 - En alto contraste: superficies planas, bordes reforzados y foco gris claro (`--color-selection-border`).
 - Con movimiento reducido no hay animaciones; el destacado y la alarma se ven fijos, sin parpadeo.
 - Todo icono sin texto lleva tooltip con su función y nada más (sin consejos ni atajos ni nombre del módulo). `Button` lo pone solo a partir de `aria-label`. Botones de la barra de título: «Recoger»/«Restaurar», «Plegar»/«Desplegar», «Cerrar».
+- PC y tablet son la misma interfaz: mismos tamaños y mismas zonas de toque y de agarre con ratón, dedo o lápiz. Sin reglas `pointer: coarse` / `any-pointer: coarse` ni radios distintos para táctil.
 
 ## CSS
 

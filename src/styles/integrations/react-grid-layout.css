@@ -37,12 +37,9 @@
   /* 1px off the window border; diagonal resize cursors. */
   [data-grid-surface] .react-grid-item > .react-resizable-handle-se { right: 1px; bottom: 1px; left: auto; cursor: nwse-resize; }
   [data-grid-surface] .react-grid-item > .react-resizable-handle-sw { left: 1px; bottom: 1px; right: auto; cursor: nesw-resize; }
-  /* Invisible round grab area, 4px around the icon (8px on touch screens). */
+  /* Invisible round grab area, 4px around the icon (same on touch screens). */
   [data-grid-surface] .react-grid-item > :is(.react-resizable-handle-se, .react-resizable-handle-sw)::before { content: ''; position: absolute; inset: calc(-1 * var(--resize-handle-reach)); border-radius: 50%; }
   [data-grid-surface] .react-grid-item > :is(.react-resizable-handle-se, .react-resizable-handle-sw) { --resize-handle-reach: 4px; }
-  @media (pointer: coarse) {
-    [data-grid-surface] .react-grid-item > :is(.react-resizable-handle-se, .react-resizable-handle-sw) { --resize-handle-reach: 8px; }
-  }
   /* Same icon as the bottom-right handle, mirrored. */
   [data-grid-surface] .react-grid-item > .react-resizable-handle-sw svg { transform: scaleX(-1); }
   [data-grid-surface] .react-grid-item > :is(.react-resizable-handle-se, .react-resizable-handle-sw)::after { display: none; }

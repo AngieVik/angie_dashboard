@@ -24,9 +24,8 @@
     -webkit-user-select: none;
   }
   .base svg { width: 10px; height: 10px; pointer-events: none; }
-  /* Invisible round grab area, 4px around the icon (8px on touch screens). */
+  /* Invisible round grab area, 4px around the icon (same on touch screens). */
   .base::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; }
-  @media (pointer: coarse) { .base::before { inset: -8px; } }
   .base:hover:not(:disabled) { border-color: transparent; background: transparent; box-shadow: none; color: var(--color-text); }
 }
 
