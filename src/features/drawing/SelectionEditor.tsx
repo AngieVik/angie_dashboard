@@ -1,4 +1,4 @@
-import { ALargeSmall, ArrowDown, ArrowUp, BringToFront, Check, Highlighter, Lock, LockOpen, SendToBack, PaintBucket, Palette, Tag, Trash2, TrianglesCenterlineDashedHorizontal, TrianglesCenterlineDashedVertical, Unlink } from 'lucide-react'
+import { GitBranch, GitMerge, GitPullRequest, Rotate3d, Tangent, ALargeSmall, ArrowDown, GitCommitHorizontal, ArrowUp, BringToFront, Check, Highlighter, Lock, LockOpen, SendToBack, PaintBucket, Palette, Tag, Trash2, TrianglesCenterlineDashedHorizontal, TrianglesCenterlineDashedVertical, Unlink } from 'lucide-react'
 import labelStyles from '@/layout/controlValueLabel.module.css'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,7 +10,11 @@ import type { OrderMove } from './drawingOrder'
 import type { FigureMeasureText } from './figureMeasure'
 import type { SizeLimits } from '../elements/pinSize'
 import type { ElementPatch } from '../elements/elementTypes'
-import { PinEditor } from '../elements/PinEditor'
+import { PinEditor, SliderButton } from '../elements/PinEditor'
+import { InkPaletteIcon } from '@/components/InkPaletteIcon'
+import { DRAWING_WIDTH_MAX } from './shapeStyle'
+import { useDraft, type DraftStore } from './draftStore'
+import { anchorsOf, pointFigure, pointType, shapedFigure, usePoints, type PointStore, type PointType } from './penPoints'
 import { INPUT_BUDGETS } from '@/domain/input/inputBudgets'
 import { DrawingColorPicker } from './DrawingColorPicker'
 import { useState } from 'react'
@@ -21,7 +25,7 @@ import { tokenColor } from '@/styles/tokenColors'
 const labelSize = 13
 
 // Figures and strokes are edited on the canvas and with the toolbar; this panel keeps notes, labels and pins.
-export function SelectionEditor<S extends { id: string }>({ objects, selected, selection = [], pin, pinInformation = false, pinUnit, pinRanges, updatePin, previewPin, removePin, clear, change, previewShapes, measure, flip, arrange, lock, focusText = false, textFocused }: {
+export function SelectionEditor<S extends { id: string }>({ objects, selected, selection = [], pin, pinInformation = false, pinUnit, pinRanges, updatePin, previewPin, removePin, clear, change, previewShapes, measure, flip, arrange, lock, focusText = false, ink, draftStore, pointStore, textFocused }: {
   objects: DrawingObjects & { strokes: S[]; quickNotes?: QuickNote[] }; selected: string | null; selection?: string[]; pin?: DocumentElement
   /** The pin's Información field (Plano operativo; the Pizarra has none). */
   pinInformation?: boolean
@@ -44,7 +48,15 @@ export function SelectionEditor<S extends { id: string }>({ objects, selected, s
   lock?: (ids: string[], on: boolean) => void
   /** A label that was just created: its text is ready to type. */
   focusText?: boolean; textFocused?: () => void
+  /** Line colour and width (1–50 px) of the selected figures and strokes, as the toolbar sets them. */
+  ink?: { color: string; width: number; restyle: (patch: { color: string } | { width: number }) => void }
+  /** The figure being drawn or reshaped: its measures show while the pointer moves. */
+  draftStore?: DraftStore
+  /** Plumín: the chosen points, which the Moldeador shapes. */
+  pointStore?: PointStore
 }) {
+  const points = usePoints(pointStore)
+  const draft = useDraft(draftStore)
   const [palette, setPalette] = useState(false), [backgroundPalette, setBackgroundPalette] = useState(false)
   const shape = objects.shapes?.find(s => s.id === selected), stroke = objects.strokes.find(s => s.id === selected)
   const note = objects.quickNotes?.find(n => n.id === selected), label = objects.labels?.find(l => l.id === selected)
@@ -65,23 +77,49 @@ export function SelectionEditor<S extends { id: string }>({ objects, selected, s
       <Button aria-label="Bloquear" title="Bloquear" disabled={!lock} onClick={() => lock?.(ids, true)}><Lock /></Button>
     </div>
   }
+  const [inkPalette, setInkPalette] = useState(false)
+  const inkRow = ink && <div className={styles.actions} role="group" aria-label="Línea">
+    <Popover open={inkPalette} onOpenChange={setInkPalette}><PopoverTrigger asChild><Button aria-label="Color de línea" title="Color de línea"><InkPaletteIcon color={ink.color} /></Button></PopoverTrigger>
+      <PopoverContent className={styles.palette}><DrawingColorPicker value={ink.color} disabled={false} apply={color => { ink.restyle({ color }); setInkPalette(false) }} /></PopoverContent></Popover>
+    <SliderButton title="Grosor" icon={GitCommitHorizontal} value={ink.width} min={1} max={DRAWING_WIDTH_MAX} text={ink.width + ' px'} onChange={width => ink.restyle({ width })} onCommit={() => {}} />
+  </div>
   const allShapes = objects.shapes ?? []
+  // Moldeador: the chosen points become corners, get one handle (out or in), two mirrored handles or two free ones.
+  const pointTypes: [PointType, string, typeof Lock][] = [['corner', 'Punto sin tiradores', Rotate3d], ['out', 'Tirador de salida', GitBranch],
+    ['in', 'Tirador de entrada', GitMerge], ['smooth', 'Tiradores simétricos', Tangent], ['free', 'Tiradores asimétricos', GitPullRequest]]
+  const shaped = points.filter(q => allShapes.some(s => s.id === q.id && pointFigure(s)))
+  const currentTypes = new Set(shaped.map(q => { const s = allShapes.find(item => item.id === q.id)!; return pointType(anchorsOf(s).anchors, q.anchor) }))
+  const shapePoints = (type: PointType) => change({ shapes: allShapes.map(s => {
+    const mine = shaped.filter(q => q.id === s.id).map(q => q.anchor)
+    return mine.length ? shapedFigure(s, mine, type) : s
+  }) } as Partial<DrawingObjects & { strokes: S[]; quickNotes: QuickNote[] }>)
+  const moldRow = (chosen: DrawingShape[]) => pointStore && chosen.some(pointFigure) && <div className={styles.actions} role="group" aria-label="Moldeador">
+    {pointTypes.map(([type, text, Icon]) => <Button key={type} aria-label={text} title={text} disabled={!shaped.length}
+      aria-pressed={shaped.length > 0 && currentTypes.size === 1 && currentTypes.has(type)} onClick={() => shapePoints(type)}><Icon /></Button>)}
+  </div>
   const styleEditor = (chosen: DrawingShape[]) => chosen.length > 0 && <ShapeStyleEditor shapes={allShapes} chosen={chosen}
     change={shapes => change({ shapes } as Partial<DrawingObjects & { strokes: S[]; quickNotes: QuickNote[] }>)} preview={previewShapes} />
-  if (selection.length > 1) return <div className={styles.objectEditor}><strong>{selection.length} objetos</strong>{flipButtons}{arrangeRow(selection)}
+  const drawnChosen = selection.some(id => allShapes.some(s => s.id === id) || objects.strokes.some(s => s.id === id))
+  if (selection.length > 1) return <div className={styles.objectEditor}><strong>{selection.length} objetos</strong>{drawnChosen && inkRow}{moldRow(allShapes.filter(s => selection.includes(s.id)))}{flipButtons}{arrangeRow(selection)}
     {styleEditor(allShapes.filter(s => selection.includes(s.id)))}</div>
   if (image) return <strong>{image.source.name}</strong>
+  const kindName = (s: DrawingShape) => ({ line: 'Polilínea', rectangle: 'Rectángulo', polygon: 'Polígono', ellipse: 'Elipse', curve: 'Curva' })[s.kind]
+  // A new figure being drawn: its measures as it grows.
+  const drafted = draft && !allShapes.some(s => s.id === draft.id) ? measure?.(draft) : null
+  if (draft && drafted) return <div className={styles.objectEditor}><strong>{kindName(draft)}</strong>
+    <dl className={styles.measure}>{drafted.rows.map(row => <div key={row.name}><dt>{row.name}</dt><dd>{row.value}</dd></div>)}</dl></div>
   if (!pin && !drawn && !note && !label) return <p className={styles.empty}>Ningún objeto seleccionado</p>
-  const shapeName = shape && { line: 'Polilínea', rectangle: 'Rectángulo', polygon: 'Polígono', ellipse: 'Elipse', curve: 'Curva' }[shape.kind]
+  const shapeName = shape && kindName(shape)
   const name = pin?.name ?? (note ? 'Nota rápida' : label ? 'Etiqueta' : shapeName ?? 'Trazo')
   // A locked object (a pin chosen in the list) can only be unlocked.
   const single = pin?.id ?? selected
   if (single && objects.locked?.includes(single)) return <div className={styles.objectEditor}><strong>{name}</strong>
     <div className={styles.actions}><Button aria-label="Desbloquear" title="Desbloquear" disabled={!lock} onClick={() => lock?.([single], false)}><LockOpen /></Button></div></div>
-  const measured = shape && measure?.(shape)
+  // While its points move, the figure measures as it is shown.
+  const measured = shape && measure?.(draft?.id === shape.id ? draft : shape)
   // The measure stays as a label of the figure (it does not change if the figure changes later).
   const measureLabel = () => { if (shape && measured) change({ labels: [...objects.labels ?? [], { id: crypto.randomUUID(), text: measured.label, point: measured.at, owner: shape.id }] } as Partial<DrawingObjects & { strokes: S[]; quickNotes: QuickNote[] }>) }
-  if (drawn) return <div className={styles.objectEditor}><strong>{name}</strong>{flipButtons}{arrangeRow([drawn.id])}{shape && styleEditor([shape])}
+  if (drawn) return <div className={styles.objectEditor}><strong>{name}</strong>{inkRow}{shape && moldRow([shape])}{flipButtons}{arrangeRow([drawn.id])}{shape && styleEditor([shape])}
     {measured && <dl className={styles.measure}>{measured.rows.map(row => <div key={row.name}><dt>{row.name}</dt><dd>{row.value}</dd></div>)}</dl>}
     {measured && <div className={styles.actions}><Button aria-label="Etiqueta con la medida" title="Etiqueta con la medida" onClick={measureLabel}><Tag aria-hidden /></Button></div>}
   </div>

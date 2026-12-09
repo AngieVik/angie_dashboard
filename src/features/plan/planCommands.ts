@@ -1,3 +1,4 @@
+import { DRAWING_WIDTH_MAX } from '../drawing/shapeStyle'
 import { moveDrawingLabels, removeDrawingReferences } from '@/domain/document/drawingReferences'
 import { unwrapLongitude } from '../map/longitudeGeometry'
 import type { AngieDocument, GeographicPosition, PinLook, PlanStroke } from '../../domain/document/types'
@@ -43,7 +44,7 @@ export function togglePlanPin(document: AngieDocument, elementId: string) {
 
 export function addPlanStroke(document: AngieDocument, stroke: PlanStroke) {
   if (stroke.points.length > INPUT_BUDGETS.strokePoints) throw new InputBudgetError(budgetIssue(`plan.strokes[${document.plan?.strokes.length ?? 0}].points`, INPUT_BUDGETS.strokePoints, 'puntos'))
-  if (!/^#[0-9A-F]{6}$/.test(stroke.color) || !Number.isFinite(stroke.width) || stroke.width < 1 || stroke.width > 40 || stroke.points.length < 2) {
+  if (!/^#[0-9A-F]{6}$/.test(stroke.color) || !Number.isFinite(stroke.width) || stroke.width < 1 || stroke.width > DRAWING_WIDTH_MAX || stroke.points.length < 2) {
     throw new Error('El trazo no tiene un color, grosor o número de puntos válido.')
   }
   let next: PlanStroke

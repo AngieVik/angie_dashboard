@@ -65,6 +65,9 @@
   .inkPaths { overflow: hidden; pointer-events: none; }
   /* System cursors: open hand on what is moved, pointing hand on points, handles and turn arcs, closed hand while held. */
   :is(.shapeHit, .ink [data-ink], .groupMember, .image, .label[data-drawing-label], :global(.leaflet-tooltip.drawing-label)) { cursor: grab; }
+  /* Circunferencia: the lines are not a target (only its points are); Etiqueta: what the label sticks to shows the hand. */
+  .surface[data-tool="circle"] .shapeHit { cursor: inherit; }
+  .surface[data-tool="label"] .shapeHit { cursor: pointer; }
   .vertexTarget { cursor: pointer; }
   :global(.plan-module) .ink { z-index: 635; }
 }
@@ -72,6 +75,7 @@
 @layer components {
   .boardInk { position: absolute; inset: 0; pointer-events: none; }
   .anchorDot { filter: drop-shadow(0 0 1px black); pointer-events: none; }
+  .chosenPoint { filter: drop-shadow(0 0 1px black); }
   .selectionBox { fill: none; }
   .guideOutline { stroke: var(--color-selection-guide-outline); stroke-width: 1px; }
   .guideAxes { opacity: .5; }

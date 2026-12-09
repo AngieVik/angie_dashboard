@@ -19,11 +19,19 @@ describe('circunferencias borde con borde', () => {
     const t = tangentTarget(a, { x: 81, y: 0 }, [a, b], 8, p)
     near(assert, t.centre, { x: 80, y: 0 }); near(assert, t.contact, { x: 70, y: 0 })
   })
-  test('lejos de ningún borde no hay contacto; las elipses no tocan', () => {
+  test('lejos de ningún borde no hay contacto', () => {
     const a = circle(0, 0, 10), b = circle(100, 0, 20)
     assert.equal(tangentTarget(a, { x: 40, y: 0 }, [a, b], 8, p), null)
-    const e = shape({ kind: 'ellipse', points: [{ x: 0, y: 0 }], radii: { x: 10, y: 5 } })
-    assert.equal(tangentTarget(e, { x: 70, y: 0 }, [e, b], 8, p), null)
+  })
+  test('las elipses tocan por el borde a lo largo de la línea entre centros (aproximado)', () => {
+    const b = circle(100, 0, 20)
+    const e = shape({ id: 'e', kind: 'ellipse', points: [{ x: 0, y: 0 }], radii: { x: 10, y: 5 } })
+    // Along x the ellipse reaches 10: centres 30 apart, contact on b's edge at x = 80.
+    const t = tangentTarget(e, { x: 73, y: 0 }, [e, b], 8, p)
+    near(assert, t.centre, { x: 70, y: 0 }); near(assert, t.contact, { x: 80, y: 0 })
+    // Along y it reaches 5.
+    const up = tangentTarget(e, { x: 100, y: -27 }, [e, b], 8, p)
+    near(assert, up.centre, { x: 100, y: -25 }); near(assert, up.contact, { x: 100, y: -20 })
   })
   test('al mover una, la otra la sigue sin girar ni cambiar de tamaño', () => {
     const joined = touch([circle(70, 0, 10), circle(100, 0, 20)].map((c, i) => ({ ...c, id: 'c' + i })), 'c0', 'c1', { x: 80, y: 0 }, p)

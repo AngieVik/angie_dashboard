@@ -7,7 +7,13 @@ export type BearingNorth = 'geographic' | 'magnetic'
 /** One kind of mesh stroke (lines or axes): shown or not, colour (null: the theme's), opacity in percent and width in px. */
 export interface GridStroke { visible: boolean; color: string | null; opacity: number; width: number }
 /** Pizarra mesh: lines with their gap in metres of the board's scale, axes through 0,0 and corner coordinates (size in px). */
-export interface BoardGrid extends GridStroke { spacing: { x: number; y: number }; axes: GridStroke; text: { visible: boolean; color: string | null; opacity: number; size: number } }
+/** «Cadencia» of the mesh: every `step` lines one counts; when the lines crowd they thin by `step` (Ocultar), and with Remarcar
+ *  each `step`-th line is also drawn with its own colour and opacity. */
+export const GRID_CADENCES = [2, 5, 10, 50, 100] as const
+/** Cadencia de la malla: nothing chosen (null) leaves every line; Ocultar keeps 1 of each N, Remarcar marks each N-th. */
+export type GridCadence = { step: typeof GRID_CADENCES[number] | null; mode: 'hide' | 'mark' | null; color: string | null; opacity: number }
+export interface BoardGrid extends GridStroke { spacing: { x: number; y: number }; axes: GridStroke; text: { visible: boolean; color: string | null; opacity: number; size: number }
+  cadence: GridCadence }
 export const GRID_TEXT_MIN = 8, GRID_TEXT_MAX = 24
 export const GRID_WIDTH_MIN = 1, GRID_WIDTH_MAX = 5
 export const GRID_OPACITY_MIN = 5
@@ -21,7 +27,8 @@ export interface DrawingPreferences { selectionOpacity: { board: number; plan: n
 
 export function defaultBoardGrid(): BoardGrid {
   return { visible: true, color: null, opacity: 30, width: 1, spacing: { x: .01, y: .01 },
-    axes: { visible: true, color: null, opacity: 60, width: 1 }, text: { visible: true, color: null, opacity: 100, size: 10 } }
+    axes: { visible: true, color: null, opacity: 60, width: 1 }, text: { visible: true, color: null, opacity: 100, size: 10 },
+    cadence: { step: null, mode: null, color: null, opacity: 60 } }
 }
 
 export function defaultDrawingPreferences(): DrawingPreferences {
@@ -75,11 +82,16 @@ function validateGrid(value: unknown): BoardGrid | null {
     opacity: field(axesIn, 'opacity', base.axes.opacity, opacity), width: field(axesIn, 'width', base.axes.width, width) }
   const text = { visible: field(textIn, 'visible', base.text.visible, bool), color: field(textIn, 'color', field(value, 'textColor', null, hex), hex),
     opacity: field(textIn, 'opacity', base.text.opacity, opacity), size: field(textIn, 'size', field(value, 'textSize', base.text.size, (v): v is number => whole(v, GRID_TEXT_MIN, GRID_TEXT_MAX)), (v): v is number => whole(v, GRID_TEXT_MIN, GRID_TEXT_MAX)) }
+  const cadenceIn = isObject(value.cadence) ? value.cadence : {}
+  const cadence = { step: field(cadenceIn, 'step', base.cadence.step, (v): v is GridCadence['step'] => v === null || GRID_CADENCES.includes(v as typeof GRID_CADENCES[number])),
+    mode: field(cadenceIn, 'mode', base.cadence.mode, (v): v is GridCadence['mode'] => v === null || v === 'hide' || v === 'mark'),
+    color: field(cadenceIn, 'color', base.cadence.color, hex), opacity: field(cadenceIn, 'opacity', base.cadence.opacity, opacity) }
   const upper = (c: string | null) => c?.toUpperCase() ?? null
-  if ([...Object.values(grid), ...Object.values(axes), ...Object.values(text)].some(v => v === undefined)) return null
+  if ([...Object.values(grid), ...Object.values(axes), ...Object.values(text), ...Object.values(cadence)].some(v => v === undefined)) return null
   return { visible: grid.visible!, color: upper(grid.color!), opacity: grid.opacity!, width: grid.width!, spacing: { x: grid.x!, y: grid.y! },
     axes: { visible: axes.visible!, color: upper(axes.color!), opacity: axes.opacity!, width: axes.width! },
-    text: { visible: text.visible!, color: upper(text.color!), opacity: text.opacity!, size: text.size! } }
+    text: { visible: text.visible!, color: upper(text.color!), opacity: text.opacity!, size: text.size! },
+    cadence: { step: cadence.step as GridCadence['step'], mode: cadence.mode as GridCadence['mode'], color: upper(cadence.color!), opacity: cadence.opacity! } }
 }
 
 export type GridUnit = 'mm' | 'cm' | 'm'

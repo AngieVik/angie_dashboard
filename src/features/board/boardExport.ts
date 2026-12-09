@@ -16,7 +16,8 @@ export interface BoardExport {
   only: string[] | null
   background: string
   /** The mesh and axes as they are set in Configuración (null: without mesh). */
-  grid: null | { spacing: { x: number; y: number }; color: string; opacity: number; width: number; axes: null | { color: string; opacity: number; width: number } }
+  grid: null | { spacing: { x: number; y: number }; color: string; opacity: number; width: number; axes: null | { color: string; opacity: number; width: number }
+    cadence: { step: number | null; mode: 'hide' | 'mark' | null; color: string; opacity: number } }
   colors: { stroke: string; label: string; labelOutline: string; note: { start: string; end: string; edge: string; text: string } }
   fonts: { family: string; label: number; note: number }
   /** Width in px of a text in a CSS font (a canvas measures it). */
@@ -183,13 +184,16 @@ function noteSvg(note: QuickNote, colors: BoardExport['colors']['note'], fonts: 
 }
 
 function gridSvg(grid: NonNullable<BoardExport['grid']>, metres: number, left: number, top: number, width: number, height: number) {
-  const layout = gridLayout({ scale: 1, offsetX: -left, offsetY: -top }, { width, height }, metres, grid.spacing, 0)
+  const layout = gridLayout({ scale: 1, offsetX: -left, offsetY: -top }, { width, height }, metres, grid.spacing, 0, grid.cadence)
   const x = (v: number) => n(v + left), y = (v: number) => n(v + top)
   const mesh = layout.columns.map(c => `<line x1="${x(c)}" y1="${top}" x2="${x(c)}" y2="${top + height}"/>`).join('') +
     layout.rows.map(r => `<line x1="${left}" y1="${y(r)}" x2="${left + width}" y2="${y(r)}"/>`).join('')
   const axes = grid.axes ? (layout.axisX !== null ? `<line x1="${x(layout.axisX)}" y1="${top}" x2="${x(layout.axisX)}" y2="${top + height}"/>` : '') +
     (layout.axisY !== null ? `<line x1="${left}" y1="${y(layout.axisY)}" x2="${left + width}" y2="${y(layout.axisY)}"/>` : '') : ''
+  const major = layout.majorColumns.map(c => `<line x1="${x(c)}" y1="${top}" x2="${x(c)}" y2="${top + height}"/>`).join('') +
+    layout.majorRows.map(r => `<line x1="${left}" y1="${y(r)}" x2="${left + width}" y2="${y(r)}"/>`).join('')
   return `<g stroke="${esc(grid.color)}" stroke-width="${n(grid.width)}" opacity="${n(grid.opacity)}">${mesh}</g>` +
+    (major ? `<g stroke="${esc(grid.cadence.color)}" stroke-width="${n(grid.width)}" opacity="${n(grid.cadence.opacity)}">${major}</g>` : '') +
     (axes ? `<g stroke="${esc(grid.axes!.color)}" stroke-width="${n(grid.axes!.width)}" opacity="${n(grid.axes!.opacity)}">${axes}</g>` : '')
 }
 

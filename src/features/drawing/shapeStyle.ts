@@ -11,6 +11,8 @@ export const fillable = (s: Pick<DrawingShape, 'kind' | 'points'>) => !isOpen(s)
 /** Only open lines and curves carry arrow heads. */
 export const arrowed = (s: Pick<DrawingShape, 'kind' | 'points'>) => isOpen(s)
 /** Fill opacity of a figure filled for the first time. */
+/** Line width of figures and strokes, in px (toolbar and Edición). */
+export const DRAWING_WIDTH_MAX = 50
 export const DEFAULT_FILL_OPACITY = .3
 
 /** Dash pattern in screen px, in proportion to the width of the line (dots are drawn with round caps). */

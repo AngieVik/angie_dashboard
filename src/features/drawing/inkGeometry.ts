@@ -1,9 +1,10 @@
-import type { DrawingObjects, Position } from '@/domain/document/types'
+import type { DrawingObjects, DrawingShape, Position } from '@/domain/document/types'
 import { distance, offset, screenPoints, type Placed, type Projection } from './shapeGeometry'
 
 export interface InkPath extends Placed { id: string; width: number; color?: string }
 /** Points of the new pieces, in screen pixels. */
-export interface InkPiece { id: string; points: Position[] }
+/** `shape`: a figure that lost points to the Goma or was cut by the Tijera (it stays, changed, or is one of its parts). */
+export interface InkPiece { id: string; points: Position[]; shape?: DrawingShape }
 export type InkChanges = Map<string, InkPiece[]>
 export function replaceInk<T extends { id: string }>(strokes: T[], changes: InkChanges, place: (stroke: T, points: Position[]) => T): T[] {
   return strokes.flatMap(s => changes.get(s.id)?.map(piece => ({ ...place(s, piece.points), id: piece.id })) ?? [s])
@@ -26,8 +27,12 @@ export function inkReferences(objects: DrawingObjects, changes: InkChanges, proj
     }
     return [{ ...label, owner: nearest }]
   })
-  const removedShape = objects.shapes?.some(shape => changes.get(shape.id)?.length === 0)
-  return { groups, labels, ...(removedShape ? { shapes: objects.shapes!.filter(shape => !changes.has(shape.id)) } : {}) }
+  const touched = objects.shapes?.some(shape => changes.has(shape.id))
+  return { groups, labels, ...(touched ? { shapes: objects.shapes!.flatMap(shape => {
+    const parts = changes.get(shape.id)
+    // The Goma leaves one reduced figure; the Tijera may leave two parts.
+    return !parts ? [shape] : parts.flatMap(part => part.shape ? [part.shape] : [])
+  }) } : {}) }
 }
 
 export function inkAt(paths: InkPath[], projection: Projection, world: Position) {

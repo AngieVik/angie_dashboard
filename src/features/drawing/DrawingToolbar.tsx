@@ -1,5 +1,5 @@
 import { useRef, useState, type Ref } from 'react'
-import { Earth, SquareMousePointer, SplinePointer, Undo, Redo, Pencil, Waypoints, DraftingCompass, Eraser, StickyNote, NotebookPen, ImagePlus, Pin, Group, SquarePi, SlidersHorizontal, Flag, Route, X, Ruler, Cable, Unplug, Bolt, Grid3x3, Spline, Download } from 'lucide-react'
+import { Earth, SquareMousePointer, SplinePointer, Undo, Redo, Pencil, DraftingCompass, Eraser, StickyNote, NotebookPen, ImagePlus, Pin, Group, SquarePi, SlidersHorizontal, Flag, Route, X, Ruler, Cable, Unplug, Bolt, Grid3x3, Slice, VectorSquare, ScissorsLineDashed, Download } from 'lucide-react'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
 import toolbar from '@/layout/moduleToolbar.module.css'
@@ -11,16 +11,21 @@ const tools = [
   { mode: 'pan', name: 'Desplazar vista', icon: SquareMousePointer },
   { mode: 'select', name: 'Seleccionar/mover', icon: SplinePointer },
   { mode: 'pen', name: 'Lápiz', icon: Pencil },
-  { mode: 'polyline', name: 'Polilínea', icon: Waypoints },
+  { mode: 'polyline', name: 'Plumín', icon: Slice },
+  { mode: 'square', name: 'Cuadro', icon: VectorSquare },
   { mode: 'circle', name: 'Circunferencia', icon: DraftingCompass },
   { mode: 'eraser', name: 'Goma', icon: Eraser },
   { mode: 'label', name: 'Etiqueta de texto', icon: NotebookPen },
   { mode: 'measure', name: 'Regla', icon: Ruler },
   { mode: 'unplug', name: 'Desconectar', icon: Unplug },
   { mode: 'vertex', name: 'Añadir vértice', icon: Bolt },
-  { mode: 'curve', name: 'Curva Bézier', icon: Spline },
+  { mode: 'scissors', name: 'Tijera', icon: ScissorsLineDashed },
 ] as const
 export type DrawingTool = typeof tools[number]['mode']
+// Pressed again, these tools give way to the last of Plumín or Seleccionar.
+const toggles = new Set<string>(['scissors', 'vertex', 'unplug', 'measure', 'eraser', 'circle', 'square', 'pen'])
+// Tools by their mode, so adding one does not move the others.
+const toolOf = (mode: DrawingTool) => tools.find(item => item.mode === mode)!
 const panels = [{ id: 'resources', name: 'Pines', icon: Pin }, { id: 'edit', name: 'Edición', icon: SlidersHorizontal }, { id: 'groups', name: 'Grupos', icon: Group }, { id: 'src', name: 'SRC', icon: SquarePi },
   // Plan only: the map's markers and GPX open in the same column.
   { id: 'markers', name: 'Marcadores', icon: Flag, map: true }, { id: 'gpx', name: 'GPX', icon: Route, map: true }] as const
@@ -52,11 +57,14 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
     const next = cursorActive ? (cursor === 'pan' ? 'select' : 'pan') : cursor
     setLastCursor(next); props.onMode(next)
   }
+  // The last of Plumín or Seleccionar: pressing an active tool again goes back to it.
+  const [lastBase, setLastBase] = useState<'polyline' | 'select'>(props.mode === 'polyline' ? 'polyline' : 'select')
+  if ((props.mode === 'polyline' || props.mode === 'select') && props.mode !== lastBase) setLastBase(props.mode)
   function tool(item: typeof tools[number]) {
     const Icon = item.icon
-    const setting = item.mode === 'eraser' ? 'Pasa por encima para borrar; las figuras se borran al tocar su línea' : item.mode === 'pan' ? 'Solo mueve la vista; ignora figuras, pines y notas' : undefined
+    const setting = item.mode === 'eraser' ? 'Pasa por encima para borrar: en una línea borra la figura; en un vértice, solo ese punto' : item.mode === 'pan' ? 'Solo mueve la vista; ignora figuras, pines y notas' : undefined
     return <Button key={item.mode} data-board-mode={item.mode} aria-label={item.name} title={item.name}
-      aria-description={setting} disabled={props.blocked} aria-pressed={props.mode === item.mode} onClick={() => props.onMode(item.mode)}><Icon /></Button>
+      aria-description={setting} disabled={props.blocked} aria-pressed={props.mode === item.mode} onClick={() => props.onMode(props.mode === item.mode && toggles.has(item.mode) ? lastBase : item.mode)}><Icon /></Button>
   }
   return <div ref={toolbarRef} data-drawing-toolbar className={props.module + '-toolbar ' + toolbar.base + ' ' + styles.toolbar}
     role="toolbar" aria-label={props.module === 'board' ? 'Herramientas de Pizarra' : 'Herramientas del Plano operativo'}
@@ -72,22 +80,23 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
       <Button data-board-mode={cursor} aria-label={cursorTool.name} aria-pressed={cursorActive} disabled={props.blocked}
         title={cursorActive ? `${cursorTool.name} · Otro clic: ${cursor === 'pan' ? 'Seleccionar/mover' : 'Desplazar vista'}` : cursorTool.name}
         onClick={chooseCursor}><CursorIcon /></Button>
-      {/* Size unit of Trazo, Polilínea and Circunferencia, beside the cursor so both read together. */}
+      {/* Size unit of Trazo, Plumín and Circunferencia, beside the cursor so both read together. */}
       <Button variant="icon" className={styles.unit} disabled={props.blocked} aria-label={props.fixed ? 'Unidad: píxeles de pantalla' : `Unidad: ${props.worldUnit ?? 'm'} a escala`}
         title={props.fixed ? 'Unidad: píxeles de pantalla' : `Unidad: ${props.worldUnit ?? 'm'} a escala`} onClick={() => props.onFixed(!props.fixed)}>{props.fixed ? 'px' : props.worldUnit ?? 'm'}</Button>
       <Button disabled={props.blocked || !props.canUndo} aria-label="Deshacer" title="Deshacer" onClick={() => props.replay('undo')}><Undo /></Button>
       <Button disabled={props.blocked || !props.canRedo} aria-label="Rehacer" title="Rehacer" onClick={() => props.replay('redo')}><Redo /></Button>
     </div>
     <div className={styles.toolGroup} role="group" aria-label="Dibujo">
-      {/* Lápiz, Polilínea, Circunferencia, Curva Bézier and Goma. */}
-      {[2, 3, 4, 10, 5].map(i => tool(tools[i]!))}
-      {tool(tools[7])}
+      {/* Lápiz, Plumín, Cuadro, Circunferencia and Goma. */}
+      {(['pen', 'polyline', 'square', 'circle', 'eraser'] as const).map(mode => tool(toolOf(mode)))}
+      {tool(toolOf('measure'))}
       <Button disabled={props.blocked} aria-label="Conectar puntos" title="Conectar puntos" aria-pressed={props.connect}
         onClick={() => props.onConnect(!props.connect)}><Cable /></Button>
       {props.onGridSnap && <Button disabled={props.blocked} aria-label="Imán a la malla" title="Imán a la malla" aria-pressed={props.gridSnap}
         onClick={() => props.onGridSnap?.(!props.gridSnap)}><Grid3x3 /></Button>}
-      {tool(tools[8])}
-      {tool(tools[9])}
+      {tool(toolOf('unplug'))}
+      {tool(toolOf('vertex'))}
+      {tool(toolOf('scissors'))}
       <DrawingControls {...props} />
     </div>
     {props.zoom && <div className={styles.toolGroup} role="group" aria-label="Zoom del lienzo">
@@ -117,7 +126,7 @@ export function AnnotationTools({ mode, onMode, onAddNote, onImage, blocked, onE
 }) {
   const file = useRef<HTMLInputElement>(null)
   const [withGrid, setWithGrid] = useState(false)
-  const label = tools[6], LabelIcon = label.icon
+  const label = toolOf('label'), LabelIcon = label.icon
   return <div className={styles.actions} role="group" aria-label="Anotaciones">
     <Button disabled={blocked} aria-label="Nota rápida" title="Nota rápida" aria-pressed={mode === 'note'}
       onClick={onAddNote}><StickyNote /></Button>

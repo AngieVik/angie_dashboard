@@ -1,151 +1,100 @@
-# Checklist de prueba: 10 herramientas de dibujo (08-12)
+# Checklist de prueba: herramientas de dibujo (actualizada 09-12)
 
 Prueba en local (`npm run dev`). Si no se dice otra cosa, cada punto vale para la Pizarra y para el Plano. Marca cada casilla al probarla y apunta lo que falle.
 
-Ya comprobado por mí: `tsc`, `eslint`, `build` y `npm run test:geometry` (79 pruebas OK en tu equipo). Las copias previas están en `docs/.temp/copia_*`.
+Ya comprobado por mí en tu equipo: `tsc`, `eslint`, `build` y `npm run test:geometry` (105 pruebas OK). Las copias previas están en `docs/.temp/copia_*`. La lista anterior (pasos 1-9, ya probados por ti) está en `copias/checklist_herramientas_dibujo_0812.md`.
 
-## 1. Relleno
+Ya aprobado por ti: pasos 1-9 del plan, la cadencia de la malla y la Goma seleccionable.
 
-- [x] Selecciona un polígono, un rectángulo o una circunferencia y abre Edición: el color de relleno se aplica.
-- [x] El slider de opacidad del relleno muestra el cambio en vivo mientras lo mueves.
-- [x] Al hacer clic dentro del relleno NO se selecciona la figura: solo se selecciona por el contorno.
-- [x] Con varias figuras seleccionadas, el relleno se aplica a todas.
-- [x] Plano: el relleno se ve en el mapa.
-
-## 2. Discontinua y flechas
-
-- [x] En Edición, el trazo puede ser continuo, discontinuo o de puntos, y el patrón crece con el grosor.
-- [x] Las flechas (ninguna, inicio, fin o ambas) salen solo en líneas abiertas y curvas abiertas, no en figuras cerradas.
-- [x] Plano: la línea discontinua y las flechas se ven bien al hacer zoom.
-
-## 3. Área y perímetro
-
-- [x] Con una figura cerrada, Edición muestra Perímetro y Área en la unidad de la Pizarra (respeta Escala 1:N).
-- [x] Plano: el área sale en m², ha o km² según el tamaño.
-- [x] El botón «Etiqueta con la medida» deja una etiqueta fija unida a la figura.
-
-## 4. Distancia por tramo y total
-
-- [x] Con una línea, Edición muestra los Tramos y el Total.
-- [x] El botón de etiqueta funciona igual que en el punto 3.
-- [x] Una curva Bézier abierta muestra solo el Total.
-
-## 5. Copiar, pegar, duplicar y mover con flechas
-
-- [x] Ctrl+C y Ctrl+V pega la copia desplazada +10 px.
-- [x] Ctrl+D duplica la selección.
-- [x] Las figuras unidas entre sí siguen unidas en la copia, pero no a las originales.
-- [x] Copiar en la Pizarra y pegar en el Plano (y al revés) la pega en el centro de la vista.
-- [x] Las flechas del teclado mueven la selección 1 px, y con Mayús 10 px.
-- [x] Los pines no se copian.
-
-## 6. Orden y bloqueo
-
-- [x] El clic derecho en una figura, un trazo, una etiqueta, un pin o una nota ofrece Traer al frente, Subir uno, Bajar uno y Enviar atrás.
-- [x] Bloquear deja el objeto sin selección, sin arrastre y sin goma. El clic derecho sobre él ofrece Desbloquear.
-- [x] Edición tiene la fila «Orden y bloqueo». Un objeto bloqueado solo muestra Desbloquear.
-- [x] En Grupos funcionan el candado del grupo y el de cada miembro.
-- [x] Ctrl+Z funciona justo después de usar el menú.
-
-## 7. Imán a la malla (solo Pizarra)
-
-- [x] El botón de la cuadrícula (tras «Conectar puntos») se activa y se desactiva.
-- [x] Con el imán activo, los puntos nuevos de Polilínea y Circunferencia se ajustan a las líneas de la malla a 8 px o menos.
-- [x] Al dibujar un rectángulo o un círculo arrastrando, también se ajustan su inicio y su fin.
-- [x] Al arrastrar un vértice se ajusta a la malla.
-- [x] Mover una figura entera NO se ajusta a la malla.
-
-## 8. Circunferencias conectables
-
-- [x] Con el conector (Alt o Cable), centro con centro: los dos centros quedan unidos.
-- [x] Centro con borde y borde con centro funcionan en los dos sentidos.
-- [x] Borde con borde: arrastra el centro de una circunferencia con el conector cerca de tocar a otra, por fuera o por dentro. Quedan tangentes y, si mueves una, la otra la sigue.
-- [x] Desconectar en el punto de contacto las separa.
-- [x] Borde con borde no funciona con elipses: solo con círculos.
-
-## 9. Curva Bézier
-
-- [x] Herramienta «Curva Bézier» (tras Circunferencia): el clic pone un punto y arrastrar saca tiradores simétricos.
-- [x] Alt al arrastrar rompe la simetría de los tiradores.
-- [x] La curva termina como la Polilínea: clic en el último punto o Enter. Se cierra en el primer punto con el conector.
-- [x] Con Polilínea se mueven puntos y tiradores. Mayús sobre un punto saca sus tiradores.
-- [x] Doble clic sobre la curva añade un punto.
-- [x] Relleno (si está cerrada), discontinua, flechas (si está abierta), medidas y uniones con el conector funcionan.
-- [x] Plano: se dibuja y se edita igual.
-
-## 10. Exportar SVG/PNG (solo Pizarra)
-
+## A. Exportar SVG/PNG (paso 10, solo Pizarra)
 - [ ] En Edición, el botón «Exportar» (icono de descarga) abre un menú con «Incluir malla», SVG · todo, SVG · selección, PNG · todo y PNG · selección.
 - [ ] La opción «selección» está desactivada si no hay nada elegido.
 - [ ] El archivo se llama `título_AAAA-MM-DD_HHMM.svg/png`.
 - [ ] El archivo incluye figuras, trazos, etiquetas, pines (con nombre) y notas rápidas, sobre el color de fondo de la Pizarra.
-- [ ] «Incluir malla» añade la malla y los ejes.
+- [ ] «Incluir malla» añade la malla, los ejes y la cadencia remarcada.
 - [ ] El PNG sale al doble de tamaño.
 - [ ] El SVG se abre bien en el navegador o en Inkscape.
 
+## B. Retoques F1: imán, Configuración y cursores
+- [ ] Imán a la malla: solo ajusta a la malla; los imanes de puntos ganan cuando están cerca.
+- [ ] Con Mayús pulsada, el imán a la malla deja de actuar mientras la mantienes.
+- [ ] Mover una figura o un grupo ajusta a la malla el vértice o centro más cercano a donde la agarraste.
+- [ ] Configuración > Pizarra: la malla se ve hasta 2 px de separación. La fila «Cadencia» (1/2, 1/5, 1/10, 1/50, 1/100) y «Ocultar» / «Remarcar [color][opacidad]» funcionan.
+- [ ] La unidad se elige con 3 botones de radio (mm, cm, m).
+- [ ] Los sliders de opacidad de Configuración van suaves, sin tirones.
+- [ ] Grosor de línea de 1 a 50 px, también en Edición (fila «Línea»: color y slider de grosor, con una o varias figuras o trazos).
+- [ ] La rueda pulsada mueve el lienzo o el mapa con cualquier herramienta (también Plumín y Circunferencia en el Plano).
+- [ ] Circunferencia: no sale la mano sobre las líneas si no hay nada que hacer allí.
+- [ ] Etiqueta: sale la mano solo sobre lo que se puede etiquetar (figura, pin, trazo).
+
+## C. Retoques F2: goma, flechas y medidas en vivo
+- [ ] La Goma borra el vértice que toca (no la figura entera). Una línea que se queda con 1 punto desaparece.
+- [ ] Goma en un rectángulo lo pasa a polígono; en el centro de una circunferencia la borra; en una curva quita el punto con sus tiradores.
+- [ ] Arrastrar un extremo de una línea de 2 puntos sobre el otro extremo borra la línea.
+- [ ] Con Plumín, un extremo con cabeza de flecha se coge pulsando en cualquier parte de la flecha.
+- [ ] Edición muestra las medidas en tiempo real mientras dibujas o reformas una figura.
+
+## D. Plumín (antes Polilínea)
+Seleccionar:
+- [ ] Clic en un punto lo elige; clic en un segmento elige sus dos puntos. Clic en el relleno no elige la figura.
+- [ ] Ctrl+clic suma o quita puntos y figuras.
+- [ ] Arrastrar en vacío dibuja un rectángulo de selección que coge lo que toca, como el Selector.
+- [ ] Ctrl+A elige todo. Supr borra los puntos elegidos.
+
+Crear (con Alt o con el botón «Conectar puntos»):
+- [ ] Alt+clic empieza una línea. Después, los clics no necesitan Alt: clic = punto normal, clic y arrastre = punto con tiradores (el punto anterior también recibe tirador).
+- [ ] Termina con Enter o con clic en el último punto.
+- [ ] Con Alt, clic en el primer punto cierra la figura; clic en un punto o segmento de otra figura la une y termina.
+- [ ] Alt+clic en un extremo continúa esa línea; en un punto intermedio nace una línea nueva unida allí.
+- [ ] Con el botón «Conectar puntos» activo (sin Alt): arrastrar en vacío selecciona y el clic empieza una línea.
+- [ ] Al unir una curva que tenía 1 tirador, se completa con el segundo.
+- [ ] Arrastrar un tirador encima de su punto lo elimina; si la curva se queda sin tiradores vuelve a ser línea o polígono.
+- [ ] El doble clic ya no añade vértice en el Plumín (se hace con «Añadir vértice»).
+
+Línea medida (solo con Alt, no con el botón):
+- [ ] Alt+arrastre inicial dibuja la primera línea; las siguientes salen ya dibujadas con la misma longitud, un extremo en la anterior y el otro hacia el puntero.
+- [ ] Mayús redondea la longitud (cada cm en las cortas, luego cada 10…).
+
+## E. Moldeador (en Edición)
+- [ ] Con puntos de una curva elegidos, la fila de 5 botones cambia el tipo: normal, tirador de un lado, tirador del otro lado, simétricos y asimétricos.
+- [ ] El botón activo marca el tipo del punto elegido.
+
+## F. Cuadro
+- [ ] Arrastrar dibuja un rectángulo al momento, sin espera.
+- [ ] Clic marca el centro y el lado sigue al puntero, como la circunferencia por radio.
+- [ ] El clic siguiente crea otro cuadro (lo mismo en Circunferencia).
+
+## G. Tijera
+- [ ] El botón de Tijera (tras «Añadir vértice») corta líneas, polígonos, rectángulos, curvas y circunferencias en el punto del clic, creando dos puntos.
+- [ ] La marca de corte solo sale donde se puede cortar.
+- [ ] Una circunferencia cortada pasa a curva abierta.
+- [ ] Tijera y Goma muestran todos los puntos del lienzo.
+
+## H. Ajustes de herramientas
+- [ ] Desconectar vuelve a funcionar. La Goma está en la barra y la Etiqueta en Edición, como antes.
+- [ ] Dos extremos que coinciden sin estar unidos se ven como dos medios puntos separados.
+- [ ] Pulsar otra vez Tijera, Añadir vértice, Desconectar, Regla, Goma, Circunferencia, Cuadro o Lápiz vuelve al último de Plumín o Seleccionar.
+
+## I. Elipses conectables (F5)
+- [ ] Con el conector, borde con borde funciona también con elipses, de forma aproximada, donde las colocas.
+- [ ] Si mueves una elipse unida, la otra la sigue.
+
+## J. Plano
+- [ ] Repite en el Plano lo de D, E, F, G e I: en la nube no lo he podido probar con mapa.
+
 ## Supuestos míos (dime si alguno no te vale)
-
 - Plano: el doble clic en una figura no abre Edición (en los pines sí).
-- El orden de frente y atrás funciona dentro de cada tipo (figuras, trazos y etiquetas). Pines y notas no tienen orden.
-- El imán a la malla no tiene tecla.
-- Borde con borde solo funciona con círculos, arrastrando el centro con el conector.
-- Curva: Mayús sobre un punto saca sus tiradores.
-- Exportar: el archivo lleva el fondo de la Pizarra. No incluye las imágenes insertadas ni las coordenadas de esquina de la malla.
+- Orden de frente y atrás dentro de cada tipo; pines y notas sin orden. El imán a la malla no tiene tecla.
+- Exportar: no incluye imágenes insertadas ni las coordenadas de esquina de la malla.
+- Cuadro: el clic marca el centro y el lado se define con el puntero.
+- Circunferencia y Cuadro: el clic siguiente crea otra figura sin deseleccionar antes.
 
-- Grid solo debe funcionar sobre la malla, todo lo demas funcionar igual (incluidos los hover)
-Debe de funcionar totalmente sobre la malla, y cuando se pulsa algun boton /tecla para otro anclaje diferente se desactiva en ese momento. ejemplo al pulsar shift para un angulo mientras pulsas shift no hace iman a malla.
-mover una figura si debe de ajustarse a la malla (si no hay otro ajuste, shift desactiva la malla para ajuste fino)
+## K. Pendientes resueltos (09-12)
+- [ ] Plumín: Ctrl+clic sobre un trazo del Lápiz lo suma o lo quita de la selección.
+- [ ] Plumín: con varios puntos elegidos, arrastrar uno mueve todos (con sus tiradores; las líneas unidas los siguen). Las flechas los mueven 1 px y con Mayús 10 px.
+- [ ] Arrastrar con Alt el extremo de una línea sin tiradores sobre el extremo de una curva con un solo tirador: la línea pasa a curva con el tirador simétrico (y al revés).
+- [ ] Tijera en una circunferencia con líneas unidas a su borde, puntos del borde o contacto borde con borde: la curva conserva esos puntos y lo unido la sigue. La otra circunferencia del contacto queda con un punto unido en su borde.
+- [ ] La marca de la Tijera va fluida con muchas figuras.
 
-Configuración:
-1mm x 1mm no se visualiza con el zoom al 100%, hay un punto que se "respawnea" la malla a menos de 1mm, en lugar de ese comportamiento, si no podemos arreglarlo, podemos hacer que se dejen de ver algunas lineas, (calculado y uniforme, no aleatorio)
-El desplegable de unidad se ve cortado (prefiero tres radio buttons)
-Los sliders de opacidad ralentizan
-
--Circunferencia:
-al pasar el puntero por encima, activa el hoover (sin nada que señalar)
-
--Goma:
-Si con la goma tocas un punto individual, debe borrar ese punto
-En una linea (dos puntos, curva o recta) arrastrar un punto sobre el otro, borra la linea y los dos puntos
-
--Grosor:
-Ampliar el grosor y añadir a edición
-
--Polilinea:
-Al hacer hover sobre un punto con flecha debe de arrastrarlo
-
-- Area y perimetro
-En tiempo real, para calcurar areas
-
-- Distancia por tramo y total
-En tiempo real, desde el primer punto
-
-- Ruleta de ratón
-Para mover lienzo/mapa siempre mueve la pantalla/lienzo (aunque tenga una herramienta)
-
-- Etiqueta:
-El puntero debe de hacer hover al pasar sobre figuras o elementos a los que se pueda pegar
-
-- Herramienta polilinea:
-Vamos a cambiarle el nombre por "Plumín" y colocarle el icono "slice", con esta herramienta podremos seleccionar puntos individuales, clicando en una linea; la figura, forma o trazado ademas sumar o restar a la selección con ctrl+click (puntos, figuras, formas y trazados)
-click/tap; crea punto
-click/tap crea punto + click/tap arrastre; crea punto con tiradores (agregando un tirador al primer punto).
-continua linea desde cualquier punto + click/tap arrastre; crea punto con tiradores.
-Si unes una linea curva a otra linea curva con un solo tirador(la primera); Se unen y agrega otro tirador a este para completar la curva (a su figura como a otras).
-Si unes una linea curva a otra linea curva con dos tiradores; Se unen y sigue con dos tiradores.
-
-- Crea herramienta cuadro "vector-square"
-click/tap + arrastre crea el cuadrado de la misma manera a la actual
-click/tap crea un punto; click/tap creas otro punto y creas la linea; sigues creando lineas con la misma longitud.
-
-- Crea la herramienta "Moldeador"
-Con un punto seleccionado, esta herramienta modifica la naturaleza del punto
-icono "rotate-3d" Punto normal
-icono "git-branch" Un tirador a un lado
-icono "git-merge" Un tirador al otro lado
-icono "tangent" Dos tiradores simetricos
-icono "git-pull-request" Dos tiradores asimetricos
-
-- Crear herramienta tijera (corta cualquier trazo, figura o forma creando dos puntos en el punto de corte, icono "scissors-line-dashed"
-
-- Agregar la union de las elipses, con formas, figuras, trazos, centros. como la circunferencia.
+## Pendiente
+- Limpiar las carpetas `docs/.temp/copia_*` cuando lo hayas probado (con tu permiso).

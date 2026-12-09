@@ -79,33 +79,34 @@ export function syncRings(next: DrawingShape[], before: DrawingShape[], projecti
 export function contactPoints(circle: DrawingShape, projection: Projection) {
   return (circle.contacts ?? []).map(c => ringPoint(circle, c.angle * Math.PI / 180, projection))
 }
-/** A true circle on screen (an ellipse touches nothing by its edge): its centre and radius. */
-function round(s: DrawingShape, projection: Projection) {
-  if (!s.radii) return null
-  const k = shapeScale(s, projection), rx = s.radii.x * k, ry = s.radii.y * k
-  return Math.abs(rx - ry) < .5 ? { c: projection.screen(s.points[0]!), r: (rx + ry) / 2 } : null
+/** Distance on screen from the centre of a circle or ellipse to its edge along the unit direction `u`. */
+function reach(s: DrawingShape, u: Position, projection: Projection) {
+  const { rx, ry, turnBy } = axes(s, projection), a = -turnBy * Math.PI / 180
+  // `u` in the figure's own axes (before its turn).
+  const x = u.x * Math.cos(a) - u.y * Math.sin(a), y = u.x * Math.sin(a) + u.y * Math.cos(a)
+  return 1 / Math.sqrt((x / rx) ** 2 + (y / ry) ** 2)
 }
 /**
- * Borde con borde: a circle whose centre is dragged to `p` touches another one by the edge when its circumference passes
- * within `radius` px of the other's, outside it or inside. Returns where its centre goes and the point where both touch.
+ * Borde con borde: a circle or ellipse whose centre is dragged to `p` touches another one by the edge when its edge passes
+ * within `radius` px of the other's, outside it or inside. Ellipses touch roughly: along the line between both centres.
+ * Returns where its centre goes and the point where both touch.
  */
 export function tangentTarget(circle: DrawingShape, p: Position, others: DrawingShape[], radius: number, projection: Projection) {
-  const mine = round(circle, projection)
-  if (!mine) return null
+  if (!circle.radii) return null
   let best: { id: string; centre: Position; contact: Position; d: number } | null = null
   for (const other of others) {
-    const it = other.id === circle.id ? null : round(other, projection)
-    if (!it) continue
-    const d = distance(p, it.c)
+    if (other.id === circle.id || !other.radii) continue
+    const c = projection.screen(other.points[0]!), d = distance(p, c)
     if (d < 1e-6) continue
-    const dir = { x: (p.x - it.c.x) / d, y: (p.y - it.c.y) / d }
-    // Outside (centres rA + rB apart) or inside (|rA − rB| apart; the contact is on the bigger circle's side).
-    const ways = [{ gap: mine.r + it.r, side: 1 }, ...(Math.abs(mine.r - it.r) > 1 ? [{ gap: Math.abs(mine.r - it.r), side: mine.r < it.r ? 1 : -1 }] : [])]
+    const dir = { x: (p.x - c.x) / d, y: (p.y - c.y) / d }
+    const theirs = reach(other, dir, projection), back = reach(other, { x: -dir.x, y: -dir.y }, projection), mine = reach(circle, { x: -dir.x, y: -dir.y }, projection)
+    // Outside (the two reaches apart) or inside: the smaller one inside the bigger, touching on the side towards `p` or away from it.
+    const ways = [{ gap: mine + theirs, contact: theirs }, ...(theirs - mine > 1 ? [{ gap: theirs - mine, contact: theirs }] : []),
+      ...(mine - back > 1 ? [{ gap: mine - back, contact: -back }] : [])]
     for (const way of ways) {
       const off = Math.abs(d - way.gap)
       if (off > radius || (best && off >= best.d)) continue
-      best = { id: other.id, d: off, centre: { x: it.c.x + dir.x * way.gap, y: it.c.y + dir.y * way.gap },
-        contact: { x: it.c.x + dir.x * it.r * way.side, y: it.c.y + dir.y * it.r * way.side } }
+      best = { id: other.id, d: off, centre: { x: c.x + dir.x * way.gap, y: c.y + dir.y * way.gap }, contact: { x: c.x + dir.x * way.contact, y: c.y + dir.y * way.contact } }
     }
   }
   return best && { id: best.id, centre: best.centre, contact: best.contact }

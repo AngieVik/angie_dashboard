@@ -783,7 +783,7 @@ export function MapModule({ navigationKey, store, overlay, srcPanel, column, too
         onPointerDownCapture={event => {
           const map = mapRef.current
           if (event.button !== 1 || event.pointerType !== 'mouse' || blockedRef.current || !map) return
-          if (!(event.target instanceof Element) || !event.target.closest('[data-map-surface]')) return
+          if (!(event.target instanceof Element) || !event.target.closest('[data-map-surface],[data-drawing-surface]')) return
           event.preventDefault(); event.stopPropagation()
           event.currentTarget.setPointerCapture?.(event.pointerId)
           middlePan.current = { id: event.pointerId, x: event.clientX, y: event.clientY }

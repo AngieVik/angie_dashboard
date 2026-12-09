@@ -191,7 +191,7 @@ export function PlanShapes(props: Omit<ShapeSurfaceProps, 'projection' | 'native
   return <>
     {imageHost && createPortal(<DrawingImages images={props.objects.images ?? []} actions={props.imageActions} projection={projection} mode={props.imageMode} enabled={!suspended && props.mode === 'select'}
       selected={props.selected} select={props.selectImage} save={props.saveImages} warn={props.warn} />, imageHost)}
-    {!suspended && (props.mode === 'select' || props.mode === 'eraser') && <InkSurface key={'ink-' + props.mode} mode={props.mode} eraserWidth={props.width} paths={unlockedOf(locked, ink)}
+    {!suspended && (props.mode === 'select' || props.mode === 'eraser' || props.mode === 'scissors') && <InkSurface key={'ink-' + props.mode} mode={props.mode} eraserWidth={props.width} paths={unlockedOf(locked, ink)}
       objects={withoutLocked(props.objects)} projection={projection} selected={props.selected} select={props.select} selection={props.selection} selectMany={props.selectMany} rotate={props.rotateSelection} onGhost={props.onGhost}
       preview={changes => props.previewInk(replaceInk(props.objects.strokes, changes, placeInk))} clear={() => props.previewInk(null)}
       commit={(changes, delta) => props.saveInk({ strokes: replaceInk(props.objects.strokes, changes, placeInk), ...inkReferences(props.objects, changes, projection, delta) })} />}

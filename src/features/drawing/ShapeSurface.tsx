@@ -1,4 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { removeDrawingReferences } from '@/domain/document/drawingReferences'
 import { Button } from '@/components/ui/button'
 import { setGrabbing } from '@/components/iconCursors'
 import type { CSSProperties, PointerEvent, SVGAttributes } from 'react'
@@ -8,6 +9,7 @@ import { INPUT_BUDGETS } from '@/domain/input/inputBudgets'
 import { anchorPoints, withUnit, corners, distance, groupVisible as shownInGroups, handles, midpoint, offset, outlinePoints, placePoints, screenPoints, shapeScale, squareEnd, turn, ellipseRing, angleSnap, cornerSnap, direction, squared, translated, turned, turnedShape, tiltedFrame, refitTilted, type Frame, type Projection } from './shapeGeometry'
 import { RotateHandle, ScaleFrame, SelectionBox, type Turn } from './SelectionBox'
 import { InkPreview } from './InkSurface'
+import { nearestOnPolyline } from './scissors'
 import type { InkPath } from './inkGeometry'
 import { eraserBox, rectangleHits } from './rectangleErase'
 import { keepTouching, touchedOwner, type Box } from './labelPlacement'
@@ -15,8 +17,10 @@ import { formatBearing, formatLength, type Ruler } from './measure'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { contactPoints, markPoints, nearestOnRing, ringAngle, syncFigures, syncRings, tangentTarget, touch } from './shapeRing'
 import { arrowHeads, dashPattern, fillable, trimmedForArrows } from './shapeStyle'
-import { anchorOf, curvePath, curvePoints, isAnchor, isOpen, moveAnchor, moveControl, nearestOnCurve, splitCurve } from './curveGeometry'
+import { anchorOf, curvePath, curvePoints, isAnchor, isOpen, moveAnchor, moveControl, nearestOnCurve, pairedControl, splitCurve } from './curveGeometry'
 import type { OrderMove } from './drawingOrder'
+import { anchorAt as anchorNumber, anchorIndex, anchorsOf as figureAnchors, fromAnchors, mirrored, pointFigure, usePoints, type PointRef, type PointStore } from './penPoints'
+import { withoutVertices } from './vertexErase'
 import { combine, connected, joinable, link, linkable, withRing, separate, nodeOf, sliceNodes, spliceNodes, unlinkNode, unlinkPoint, withNodes } from './shapeLinks'
 import styles from './drawing.module.css'
 
@@ -55,18 +59,25 @@ export interface ShapeSurfaceProps {
   lock?: (ids: string[], on: boolean) => void
   /** Imán a la malla (Pizarra): a screen point pulled to the mesh lines near it (null: none near). Point magnets win. */
   gridSnap?: (p: Position) => Position | null
+  /** The figure being drawn or reshaped, as it is at each move (null when none), for the measures of Edición. */
+  onDraft?: (shape: DrawingShape | null) => void
+  /** Plumín: the points chosen with it (shared with the Moldeador of Edición). */
+  pointStore?: PointStore
 }
 type Drag = { id: number; start: Position; started: number; tolerance: number; initial?: DrawingShape; handle?: number; still?: boolean; locked?: Position; horizontal?: boolean
   /** With the cable (or Alt), the grabbed point was taken out of its unified point. */
   detach?: boolean
   /** With the cable (or Alt) on a vertex between two sides: the figure splits there on the first move (`rest`: the other part). */
   split?: boolean; rest?: DrawingShape[]
+  /** Plumín: the chosen points that move together with the one dragged (it is one of them). */
+  points?: PointRef[]
   /** A point made on the circumference of the circle being dragged along it (its index in `marks`). */
   mark?: number
   /** Where a figure drawn by dragging starts, pulled to the mesh (Imán a la malla); `start` stays where the press was. */
   origin?: Position
   /** Alt held: a curve's handle moves alone (no symmetry with the other handle of its anchor). */
-  alt?: boolean }
+  alt?: boolean
+  }
 /** Where a dragged point joins: a point of a figure, or a side (a new vertex there, like a T). */
 /** `ring`: on the circumference of circle `id` (index -1). */
 /** `contact`: a dragged circle centre goes to `at`, where its edge touches circle `id` at `contact` (borde con borde). */
@@ -114,16 +125,22 @@ function LabelText({ label: l, at, selected, ghost = false, ...props }: { label:
       filter={l.background ? `url(#${filter})` : undefined} style={{ fill: l.color, fontSize: l.size && l.size + 'px' }}>{l.text}</text></>
 }
 
-export function ShapeSurface({ mode: tool, suspended = false, color, width, fixed, objects, projection, native, selected, select, selection, selectMany, ink = [], moveSelection, rotateSelection, onGhost, pins, previewPins, change, pick, onLabel, anchorAt, ownerVisible, warn, ruler, connect = false, flip, remove, arrange, lock, gridSnap }: ShapeSurfaceProps) {
+export function ShapeSurface({ mode: tool, suspended = false, color, width, fixed, objects, projection, native, selected, select, selection, selectMany, ink = [], moveSelection, rotateSelection, onGhost, pins, previewPins, change, pick, onLabel, anchorAt, ownerVisible, warn, ruler, connect = false, flip, remove, arrange, lock, gridSnap, onDraft, pointStore }: ShapeSurfaceProps) {
   const root = useRef<SVGSVGElement>(null)
   const [vertices, setVertices] = useState<Position[]>([])
   const [touchInput, setTouchInput] = useState(false)
   const [hover, setHover] = useState<Position | null>(null)
+  // Etiqueta: the pointer is over something the label sticks to (a figure, a pin or a stroke).
+  const [labelOver, setLabelOver] = useState(false)
+  // Mayús held (it turns the Imán a la malla off while another pull acts).
+  const shiftRef = useRef(false)
   // Magnet: the vertex a dragged point is pulled to, shown with a ring.
   const [snap, setSnap] = useState<Position | null>(null)
   const [preview, setPreview] = useState<DrawingShape | null>(null)
   // The part of a figure split by a drag that stays where it was, drawn with the preview.
   const [splitRest, setSplitRest] = useState<DrawingShape[]>([])
+  // Plumín: the figures whose chosen points are being moved together, in their new place.
+  const [pointsMove, setPointsMove] = useState<DrawingShape[] | null>(null)
   // Where a circle drawn by its diameter started: its point shows while it is drawn, as the centre does by radius.
   const [origin, setOrigin] = useState<Position | null>(null)
   // While drawing a line: whether the cable or Alt joins the new points, and where each one was joined (by vertex).
@@ -134,6 +151,21 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
   // of the anchor just pressed (screen).
   const [curveHandles, setCurveHandles] = useState<{ in: Position; out: Position }[]>([])
   const [pulling, setPulling] = useState<{ at: Position; out: Position; alt: boolean } | null>(null)
+  // Plumín: points chosen one by one (Ctrl + click adds or takes out), for the Moldeador and Supr.
+  const chosenPoints = usePoints(pointStore)
+  // Plumín: an open figure being continued from one of its ends (its anchors are the first `vertices`; `reversed`: from its start).
+  const [continuing, setContinuing] = useState<{ id: string; reversed: boolean } | null>(null)
+  // Plumín «línea medida»: started with Alt + drag, every next side has the length of the first one (metres, or px without a ruler).
+  const [measured, setMeasured] = useState<number | null>(null)
+  // Plumín: the selection rectangle being dragged on empty space.
+  // With the Cable button (no Alt) a click there starts a line, as the «línea medida» only goes with Alt (`create`).
+  const box = useRef<{ id: number; start: Position; additive: boolean; create: boolean } | null>(null)
+  // Chosen points go with their figure's selection, and away when the tool changes.
+  useEffect(() => { pointStore?.set([]) }, [tool, pointStore])
+  useEffect(() => {
+    const kept = chosenPoints.filter(q => q.id === selected || selection.includes(q.id))
+    if (kept.length !== chosenPoints.length) pointStore?.set(kept)
+  }, [chosenPoints, selected, selection, pointStore])
   // Right click on a figure (not while drawing): Combinar, Separar, Voltear and Eliminar for the selection.
   // `locked`: opened on a locked object (only Desbloquear); `note`: on a quick note (no selection).
   const [menu, setMenu] = useState<{ x: number; y: number; id: string; ids: string[]; chosen: boolean; locked?: boolean; note?: boolean } | null>(null)
@@ -152,10 +184,12 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
   const measuring = mode === 'measure' && Boolean(ruler)
   const [measure, setMeasure] = useState<{ points: Position[]; done: boolean }>({ points: [], done: false })
   const unplugging = mode === 'unplug', addingVertex = mode === 'vertex'
-  const curving = mode === 'curve'
-  const creating = mode === 'polyline' || curving || mode === 'circle' || mode === 'label' || unplugging || addingVertex || measuring || Boolean(pick)
+  // Plumín (Polilínea and Curva Bézier in one): a click places a point; pressing and dragging pulls out its handles.
+  const curving = mode === 'polyline'
+  const squaring = mode === 'square'
+  const creating = mode === 'polyline' || curving || mode === 'circle' || squaring || mode === 'label' || unplugging || addingVertex || measuring || Boolean(pick)
   const editing = mode === 'select'
-  const pointTool = mode === 'polyline' || mode === 'circle' || curving
+  const pointTool = mode === 'polyline' || mode === 'circle' || squaring || curving
   const hasPointDraft = pointTool && vertices.length > 0
   const selectedShape = shapes.find(s => s.id === selected && groupVisible(objects, s.id))
   // A polyline or circle just drawn stays editable until the first click outside it.
@@ -166,8 +200,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
   const pointsMode = pointTool && !vertices.length
   // Polilínea edits lines, polygons, rectangles (a moved corner makes it a polygon) and circles (their centre); Circunferencia only circles.
   const linesMode = mode === 'polyline' && !vertices.length
-  // Curva Bézier edits only curves; Polilínea edits them too.
-  const pointsFigure = (s: DrawingShape) => mode === 'circle' ? Boolean(s.radii) : curving ? s.kind === 'curve'
+  const pointsFigure = (s: DrawingShape) => mode === 'circle' ? Boolean(s.radii) : squaring ? s.kind === 'rectangle'
     : s.kind === 'line' || s.kind === 'polygon' || s.kind === 'rectangle' || s.kind === 'curve' || Boolean(s.radii)
   const grab = shapeEditing || pointsMode
   const [marquee, setMarquee] = useState<ReturnType<typeof eraserBox> | null>(null)
@@ -324,12 +357,17 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     const node = root.current!, rect = node.getBoundingClientRect()
     return { x: (e.clientX - rect.left) * node.clientWidth / rect.width, y: (e.clientY - rect.top) * node.clientHeight / rect.height }
   }
-  function cancel() { setCurveHandles([]); setPulling(null); setGrabbing(false); setOrigin(null); drag.current = null; setVertices([]); setMeasure({ points: [], done: false }); setHover(null); setPreview(null); setSnap(null); setVertexLinks([]) }
+  function cancel() { setContinuing(null); setMeasured(null); setCurveHandles([]); setPulling(null); setGrabbing(false); setOrigin(null); drag.current = null; setVertices([]); setMeasure({ points: [], done: false }); setHover(null); setPreview(null); setPointsMove(null); setSnap(null); setVertexLinks([]) }
   // Points in screen pixels; in «px» lines and polygons keep an anchor and pixel offsets.
   function shape(kind: DrawingShape['kind'], points: Position[]): DrawingShape {
     const base = { id: crypto.randomUUID(), color, width, kind }
     return fixed && kind !== 'ellipse' ? { ...base, unit: 'screen', ...anchorPoints(points, projection) }
       : { ...base, unit: fixed ? 'screen' : 'world', points: points.map(world) }
+  }
+  // A square around centre `c` whose side passes through `p`.
+  function squareAround(c: Position, p: Position) {
+    const h = Math.max(1, Math.abs(p.x - c.x), Math.abs(p.y - c.y))
+    return shape('rectangle', corners({ x: c.x - h, y: c.y - h }, { x: c.x + h, y: c.y + h }))
   }
   function ellipse(c: Position, rx: number, ry: number) {
     const s = shape('ellipse', [c]), scale = shapeScale(s, projection)
@@ -338,21 +376,85 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
   function create(s: DrawingShape) {
     if (change({ shapes: [...shapes, s] })) { select(s.id); cancel() }
   }
-  function finish(kind: DrawingShape['kind']) {
-    // A curve closes like a polygon; its anchors are every third point.
-    const curve = curving, index = (i: number) => curve ? 3 * i : i
-    const points = curve ? curvePoints(vertices.map((v, i) => ({ at: screen(v), in: screen(curveHandles[i]?.in ?? v), out: screen(curveHandles[i]?.out ?? v) })), kind === 'polygon')
-      : vertices.map(screen)
-    const made = curve ? shape('curve', points) : squared(shape(kind, points), projection)
-    let list = [...shapes, made]
+  type Handles = { in: Position; out: Position }
+  function finish(kind: DrawingShape['kind'], points0 = vertices, handles0 = curveHandles, links0 = vertexLinks) {
+    // Without handles the points make a line or a polygon; any handle makes a curve, whose anchors are every third point.
+    const anchors = points0.map((v, i) => ({ at: screen(v), in: screen(handles0[i]?.in ?? v), out: screen(handles0[i]?.out ?? v) }))
+    const original = continuing ? shapes.find(s => s.id === continuing.id) : undefined
+    const curve = original?.kind === 'curve' || anchors.some(a => distance(a.in, a.at) > .5 || distance(a.out, a.at) > .5)
+    const index = (i: number) => curve ? 3 * i : i
+    const points = curve ? curvePoints(anchors, kind === 'polygon') : anchors.map(a => a.at)
+    let made: DrawingShape, list: DrawingShape[]
+    if (original && continuing) {
+      // A continued figure keeps its id, style and unified points; continued from its start, its arrows change ends.
+      const old = figureAnchors(original).anchors.map(a => a.node), nodes = continuing.reversed ? [...old].reverse() : old
+      const arrows = continuing.reversed && original.arrows !== 'both' ? (original.arrows === 'start' ? 'end' : original.arrows === 'end' ? 'start' : undefined) : original.arrows
+      const placed: DrawingShape = placePoints({ ...original, kind: curve ? 'curve' : kind }, points, projection)
+      if (arrows) placed.arrows = arrows; else delete placed.arrows
+      made = withNodes(placed, points.map((_, i) => curve && i % 3 ? null : nodes[curve ? i / 3 : i] ?? null))
+      list = shapes.map(s => s.id === made.id ? made : s)
+    } else {
+      made = curve ? shape('curve', points) : squared(shape(kind, points), projection)
+      list = [...shapes, made]
+    }
     // Points placed with the cable (or Alt) on other lines join them; each target is found again, as earlier joins add vertices.
-    vertexLinks.forEach((target, i) => {
-      if (!target || i >= points.length) return
+    links0.forEach((target, i) => {
+      if (!target || i >= anchors.length) return
       if ('self' in target) { list = link(list.map(s => s.id === made.id ? withUnit(s, false, projection) : s), { id: made.id, index: index(i) }, { id: made.id, index: index(target.self) }); return }
       const again = linkTarget(null, -1, target.at, .5, list.filter(s => s.id !== made.id))
       if (again) list = joinPoint(list, made.id, index(i), again)
     })
     if (change({ shapes: list })) { select(made.id); cancel() }
+  }
+  // A point of a curve with a single handle: that handle (screen), so a line joined there gets the mirrored one and the
+  // curve goes on smoothly. Null for a point with no handle or with two.
+  function singleHandle(target: { id: string; index: number } | null) {
+    const s = target && shapes.find(item => item.id === target.id)
+    if (!s || s.kind !== 'curve' || !isAnchor(target!.index)) return null
+    const { anchors } = figureAnchors(s, screenPoints(s, projection)), a = anchors[target!.index / 3]
+    if (!a) return null
+    const hasIn = distance(a.in, a.at) > .5, hasOut = distance(a.out, a.at) > .5
+    return hasIn !== hasOut ? { at: a.at, handle: hasIn ? a.in : a.out } : null
+  }
+  const mirrorOf = (h: { at: Position; handle: Position }) => ({ x: 2 * h.at.x - h.handle.x, y: 2 * h.at.y - h.handle.y })
+  // Plumín: drawing goes on from an end of an open figure (its handles too; a handle on one side gets its mirror on the other).
+  function continueFrom(base: DrawingShape, end: number) {
+    const reversed = end === 0, { anchors } = figureAnchors(base, screenPoints(base, projection))
+    const list = reversed ? [...anchors].reverse().map(a => ({ ...a, in: a.out, out: a.in })) : anchors
+    const last = list.at(-1)!
+    if (distance(last.out, last.at) <= .5 && distance(last.in, last.at) > .5) list[list.length - 1] = { ...last, out: { x: 2 * last.at.x - last.in.x, y: 2 * last.at.y - last.in.y } }
+    pointStore?.set([])
+    setContinuing({ id: base.id, reversed })
+    setVertices(list.map(a => world(a.at))); setCurveHandles(list.map(a => ({ in: world(a.in), out: world(a.out) }))); setVertexLinks(list.map(() => null))
+  }
+  // Plumín: a new line that starts joined to point `index` of `base` (a curve's single handle there gets its mirror).
+  function startJoined(base: DrawingShape, index: number) {
+    const at = screenPoints(base, projection)[index]!, one = singleHandle({ id: base.id, index })
+    pointStore?.set([]); select(null)
+    setVertices([world(at)]); setCurveHandles([{ in: world(at), out: world(one ? mirrorOf(one) : at) }]); setVertexLinks([{ id: base.id, index, at, side: false }])
+  }
+  // «Línea medida»: the length of a side in metres (or screen px without a ruler); Mayús rounds it (1 cm, 10 cm, 1 m…).
+  function sideLength(a: Position, b: Position, round: boolean) {
+    const length = ruler ? ruler.length(world(a), world(b)) : distance(a, b)
+    if (!round || !(length > 0)) return length
+    const step = 10 ** Math.floor(Math.log10(Math.max(length, ruler ? .001 : 1)))
+    return Math.max(step, Math.round(length / step) * step)
+  }
+  // The point at `length` from `from` towards `p` (Mayús: in steps of 15°).
+  function atLength(from: Position, p: Position, length: number, shift: boolean) {
+    const towards = shift ? angleSnap(from, p) : p, d = distance(from, towards)
+    if (!d) return from
+    const unit = { x: (towards.x - from.x) / d, y: (towards.y - from.y) / d }
+    // Metres per screen px along that way (the Plano's scale changes with latitude).
+    const probe = offset(from, unit.x * 100, unit.y * 100), perPx = ruler ? ruler.length(world(from), world(probe)) / 100 : 1
+    const px = perPx > 0 ? length / perPx : d
+    return offset(from, unit.x * px, unit.y * px)
+  }
+  // Plumín: the anchors of a figure taken by a click on side `index` (its two ends).
+  function sideAnchors(base: DrawingShape, p: Position) {
+    if (!pointFigure(base)) return []
+    const { index } = sideAt(base, p), n = figureAnchors(base).anchors.length
+    return index < 0 ? [] : [index, (index + 1) % n]
   }
   // A turned ellipse reaches beyond its handles.
   function extent(shape: DrawingShape) { return shape.radii && shape.rotation ? ellipseRing(shape, projection, 24) : undefined }
@@ -379,11 +481,12 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
   // An end of a line that lies on another end (its own other end, or one of another open figure) is drawn as half a
   // point: the point splits along the line between both segments and each half lies on the side of its own segment,
   // so both can be taken apart. Returns its outline for a radius.
-  function halfPoint(shape: DrawingShape, points: Position[], i: number) {
+  // A curve is read along its drawn line (`points` its outline, `node` the point index of the end).
+  function halfPoint(shape: DrawingShape, points: Position[], i: number, node = i) {
     const n = points.length, p = points[i]
-    if (shape.kind !== 'line' || n < 2 || !p || (i !== 0 && i !== n - 1) || nodeOf(shape, i)) return null
-    const ends = shapes.filter(s => s.id !== shape.id && s.kind === 'line' && !s.radii && s.points.length >= 2 && groupVisible(objects, s.id))
-      .map(s => screenPoints(s, projection)).flatMap(q => [[q[0]!, q[1]!], [q.at(-1)!, q.at(-2)!]] as const)
+    if (!isOpen(shape) || n < 2 || !p || (i !== 0 && i !== n - 1) || nodeOf(shape, node)) return null
+    const ends = shapes.filter(s => s.id !== shape.id && isOpen(s) && !s.radii && s.points.length >= 2 && groupVisible(objects, s.id))
+      .map(s => s.kind === 'curve' ? outlinePoints(s, projection) : screenPoints(s, projection)).flatMap(q => [[q[0]!, q[1]!], [q.at(-1)!, q.at(-2)!]] as const)
     const other = n > 2 && distance(points[i === 0 ? n - 1 : 0]!, p) < .5 ? points[i === 0 ? n - 2 : 1]
       : ends.find(([end]) => distance(end, p) < .5)?.[1]
     const unit = (q: Position | undefined) => { const d = q ? distance(p, q) : 0; return d ? { x: (q!.x - p.x) / d, y: (q!.y - p.y) / d } : null }
@@ -391,7 +494,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     if (!u || !v) return null
     // The dividing line runs between both directions (across them when they are opposite).
     const sum = Math.hypot(u.x + v.x, u.y + v.y), w = sum > 1e-6 ? { x: (u.x + v.x) / sum, y: (u.y + v.y) / sum } : { x: -u.y, y: u.x }
-    const side = -w.y * u.x + w.x * u.y >= 0 ? 1 : 0, gap = side ? 1 : -1
+    const side = -w.y * u.x + w.x * u.y >= 0 ? 1 : 0, gap = side ? 2 : -2
     const c = { x: p.x - w.y * gap, y: p.y + w.x * gap }
     return (r: number) => `M${c.x + w.x * r},${c.y + w.y * r}A${r},${r} 0 0 ${side} ${c.x - w.x * r},${c.y - w.y * r}Z`
   }
@@ -440,7 +543,30 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
   }
   // Joins the dragged point `h` of `next` (already in its new place) to the target; both figures pass to metres.
   function linkTo(base: DrawingShape, next: DrawingShape, h: number, target: LinkTarget, list = shapes, groups = objects.groups) {
-    change({ shapes: joinPoint(list.map(s => s.id === base.id ? next : s), base.id, h, target), groups })
+    let joined = joinPoint(list.map(s => s.id === base.id ? next : s), base.id, h, target)
+    // Joining an end to a point of a curve with a single handle (or the other way round): the point without handles gets the
+    // mirrored one, so the curve goes on smoothly.
+    if (!target.side && !target.ring && !target.contact) joined = completedHandles(joined, { id: base.id, index: h }, target)
+    change({ shapes: joined, groups })
+  }
+  function completedHandles(list: DrawingShape[], a: { id: string; index: number }, b: { id: string; index: number }) {
+    const read = (ref: { id: string; index: number }) => {
+      const item = list.find(s => s.id === ref.id), k = item && pointFigure(item) ? anchorNumber(item, ref.index) : null
+      if (!item || k === null) return null
+      const screenItem = { ...item, points: screenPoints(item, projection) }, { anchors, closed } = figureAnchors(screenItem), anchor = anchors[k]!
+      const hasIn = distance(anchor.in, anchor.at) > .5, hasOut = distance(anchor.out, anchor.at) > .5
+      // Only an end of an open figure can take a handle on its inner side.
+      const side = closed ? null : k === 0 ? 'out' as const : k === anchors.length - 1 ? 'in' as const : null
+      return { item, screenItem, anchors, closed, k, anchor, single: hasIn !== hasOut ? (hasIn ? anchor.in : anchor.out) : null, bare: !hasIn && !hasOut, side }
+    }
+    const pa = read(a), pb = read(b)
+    if (!pa || !pb || pa.item.id === pb.item.id) return list
+    const [from, to] = pa.single && pb.bare && pb.side ? [pa, pb] : pb.single && pa.bare && pa.side ? [pb, pa] : [null, null]
+    if (!from || !to) return list
+    const handle = { x: 2 * to.anchor.at.x - from.single!.x, y: 2 * to.anchor.at.y - from.single!.y }
+    const next = fromAnchors(to.screenItem, to.anchors.map((anchor, k) => k === to.k ? { ...anchor, [to.side!]: handle } : anchor), to.closed)
+    const placed = placePoints(next, next.points, projection)
+    return list.map(s => s.id === placed.id ? placed : s)
   }
   // In `list`: point `h` of figure `id` goes to the target (a new vertex on a side) and is unified with it.
   function joinPoint(shapesIn: DrawingShape[], id: string, h: number, target: LinkTarget) {
@@ -487,23 +613,34 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     return close && distance(close, p) <= radius ? close : linkTarget(current.initial, current.handle, p, radius)?.at ?? null
   }
   // A dragged point (not a whole figure nor a point on a circumference) also goes to the mesh when no point pulls it.
-  function pull(current: Drag, p: Position, radius: number, linking: boolean) {
-    return magnet(current, p, radius, linking) ?? (current.initial && current.handle !== undefined ? gridSnap?.(p) ?? null : null)
+  // Imán a la malla: only when no other pull acts (points, Mayús, Alt…). A whole figure moves with its point nearest to where
+  // it was taken on the mesh. Returns where the pointer counts as being.
+  function pull(current: Drag, p: Position, radius: number, linking: boolean, shift = false) {
+    if (current.initial && current.handle === undefined && current.mark === undefined) return gridMove(anchorsOf(current.initial), current.start, p, shift)?.p ?? null
+    return magnet(current, p, radius, linking) ?? (current.initial && current.handle !== undefined && !shift ? gridSnap?.(p) ?? null : null)
   }
   // While drawing, the pointer is pulled to the last vertex (to finish); with the cable (or Alt) also to the first one (to close)
   // and to the points and sides of the other lines and of its own, which it joins.
-  function drawMagnet(p: Position) {
+  function drawMagnet(p: Position, shift = false, grid = true) {
+    const mesh = grid && !shift ? gridSnap : undefined
     if (measuring) return measureMagnet(p)
-    if (mode === 'circle') return gridSnap?.(p) ?? null
+    if (mode === 'circle' || squaring) return mesh?.(p) ?? null
     if (mode !== 'polyline' && !curving) return null
     const first = vertices.length >= 2 ? screen(vertices[0]!) : null, last = vertices.length >= 2 ? screen(vertices.at(-1)!) : null
     if (drawLinking && first && vertices.length >= 3 && distance(first, p) <= hitRadius) return first
     if (last && distance(last, p) <= hitRadius) return last
     const joined = drawLinking ? ownPoint(p, hitRadius)?.at ?? linkTarget(null, -1, p, hitRadius)?.at : undefined
-    return joined ?? gridSnap?.(p) ?? null
+    return joined ?? mesh?.(p) ?? null
   }
-  // A new point of a line or circle: on the mesh when the Imán a la malla is on and no point pulls it.
-  const onGrid = (p: Position) => (pointTool && gridSnap?.(p)) || p
+  // A new point of a line or circle: on the mesh when the Imán a la malla is on and no point pulls it (Mayús turns it off).
+  const onGrid = (p: Position, shift = false) => (pointTool && !shift && gridSnap?.(p)) || p
+  // Moving whole figures: the point of `points` nearest to where they were taken goes on the mesh (`at`), and the pointer with it.
+  function gridMove(points: Position[], start: Position, p: Position, shift: boolean) {
+    if (!gridSnap || shift || !points.length) return null
+    const ref = points.reduce((a, b) => distance(a, start) <= distance(b, start) ? a : b), r = offset(ref, p.x - start.x, p.y - start.y), at = gridSnap(r)
+    return at ? { p: offset(p, at.x - r.x, at.y - r.y), at } : null
+  }
+  const meshPoints = () => shapes.filter(s => selection.includes(s.id)).flatMap(anchorsOf)
   // The points of the line being drawn (but the last), where a new point can join it; else its sides (but the last one),
   // where the point makes a T (`side`: a vertex is put there first). A figure being continued only offers its points.
   function ownPoint(p: Position, radius: number) {
@@ -568,7 +705,8 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
       // Imán a la malla: the figure starts on the mesh point taken when pressing (`origin`).
       const start = current.origin ?? current.start
       if (vertices.length) return null
-      if (mode === 'polyline') return shape('rectangle', corners(start, shift ? squareEnd(start, p) : p))
+      // Cuadro: dragging draws a rectangle (Mayús: a square).
+      if (squaring) return shape('rectangle', corners(start, shift ? squareEnd(start, p) : p))
       if (mode !== 'circle') return null
       const center = midpoint(start, p), radius = distance(start, p) / 2
       if (!shift) { delete current.locked; return ellipse(center, radius, radius) }
@@ -591,7 +729,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     // A curve: an anchor carries its handles (and slides on a circumference it is joined to); a handle mirrors the other
     // one of its anchor unless Alt is held.
     if (base.kind === 'curve') {
-      if (!isAnchor(index)) return placePoints(base, moveControl(points, index, p, !current.alt), projection)
+      if (!isAnchor(index)) return placePoints(base, moveControl(points, index, p, !current.alt && mirrored(points, index, pairedControl(points, index))), projection)
       // Shift + drag on an anchor pulls its handles out of it (both alike), as when it was drawn.
       if (shift) {
         const n = points.length, closed = !isOpen(base), out = index + 1 < n ? index + 1 : closed ? 0 : -1, back = index > 0 ? index - 1 : closed ? n - 1 : -1
@@ -628,9 +766,11 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     if (addingVertex) { e.preventDefault(); e.stopPropagation(); addVertexAt(coords(e), touch ? touchHitRadius : hitRadius); return }
     const target = e.target as Element, id = target.closest('[data-shape]')?.getAttribute('data-shape')
     // With the Polilínea tool and the cable (or Alt held), a click on a line (not on its points) starts a new line joined there.
-    const startsLine = linesMode && (connect || e.altKey) && !target.closest('[data-handle],[data-mark]')
-    let initial = startsLine ? undefined : shapes.find(s => s.id === id)
+    const startsLine = linesMode && (connect || e.altKey) && Boolean(target.closest('[data-shape]')) && !target.closest('[data-handle],[data-mark]')
     const p = coords(e)
+    let initial = startsLine ? undefined : shapes.find(s => s.id === id)
+    // Polilínea: an arrow head (wider than the line) takes its end.
+    if (!initial && !startsLine && pointsMode) initial = shapes.find(s => groupVisible(objects, s.id) && !locked.has(s.id) && pointsFigure(s) && arrowTip(s, p))
     // With several selected, dragging any of their figures or strokes moves them all; Ctrl + click takes one out.
     const member = target.closest('[data-group-member]')?.getAttribute('data-group-member') ?? (initial && group.some(item => item.id === initial!.id) ? initial.id : null)
     if (editing && moveSelection && member && !target.closest('[data-handle],[data-rotate]')) {
@@ -640,7 +780,15 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     }
     if (!creating && !initial) return
     e.preventDefault(); e.stopPropagation(); root.current?.focus({ preventScroll: true })
-    if (held && !initial) { select(null); if (!startsLine) return }
+    // Plumín: a press on empty space (without Alt or the connector) draws a selection rectangle; a click there deselects.
+    if (curving && !vertices.length && !initial && !startsLine && !e.altKey) {
+      // Ctrl + click on a stroke of the Lápiz adds it to the selection or takes it out.
+      const stroke = (e.ctrlKey || e.metaKey) ? strokeNear(p, touch ? touchHitRadius : hitRadius) : undefined
+      if (stroke) { selectMany(selection.includes(stroke.id) ? selection.filter(item => item !== stroke.id) : [...selection, stroke.id]); return }
+      box.current = { id: e.pointerId, start: p, additive: e.ctrlKey || e.metaKey, create: connect }; e.currentTarget.setPointerCapture(e.pointerId); return
+    }
+    // Cuadro and Circunferencia: a press away from the figure just made starts another one (the Plumín only gets here to draw).
+    if (held && !initial) { select(null); pointStore?.set([]) }
     // Ctrl + click on a line adds the figure to the selection or takes it out (with every figure joined to it).
     const figure = editing && initial ? connected(shapes, initial.id) : null
     if (figure && (e.ctrlKey || e.metaKey) && !target.closest('[data-handle]')) {
@@ -658,7 +806,8 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
       if (near?.mark !== undefined) { initial = near.shape; mark = near.mark }
     }
     const markTaken = mark !== undefined
-    if (grab && initial) select(initial.id)
+    const adding = pointsMode && (e.ctrlKey || e.metaKey)
+    if (grab && initial && !adding) select(initial.id)
     let handle = index == null || markTaken ? undefined : Number(index)
     // By touch, or pressing near a point of a figure not chosen yet (its points are not handles yet), the nearest point is taken.
     if (grab && initial && handle === undefined && mark === undefined && ((touch && initial.id === selected) || (pointsMode && pointsFigure(initial)))) {
@@ -672,21 +821,28 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
         const d = distance(p, q)
         if (d <= nearest) { nearest = d; handle = undefined; mark = i }
       })
+      if (handle === undefined && mark === undefined) handle = arrowTip(initial, p)?.index
     }
+    // Plumín: Ctrl + click on a side adds its two points to the chosen ones or takes them out.
+    if (curving && pointsMode && initial && handle === undefined && mark === undefined && adding) { sideClicked(initial, p, true); return }
     // With the cable (or Alt held) a unified point is taken out alone: only this line's point moves.
     const detach = grab && initial && handle !== undefined && (connect || e.altKey) && Boolean(nodeOf(initial, handle))
     const split = Boolean(grab && initial && handle !== undefined && (connect || e.altKey) && !detach && splitFigure(initial!, handle!))
     setSplitRest([])
-    const current: Drag = { id: e.pointerId, start: p, origin: !grab || !initial ? onGrid(p) : undefined, started: performance.now(), tolerance: touch ? touchDragThreshold : 4,
+    // Plumín: dragging one of several chosen points moves them all (not with the connector, which joins or takes a point out).
+    const anchorGrabbed = grab && initial && handle !== undefined && curving && pointsFigure(initial) ? anchorNumber(initial, handle) : null
+    const together = anchorGrabbed !== null && !adding && !(connect || e.altKey) && chosenPoints.length > 1
+      && chosenPoints.some(q => q.id === initial!.id && q.anchor === anchorGrabbed) ? chosenPoints : undefined
+    const current: Drag = { id: e.pointerId, start: p, points: together, origin: !grab || !initial ? onGrid(p, e.shiftKey) : undefined, started: performance.now(), tolerance: touch ? touchDragThreshold : 4,
       initial: grab ? (detach ? unlinkPoint([initial!], initial!.id, handle!)[0] : initial) : undefined, handle, detach, split, mark,
       // Pressing the line selects the figure and dragging it moves it; with the Polilínea tool a double click there adds a vertex.
       still: grab && handle === undefined && mark === undefined }
     drag.current = current
     if (current.initial) setGrabbing(true)
     clearTimeout(holdTimer.current)
-    if (pointTool && !curving && !vertices.length && !current.initial) {
+    if (mode === 'circle' && !vertices.length && !current.initial) {
       holdTimer.current = setTimeout(() => {
-        if (drag.current === current && lastPoint.current) { setPreview(edit(current, onGrid(lastPoint.current), false)); if (mode === 'circle') setOrigin(current.origin ?? current.start) }
+        if (drag.current === current && lastPoint.current) { setPreview(edit(current, onGrid(lastPoint.current, shiftRef.current), false)); if (mode === 'circle') setOrigin(current.origin ?? current.start) }
       }, holdTime)
     }
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -712,6 +868,48 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
   // «Desconectar»: the vertex nearest to `p` within `radius` comes apart completely: every line unified there is separated and
   // every figure that passes through it is split or opened there. Null when there is nothing to separate.
   // With Polilínea or Circunferencia: the point nearest to `p` that a press takes (vertex, centre or point made on a circumference).
+  // An arrowed end is taken anywhere on its head (the head covers the last stretch of the line).
+  // Plumín: every figure with its chosen points moved by the pointer's travel (anchors carry their handles); the dragged one is
+  // pulled to the mesh (Mayús: not). Points joined to others take them along when the change is applied.
+  function pointsMoved(current: Drag, p: Position, shift: boolean) {
+    const from = screenPoints(current.initial!, projection)[current.handle!]!, to = onGrid(offset(from, p.x - current.start.x, p.y - current.start.y), shift)
+    return moveChosen(current.points!, to.x - from.x, to.y - from.y)
+  }
+  function moveChosen(refs: PointRef[], dx: number, dy: number) {
+    return shapes.map(item => {
+      const mine = new Set(refs.filter(q => q.id === item.id).map(q => q.anchor))
+      if (!mine.size) return item
+      const screenItem = { ...item, points: screenPoints(item, projection) }, { anchors, closed } = figureAnchors(screenItem)
+      const move = (q: Position) => offset(q, dx, dy)
+      const next = fromAnchors(screenItem, anchors.map((a, k) => mine.has(k) ? { ...a, at: move(a.at), in: move(a.in), out: move(a.out) } : a), closed)
+      return placePoints(next, next.points, projection)
+    })
+  }
+  // The stroke of the Lápiz whose line passes nearest to `p`, within `radius` of its edge (locked or hidden ones are left out).
+  function strokeNear(p: Position, radius: number) {
+    let best: { id: string; d: number } | undefined
+    for (const path of ink) {
+      if (locked.has(path.id) || !groupVisible(objects, path.id)) continue
+      const points = screenPoints(path, projection)
+      if (!points.length) continue
+      const d = points.length === 1 ? distance(points[0]!, p) : nearestOnPolyline(points, false, p).d
+      if (d <= radius + path.width / 2 && (!best || d < best.d)) best = { id: path.id, d }
+    }
+    return best
+  }
+  function arrowTip(s: DrawingShape, p: Position) {
+    if (!s.arrows || !isOpen(s)) return null
+    const points = screenPoints(s, projection), heads = arrowHeads(s.kind === 'curve' ? outlinePoints(s, projection) : points, s.arrows, s.width)
+    const inside = ([a, b, c]: Position[]) => {
+      const side = (u: Position, v: Position) => (v.x - u.x) * (p.y - u.y) - (v.y - u.y) * (p.x - u.x)
+      const d1 = side(a!, b!), d2 = side(b!, c!), d3 = side(c!, a!)
+      return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0))
+    }
+    const head = heads.find(inside)
+    if (!head) return null
+    const index = distance(head[0]!, points[0]!) < .5 ? 0 : points.length - 1
+    return { index, at: points[index]! }
+  }
   function grabbableNear(p: Position, radius: number) {
     let best = radius, found: { shape: DrawingShape; at: Position; handle?: number; mark?: number } | null = null
     const figures = shapes.filter(s => groupVisible(objects, s.id) && pointsFigure(s))
@@ -719,6 +917,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     for (const s of figures) screenPoints(s, projection).forEach((q, i) => { if (s.kind === 'curve' && !isAnchor(i) && s.id !== selected) return; const d = distance(p, q); if (d <= best) { best = d; found = { shape: s, at: q, handle: i } } })
     // A point made on a circumference wins over the end of a line joined there.
     for (const s of figures) markPoints(s, projection).forEach((q, i) => { const d = distance(p, q); if (d <= best + .5) { best = Math.min(best, d); found = { shape: s, at: q, mark: i } } })
+    if (!found) for (const s of figures) { const tip = arrowTip(s, p); if (tip) { found = { shape: s, at: tip.at, handle: tip.index }; break } }
     return found as { shape: DrawingShape; at: Position; handle?: number; mark?: number } | null
   }
   // The points of a figure that join others: a curve's anchors, every point of the rest.
@@ -808,28 +1007,102 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
       return next.marks?.length === 0 ? (({ marks: _, ...rest }) => rest)(next) : next
     })
   }
-  // Curva Bézier: a click places an anchor where it was pressed; dragging pulls out its handles (both alike; with Alt only the
-  // one that goes on). It finishes on its last anchor or with Enter and closes on the first one with the connector, like Polilínea.
-  function addAnchor(current: Drag, p: Position, moved: boolean, alt: boolean, radius: number) {
-    const s0 = current.start
+  // Plumín. A line starts with Alt (or the connector): a click places a point; a drag draws the first side of a «línea medida»,
+  // whose next sides all have its length. Then each click places a point and a drag pulls out its handles (both alike; with Alt
+  // only the one that goes on), the point before it, if it had none, getting one towards it. It finishes on its last point or
+  // with Enter; with Alt (or the connector) it closes on its first point, or ends joined on a point or side of another figure.
+  function addAnchor(current: Drag, p: Position, moved: boolean, alt: boolean, shift: boolean, radius: number) {
+    const s0 = current.start, linking = connect || alt
     setPulling(null)
     if (vertices.length && !moved) {
       const first = distance(s0, screen(vertices[0]!)), last = distance(s0, screen(vertices.at(-1)!))
       if (vertices.length === 1 && first <= radius) { cancel(); return }
-      if (vertices.length >= 3 && first <= radius && first <= last && (connect || alt)) { finish('polygon'); return }
+      if (vertices.length >= 3 && first <= radius && first <= last && linking) { finish('polygon'); return }
       if (vertices.length >= 2 && last <= radius) { finish('line'); return }
     }
     if (vertices.length >= INPUT_BUDGETS.strokePoints / 3) { warn('Se ha alcanzado el máximo de vértices.'); return }
-    // With the cable (or Alt without dragging) the anchor joins the point or line under it.
-    let target: VertexLink | null = connect || (alt && !moved) ? ownPoint(s0, radius) ?? linkTarget(null, -1, s0, radius) : null
-    if (target && 'self' in target && target.side) target = null
-    const at = target?.at ?? onGrid(s0)
-    const out = moved ? p : at, back = moved && !alt ? { x: 2 * at.x - p.x, y: 2 * at.y - p.y } : at
-    setVertexLinks([...vertices.map((_, i) => vertexLinks[i] ?? null), target])
-    setVertices([...vertices, world(at)]); setCurveHandles([...curveHandles, { in: world(back), out: world(out) }]); setHover(null)
+    // Alt + drag from nothing: the first side of a «línea medida» (Mayús rounds its length).
+    if (!vertices.length && moved) {
+      const from = onGrid(s0, shift), length = sideLength(from, p, shift), to = atLength(from, p, length, false)
+      if (!(length > 0) || distance(from, to) < 1) return
+      setMeasured(length); setVertexLinks([null, null])
+      setVertices([world(from), world(to)]); setCurveHandles([{ in: world(from), out: world(from) }, { in: world(to), out: world(to) }]); setHover(null)
+      return
+    }
+    // With Alt (or the cable) the point joins the point or line under it.
+    const target: VertexLink | null = linking && !(alt && moved) ? ownPoint(s0, radius) ?? linkTarget(null, -1, s0, radius) : null
+    const free = measured !== null && vertices.length ? atLength(screen(vertices.at(-1)!), s0, measured, shift)
+      : shift && !moved && vertices.length ? sideSnap(s0) : onGrid(s0, shift)
+    const at = target?.at ?? free
+    const links = vertices.map((_, i) => vertexLinks[i] ?? null)
+    const handles: Handles[] = vertices.map((v, i) => curveHandles[i] ?? { in: v, out: v })
+    if (target && 'self' in target && target.side) {
+      // A T on a side of the line being drawn: a point goes there and the new point joins it; later links move up one.
+      const index = target.self + 1, w = world(at)
+      const shifted = links.map(l => l && 'self' in l && l.self >= index ? { ...l, self: l.self + 1 } : l)
+      const nextLinks = [...shifted.slice(0, index), null, ...shifted.slice(index), { self: index, at }]
+      const nextPoints = [...vertices.slice(0, index), w, ...vertices.slice(index), w]
+      const nextHandles = [...handles.slice(0, index), { in: w, out: w }, ...handles.slice(index), { in: w, out: w }]
+      if (vertices.length) { finish('line', nextPoints, nextHandles, nextLinks); return }
+      setVertexLinks(nextLinks); setVertices(nextPoints); setCurveHandles(nextHandles); setHover(null)
+      return
+    }
+    const pulled = moved && measured === null && vertices.length > 0
+    const one = target && !('self' in target) ? singleHandle(target) : null
+    const out = pulled ? p : !vertices.length && one ? mirrorOf(one) : at
+    const back = pulled && !alt ? { x: 2 * at.x - p.x, y: 2 * at.y - p.y } : vertices.length && one ? mirrorOf(one) : at
+    const previous = handles.at(-1), before = vertices.at(-1)
+    if (pulled && previous && before && distance(screen(previous.out), screen(before)) <= .5) {
+      // The side gets a handle at its start too, a third of the way towards the new point's handle.
+      const b = screen(before)
+      handles[handles.length - 1] = { ...previous, out: world({ x: b.x + (back.x - b.x) / 3, y: b.y + (back.y - b.y) / 3 }) }
+    }
+    const nextLinks = [...links, target], nextPoints = [...vertices, world(at)], nextHandles = [...handles, { in: world(back), out: world(out) }]
+    // Joined on another point or side while drawing: the line ends there.
+    if (target && vertices.length) { finish('line', nextPoints, nextHandles, nextLinks); return }
+    setVertexLinks(nextLinks); setVertices(nextPoints); setCurveHandles(nextHandles); setHover(null)
+  }
+  // Plumín: a click on a point chooses it (Ctrl adds it or takes it out). With Alt (or the connector) an end continues its line
+  // and any other point starts a new line joined there.
+  function pointClicked(base: DrawingShape, handle: number, e: PointerEvent<SVGSVGElement>) {
+    const k = anchorNumber(base, handle)!, chosen = chosenPoints.some(q => q.id === base.id && q.anchor === k)
+    if (e.ctrlKey || e.metaKey) {
+      pointStore?.set(chosen ? chosenPoints.filter(q => q.id !== base.id || q.anchor !== k) : [...chosenPoints, { id: base.id, anchor: k }])
+      if (!chosen && !selection.includes(base.id)) selectMany([...selection, base.id])
+      return
+    }
+    if (connect || e.altKey) {
+      const n = figureAnchors(base).anchors.length
+      if (isOpen(base) && (k === 0 || k === n - 1)) continueFrom(base, k); else startJoined(base, handle)
+      return
+    }
+    pointStore?.set([{ id: base.id, anchor: k }])
+  }
+  // Plumín: a click on a side chooses its two points (Ctrl adds them or takes them out).
+  function sideClicked(base: DrawingShape, p: Position, additive: boolean) {
+    const ends = sideAnchors(base, p).map(anchor => ({ id: base.id, anchor }))
+    if (!ends.length) return
+    if (!additive) { pointStore?.set(ends); return }
+    const has = (q: { id: string; anchor: number }) => chosenPoints.some(c => c.id === q.id && c.anchor === q.anchor)
+    pointStore?.set(ends.every(has) ? chosenPoints.filter(c => !ends.some(q => q.id === c.id && q.anchor === c.anchor)) : [...chosenPoints, ...ends.filter(q => !has(q))])
+    if (!selection.includes(base.id)) selectMany([...selection, base.id])
   }
   function up(e: PointerEvent<SVGSVGElement>) {
     setGrabbing(false)
+    if (box.current?.id === e.pointerId) {
+      const current = box.current, p = coords(e)
+      box.current = null; setMarquee(null)
+      if (distance(current.start, p) > 4) {
+        // As with the Selector: what the rectangle touches, and a figure joined to others whole.
+        const area = eraserBox(current.start, p)
+        const ids = [...rectangleHits(area, ink, objects, projection), ...pinOutlines.filter(({ points }) => points.some(q => q.x >= area.left) && points.some(q => q.x <= area.right)
+          && points.some(q => q.y >= area.top) && points.some(q => q.y <= area.bottom)).map(pin => pin.id)]
+        const whole = ids.flatMap(id => [...connected(shapes, id)])
+        selectMany(current.additive ? [...selection, ...whole] : whole)
+      } else if (current.create) addAnchor({ id: e.pointerId, start: current.start, started: 0, tolerance: 4 }, p, false, false, e.shiftKey, e.pointerType === 'touch' ? touchHitRadius : hitRadius)
+      else if (!current.additive) { select(null); pointStore?.set([]) }
+      return
+    }
     if (groupDrag.current?.id === e.pointerId) { endGroupDrag(e, true); return }
     const current = drag.current
     if (!current || current.id !== e.pointerId || suspended) { drag.current = null; setPreview(null); setHover(null); return }
@@ -842,16 +1115,23 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     }
     const radius = e.pointerType === 'touch' ? touchHitRadius : hitRadius
     setOrigin(null)
-    // With the Polilínea tool and the connector, a click (not a drag) on a point starts a new line joined there.
-    const startHere = Boolean(current.initial) && !moved && (current.handle !== undefined || current.mark !== undefined) && linesMode && (connect || e.altKey)
+    // Plumín: a click on a point chooses it (Ctrl adds it or takes it out); with the connector a new line starts joined there.
+    const pointClick = current.initial && !moved && linesMode && current.handle !== undefined && current.mark === undefined
+      && pointFigure(current.initial) && anchorNumber(current.initial, current.handle) !== null
+    setPointsMove(null)
+    if (current.points && moved) { change({ shapes: pointsMoved(current, p, e.shiftKey) }); return }
+    if (pointClick) { pointClicked(shapes.find(item => item.id === current.initial!.id) ?? current.initial!, current.handle!, e); return }
+    // With the connector, a click on a point made on a circumference starts a new line joined there.
+    const startHere = Boolean(current.initial) && !moved && current.mark !== undefined && linesMode && (connect || e.altKey)
     if (startHere) select(null)
     else if (current.initial) {
       const base = current.initial
       if (!moved) {
+        if (curving && pointsMode && current.still && pointFigure(base)) sideClicked(shapes.find(item => item.id === base.id) ?? base, current.start, false)
         const last = lastTap.current
         if (last && last.id === base.id && performance.now() - last.time < 400 && distance(last.p, p) < radius && last.handle === current.handle) {
-          // A double click on a line adds a vertex there (Polilínea, or a rectangle); on a point it does nothing.
-          if (current.still && (base.kind === 'rectangle' || (pointsMode && pointsFigure(base)))) insertVertex(base, p, radius)
+          // A double click on a rectangle adds a vertex there (not with the Plumín: the connector does it).
+          if (current.still && !curving && base.kind === 'rectangle') insertVertex(base, p, radius)
           lastTap.current = null
         } else lastTap.current = { time: performance.now(), id: base.id, p, handle: current.handle }
         return
@@ -869,7 +1149,22 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
         const onto = markPoints(base, projection).findIndex((q, i) => i !== current.mark && distance(q, p) <= radius)
         if (onto >= 0) { change({ shapes: mergeMark(base, current.mark, onto) }); return }
       }
-      let next = edit(current, pull(current, p, radius, linking) ?? p, e.shiftKey)!
+      // A line of two points (straight or curved): dropping one end on the other takes the line away.
+      if (!linking && current.handle !== undefined && isOpen(base) && (base.kind !== 'curve' || isAnchor(current.handle))) {
+        const ends = screenPoints(base, projection), last = ends.length - 1
+        if (anchorsOf(base).length === 2 && (current.handle === 0 || current.handle === last) && distance(ends[current.handle === 0 ? last : 0]!, p) <= radius) {
+          const gone = new Set([base.id])
+          const { labels: keptLabels, groups: keptGroups, locked: keptLocked } = removeDrawingReferences({ ...objects, groups }, gone)
+          change({ shapes: pool.filter(s => s.id !== base.id), labels: keptLabels, groups: keptGroups, locked: keptLocked }); select(null); return
+        }
+      }
+      const to = pull(current, p, radius, linking, e.shiftKey) ?? p
+      let next = edit(current, to, e.shiftKey)!
+      // A handle dropped on its own point goes away (it can be pulled out again).
+      if (base.kind === 'curve' && current.handle !== undefined && !isAnchor(current.handle)) {
+        const q = screenPoints(next, projection), a = q[anchorOf(q, current.handle)]!
+        if (distance(q[current.handle]!, a) <= radius) next = placePoints(next, q.map((v, i) => i === current.handle ? a : v), projection)
+      }
       const points = screenPoints(next, projection), h = current.handle
       if (h !== undefined) {
         // Without the cable (or Alt) dropping a vertex on a neighbour merges them. With it, dropping one end of an open figure
@@ -887,20 +1182,22 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
         }
       }
       next = squared(next, projection)
-      const dx = p.x - current.start.x, dy = p.y - current.start.y
+      // A curve left without handles is a line or a polygon again.
+      if (next.kind === 'curve') { const { anchors, closed } = figureAnchors(next); next = fromAnchors(next, anchors, closed) }
+      const dx = to.x - current.start.x, dy = to.y - current.start.y
       change({ shapes: pool.map(s => s.id === base.id ? next : s), groups,
         labels: current.handle === undefined && current.mark === undefined ? labels.map(l => l.owner === base.id ? { ...l, point: world(offset(screen(l.point), dx, dy)) } : l) : labels })
       return
     }
     if (pick) { if (!moved) pick(world(p), p); return }
     if (measuring) { if (!moved) addMeasurePoint(p, e.shiftKey, radius); return }
-    if (!startHere && pointTool && !curving && !vertices.length && performance.now() - current.started >= holdTime) {
+    if (!startHere && pointTool && !curving && !vertices.length && (squaring ? moved : performance.now() - current.started >= holdTime)) {
       // Released back on its starting point, a circle by its diameter is not created.
-      if (moved && !(mode === 'circle' && distance(current.start, p) <= radius)) { const s = edit(current, onGrid(p), e.shiftKey); if (s) create(s) }
+      if (moved && !(mode === 'circle' && distance(current.start, p) <= radius)) { const s = edit(current, onGrid(p, e.shiftKey), e.shiftKey); if (s) create(s) }
       setHover(null); return
     }
     if (moved && !pointTool && !startHere) return
-    if (curving && !startHere) { addAnchor(current, p, moved, e.altKey, radius); return }
+    if (curving && !startHere) { addAnchor(current, p, moved, e.altKey, e.shiftKey, radius); return }
     const at = world(p)
     if (mode === 'label') {
       const target = document.elementFromPoint(e.clientX, e.clientY)
@@ -909,10 +1206,16 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
       if (change({ labels: [...labels, { id, text: 'Etiqueta', point: at, owner }] })) { select(id); onLabel?.(id) }
       return
     }
+    // Cuadro by its centre: the square reaches the pointer (like Circunferencia by its radius).
+    if (squaring && vertices.length) {
+      const c = screen(vertices[0]!)
+      if (distance(c, p) <= radius) cancel(); else create(squareAround(c, onGrid(p, e.shiftKey)))
+      return
+    }
     if (mode === 'circle' && vertices.length) {
       const c = screen(vertices[0]!), length = distance(c, p)
       // A click on the centre again cancels the circle.
-      if (length <= radius) cancel(); else create(ellipse(c, distance(c, onGrid(p)), distance(c, onGrid(p))))
+      if (length <= radius) cancel(); else create(ellipse(c, distance(c, onGrid(p, e.shiftKey)), distance(c, onGrid(p, e.shiftKey))))
       return
     }
     if (vertices.length) {
@@ -928,7 +1231,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
     // Shift keeps the new side in steps of 30° from the screen axes.
     const linking = mode === 'polyline' && (connect || e.altKey)
     const target: VertexLink | null = linking ? ownPoint(p, radius) ?? linkTarget(null, -1, p, radius) : null
-    const q = target?.at ?? (e.shiftKey && mode === 'polyline' && vertices.length ? sideSnap(p) : onGrid(p))
+    const q = target?.at ?? (e.shiftKey && mode === 'polyline' && vertices.length ? sideSnap(p) : onGrid(p, e.shiftKey))
     if (vertices.length >= INPUT_BUDGETS.strokePoints) { warn('Se ha alcanzado el máximo de vértices.'); return }
     const links = vertices.map((_, i) => vertexLinks[i] ?? null)
     if (target && 'self' in target && target.side) {
@@ -948,7 +1251,8 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
   }
   const active = preview ?? selectedShape
   // While a point or a figure moves, the figures unified with it follow.
-  const linked = preview ? syncFigures(shapes.map(s => s.id === preview.id ? preview : s), shapes, projection).filter((s, i) => s !== shapes[i] && s.id !== preview.id) : []
+  const moves = pointsMove ?? (preview ? [preview] : []), movedIds = new Set(moves.map(s => s.id))
+  const linked = moves.length ? syncFigures(shapes.map(s => moves.find(m => m.id === s.id) ?? s), shapes, projection).filter((s, i) => s !== shapes[i] && !movedIds.has(s.id)) : []
   // Several selected figures and strokes share one mark, as if they were one.
   const group = editing && selection.length > 1 ? [
     ...shapes.filter(s => selection.includes(s.id) && groupVisible(objects, s.id))
@@ -962,7 +1266,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
   const groupPoints = group.flatMap(item => (item.extent ?? item.points).map(shift))
   // The objects being moved, turned or edited: their old version stays faded under the new one.
   const turnIds = turning ? (group.length ? group.map(item => item.id) : active ? [active.id] : []) : []
-  const ghostIds = preview && shapes.some(s => s.id === preview.id) ? [preview.id, ...linked.map(s => s.id)] : groupShift ? group.map(item => item.id) : turnIds
+  const ghostIds = pointsMove ? [...movedIds, ...linked.map(s => s.id)] : preview && shapes.some(s => s.id === preview.id) ? [preview.id, ...linked.map(s => s.id)] : groupShift ? group.map(item => item.id) : turnIds
   const ghost = new Set(ghostIds), ghostKey = ghostIds.join()
   useEffect(() => { onGhost?.(ghostKey ? ghostKey.split(',') : []) }, [ghostKey, onGhost])
   // Selected pins follow the group while it moves or turns; they are saved when it is dropped.
@@ -981,38 +1285,65 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
   function endGroupDrag(e: PointerEvent<SVGElement>, commit: boolean) {
     const g = groupDrag.current
     if (!g || g.id !== e.pointerId) return
-    e.stopPropagation(); groupDrag.current = null; setGroupShift(null)
-    const p = coords(e)
+    e.stopPropagation(); groupDrag.current = null; setGroupShift(null); setSnap(null)
+    const p = gridMove(meshPoints(), g.start, coords(e), e.shiftKey)?.p ?? coords(e)
     if (commit && distance(g.start, p) >= 3) moveSelection?.({ x: p.x - g.start.x, y: p.y - g.start.y })
   }
   const markers = shapeEditing && active ? editHandles(active) : vertices.map(screen)
   const activeFrame = shapeEditing && active && !pointsMode ? frameFor(active) : null
   const framePoints = activeFrame ? [{ x: activeFrame.frame.left, y: activeFrame.frame.top }, { x: activeFrame.frame.right, y: activeFrame.frame.bottom }] : []
-  const provisional = vertices.length && hover && mode === 'circle' ? ellipse(screen(vertices[0]!), distance(screen(vertices[0]!), hover), distance(screen(vertices[0]!), hover)) : null
+  // The figure as it is being drawn, with the pointer as its next point (or the figure being reshaped).
+  function draftFigure(): DrawingShape | null {
+    if (preview) return preview
+    if (curving && vertices.length) {
+      // Closed (to measure its area) only while the pointer is on the first point with the connector.
+      const closing = Boolean(drawLinking && vertices.length >= 3 && hover && distance(screen(vertices[0]!), hover) <= hitRadius)
+      const anchors = vertices.map((v, i) => ({ at: screen(v), in: screen(curveHandles[i]?.in ?? v), out: screen(curveHandles[i]?.out ?? v) }))
+      const all = hover && !closing ? [...anchors, { at: hover, in: hover, out: hover }] : anchors
+      if (all.length < 2) return null
+      const curve = all.some(a => distance(a.in, a.at) > .5 || distance(a.out, a.at) > .5)
+      return curve ? shape('curve', curvePoints(all, closing)) : shape(closing ? 'polygon' : 'line', all.map(a => a.at))
+    }
+    if (squaring && vertices.length && hover) return squareAround(screen(vertices[0]!), hover)
+    return mode === 'circle' && vertices.length && hover ? ellipse(screen(vertices[0]!), distance(screen(vertices[0]!), hover), distance(screen(vertices[0]!), hover)) : null
+  }
+  const draft = onDraft ? draftFigure() : null
+  useEffect(() => { onDraft?.(draft) })
+  useEffect(() => () => onDraft?.(null), [onDraft])
+  const provisional = vertices.length && hover && squaring ? squareAround(screen(vertices[0]!), hover) : vertices.length && hover && mode === 'circle' ? ellipse(screen(vertices[0]!), distance(screen(vertices[0]!), hover), distance(screen(vertices[0]!), hover)) : null
   const overFirst = vertices.length > 0 && hover && distance(screen(vertices[0]!), hover) <= hitRadius
   const overLast = vertices.length > 1 && hover && distance(screen(vertices.at(-1)!), hover) <= hitRadius
   // Desconectar and Añadir vértice: where a click acts, marked like a point under the pointer (with the pointing hand).
   const actionAt = !hover || touchInput ? null : unplugging ? (separateAt(hover, hitRadius) ? vertexNear(hover, hitRadius) : null) : addingVertex ? sideNear(hover, hitRadius)?.at ?? null : null
   // Polilínea and Circunferencia: the point a press would take, marked like a magnet (the cable shows where it joins instead).
   const pointAt = pointsMode && hover && !preview && !touchInput && !drawLinking ? grabbableNear(hover, hitRadius)?.at ?? null : null
-  const ring = snap ?? labelDrag?.ring ?? actionAt ?? (hover && drawMagnet(hover)) ?? pointAt
+  // The mesh comes last: points and other pulls show (and act) first.
+  const ring = snap ?? labelDrag?.ring ?? actionAt ?? (hover && drawMagnet(hover, shiftRef.current, false)) ?? pointAt ?? (hover && drawMagnet(hover, shiftRef.current))
   const Cursor = held ? null : mode === 'polyline' ? (!vertices.length ? null : overFirst && vertices.length === 1 ? SquareDashedX : overLast || overFirst && vertices.length > 2 && (connect || altHeld) ? SquareDashedPlus : SquareDashedMousePointer)
-    : mode === 'circle' && preview ? Diameter : mode === 'circle' && vertices.length ? Radius : mode === 'place' ? Crosshair : null
+    : mode === 'circle' && preview ? Diameter : (mode === 'circle' || squaring) && vertices.length ? Radius : mode === 'place' ? Crosshair : null
   function shiftPreview(shift: boolean) {
     const g = drag.current, p = lastPoint.current
     if (g && p && distance(g.start, p) > g.tolerance && (g.initial || performance.now() - g.started >= holdTime)) setPreview(edit(g, p, shift))
   }
   return <>
-    <svg ref={root} tabIndex={-1} aria-label="Figuras y etiquetas" className={styles.surface} data-drawing-surface
-      style={{ visibility: suspended ? 'hidden' : undefined, pointerEvents: creating ? 'auto' : 'none', cursor: Cursor && hover ? 'none' : unplugging || addingVertex ? (actionAt ? 'pointer' : 'default') : pointAt ? 'pointer' : creating && !held ? 'crosshair' : undefined }} onPointerDown={down} onPointerUp={up}
+    <svg ref={root} tabIndex={-1} aria-label="Figuras y etiquetas" className={styles.surface} data-drawing-surface data-tool={mode}
+      style={{ visibility: suspended ? 'hidden' : undefined, pointerEvents: creating ? 'auto' : 'none', cursor: Cursor && hover ? 'none' : unplugging || addingVertex ? (actionAt ? 'pointer' : 'default') : pointAt || (mode === 'label' && labelOver) ? 'pointer' : curving && !vertices.length && !drawLinking ? 'default' : creating && !held ? 'crosshair' : undefined }} onPointerDown={down} onPointerUp={up}
       onPointerMove={e => { const p = coords(e), current = drag.current, g = groupDrag.current
-        if (g?.id === e.pointerId) { e.stopPropagation(); setGroupShift({ x: p.x - g.start.x, y: p.y - g.start.y }) }
+        shiftRef.current = e.shiftKey
+        if (box.current?.id === e.pointerId) { if (distance(box.current.start, p) > 4) setMarquee(eraserBox(box.current.start, p)) }
+        else if (g?.id === e.pointerId) { e.stopPropagation(); const gm = gridMove(meshPoints(), g.start, p, e.shiftKey), q = gm?.p ?? p; setSnap(gm?.at ?? null); setGroupShift({ x: q.x - g.start.x, y: q.y - g.start.y }) }
         else if (current?.id === e.pointerId) {
           current.alt = e.altKey
           // Curva Bézier: the anchor just pressed shows the handle being pulled out of it.
-          if (curving && !current.initial) { if (distance(current.start, p) > current.tolerance) setPulling({ at: onGrid(current.start), out: p, alt: e.altKey }) }
+          if (curving && !current.initial) {
+            if (distance(current.start, p) <= current.tolerance) { /* still a click */ }
+            // The first side of a «línea medida» (Mayús rounds its length); later, the handles pulled out of the new point.
+            else if (!vertices.length) { const from = onGrid(current.start, e.shiftKey); setPreview(shape('line', [from, atLength(from, p, sideLength(from, p, e.shiftKey), false)])) }
+            else if (measured === null) setPulling({ at: onGrid(current.start), out: p, alt: e.altKey })
+          }
           else if (hasPointDraft) setHover(p)
-          else if ((current.initial || performance.now() - current.started >= holdTime) && distance(current.start, p) > current.tolerance) {
+          else if (current.points) { if (distance(current.start, p) > current.tolerance) setPointsMove(pointsMoved(current, p, e.shiftKey).filter(item => current.points!.some(q => q.id === item.id))) }
+          else if ((current.initial || squaring || performance.now() - current.started >= holdTime) && distance(current.start, p) > current.tolerance) {
             if (current.split && current.initial && current.handle !== undefined) {
               // The part carried away is the side the pointer goes towards (across the line between both sides).
               const made = splitFigure(current.initial, current.handle)!, at = screenPoints(current.initial, projection)[current.handle]!
@@ -1027,21 +1358,29 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
               current.initial = carried; current.handle = end.index; current.split = false
               setSplitRest(current.rest)
             }
-            const pulled = current.initial ? pull(current, p, e.pointerType === 'touch' ? touchHitRadius : hitRadius, connect || e.altKey) : null
-            if (!(current.mark !== undefined && (connect || e.altKey))) { setSnap(pulled); setPreview(edit(current, pulled ?? (current.initial ? p : onGrid(p)), e.shiftKey)) }
+            const whole = current.initial && current.handle === undefined && current.mark === undefined
+            const moving = whole ? gridMove(anchorsOf(current.initial!), current.start, p, e.shiftKey) : null
+            const pulled = whole ? moving?.p ?? null : current.initial ? pull(current, p, e.pointerType === 'touch' ? touchHitRadius : hitRadius, connect || e.altKey, e.shiftKey) : null
+            if (!(current.mark !== undefined && (connect || e.altKey))) { setSnap(whole ? moving?.at ?? null : pulled); setPreview(edit(current, pulled ?? (current.initial ? p : onGrid(p, e.shiftKey)), e.shiftKey)) }
           }
         }
         lastPoint.current = p
         if (altHeld !== e.altKey) setAltHeld(e.altKey)
+        if (mode === 'label' && e.pointerType !== 'touch') {
+          const over = Boolean(document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-shape]') || anchorAt?.(world(p)))
+          if (over !== labelOver) setLabelOver(over)
+        }
         if (creating && e.pointerType !== 'touch') {
           if (touchInput) setTouchInput(false)
-          setHover(measuring ? measurePoint(p, e.shiftKey) : drawMagnet(p) ?? (e.shiftKey && mode === 'polyline' && vertices.length ? sideSnap(p) : p))
+          const last = curving && measured !== null && vertices.length ? screen(vertices.at(-1)!) : null
+          setHover(measuring ? measurePoint(p, e.shiftKey) : last && !(connect || e.altKey) ? (distance(last, p) <= hitRadius ? last : atLength(last, p, measured!, e.shiftKey))
+            : drawMagnet(p, e.shiftKey, !(pointsMode && grabbableNear(p, hitRadius))) ?? (e.shiftKey && mode === 'polyline' && vertices.length ? sideSnap(p) : p))
         }
-      }} onPointerLeave={() => setHover(null)} onLostPointerCapture={e => {
+      }} onPointerLeave={() => { setHover(null); setLabelOver(false) }} onLostPointerCapture={e => {
         setGrabbing(false)
         if (groupDrag.current?.id === e.pointerId) endGroupDrag(e, false)
         if (drag.current?.id === e.pointerId) { drag.current = null; setPreview(null); setHover(null) }
-      }} onPointerCancel={e => { setGrabbing(false); if (groupDrag.current?.id === e.pointerId) endGroupDrag(e, false); drag.current = null; setPreview(null); setHover(null) }} onContextMenu={e => {
+      }} onPointerCancel={e => { box.current = null; setMarquee(null); setGrabbing(false); if (groupDrag.current?.id === e.pointerId) endGroupDrag(e, false); drag.current = null; setPreview(null); setHover(null) }} onContextMenu={e => {
         // While a line or a measure is being drawn the right click cancels it and the menu does not open.
         if (vertices.length || measure.points.length) { e.preventDefault(); if (!touchInput) cancel(); return }
         const id = (e.target as Element).closest('[data-shape]')?.getAttribute('data-shape'), s = shapes.find(item => item.id === id)
@@ -1053,6 +1392,32 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
       }}
       onKeyDown={e => {
         if (e.key === 'Shift') shiftPreview(true)
+        // Plumín: Ctrl+A chooses every figure, stroke and pin that is not locked.
+        if (curving && !vertices.length && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+          e.preventDefault(); e.stopPropagation(); pointStore?.set([])
+          selectMany([...shapes.filter(item => groupVisible(objects, item.id)).map(item => item.id), ...ink.map(path => path.id), ...pinOutlines.filter(pin => !locked.has(pin.id)).map(pin => pin.id)])
+          return
+        }
+        // Plumín: the arrows move the chosen points 1 px (10 px with Mayús).
+        const arrow = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key]
+        if (arrow && chosenPoints.length && !vertices.length && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault(); e.stopPropagation(); const step = e.shiftKey ? 10 : 1
+          change({ shapes: moveChosen(chosenPoints, arrow[0] * step, arrow[1] * step) }); return
+        }
+        // Plumín: Supr takes the chosen points away (a line left with one point goes away whole).
+        if ((e.key === 'Delete' || e.key === 'Backspace') && chosenPoints.length && !vertices.length) {
+          e.preventDefault(); e.stopPropagation()
+          const list = shapes.flatMap(item => {
+            const gone = chosenPoints.filter(q => q.id === item.id).map(q => anchorIndex(item, q.anchor))
+            if (!gone.length) return [item]
+            const left = withoutVertices(item, gone)
+            return left ? [left] : []
+          })
+          const lost = new Set(shapes.filter(item => !list.some(kept => kept.id === item.id)).map(item => item.id))
+          const { labels: keptLabels, groups: keptGroups, locked: keptLocked } = removeDrawingReferences(objects, lost)
+          if (change(lost.size ? { shapes: list, labels: keptLabels, groups: keptGroups, locked: keptLocked } : { shapes: list })) pointStore?.set([])
+          return
+        }
         if (e.key === 'Escape' && (vertices.length || measure.points.length || drag.current)) { e.stopPropagation(); cancel() }
         if (e.key === 'Enter' && vertices.length >= 2) { e.preventDefault(); finish('line') }
         if (e.key === 'Enter' && measuring && measure.points.length >= 2) { e.preventDefault(); setMeasure({ points: measure.points, done: true }) }
@@ -1060,10 +1425,9 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
       {shapes.filter(s => shownInGroups(objects, s.id)).map(s => graphic(s))}
       {preview && splitRest.map(s => graphic(s, true))}
       {preview && graphic(preview, true)}
+      {pointsMove?.map(s => graphic(s, true))}
       {linked.map(s => graphic(s, true))}
       {provisional && graphic(provisional, true)}
-      {mode === 'polyline' && vertices.length > 0 && <polyline points={[...vertices.map(screen), ...(hover ? [hover] : [])].map(p => p.x + ',' + p.y).join(' ')}
-        fill="none" stroke={color} strokeWidth={width} />}
       {curving && (vertices.length > 0 || pulling) && (() => {
         // The curve so far, with the anchor being pulled (or the pointer) as its next anchor, and the handles of its last anchors.
         const anchors = vertices.map((v, i) => ({ at: screen(v), in: screen(curveHandles[i]?.in ?? v), out: screen(curveHandles[i]?.out ?? v) }))
@@ -1122,9 +1486,19 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
       })}
       {/* With Polilínea, Circunferencia, Desconectar, Añadir vértice or the connector, every point of the canvas shows: vertices,
           centres of circles and points made on circumferences (those of the figure being edited show as its handles). */}
-      {(pointTool || unplugging || addingVertex || connect || altHeld) && shapes.filter(c => groupVisible(objects, c.id) && !ghost.has(c.id))
-        .flatMap(c => [...(c.id === active?.id && markers.length ? [] : anchorsOf(c)), ...(c.id === active?.id && shapeEditing && pointsMode ? [] : markPoints(c, projection)), ...contactPoints(c, projection)]
-          .map((q, i) => <circle key={c.id + '-point-' + i} cx={q.x} cy={q.y} r={4} fill={c.color} stroke="white" strokeWidth={2} className={styles.anchorDot} pointerEvents="none" />))}
+      {/* The two ends of an open line that lie on one place without being unified show as half points, so a cut or a separation is seen at once. */}
+      {(pointTool || unplugging || addingVertex || connect || altHeld || mode === 'eraser' || mode === 'scissors') && shapes.filter(c => groupVisible(objects, c.id) && !ghost.has(c.id))
+        .flatMap(c => {
+          const own = c.id === active?.id && markers.length ? [] : anchorsOf(c), outline = c.kind === 'curve' ? outlinePoints(c, projection) : null
+          const half = (k: number) => {
+            if (k !== 0 && k !== own.length - 1) return null
+            if (!outline) return halfPoint(c, own, k)
+            return halfPoint(c, outline, k === 0 ? 0 : outline.length - 1, k === 0 ? 0 : c.points.length - 1)
+          }
+          return [...own.map((q, k) => ({ q, half: half(k) })), ...[...(c.id === active?.id && shapeEditing && pointsMode ? [] : markPoints(c, projection)), ...contactPoints(c, projection)].map(q => ({ q, half: null }))]
+            .map(({ q, half: cut }, i) => cut ? <path key={c.id + '-point-' + i} d={cut(5)} fill={c.color} stroke="white" strokeWidth={2} className={styles.anchorDot} pointerEvents="none" />
+              : <circle key={c.id + '-point-' + i} cx={q.x} cy={q.y} r={4} fill={c.color} stroke="white" strokeWidth={2} className={styles.anchorDot} pointerEvents="none" />)
+        })}
       {!native && labels.filter(l => !l.owner || (shownInGroups(objects, l.owner) && ownerVisible?.(l.owner) !== false)).map(l =>
         <LabelText key={l.id} label={l} at={screen(l.point)} selected={selected === l.id} data-drawing-label={l.id} pointerEvents={editing && !locked.has(l.id) ? 'bounding-box' : 'none'} />)}
       {labelDrag && <LabelText label={labelDrag.label} at={labelDrag.at} selected={false} ghost pointerEvents="none" />}
@@ -1140,6 +1514,11 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
           {points.length > 2 && <text x={shown.at(-1)!.x + 8} y={shown.at(-1)!.y + 16} className={styles.rulerText} data-total>{measureText(points)}</text>}
         </g>
       })()}
+      {/* Plumín: the chosen points, ringed. */}
+      {chosenPoints.map(q => {
+        const item = pointsMove?.find(s => s.id === q.id) ?? shapes.find(s => s.id === q.id), at = item && (pointsMove?.includes(item) || !ghost.has(item.id)) ? screenPoints(item, projection)[anchorIndex(item, q.anchor)] : undefined
+        return at && <circle key={'chosen-' + q.id + '-' + q.anchor} cx={at.x} cy={at.y} r={7} fill="none" stroke={item!.color} strokeWidth={2} className={styles.chosenPoint} pointerEvents="none" />
+      })}
       {ring && <g className={styles.snapRing} pointerEvents="none">{[styles.snapOutline, styles.snapLine].map(c => <circle key={c} className={c} cx={ring.x} cy={ring.y} r={9} />)}</g>}
       {Cursor && hover && !touchInput && <Cursor className={styles.cursorIcon} x={hover.x - 3} y={hover.y - 3} width={20} height={20} pointerEvents="none" />}
     </svg>
@@ -1181,9 +1560,9 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, fixe
       <Button aria-label="Guardar como polilínea" title="Guardar como polilínea" onClick={saveMeasure}><Save /></Button>
       <Button aria-label="Borrar medida" title="Borrar medida" onClick={cancel}><X /></Button>
     </div>}
-    {!suspended && mode === 'polyline' && touchInput && vertices.length > 0 && <div className={styles.draftActions} role="group" aria-label="Polilínea en curso"
+    {!suspended && mode === 'polyline' && touchInput && vertices.length > 0 && <div className={styles.draftActions} role="group" aria-label="Línea en curso"
       onPointerDown={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()}>
-      <Button aria-label="Quitar último vértice" title="Quitar último vértice" onClick={() => { setVertices(vertices.slice(0, -1)); setHover(null) }}><Undo2 /></Button>
+      <Button aria-label="Quitar último vértice" title="Quitar último vértice" onClick={() => { setVertices(vertices.slice(0, -1)); setCurveHandles(curveHandles.slice(0, vertices.length - 1)); setVertexLinks(vertexLinks.slice(0, vertices.length - 1)); setHover(null) }}><Undo2 /></Button>
       <Button disabled={vertices.length < 2} onClick={() => finish('line')}>Terminar línea</Button>
       <Button disabled={vertices.length < 3} onClick={() => finish('polygon')}>Cerrar polígono</Button>
       <Button aria-label="Cancelar polilínea" title="Cancelar polilínea" onClick={cancel}><X /></Button>

@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Slider } from '@/components/ui/slider'
+import { DRAWING_WIDTH_MAX } from './shapeStyle'
 
 export function DrawingControls({ color, width, blocked, onColor, onWidth }: {
   color: string; width: number; blocked: boolean
@@ -21,7 +22,7 @@ export function DrawingControls({ color, width, blocked, onColor, onWidth }: {
       <PopoverTrigger asChild><Button ref={trigger} disabled={blocked} aria-label="Abrir deslizador: Grosor" title="Grosor"><GitCommitHorizontal aria-hidden="true" /></Button></PopoverTrigger>
       <PopoverContent compact hideWhenDetached side="bottom" aria-label="Grosor" onCloseAutoFocus={event => { event.preventDefault(); trigger.current?.focus() }}>
         <div className={labelStyles.base}><span>Grosor</span><output>{width}</output></div>
-        <Slider label="Grosor" value={width} min={1} max={40} step={1} disabled={blocked} onValueChange={onWidth} />
+        <Slider label="Grosor" value={width} min={1} max={DRAWING_WIDTH_MAX} step={1} disabled={blocked} onValueChange={onWidth} />
       </PopoverContent>
     </Popover>
     <Popover open={palette && !blocked} onOpenChange={setPalette}>

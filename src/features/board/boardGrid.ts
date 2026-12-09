@@ -7,30 +7,43 @@ export function boardMeters(board: { metersPerUnit?: number }) { return board.me
 
 /** Gap between the window edge and the edge lines whose crossing marks a corner: room for two lines of coordinates of `size` px. */
 export const gridEdgeInset = (size: number) => Math.max(20, Math.round(size * 2.6))
-/** Grid lines closer than this on screen are thinned by ×10 steps, so the mesh never turns into a blur. */
-const MIN_GAP = 6
+/** Grid lines closer than this on screen are thinned (1 of N of the cadence, or 1 of 10), so the mesh never turns into a blur. */
+export const MIN_GAP = 2
 
 export type GridCorner = 'top-left' | 'top-right' | 'bottom-right' | 'bottom-left'
 export interface GridLayout {
   /** Screen positions of the mesh lines (vertical: x, horizontal: y). */
   columns: number[]; rows: number[]
+  /** The lines of them marked by the cadence (Remarcar). */
+  majorColumns: number[]; majorRows: number[]
   /** Screen position of the axes through 0,0, when they are in view. */
   axisX: number | null; axisY: number | null
   /** Corners whose crossing lies in its own quadrant (top right: x+, y+…), with its coordinate in metres (y upwards). */
   corners: { corner: GridCorner; x: number; y: number; at: { x: number; y: number } }[]
 }
 
-function lines(offset: number, scale: number, gap: number, length: number) {
-  let step = gap * scale
-  if (!(step > 0) || !Number.isFinite(step)) return []
-  while (step < MIN_GAP) step *= 10
-  const first = Math.ceil(-offset / step), result: number[] = []
-  for (let k = first; offset + k * step <= length; k++) result.push(offset + k * step)
-  return result
+export type GridCadenceChoice = { step: number | null; mode: 'hide' | 'mark' | null }
+
+/** Lines every `gap` from 0,0 (all of them unless the cadence says otherwise).
+ *  Ocultar 1/N: only each N-th line stays. Remarcar 1/N: every line, and each N-th also in `major`.
+ *  Closer than MIN_GAP on screen, only 1 of N (10 without cadence) stays, then 1 of N², …, counted from 0,0. */
+export function lines(offset: number, scale: number, gap: number, length: number, cadence: GridCadenceChoice = { step: null, mode: null }) {
+  const every = cadence.step && cadence.mode ? cadence.step : null
+  let step = gap * scale * (every && cadence.mode === 'hide' ? every : 1)
+  if (!(step > 0) || !Number.isFinite(step) || !(length > 0)) return { all: [], major: [] }
+  while (step < MIN_GAP) step *= every ?? cadence.step ?? 10
+  const mark = !!every && cadence.mode === 'mark'
+  const first = Math.ceil(-offset / step - 1e-9), all: number[] = [], major: number[] = []
+  for (let k = first; offset + k * step <= length + 1e-9; k++) {
+    all.push(offset + k * step)
+    if (mark && k % every === 0) major.push(offset + k * step)
+  }
+  return { all, major }
 }
 
 /** Mesh with `spacing` (metres) and origin 0,0 of the board, on a viewport of `size` canvas pixels. */
-export function gridLayout(view: ViewportState, size: { width: number; height: number }, metersPerUnit: number, spacing: { x: number; y: number }, inset: number): GridLayout {
+export function gridLayout(view: ViewportState, size: { width: number; height: number }, metersPerUnit: number, spacing: { x: number; y: number }, inset: number,
+  cadence: GridCadenceChoice = { step: null, mode: null }): GridLayout {
   const { width, height } = size, unit = view.scale / metersPerUnit
   const inside = (value: number, length: number) => value >= 0 && value <= length ? value : null
   const metres = (sx: number, sy: number) => ({ x: (sx - view.offsetX) / unit, y: -(sy - view.offsetY) / unit })
@@ -40,7 +53,8 @@ export function gridLayout(view: ViewportState, size: { width: number; height: n
     { corner: 'bottom-right', x: 1, y: -1, sx: right, sy: bottom }, { corner: 'bottom-left', x: -1, y: -1, sx: left, sy: bottom }]
   const corners = width > 2 * inset && height > 2 * inset ? all.map(c => ({ ...c, at: metres(c.sx, c.sy) }))
     .filter(c => Math.sign(c.at.x) === c.x && Math.sign(c.at.y) === c.y).map(c => ({ corner: c.corner, x: c.sx, y: c.sy, at: c.at })) : []
-  return { columns: lines(view.offsetX, unit, spacing.x, width), rows: lines(view.offsetY, unit, spacing.y, height),
+  const x = lines(view.offsetX, unit, spacing.x, width, cadence), y = lines(view.offsetY, unit, spacing.y, height, cadence)
+  return { columns: x.all, rows: y.all, majorColumns: x.major, majorRows: y.major,
     axisX: inside(view.offsetX, width), axisY: inside(view.offsetY, height), corners }
 }
 

@@ -1,5 +1,4 @@
 import type { KeyboardEvent } from 'react'
-import { toast } from '@/components/ui/sonner'
 import { applyDocumentCommands, type DocumentCommand } from '@/domain/document/documentCommand'
 import { removeDrawingObjects } from '@/domain/document/drawingReferences'
 import type { DrawingObjects, DrawingShape, Position } from '@/domain/document/types'
@@ -46,7 +45,6 @@ export interface DrawingSelectionSurface<S extends Stroke> {
   canReplay: (direction: 'undo' | 'redo') => boolean
   replay: (direction: 'undo' | 'redo') => void
   activate: (mode: DrawingTool) => void
-  removeNotice: string
   /** Which surface this is, for the clipboard ('board' or 'plan'). */
   name: string
   /** A new stroke of this surface with this colour and width (its points come later). */
@@ -86,12 +84,8 @@ export function useDrawingSelection<S extends Stroke>(surface: DrawingSelectionS
     const drawn = new Set(selection.filter(id => !elementIds.has(id)))
     if (surface.apply(d => applyDocumentCommands(d, [surface.patch(removeDrawingObjects(objects, drawn)), ...selectedPins.map(pin => surface.retirePin(pin.id))]))) deselect()
   }
-  function chooseTool(next: DrawingTool) {
-    if (next !== 'eraser' || !selection.length) { surface.activate(next); return }
-    const count = selection.length
-    toast.warning(count === 1 ? '¿Eliminar el objeto seleccionado?' : `¿Eliminar ${count} objetos seleccionados?`, { id: surface.removeNotice, requiredAction: true,
-      action: { label: 'Eliminar', onClick: removeSelection }, cancel: { label: 'Cancelar', onClick: () => { deselect(); surface.activate('eraser') } } })
-  }
+  // Tools keep the selection; the Goma no longer offers to delete it (Supr does).
+  function chooseTool(next: DrawingTool) { surface.activate(next) }
   // Ctrl+Z undoes and Ctrl+Y or Ctrl+Mayús+Z redoes, except while typing.
   function selectionKeys(event: KeyboardEvent) {
     if ((event.target as Element).closest('input,textarea,[contenteditable="true"]')) return
@@ -141,7 +135,7 @@ export function useDrawingSelection<S extends Stroke>(surface: DrawingSelectionS
 
   // The unit buttons show and convert the selected figures, strokes and pins (none pressed when they differ);
   // with nothing selected they show and change the user's choice.
-  const chosen = mode === 'select' ? selection : (mode === 'polyline' || mode === 'circle' || mode === 'curve') && tools.selected ? [tools.selected] : []
+  const chosen = mode === 'select' ? selection : (mode === 'polyline' || mode === 'square' || mode === 'circle') && tools.selected ? [tools.selected] : []
   const chosenShapes = objects.shapes?.filter(s => chosen.includes(s.id)) ?? []
   const chosenStrokes = mode === 'select' ? objects.strokes.filter(s => chosen.includes(s.id) && surface.styled(s)) : []
   const chosenPins = mode === 'select' ? selectedPins : []

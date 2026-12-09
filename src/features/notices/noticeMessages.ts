@@ -3,12 +3,6 @@
 import type { NoticeLevel } from './noticePreferences'
 export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLevel[] }[] = [
   {
-    "text": "¿Eliminar el objeto seleccionado?",
-    "levels": [
-      "warning"
-    ]
-  },
-  {
     "text": "Actualmente hay cambios sin guardar.",
     "levels": [
       "message"

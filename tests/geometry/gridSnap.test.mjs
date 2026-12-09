@@ -16,3 +16,34 @@ describe('imán a la malla', () => {
     assert.deepEqual(snapToGrid({ x: gap + 3, y: 2 }, layout), { x: gap, y: 0 })
   })
 })
+
+describe('cadencia de la malla', () => {
+  const metres = 127 / 480 / 1000
+  test('sin cadencia: 1 mm a 100 % se ven todas las líneas (3,8 px)', () => {
+    const layout = gridLayout({ scale: 1, offsetX: 0, offsetY: 0 }, { width: 40, height: 40 }, metres, { x: .001, y: .001 }, 0)
+    assert.equal(layout.columns.length, 11)
+    assert.deepEqual(layout.majorColumns, [])
+  })
+  test('elegir solo 1/N o solo el modo no cambia nada', () => {
+    const view = { scale: 1, offsetX: 0, offsetY: 0 }, size = { width: 100, height: 100 }
+    assert.equal(gridLayout(view, size, 1, { x: 10, y: 10 }, 0, { step: 5, mode: null }).columns.length, 11)
+    assert.equal(gridLayout(view, size, 1, { x: 10, y: 10 }, 0, { step: null, mode: 'hide' }).columns.length, 11)
+  })
+  test('Ocultar 1/N deja solo cada N-ésima línea, desde 0,0', () => {
+    const layout = gridLayout({ scale: 1, offsetX: 0, offsetY: 0 }, { width: 100, height: 100 }, 1, { x: 10, y: 10 }, 0, { step: 5, mode: 'hide' })
+    assert.deepEqual(layout.columns, [0, 50, 100])
+    assert.deepEqual(layout.majorColumns, [])
+  })
+  test('más densas que 2 px: queda 1 de cada 10 (o de N), contando desde 0,0', () => {
+    const view = { scale: .25, offsetX: 0, offsetY: 0 }
+    const none = gridLayout(view, { width: 100, height: 10 }, metres, { x: .001, y: .001 }, 0)
+    assert.ok(Math.abs(none.columns[1] - 10 * .001 / metres * .25) < 1e-9)
+    const five = gridLayout(view, { width: 100, height: 10 }, metres, { x: .001, y: .001 }, 0, { step: 5, mode: 'mark' })
+    assert.ok(Math.abs(five.columns[1] - 5 * .001 / metres * .25) < 1e-9)
+  })
+  test('Remarcar marca cada N-ésima línea y deja todas', () => {
+    const layout = gridLayout({ scale: 1, offsetX: 0, offsetY: 0 }, { width: 100, height: 100 }, 1, { x: 10, y: 10 }, 0, { step: 5, mode: 'mark' })
+    assert.deepEqual(layout.majorColumns, [0, 50, 100])
+    assert.equal(layout.columns.length, 11)
+  })
+})

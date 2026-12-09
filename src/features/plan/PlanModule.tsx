@@ -22,6 +22,8 @@ import type { MapColumn, MapNotice } from '../map/MapModule'
 import type { DocumentCommand } from '../../domain/document/documentCommand'
 import { PlanDrawing } from './PlanDrawing'
 import { PlanPins } from './PlanPins'
+import { createDraftStore } from '../drawing/draftStore'
+import { createPointStore } from '../drawing/penPoints'
 import { AnnotationTools, DrawingToolbar, type DrawingTool } from '../drawing/DrawingToolbar'
 import { DrawingPanel } from '../drawing/DrawingPanel'
 import { SelectionEditor } from '../drawing/SelectionEditor'
@@ -73,6 +75,8 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
   const imageActions = useRef<ImageActions>(null), [imageMode, setImageMode] = useState<ImageMode>('move')
   // A slider of Edición shows its figures before they are saved.
   const [shapeDraft, setShapeDraft] = useState<DrawingShape[] | null>(null)
+  // The figure being drawn, measured live in Edición.
+  const [draftStore] = useState(createDraftStore), [pointStore] = useState(createPointStore)
   const savedPlan: NonNullable<typeof document.plan> = document.plan ?? EMPTY_PLAN
   const plan = useMemo(() => shapeDraft ? { ...savedPlan, shapes: shapeDraft } : savedPlan, [shapeDraft, savedPlan])
   const visiblePins = useMemo(() => plan.pins.filter(pin => groupVisible(plan, pin.elementId)), [plan])
@@ -160,7 +164,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
       const pixelsPerMetre = pin ? projection.pixelsPerUnit({ x: pin.longitude, y: pin.latitude }) : 1
       return updatePlanPin(doc, id, { visual: withPinUnit(element.visual, fixed ? 'screen' : 'world', pixelsPerMetre, moduleZoom, pinLimits) })
     },
-    color, width, setColor, setWidth, canReplay: direction => !!history[direction].length, replay, activate, removeNotice: noticeId + '-remove',
+    color, width, setColor, setWidth, canReplay: direction => !!history[direction].length, replay, activate,
     name: 'plan', blankStroke: (id, color, width) => ({ id, color, width, points: [] }), viewCenter: () => canvas.current?.viewCenter() ?? null,
   })
   const placed = new Map(plan.pins.map(p => [p.elementId, p.visible]))
@@ -187,7 +191,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
         limits={pinLimits}
         onAnchor={(id, pinAnchor, point) => apply(document => applyDocumentCommands(document, [
           doc => updatePlanPin(doc, id, { pinAnchor }), doc => placePlanPin(doc, id, point)]))} />
-      <PlanShapes previewInk={setInkPreview} saveInk={change} objects={plan} suspended={blocked} mode={mode} actions={canvas}
+      <PlanShapes onDraft={draftStore.set} pointStore={pointStore} previewInk={setInkPreview} saveInk={change} objects={plan} suspended={blocked} mode={mode} actions={canvas}
         imageMode={imageMode} imageActions={imageActions} saveImages={images => change({ images })} selectImage={id => { selectObject(id); activate('select') }}
         color={color} width={width} fixed={tools.fixed} selected={tools.selected} select={selectObject}
         selection={selection} selectMany={chooseMany} pins={pinOutlines} previewPins={previewPins} moveSelection={moveSelection} rotateSelection={rotateSelection} onGhost={setGhost} faded={ghost}
@@ -217,7 +221,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
         doc => visible === null ? removePlanPin(doc, id) : togglePlanPin(doc, id))))}
       groups={plan.groups ?? []} saveGroups={groups => change({ groups })} fit={ids => canvas.current?.fit(ids)} locked={plan.locked} lock={lock}
       members={[...document.elements.filter(e => placed.has(e.id)).map(e => ({ id: e.id, name: e.name })), ...drawingMembers(plan)]}
-      editor={<><SelectionEditor selection={tools.selection} key={tools.selection.join() || selectedId} objects={plan} selected={tools.selected} focusText={!!newLabel && newLabel === tools.selected} textFocused={() => setNewLabel(null)} pin={selected} clear={() => selectObject(null)}
+      editor={<><SelectionEditor draftStore={draftStore} pointStore={pointStore} ink={{ color: shownColor, width: shownWidth, restyle }} selection={tools.selection} key={tools.selection.join() || selectedId} objects={plan} selected={tools.selected} focusText={!!newLabel && newLabel === tools.selected} textFocused={() => setNewLabel(null)} pin={selected} clear={() => selectObject(null)}
         change={change} previewShapes={setShapeDraft} measure={s => { const p = canvas.current?.projection(); return p ? describeFigure(s, p, ruler) : null }} flip={flipChosen} arrange={arrange} lock={lock} pinRanges={pinLimits.range}
         pinInformation updatePin={patch => !!selected && apply(d => updatePlanPin(d, selected.id, patch))}
         previewPin={patch => { if (selected && !blockedRef.current) store.applyDocumentCommand(d => updatePlanPin(d, selected.id, patch)) }}

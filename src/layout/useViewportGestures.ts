@@ -13,7 +13,7 @@ function isViewportBackground(target: EventTarget | null, root: HTMLElement | nu
 
 // Middle button: Pizarra, Mapa and Plano operativo move their own surface; anywhere else it moves the desktop.
 function middleMovesDesktop(target: EventTarget | null, root: HTMLElement | null) {
-  return target instanceof Element && root?.contains(target) && !target.closest('.board-area,[data-map-surface],.viewport-scrollbar')
+  return target instanceof Element && root?.contains(target) && !target.closest('.board-area,[data-map-surface],[data-drawing-surface],.viewport-scrollbar')
 }
 
 function findModuleNavigation(target: EventTarget | null, root: HTMLElement | null, navigations: Map<HTMLElement, ModuleNavigation>): ModuleNavigation | null {
