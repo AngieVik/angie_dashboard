@@ -16,3 +16,4 @@ pnpm-debug.log*
 .npm-cache/
 debug.log
 output/
+docs/.temp/
