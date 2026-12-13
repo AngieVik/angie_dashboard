@@ -25,7 +25,7 @@ function captureItems<Source, Value>(items: Source[], previous: Source[] | undef
   return captured && next.length === captured.length && next.every((item, index) => item === captured[index]) ? captured : next
 }
 
-const DRAWING_KEYS = ['strokes', 'shapes', 'labels', 'groups', 'locked', 'pins'] as const
+const DRAWING_KEYS = ['strokes', 'shapes', 'labels', 'groups', 'locked', 'stack', 'pins'] as const
 function sameDrawing(left: Partial<Record<typeof DRAWING_KEYS[number], unknown>> | undefined, right: typeof left): boolean {
   return left === right || !!left && !!right && DRAWING_KEYS.every(key => left[key] === right[key])
 }
@@ -46,15 +46,15 @@ function copyShape(shape: DrawingShape): DrawingShape {
   return { id: shape.id, kind: shape.kind, points: shape.points.map(copyPosition), color: shape.color, width: shape.width, unit: shape.unit,
     ...optional({ anchor: shape.anchor && copyPosition(shape.anchor), radii: shape.radii && copyPosition(shape.radii), rotation: shape.rotation,
       nodes: shape.nodes && [...shape.nodes], ring: shape.ring && [...shape.ring], marks: shape.marks && [...shape.marks], contacts: shape.contacts?.map(c => ({ node: c.node, angle: c.angle })), compound: shape.compound,
-      fill: shape.fill, fillOpacity: shape.fillOpacity, dash: shape.dash, arrows: shape.arrows }) }
+      fill: shape.fill, fillOpacity: shape.fillOpacity, strokeOpacity: shape.strokeOpacity, dash: shape.dash, arrows: shape.arrows }) }
 }
 function copyBoardStroke(stroke: BoardStroke): BoardStroke {
   const common = { id: stroke.id, width: stroke.width, points: stroke.points.map(copyPosition),
-    ...optional({ anchor: stroke.anchor && copyPosition(stroke.anchor), rotation: stroke.rotation }) }
+    ...optional({ anchor: stroke.anchor && copyPosition(stroke.anchor), rotation: stroke.rotation, strokeOpacity: stroke.strokeOpacity }) }
   return stroke.tool === 'pen' ? { ...common, tool: 'pen', color: stroke.color } : { ...common, tool: 'eraser', color: null }
 }
 function copyPlanStroke(stroke: PlanStroke): PlanStroke {
-  const common = { id: stroke.id, color: stroke.color, width: stroke.width, ...optional({ rotation: stroke.rotation }) }
+  const common = { id: stroke.id, color: stroke.color, width: stroke.width, ...optional({ rotation: stroke.rotation, strokeOpacity: stroke.strokeOpacity }) }
   return stroke.anchor ? { ...common, anchor: copyGeo(stroke.anchor), points: stroke.points.map(copyPosition) } : { ...common, points: stroke.points.map(copyGeo) }
 }
 const copyLabel = (label: DrawingLabel): DrawingLabel => ({ id: label.id, text: label.text, point: copyPosition(label.point),
@@ -87,6 +87,7 @@ function captureDrawing<Stroke>(current: DrawingSource<Stroke> | undefined, prev
     labels: current?.labels?.length ? captureItems(current.labels, previous?.labels, captured?.labels, copyLabel) : undefined,
     groups: current?.groups?.length ? captureItems(current.groups, previous?.groups, captured?.groups, copyGroup) : undefined,
     locked: current?.locked?.length ? captureItems(current.locked, previous?.locked, captured?.locked, id => id) : undefined,
+    stack: current?.stack?.length ? captureItems(current.stack, previous?.stack, captured?.stack, id => id) : undefined,
     pins: current?.pins?.length ? captureItems(current.pins, previous?.pins, captured?.pins, copyPlanPin) : undefined,
   }
   const result = optional(lists)
@@ -147,8 +148,9 @@ function restoreDrawing<Stroke extends { id: string }>(data: UIBoardDrawing<Stro
   for (const label of labels) if (label.owner && !known.has(label.owner)) delete label.owner
   const groups = (data?.groups ?? []).map(group => ({ ...group, members: group.members.filter(id => known.has(id)) }))
   for (const note of notes) known.add(note.id)
-  const locked = [...new Set(data?.locked ?? [])].filter(id => known.has(id))
-  return { strokes, ...(shapes.length ? { shapes } : {}), ...(labels.length ? { labels } : {}), ...(groups.length ? { groups } : {}), ...(locked.length ? { locked } : {}) }
+  const locked = [...new Set(data?.locked ?? [])].filter(id => known.has(id)), stack = [...new Set(data?.stack ?? [])].filter(id => known.has(id))
+  return { strokes, ...(shapes.length ? { shapes } : {}), ...(labels.length ? { labels } : {}), ...(groups.length ? { groups } : {}), ...(locked.length ? { locked } : {}),
+    ...(stack.length ? { stack } : {}) }
 }
 
 export function openUIBoard(data: UIBoardData): AngieDocument {

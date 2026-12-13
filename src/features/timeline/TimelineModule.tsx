@@ -1,3 +1,5 @@
+import { listKeyDown } from '@/hooks/listKeys'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useOutsideDismiss } from '@/hooks/useOutsideDismiss'
 import { useSettings } from '../settings/useSettings'
@@ -54,14 +56,20 @@ function TimelineContent({ store }: { store: DocumentStore }) {
   const actionEntries = selectionMode ? checked : entries.filter(entry => entry.id === selectedId)
   const editingOpen = editing !== null
   const holdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const removeControl = useRef<HTMLButtonElement>(null)
   const rowPointer = useRef<{ id: number; entryId: string; x: number; y: number } | null>(null)
   const activePointers = useRef(new Set<number>())
-  const longPressed = useRef(false)
 
   function cancelHold() {
     clearTimeout(holdTimer.current); holdTimer.current = undefined; rowPointer.current = null
   }
-  useOutsideDismiss(root, selectionMode, () => { cancelHold(); setSelectionMode(false); setCheckedIds([]) })
+  function endSelection() { cancelHold(); setSelectionMode(false); setCheckedIds([]) }
+  // Multiple selection: the entry goes in or out (the first one starts it).
+  function toggleChecked(id: string) {
+    setSelectionMode(true); setSelectedId(id)
+    setCheckedIds(ids => ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id])
+  }
+  useOutsideDismiss(root, selectionMode, endSelection)
   useEffect(() => {
     function release(event: PointerEvent) {
       activePointers.current.delete(event.pointerId)
@@ -126,7 +134,15 @@ function TimelineContent({ store }: { store: DocumentStore }) {
     return () => observer.disconnect()
   }, [editingOpen])
 
-  return <div ref={root} data-slot="timeline-module" className={`${styles.base} timeline-module`} onPointerDownCapture={event => {
+  return <div ref={root} data-slot="timeline-module" className={`${styles.base} timeline-module`} onKeyDown={event => listKeyDown(event, {
+    remove: () => removeControl.current?.click(),
+    escape: () => {
+      if (editing) { finishEditing(); return true }
+      if (selectionMode) { endSelection(); return true }
+      if (selectedId) { setSelectedId(null); return true }
+      return false
+    },
+  })} onPointerDownCapture={event => {
     activePointers.current.add(event.pointerId)
     if (activePointers.current.size > 1) cancelHold()
   }}>
@@ -144,7 +160,7 @@ function TimelineContent({ store }: { store: DocumentStore }) {
           <Input ref={newEntryInput} aria-label="Acontecimiento" aria-invalid={Boolean(error && errorField === 'new')} placeholder="Acontecimiento" value={text} disabled={blocked} onChange={event => setText(event.target.value)} />
         </form>
         <Button key="edit" ref={editControl} aria-label="Editar" disabled={blocked || !actionEntries.length} onClick={() => edit(actionEntries)}><PenLine aria-hidden="true" /></Button>
-        <Button aria-label="Eliminar" disabled={blocked || !actionEntries.length} onClick={() => {
+        <Button ref={removeControl} aria-label="Eliminar" disabled={blocked || !actionEntries.length} onClick={() => {
           if (blockedRef.current || !actionEntries.length) return
           cancelHold()
           const ids = actionEntries.map(entry => entry.id)
@@ -174,34 +190,26 @@ function TimelineContent({ store }: { store: DocumentStore }) {
         {selectionMode && <Checkbox aria-label={`Incluir ${getTimelineEntryLabel(entry)} en selección múltiple`} checked={checkedIds.includes(entry.id)} disabled={blocked} onCheckedChange={next => {
           if (!blockedRef.current) setCheckedIds(ids => next ? [...ids.filter(id => id !== entry.id), entry.id] : ids.filter(id => id !== entry.id))
         }} />}
+        <ContextMenu><ContextMenuTrigger asChild disabled={blocked}>
         <Button appearance="integrated" className="timeline-entry-line" aria-label={`Seleccionar ${getTimelineEntryLabel(entry)}`} aria-pressed={entry.id === selectedId} disabled={blocked}
-          onClick={() => { if (!blockedRef.current) setSelectedId(entry.id) }}
-          onDoubleClick={() => { if (!longPressed.current) edit([entry]) }}
-          onContextMenu={event => event.preventDefault()}
-          onPointerDown={event => {
-            if (blockedRef.current || activePointers.current.size > 1 || event.button !== 0) { cancelHold(); return }
-            cancelHold(); longPressed.current = false
-            const pointer = { id: event.pointerId, entryId: entry.id, x: event.clientX, y: event.clientY }
-            rowPointer.current = pointer
-            holdTimer.current = setTimeout(() => {
-              holdTimer.current = undefined
-              if (blockedRef.current || rowPointer.current !== pointer || activePointers.current.size !== 1 ||
-                !store.getSnapshot().document.timeline.some(candidate => candidate.id === entry.id && !isTimelineEntryDeleted(candidate))) return
-              longPressed.current = true
-              setSelectionMode(true); setSelectedId(entry.id)
-              setCheckedIds(ids => ids.includes(entry.id) ? ids : [...ids, entry.id])
-            }, 500)
-          }} onPointerMove={event => {
-            const pointer = rowPointer.current
-            if (pointer?.id === event.pointerId && Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > 4) cancelHold()
-          }} onPointerUp={event => {
-            cancelHold()
-            if (longPressed.current && event.pointerType === 'touch') event.preventDefault()
-          }} onPointerCancel={cancelHold} onPointerLeave={() => { if (rowPointer.current?.entryId === entry.id) cancelHold() }}>
+          // Mayús or Ctrl + click leaves no focus ring nor selected text: the card looks the same with either key.
+          onMouseDown={event => { if (event.shiftKey || event.ctrlKey || event.metaKey) event.preventDefault() }}
+          onClick={event => {
+            if (blockedRef.current) return
+            // Mayús or Ctrl + click: multiple selection, adding the entry or taking it out.
+            if (event.shiftKey || event.ctrlKey || event.metaKey) { toggleChecked(entry.id); return }
+            setSelectedId(entry.id)
+          }}
+          onDoubleClick={() => edit([entry])}>
           <time className="technical-data" dateTime={entry.occurredAt}>{formatTimelineTime(entry.occurredAt, settings.formats)}</time>
           <span className="timeline-text">{getTimelineEntryLabel(entry, { icon: false })}</span>
           {isTimelineEntryCorrected(entry) && <Badge variant="outline">Corregida</Badge>}
         </Button>
+        </ContextMenuTrigger>
+          <ContextMenuContent>{selectionMode
+            ? <ContextMenuItem onSelect={endSelection}>Salir de selección múltiple</ContextMenuItem>
+            : <ContextMenuItem onSelect={() => { setSelectionMode(true); setSelectedId(entry.id); setCheckedIds([entry.id]) }}>Seleccionar varias</ContextMenuItem>}
+          </ContextMenuContent></ContextMenu>
       </li>)}</ol>
     </div>
     {editing && <form id={formId} className="timeline-edit" data-minimum-scroll-content aria-label="Editar registros" onSubmit={event => {

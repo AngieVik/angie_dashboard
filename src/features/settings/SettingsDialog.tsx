@@ -17,7 +17,7 @@ import { ZoomSettings } from './ZoomSettings'
 import { CoordinateSettings } from './CoordinateSettings'
 import { ModuleZoomSetting } from './ModuleZoomSetting'
 import { OperationsSettings } from './OperationsSettings'
-import { BearingSetting, BoardBackgroundSetting, BoardGridSetting, BoardScaleSetting, BoardUnitSetting, PinSetting, SelectionOpacitySetting } from './DrawingSettings'
+import { BearingSetting, BoardBackgroundSetting, CanvasColorsSetting, BoardGridSetting, BoardScaleSetting, BoardUnitSetting, PinSetting, SelectionOpacitySetting } from './DrawingSettings'
 import { SavedViewsSettings } from './SavedViewsSettings'
 import type { DesktopViewsController } from './savedDesktopViews'
 import { SETTINGS_MODULE_IDS } from './settingsModuleOrder'
@@ -138,23 +138,24 @@ export function SettingsDialog({ initialSection = 'general', onClose, onCloseFoc
         </Sheet>}
         <div id={panelId} className={styles.content}>
           <h2 className={styles.title}>{settingsSections.find(item => item.id === section)?.label}</h2>
-          <section className={styles.panel} hidden={section !== 'zoom'} aria-label="Zoom">
+          {/* Only the open section is drawn: the hidden ones re-rendered at every slider step and made it go in jerks. */}
+          {section === 'zoom' && <section className={styles.panel} aria-label="Zoom">
             <ZoomSettings store={store} />
             {snapshot.error && <Button disabled={snapshot.loading || snapshot.saving} onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" />Recargar configuración</Button>}
-          </section>
-          <section className={styles.panel} hidden={section !== 'views'} aria-label="Vistas">
+          </section>}
+          {section === 'views' && <section className={styles.panel} aria-label="Vistas">
             <fieldset className={styles.settingsGroup}>
               <legend>Vista inicial</legend>
               <InitialViewSettings store={store} />
             </fieldset>
             <SavedViewsSettings store={store} desktopViews={desktopViews} />
             {snapshot.error && <Button disabled={snapshot.loading || snapshot.saving} onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" />Recargar configuración</Button>}
-          </section>
-          <section className={styles.panel} hidden={section !== 'general'} aria-label="General">
+          </section>}
+          {section === 'general' && <section className={styles.panel} aria-label="General">
             <GeneralSettings store={store} onReset={resetDefaults} />
             {snapshot.error && <Button disabled={snapshot.loading || snapshot.saving} onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" />Recargar configuración</Button>}
-          </section>
-          {SETTINGS_MODULE_IDS.map(id => <section key={id} className={styles.panel} hidden={section !== id} aria-label={MODULE_REGISTRY[id].name}>
+          </section>}
+          {SETTINGS_MODULE_IDS.filter(id => id === section).map(id => <section key={id} className={styles.panel} aria-label={MODULE_REGISTRY[id].name}>
             <ModuleZoomSetting id={id} />
             {id === 'coordinates' && <CoordinateSettings store={store} />}
             {id === 'operations' && <OperationsSettings store={store} />}
@@ -164,28 +165,29 @@ export function SettingsDialog({ initialSection = 'general', onClose, onCloseFoc
             {id === 'board' && <BoardGridSetting store={store} settings={snapshot} />}
             {(id === 'board' || id === 'plan') && <PinSetting store={store} module={id} settings={snapshot} />}
             {(id === 'board' || id === 'plan') && <SelectionOpacitySetting store={store} module={id} settings={snapshot} />}
+            {(id === 'board' || id === 'plan') && <CanvasColorsSetting store={store} settings={snapshot} />}
             {id === 'plan' && <BearingSetting store={store} settings={snapshot} />}
             {(id === 'coordinates' || id === 'operations' || id === 'board' || id === 'plan') && snapshot.error && <Button disabled={snapshot.loading || snapshot.saving} onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" />Recargar configuración</Button>}
           </section>)}
-          <section className={styles.panel} hidden={section !== 'magnet'} aria-label="Iman">
+          {section === 'magnet' && <section className={styles.panel} aria-label="Iman">
             <MagnetSettings store={store} />
             {snapshot.error && <Button disabled={snapshot.loading || snapshot.saving} onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" />Recargar configuración</Button>}
-          </section>
-          <section className={styles.panel} hidden={section !== 'notices'} aria-label="Avisos">
+          </section>}
+          {section === 'notices' && <section className={styles.panel} aria-label="Avisos">
             <NoticeSettings store={store} />
             {snapshot.error && <Button disabled={snapshot.loading || snapshot.saving} onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" />Recargar configuración</Button>}
-          </section>
-          <section className={styles.panel} hidden={section !== 'accessibility'} aria-label="Accesibilidad">
+          </section>}
+          {section === 'accessibility' && <section className={styles.panel} aria-label="Accesibilidad">
             <AccessibilitySettings store={store} />
             {snapshot.error && <Button disabled={snapshot.loading || snapshot.saving} onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" />Recargar configuración</Button>}
-          </section>
-          <section className={styles.panel} hidden={section !== 'location'} aria-label="Ubicación predeterminada" data-minimum-scroll-content>
+          </section>}
+          {section === 'location' && <section className={styles.panel} aria-label="Ubicación predeterminada" data-minimum-scroll-content>
             {snapshot.ready ? <LocationSettings value={location} onChange={changeLocation} disabled={snapshot.saving || snapshot.loading} onSave={() => { void save() }} /> : snapshot.loading ? <p role="status">Consultando…</p> : null}
             {snapshot.error && <Button disabled={snapshot.loading || snapshot.saving} onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" />Recargar configuración</Button>}
-          </section>
-          <section className={styles.panel} hidden={section !== 'storage'} aria-label="Almacenamiento y permisos">
+          </section>}
+          {section === 'storage' && <section className={styles.panel} aria-label="Almacenamiento y permisos">
             <StoragePermissionsPanel />
-          </section>
+          </section>}
         </div>
         <footer className={styles.footer}>
           {/* Aplicar saves and stays; Guardar saves and closes; Cerrar closes (it warns about unsaved changes). */}

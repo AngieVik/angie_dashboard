@@ -1,3 +1,5 @@
+import { listKeyDown } from '@/hooks/listKeys'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useContext, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useOutsideDismiss } from '@/hooks/useOutsideDismiss'
@@ -46,14 +48,14 @@ function ElementsContent({ store, selectedId, onSelect, isUnit = false }: Props)
   const [selectionMode, setSelectionMode] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const [checkedIds, setCheckedIds] = useState<string[]>([])
-  const cardPointer = useRef<{ id: number; elementId: string; x: number; y: number; held: boolean } | null>(null)
+  const cardPointer = useRef<{ id: number; elementId: string; x: number; y: number } | null>(null)
   const holdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const activePointers = useRef(new Set<number>())
-  const longPressed = useRef(false)
   const lastCardTap = useRef<{ id: string; time: number; x: number; y: number } | null>(null)
   const emptyPointer = useRef<{ id: number; x: number; y: number } | null>(null)
   const dragged = useRef(false)
   const addControl = useRef<HTMLButtonElement>(null)
+  const removeControl = useRef<HTMLButtonElement>(null)
   const selected = document.elements.find(element => element.id === selectedId && element.isUnit === isUnit)
   const elements = document.elements.filter(element => element.isUnit === isUnit)
   useContentSpace(elements.length)
@@ -74,7 +76,13 @@ function ElementsContent({ store, selectedId, onSelect, isUnit = false }: Props)
     clearTimeout(holdTimer.current); holdTimer.current = undefined
     cardPointer.current = null; lastCardTap.current = null
   }
-  useOutsideDismiss(root, selectionMode, () => { cancelHold(); setSelectionMode(false); setCheckedIds([]) })
+  function endSelection() { cancelHold(); setSelectionMode(false); setCheckedIds([]) }
+  // Multiple selection: the card goes in or out (the first one starts it).
+  function toggleChecked(id: string) {
+    setSelectionMode(true); onSelect(id)
+    setCheckedIds(ids => ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id])
+  }
+  useOutsideDismiss(root, selectionMode, endSelection)
   useLayoutEffect(() => {
     if (blocked || editor) {
       clearTimeout(holdTimer.current); holdTimer.current = undefined
@@ -114,7 +122,15 @@ function ElementsContent({ store, selectedId, onSelect, isUnit = false }: Props)
       setError(null); return true
     } catch (error) { setError(error instanceof Error ? error.message : 'No se pudo modificar el elemento.'); return false }
   }
-  return <div ref={root} data-slot="elements-module" className={`${styles.base} elements-module`} onPointerDownCapture={event => {
+  return <div ref={root} data-slot="elements-module" className={`${styles.base} elements-module`} onKeyDown={event => listKeyDown(event, {
+    remove: () => removeControl.current?.click(),
+    escape: () => {
+      if (editor) { back(); return true }
+      if (selectionMode) { endSelection(); return true }
+      if (selectedId) { onSelect(null); return true }
+      return false
+    },
+  })} onPointerDownCapture={event => {
     activePointers.current.add(event.pointerId)
     if (activePointers.current.size > 1) cancelHold()
   }}>
@@ -151,7 +167,7 @@ function ElementsContent({ store, selectedId, onSelect, isUnit = false }: Props)
               mutate(document => applyDocumentCommands(document, placedElements.filter(element => element.pinVisible === hidePins)
                 .map(element => document => togglePinVisibility(document, element.id))))
             }}>{hidePins ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}</Button>
-            <Button aria-label="Borrar" disabled={blocked || !actionElements.length} onClick={() => {
+            <Button ref={removeControl} aria-label="Borrar" disabled={blocked || !actionElements.length} onClick={() => {
               if (blockedRef.current || !actionElements.length) return
               cancelHold()
               const ids = actionElements.map(element => element.id)
@@ -219,23 +235,22 @@ function ElementsContent({ store, selectedId, onSelect, isUnit = false }: Props)
                   const checked = nextChecked
                   setCheckedIds(ids => checked ? [...ids.filter(id => id !== element.id), element.id] : ids.filter(id => id !== element.id))
                 }} />}
+              <ContextMenu><ContextMenuTrigger asChild disabled={blocked}>
               <Button className={`${pinSummaryStyles.layout} element-select`} aria-label={`Seleccionar ${element.name}`} aria-pressed={element.id === selectedId} disabled={blocked}
-                onClick={() => { if (!blockedRef.current) onSelect(element.id) }}
-                onDoubleClick={() => { if (!longPressed.current) edit(element.id) }} onContextMenu={event => event.preventDefault()}
+                // Mayús or Ctrl + click leaves no focus ring nor selected text: the card looks the same with either key.
+                onMouseDown={event => { if (event.shiftKey || event.ctrlKey || event.metaKey) event.preventDefault() }}
+                onClick={event => {
+                  if (blockedRef.current) return
+                  // Mayús or Ctrl + click: multiple selection, adding the card or taking it out.
+                  if (event.shiftKey || event.ctrlKey || event.metaKey) { toggleChecked(element.id); return }
+                  onSelect(element.id)
+                }}
+                onDoubleClick={() => edit(element.id)}
                 onPointerDown={event => {
                   if (blockedRef.current || activePointers.current.size > 1 || event.button !== 0) { cancelHold(); return }
-                  clearTimeout(holdTimer.current); longPressed.current = false
-                  const pointer = { id: event.pointerId, elementId: element.id, x: event.clientX, y: event.clientY, held: false }
+                  clearTimeout(holdTimer.current)
+                  const pointer = { id: event.pointerId, elementId: element.id, x: event.clientX, y: event.clientY }
                   cardPointer.current = pointer
-                  holdTimer.current = setTimeout(() => {
-                    holdTimer.current = undefined
-                    if (blockedRef.current || cardPointer.current !== pointer || activePointers.current.size !== 1 ||
-                      !store.getSnapshot().document.elements.some(candidate => candidate.id === element.id && candidate.isUnit === isUnit)) return
-                    pointer.held = true; lastCardTap.current = null; longPressed.current = true
-                    setSelectionMode(true)
-                    setCheckedIds(ids => ids.includes(element.id) ? ids : [...ids, element.id])
-                    onSelect(element.id)
-                  }, 500)
                 }} onPointerMove={event => {
                   const pointer = cardPointer.current
                   if (pointer?.id === event.pointerId && Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > 4) {
@@ -244,11 +259,6 @@ function ElementsContent({ store, selectedId, onSelect, isUnit = false }: Props)
                 }} onPointerUp={event => {
                   const pointer = cardPointer.current
                   clearTimeout(holdTimer.current); holdTimer.current = undefined; cardPointer.current = null
-                  if (pointer?.held) {
-                    lastCardTap.current = null
-                    if (event.pointerType === 'touch') event.preventDefault()
-                    return
-                  }
                   if (blockedRef.current || event.pointerType !== 'touch' || pointer?.id !== event.pointerId || pointer.elementId !== element.id ||
                     Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > 4) { lastCardTap.current = null; return }
                   const previous = lastCardTap.current, time = Date.now()
@@ -259,6 +269,11 @@ function ElementsContent({ store, selectedId, onSelect, isUnit = false }: Props)
                 <span className="element-row-visual"><PinThumbnail visual={element.visual} /></span>
                 <span className={`${pinSummaryStyles.name} element-row-text`} title={pinListName(element.name) === element.name ? undefined : element.name}><strong>{pinListName(element.name)}</strong></span>
               </Button>
+              </ContextMenuTrigger>
+                <ContextMenuContent>{selectionMode
+                  ? <ContextMenuItem onSelect={endSelection}>Salir de selección múltiple</ContextMenuItem>
+                  : <ContextMenuItem onSelect={() => { setSelectionMode(true); setCheckedIds([element.id]); onSelect(element.id) }}>Seleccionar varias</ContextMenuItem>}
+                </ContextMenuContent></ContextMenu>
             </div>
           })}</div>
           {!elements.length && <p className="elements-empty">{isUnit ? 'Sin dotaciones' : 'Sin elementos'}</p>}

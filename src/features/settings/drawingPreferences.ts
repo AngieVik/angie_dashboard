@@ -23,8 +23,16 @@ export const GRID_SPACING_MIN = .0001, GRID_SPACING_MAX = 100000
 export const BOARD_SCALE_MIN = 1, BOARD_SCALE_MAX = 10000000
 /** `boardUnit`: the Pizarra's one unit for the mesh gaps, its coordinates, the ruler, the unit button and pin sizes. */
 /** `pins`: size of new pins and size limits on each surface (pinPreferences.ts). */
+/** Colours of the canvas marks shared by Pizarra and Plano: selection, nodes, their outline and the curve handles (null: the
+ *  theme's colour), each with its opacity in percent. */
+export interface CanvasColor { color: string | null; opacity: number }
+export interface CanvasColors { selection: CanvasColor; node: CanvasColor; outline: CanvasColor; handle: CanvasColor }
+export const CANVAS_COLOR_KEYS = ['selection', 'node', 'outline', 'handle'] as const
+export function defaultCanvasColors(): CanvasColors {
+  return { selection: { color: null, opacity: 100 }, node: { color: null, opacity: 100 }, outline: { color: null, opacity: 100 }, handle: { color: null, opacity: 100 } }
+}
 export interface DrawingPreferences { selectionOpacity: { board: number; plan: number }; boardBackground: string | null; boardGrid: BoardGrid; boardScale: number; boardUnit: GridUnit; planBearing: BearingNorth
-  pins: Record<PinSurface, PinPreferences> }
+  pins: Record<PinSurface, PinPreferences>; canvas: CanvasColors }
 
 export function defaultBoardGrid(): BoardGrid {
   return { visible: true, color: null, opacity: 30, width: 1, spacing: { x: .01, y: .01 },
@@ -34,7 +42,7 @@ export function defaultBoardGrid(): BoardGrid {
 
 export function defaultDrawingPreferences(): DrawingPreferences {
   return { selectionOpacity: { board: SELECTION_OPACITY_MAX, plan: SELECTION_OPACITY_MAX }, boardBackground: null, boardGrid: defaultBoardGrid(), boardScale: 1, boardUnit: 'cm', planBearing: 'geographic',
-    pins: { board: defaultPinPreferences('board'), plan: defaultPinPreferences('plan') } }
+    pins: { board: defaultPinPreferences('board'), plan: defaultPinPreferences('plan') }, canvas: defaultCanvasColors() }
 }
 
 export function validateDrawingPreferences(value: unknown): DrawingPreferences {
@@ -57,8 +65,10 @@ export function validateDrawingPreferences(value: unknown): DrawingPreferences {
   const pinsIn = 'pins' in value && isObject(value.pins) ? value.pins : {}
   const pins = { board: validatePinPreferences(pinsIn.board, 'board'), plan: validatePinPreferences(pinsIn.plan, 'plan') }
   if (!pins.board || !pins.plan) throw invalid()
+  const canvas = validateCanvas('canvas' in value ? value.canvas : undefined)
+  if (!canvas) throw invalid()
   return { selectionOpacity: { board: opacity.board, plan: opacity.plan }, boardBackground: background?.toUpperCase() ?? null, boardGrid: grid, boardScale: scale, boardUnit: unit, planBearing: bearing,
-    pins: { board: pins.board, plan: pins.plan } }
+    pins: { board: pins.board, plan: pins.plan }, canvas }
 }
 
 type Fields = Record<string, unknown>
@@ -69,6 +79,16 @@ const whole = (n: unknown, min: number, max: number): n is number => typeof n ==
 function field<T>(source: Fields, key: string, fallback: T, valid: (value: unknown) => value is T): T | undefined {
   if (!(key in source)) return fallback
   return valid(source[key]) ? source[key] : undefined
+}
+function validateCanvas(value: unknown): CanvasColors | null {
+  const base = defaultCanvasColors(), source = isObject(value) ? value : {}, out = defaultCanvasColors()
+  for (const key of CANVAS_COLOR_KEYS) {
+    const item = isObject(source[key]) ? source[key] as Fields : {}
+    const color = field(item, 'color', base[key].color, hex), opacity = field(item, 'opacity', base[key].opacity, (v): v is number => whole(v, GRID_OPACITY_MIN, 100))
+    if (color === undefined || opacity === undefined) return null
+    out[key] = { color: color?.toUpperCase() ?? null, opacity }
+  }
+  return out
 }
 function validateGrid(value: unknown): BoardGrid | null {
   if (!isObject(value) || !isObject(value.spacing)) return null

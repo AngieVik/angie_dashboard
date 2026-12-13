@@ -128,6 +128,8 @@ Una regla para todos los controles:
 - Con movimiento reducido no hay animaciones; el destacado y la alarma se ven fijos, sin parpadeo.
 - Todo icono sin texto lleva tooltip con su función y nada más (sin consejos ni atajos ni nombre del módulo). `Button` lo pone solo a partir de `aria-label`. Botones de la barra de título: «Recoger»/«Restaurar», «Plegar»/«Desplegar», «Cerrar».
 - PC y tablet son la misma interfaz: mismos tamaños y mismas zonas de toque y de agarre con ratón, dedo o lápiz. Sin reglas `pointer: coarse` / `any-pointer: coarse` ni radios distintos para táctil.
+- Entradas comunes: clic derecho = pulsación larga (menú contextual común `components/ui/context-menu`; en las listas, «Seleccionar varias»); Mayús/Ctrl+clic suma o quita en listas; Supr = el botón de borrar de esa lista (con su aviso, si lo tiene; nunca dentro de un campo de texto); Intro = confirmar o iniciar; Esc retrocede un paso: cancela lo que está en marcha, luego cierra, luego deselecciona (`hooks/listKeys.ts`); doble clic en la barra de título = Ajustar al contenido.
+- Menú contextual: solo atajos a acciones que ya existen; muestra solo las opciones que se pueden usar en ese momento (las demás no salen, no van en gris); en campos de texto queda el menú del navegador; donde no hay acciones útiles no hay menú. Barra de título: Plegar/Desplegar, Recoger/Restaurar, Ajustar al contenido, Cerrar. Escritorio vacío: Ordenar módulos, Recoger todos en barras.
 
 ## CSS
 

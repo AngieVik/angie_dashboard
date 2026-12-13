@@ -1,3 +1,5 @@
+import { listKeyDown } from '@/hooks/listKeys'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { PointerEvent, RefObject } from 'react'
 import { FlagTriangleRight, Focus, Palette, Tag, Trash, X } from 'lucide-react'
@@ -41,16 +43,13 @@ export function MapMarkers({ mapRef, navigationKey, markers, blocked, blockedRef
   const listDrag = useRef<{ node: HTMLUListElement; pointerId: number; startY: number; scrollTop: number; scale: number; moved: boolean } | null>(null)
   const suppressListClick = useRef(false)
   useLayoutEffect(() => { callbacks.current = { onEdit, onSelect } }, [onEdit, onSelect])
-  // Multiple selection: holding a marker name shows the check boxes on the right; the actions apply to every checked marker.
+  // Multiple selection («Seleccionar varias» in the right-click menu, or Mayús/Ctrl + click) shows the check boxes on the right;
+  // the actions apply to every checked marker.
   const [selectionMode, setSelectionMode] = useState(false)
   const [checkedIds, setCheckedIds] = useState<string[]>([])
-  const holdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const holdPointer = useRef<{ id: number; x: number; y: number } | null>(null)
   const panel = useRef<HTMLElement>(null)
-  function cancelHold() { clearTimeout(holdTimer.current); holdTimer.current = undefined; holdPointer.current = null }
-  function endSelection() { cancelHold(); setSelectionMode(false); setCheckedIds([]) }
+  function endSelection() { setSelectionMode(false); setCheckedIds([]) }
   useOutsideDismiss(panel, selectionMode, endSelection)
-  useEffect(() => () => clearTimeout(holdTimer.current), [])
 
   useEffect(() => {
     function release() {
@@ -176,6 +175,7 @@ export function MapMarkers({ mapRef, navigationKey, markers, blocked, blockedRef
       if (!element) continue
       if (!interactive) { element.style.pointerEvents = 'none'; disposers.push(() => { marker.unbindTooltip(); marker.off() }); continue }
       element.setAttribute('aria-label', item.name || 'Marcador')
+      element.dataset.markerId = item.id
       if (focusedMarker.current === item.id) { element.focus({ preventScroll: true }); focusedMarker.current = null }
       function down(event: globalThis.PointerEvent) {
         if (blockedRef.current || suppressSelection.current || event.button !== 0) return
@@ -251,7 +251,10 @@ export function MapMarkers({ mapRef, navigationKey, markers, blocked, blockedRef
   const lead = targets[0]
   if (!open) return null
   return <aside ref={panel} id={menuId} className={`${mapStyles.panel} ${styles.base} map-markers-menu`} aria-labelledby={`${menuId}-title`} onKeyDown={event => {
-    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose() }
+    // Esc: first leaves the multiple selection, then closes the panel; Supr deletes the selected markers (not while typing a name).
+    if (event.key === 'Escape' && selectionMode) { event.preventDefault(); event.stopPropagation(); endSelection(); return }
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); return }
+    listKeyDown(event, { remove: () => { if (!blocked && lead) { targets.forEach(marker => onRemove(marker.id)); if (selectionMode) endSelection() } } })
   }}>
     <div className={`${mapStyles.panelHeading} map-markers-heading`}>
       <span id={`${menuId}-title`}>Marcadores</span>
@@ -286,18 +289,14 @@ export function MapMarkers({ mapRef, navigationKey, markers, blocked, blockedRef
       onLostPointerCapture={event => { if (event.target === event.currentTarget) finishListScroll(event) }} onClickCapture={event => {
         if (suppressListClick.current && event.detail !== 0) { event.preventDefault(); event.stopPropagation(); suppressListClick.current = false }
       }}>
-      {markers.map((marker, index) => <li key={marker.id} className="map-marker-row" data-selected={marker.id === selectedMarker?.id}
+      {markers.map((marker, index) => <ContextMenu key={marker.id}><ContextMenuTrigger asChild disabled={blocked}><li className="map-marker-row" data-selected={marker.id === selectedMarker?.id}
         onPointerDown={event => {
-          if (blocked || selectionMode || event.button !== 0) return
-          cancelHold(); holdPointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY }
-          holdTimer.current = setTimeout(() => {
-            holdTimer.current = undefined; holdPointer.current = null
-            setSelectionMode(true); setCheckedIds([marker.id]); onSelect(marker)
-          }, 500)
-        }} onPointerMove={event => {
-          const pointer = holdPointer.current
-          if (pointer?.id === event.pointerId && Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > 4) cancelHold()
-        }} onPointerUp={cancelHold} onPointerCancel={cancelHold}>
+          // Mayús or Ctrl + click: multiple selection, adding the marker or taking it out (the name is not edited).
+          if (blocked || event.button !== 0 || !(event.shiftKey || event.ctrlKey || event.metaKey)) return
+          event.preventDefault()
+          setSelectionMode(true); onSelect(marker)
+          setCheckedIds(ids => ids.includes(marker.id) ? ids.filter(id => id !== marker.id) : [...ids, marker.id])
+        }}>
         {/* Names are edited in place; focusing a name selects its marker. */}
         <Input className="map-marker-name" aria-label={`Nombre del marcador ${index + 1}`} value={marker.name} data-selected={marker.id === selectedMarker?.id}
           placeholder="Marcador" maxLength={INPUT_BUDGETS.gpxNameCharacters} disabled={blocked} onFocus={() => { if (marker.id !== selectedMarker?.id) onSelect(marker) }}
@@ -306,7 +305,11 @@ export function MapMarkers({ mapRef, navigationKey, markers, blocked, blockedRef
           }} />
         {selectionMode && <Checkbox aria-label={`Incluir ${marker.name || 'marcador'} en selección múltiple`} checked={checkedIds.includes(marker.id)} disabled={blocked}
           onCheckedChange={next => setCheckedIds(ids => next ? [...ids.filter(id => id !== marker.id), marker.id] : ids.filter(id => id !== marker.id))} />}
-      </li>)}
+      </li></ContextMenuTrigger>
+        <ContextMenuContent>{selectionMode
+          ? <ContextMenuItem onSelect={endSelection}>Salir de selección múltiple</ContextMenuItem>
+          : <ContextMenuItem onSelect={() => { setSelectionMode(true); setCheckedIds([marker.id]); onSelect(marker) }}>Seleccionar varias</ContextMenuItem>}
+        </ContextMenuContent></ContextMenu>)}
     </ul>
   </aside>
 }

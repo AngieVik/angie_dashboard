@@ -110,22 +110,50 @@ export function connected(shapes: DrawingShape[], id: string): Set<string> {
   }
   return found
 }
-/** Combines the lines and polygons `ids` into one compound path with the colour and width of `style`. */
+/** Figures a compound path can hold: lines, polygons, rectangles, curves, circles and ellipses. */
+export const combinable = (s: DrawingShape) => linkable(s) || s.kind === 'curve' || Boolean(s.radii)
+/** The figures of the compound path of `id`, itself included: for the Selector they are one object (unified points are not). */
+export function compoundOf(shapes: DrawingShape[], id: string): Set<string> {
+  const s = shapes.find(item => item.id === id)
+  return new Set(s?.compound ? shapes.filter(item => item.compound === s.compound).map(item => item.id) : [id])
+}
+/** The style a compound path shares (one for all its figures). */
+const compoundStyle = (s: DrawingShape) => ({ color: s.color, width: s.width, strokeOpacity: s.strokeOpacity, fill: s.fill, fillOpacity: s.fillOpacity, dash: s.dash })
+const sameStyle = (a: DrawingShape, b: DrawingShape) => JSON.stringify(compoundStyle(a)) === JSON.stringify(compoundStyle(b))
+const styled = (s: DrawingShape, style: DrawingShape): DrawingShape => {
+  const next: DrawingShape = { ...s, color: style.color, width: style.width }
+  for (const key of ['strokeOpacity', 'fill', 'fillOpacity', 'dash'] as const) { if (style[key] === undefined) delete next[key]; else (next as unknown as Record<string, unknown>)[key] = style[key] }
+  return next
+}
+/** Combines `ids` into one compound path with the style of `style` (colour, width, fill, dash): one object, filled even-odd. */
 export function combine(shapes: DrawingShape[], ids: Set<string>, style: DrawingShape): DrawingShape[] {
-  const chosen = shapes.filter(s => ids.has(s.id) && linkable(s))
+  const chosen = shapes.filter(s => ids.has(s.id) && combinable(s))
+  if (chosen.length < 2 && !chosen.some(s => s.compound)) return shapes
   const id = chosen.find(s => s.compound)?.compound ?? crypto.randomUUID(), old = new Set(chosen.map(s => s.compound).filter(Boolean))
-  return shapes.map(s => ids.has(s.id) && linkable(s) || (s.compound && old.has(s.compound)) ? { ...s, compound: id, color: style.color, width: style.width } : s)
+  return shapes.map(s => ids.has(s.id) && combinable(s) || (s.compound && old.has(s.compound)) ? { ...styled(s, style), compound: id } : s)
+}
+/** After an edit, a compound path whose figures differ in style takes the style of the one that changed. */
+export function syncCompounds(next: DrawingShape[], before: DrawingShape[]): DrawingShape[] {
+  if (!next.some(s => s.compound)) return next
+  const old = new Map(before.map(s => [s.id, s])), styles = new Map<string, DrawingShape>()
+  for (const s of next) {
+    if (!s.compound) continue
+    const was = old.get(s.id)
+    if (!styles.has(s.compound) || (was && !sameStyle(was, s))) styles.set(s.compound, s)
+  }
+  return next.map(s => { const style = s.compound && styles.get(s.compound); return style && style !== s && !sameStyle(style, s) ? styled(s, style) : s })
 }
 /** Takes apart the compound paths of `ids`: each figure is on its own again (unified points stay). */
 export function separate(shapes: DrawingShape[], ids: Set<string>): DrawingShape[] {
   const gone = new Set(shapes.filter(s => ids.has(s.id) && s.compound).map(s => s.compound))
   return shapes.map(s => s.compound && gone.has(s.compound) ? (({ compound: _compound, ...rest }) => rest)(s) : s)
 }
+const isOpenShape = (s: DrawingShape) => !s.radii && (s.kind === 'line' || (s.kind === 'curve' && s.points.length % 3 === 1))
 /** Name of a selection that is one figure made of several lines and polygons: multipolygon when all are closed. */
 export function figureName(shapes: DrawingShape[], ids: string[]): string | null {
   const chosen = shapes.filter(s => ids.includes(s.id))
-  if (chosen.length < 2 || chosen.length !== ids.length || !chosen.every(linkable)) return null
-  const figure = connected(shapes, chosen[0]!.id)
+  if (chosen.length < 2 || chosen.length !== ids.length || !chosen.every(combinable)) return null
+  const figure = compoundOf(shapes, chosen[0]!.id)
   if (figure.size !== chosen.length || !chosen.every(s => figure.has(s.id))) return null
-  return chosen.every(s => s.kind !== 'line') ? 'Multipolígono' : 'Trazo compuesto'
+  return chosen.every(s => !isOpenShape(s)) ? 'Multipolígono' : 'Trazo compuesto'
 }

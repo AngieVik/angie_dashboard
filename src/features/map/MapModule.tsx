@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { InputGroup } from '@/components/ui/input-group'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Slider } from '@/components/ui/slider'
 import { toast } from '@/components/ui/sonner'
 import { createPortal } from 'react-dom'
@@ -124,7 +125,11 @@ export interface MapColumn {
   close: (panel: 'markers' | 'gpx') => void
 }
 
-export function MapModule({ navigationKey, store, overlay, srcPanel, column, toolMode, markersInteractive = true, onCoordinateSelect, onNoticesChange, noticeSource = 'map' }: {
+/** An option of the map's context menu. */
+export interface MapMenuItem { key: string; label: string; run: () => void }
+type ClientPoint = { clientX: number; clientY: number }
+
+export function MapModule({ contextItems, navigationKey, store, overlay, srcPanel, column, toolMode, markersInteractive = true, onCoordinateSelect, onNoticesChange, noticeSource = 'map', claimsClick }: {
   navigationKey: string
   store: DocumentStore
   srcPanel?: HTMLElement | null
@@ -136,6 +141,10 @@ export function MapModule({ navigationKey, store, overlay, srcPanel, column, too
   onCoordinateSelect?: (point: GeographicCoordinate) => void
   onNoticesChange: (source: 'map' | 'plan', notice: MapNotice | null) => void
   noticeSource?: 'map' | 'plan'
+  /** Plan: true when a click on the map only takes its selection away (then no location is marked). */
+  claimsClick?: () => boolean
+  /** Plan: receives the options of the map's context menu at a client point (its drawing surface shows them with its own). */
+  contextItems?: { current: ((client: ClientPoint) => MapMenuItem[]) | null }
 }) {
   const { document: currentDocument, documentGeneration } = useDocumentStore(store)
   const overlays = mapThemes(currentDocument.map?.overlays)
@@ -165,6 +174,8 @@ export function MapModule({ navigationKey, store, overlay, srcPanel, column, too
   const selection = useRef<L.Marker | null>(null)
   const request = useRef<{ revision: number; reading: boolean; controller?: AbortController }>({ revision: 0, reading: false })
   const relinkTarget = useRef<string | null>(null)
+  const claims = useRef(claimsClick)
+  useLayoutEffect(() => { claims.current = claimsClick })
   const touches = useRef(new Set<number>()), cancelledTouch = useRef(false), suppressSelection = useRef(false)
   const { blocked, blockedRef } = useViewportInteraction()
   const { scale: moduleZoom, fitContentRef, statusSlot } = useModuleZoom()
@@ -480,7 +491,9 @@ export function MapModule({ navigationKey, store, overlay, srcPanel, column, too
     if (!node) return
     const pendingRequest = request.current
     const view = readMapView(navigationKey)
-    const map = L.map(node, { zoomControl: false, minZoom: 2, maxZoom: 19, zoomSnap: .25, zoomDelta: .25, wheelPxPerZoomLevel: 240, preferCanvas: true, zoomAnimation: false })
+    const map = L.map(node, { zoomControl: false, minZoom: 2, maxZoom: 19, zoomSnap: .25, zoomDelta: .25, wheelPxPerZoomLevel: 240, preferCanvas: true, zoomAnimation: false,
+      // Double click and Mayús + drag do not zoom (decided 09-12): double click chooses and edits, Mayús adds to the selection.
+      doubleClickZoom: false, boxZoom: false })
       .setView([view.latitude, view.longitude], view.zoom)
     mapRef.current = map
     const renderedGpx = new GpxLayers(map)
@@ -488,7 +501,7 @@ export function MapModule({ navigationKey, store, overlay, srcPanel, column, too
     map.attributionControl.setPrefix(false)
     map.attributionControl.addAttribution(OSM_CREDIT)
     map.on('click', event => {
-      if (blockedRef.current || suppressSelection.current) return
+      if (blockedRef.current || suppressSelection.current || claims.current?.()) return
       cancelGpxSelection()
       resetSearch()
       const coordinate = { latitude: event.latlng.lat, longitude: event.latlng.wrap().lng }
@@ -755,6 +768,35 @@ export function MapModule({ navigationKey, store, overlay, srcPanel, column, too
     if (!result) { toast.error('No se pudo copiar la coordenada.', { notice: 'mapCopy', id: noticeId }); return }
     toast.success('Copiado.', { notice: 'copied', description: input.trim(), id: noticeId })
   }
+  // Right click (or long press): what can be done at that point of the map, or with the marker under it.
+  const [mapMenu, setMapMenu] = useState<{ x: number; y: number; items: MapMenuItem[] } | null>(null)
+  async function copyPoint(point: GeographicCoordinate) {
+    const formatted = convertCoordinate({ ...point, format: 'DD' }, format)
+    const text = formatted.ok ? formatted.text : `${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}`
+    if (!(await copyText(text))) { toast.error('No se pudo copiar la coordenada.', { notice: 'mapCopy', id: noticeId }); return }
+    toast.success('Copiado.', { notice: 'copied', description: text, id: noticeId })
+  }
+  function menuItemsAt(client: ClientPoint, target: Element): MapMenuItem[] {
+    const map = mapRef.current
+    if (!map || blockedRef.current) return []
+    const markerId = target.closest<HTMLElement>('.map-marker')?.dataset.markerId
+    const marker = markerId ? markers.find(item => item.id === markerId) : undefined
+    if (marker) return [
+      { key: 'center', label: 'Centrar', run: () => centerMarker(marker) },
+      { key: 'remove', label: 'Eliminar', run: () => removeMarker(marker.id) },
+    ]
+    if (!target.closest('.leaflet-container') || target.closest('.leaflet-control,.map-marker,.map-poi,.map-selection-pin,input,textarea,select,button,a,form')) return []
+    const at = map.mouseEventToLatLng(client as MouseEvent), point = { latitude: at.lat, longitude: at.wrap().lng }
+    return [
+      { key: 'copy', label: 'Copiar coordenadas aquí', run: () => { void copyPoint(point) } },
+      { key: 'marker', label: 'Agregar marcador aquí', run: () => placeMarker(point) },
+      { key: 'center', label: 'Centrar aquí', run: () => map.panTo(at, { animate: false }) },
+    ]
+  }
+  useLayoutEffect(() => {
+    if (!contextItems) return
+    contextItems.current = client => { const map = mapRef.current; return map ? menuItemsAt(client, map.getContainer()) : [] }
+  })
   function touchStart(event: PointerEvent<HTMLDivElement>) {
     if (!touches.current.size) { cancelledTouch.current = false; suppressSelection.current = false }
     if (event.pointerType !== 'touch') return
@@ -799,7 +841,20 @@ export function MapModule({ navigationKey, store, overlay, srcPanel, column, too
         }}
         onPointerUpCapture={event => { if (middlePan.current?.id === event.pointerId) { middlePan.current = null; event.stopPropagation() } }}
         onPointerCancelCapture={() => { middlePan.current = null }}
-        onLostPointerCapture={() => { middlePan.current = null }}>
+        onLostPointerCapture={() => { middlePan.current = null }}
+        onContextMenu={event => {
+          // The Plano's drawing surface opens its own menu first (and prevents this one while drawing).
+          if (event.defaultPrevented) return
+          const items = menuItemsAt(event, event.target as Element)
+          if (!items.length) return
+          event.preventDefault()
+          const area = event.currentTarget, rect = area.getBoundingClientRect()
+          setMapMenu({ x: (event.clientX - rect.left) * area.clientWidth / rect.width, y: (event.clientY - rect.top) * area.clientHeight / rect.height, items })
+        }}>
+        {mapMenu && <DropdownMenu open onOpenChange={open => { if (!open) setMapMenu(null) }}>
+          <DropdownMenuTrigger asChild><span aria-hidden="true" className={styles.menuAnchor} style={{ left: mapMenu.x, top: mapMenu.y }} /></DropdownMenuTrigger>
+          <DropdownMenuContent aria-label="Mapa">{mapMenu.items.map(item => <DropdownMenuItem key={item.key} onSelect={item.run}>{item.label}</DropdownMenuItem>)}</DropdownMenuContent>
+        </DropdownMenu>}
         {/* Floating search bar, shown from the crosshair button beside the zoom controls. */}
         <div className="map-toolbar" hidden={!coordinatesOpen}>
           <form id={coordinatesMenuId} aria-label="Buscar en el mapa" onSubmit={event => { event.preventDefault(); searchMap() }} onKeyDown={event => {

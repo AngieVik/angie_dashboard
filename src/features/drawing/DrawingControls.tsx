@@ -1,37 +1,36 @@
 import labelStyles from '@/layout/controlValueLabel.module.css'
 import { useRef, useState } from 'react'
-import { GitCommitHorizontal } from 'lucide-react'
 import { DrawingColorPicker } from './DrawingColorPicker'
 import styles from './drawing.module.css'
-import { InkPaletteIcon } from '@/components/InkPaletteIcon'
 import { Button } from '@/components/ui/button'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Slider } from '@/components/ui/slider'
 import { DRAWING_WIDTH_MAX } from './shapeStyle'
 
-export function DrawingControls({ color, width, blocked, onColor, onWidth }: {
-  color: string; width: number; blocked: boolean
-  onColor: (color: string) => void; onWidth: (width: number) => void
+/** Icon of the «Estilo» button: a line with the current colour and width (capped so it fits the button). */
+function StyleIcon({ color, width, opacity }: { color: string; width: number; opacity: number }) {
+  const shown = Math.max(1, Math.min(8, width))
+  return <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+    {/* A light edge keeps dark colours visible on the dark button. */}
+    <line x1="3" y1="15" x2="15" y2="3" stroke="var(--color-text)" strokeWidth={shown + 2} strokeLinecap="round" opacity=".5" />
+    <line x1="3" y1="15" x2="15" y2="3" stroke={color} strokeOpacity={opacity} strokeWidth={shown} strokeLinecap="round" />
+  </svg>
+}
+
+/** «Estilo» (10-12): colour, opacity and width of the drawing tools in one button and one panel. */
+export function DrawingControls({ color, width, opacity, blocked, onColor, onWidth, onOpacity }: {
+  color: string; width: number; opacity: number; blocked: boolean
+  onColor: (color: string) => void; onWidth: (width: number) => void; onOpacity: (opacity: number) => void
 }) {
-  const [palette, setPalette] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
-  return <>
-    <Popover open={open && !blocked} onOpenChange={setOpen}>
-      <PopoverTrigger asChild><Button ref={trigger} disabled={blocked} aria-label="Abrir deslizador: Grosor" title="Grosor"><GitCommitHorizontal aria-hidden="true" /></Button></PopoverTrigger>
-      <PopoverContent compact hideWhenDetached side="bottom" aria-label="Grosor" onCloseAutoFocus={event => { event.preventDefault(); trigger.current?.focus() }}>
-        <div className={labelStyles.base}><span>Grosor</span><output>{width}</output></div>
-        <Slider label="Grosor" value={width} min={1} max={DRAWING_WIDTH_MAX} step={1} disabled={blocked} onValueChange={onWidth} />
-      </PopoverContent>
-    </Popover>
-    <Popover open={palette && !blocked} onOpenChange={setPalette}>
-      <PopoverTrigger asChild><Button title="Color de herramientas" aria-label="Color de herramientas" disabled={blocked}>
-        <InkPaletteIcon color={color} />
-      </Button></PopoverTrigger>
-      <PopoverContent hideWhenDetached side="bottom" aria-label="Color de herramientas" className={styles.palette}>
-        <DrawingColorPicker value={color} disabled={blocked} apply={value => { onColor(value); setPalette(false) }} />
-      </PopoverContent>
-    </Popover>
-  </>
+  return <Popover open={open && !blocked} onOpenChange={setOpen}>
+    <PopoverTrigger asChild><Button ref={trigger} disabled={blocked} aria-label="Estilo" title="Estilo"><StyleIcon color={color} width={width} opacity={opacity} /></Button></PopoverTrigger>
+    <PopoverContent hideWhenDetached side="bottom" aria-label="Estilo" className={styles.palette} onCloseAutoFocus={event => { event.preventDefault(); trigger.current?.focus() }}>
+      <div className={labelStyles.base}><span>Grosor</span><output>{width}</output></div>
+      <Slider label="Grosor" value={width} min={1} max={DRAWING_WIDTH_MAX} step={1} disabled={blocked} onValueChange={onWidth} />
+      <DrawingColorPicker key={color} value={color} disabled={blocked} apply={onColor} opacity={opacity} applyOpacity={onOpacity} />
+    </PopoverContent>
+  </Popover>
 }

@@ -25,11 +25,13 @@ function anchoredPath(map: L.Map, stroke: Extract<PlanStroke, { anchor: Geograph
   return stroke.points.map(o => { const p = map.containerPointToLatLng([c.x + o.x, c.y + o.y]); return [p.lat, p.lng] })
 }
 
-export function PlanDrawing({ navigationKey, mode, color, width, fixed, strokes, faded, placeId, onStroke, onPlace, onReject }: {
+export function PlanDrawing({ navigationKey, mode, color, width, opacity = 1, fixed, strokes, faded, placeId, onStroke, onPlace, onReject }: {
   navigationKey: string
   mode: PlanMode
   color: string
   width: number
+  /** Opacity of new strokes (0–1). */
+  opacity?: number
   fixed: boolean
   strokes: PlanStroke[]
   /** Strokes being moved or turned, drawn faded under their new version. */
@@ -53,7 +55,7 @@ export function PlanDrawing({ navigationKey, mode, color, width, fixed, strokes,
     const layers = strokes.filter(stroke => stroke.points.length).map(stroke => {
       const points = stroke.anchor ? anchoredPath(map, stroke) : unwrapPath(stroke.points), [west, east] = pathLongitudeBounds(points)
       const shift = stroke.anchor ? 0 : longitudeShift(west, east, map.getCenter().lng)
-      const first = points[0]!, weight = stroke.width * zoom, opacity = faded.includes(stroke.id) ? ghostOpacity : 1
+      const first = points[0]!, weight = stroke.width * zoom, opacity = (faded.includes(stroke.id) ? ghostOpacity : 1) * (stroke.strokeOpacity ?? 1)
       const layer = points.every(([lat, lng]) => lat === first[0] && lng === first[1])
         ? L.circleMarker([first[0], first[1] + shift], { radius: weight / 2, stroke: false, fillColor: stroke.color, fillOpacity: opacity, interactive: false })
         : strokeLayer(map, points.map(([lat, lng]) => [lat, lng + shift]), stroke.color, weight, opacity)
@@ -109,7 +111,7 @@ export function PlanDrawing({ navigationKey, mode, color, width, fixed, strokes,
       event.preventDefault(); event.stopPropagation(); cancel()
       const start = map!.mouseEventToContainerPoint(event), point = coordinate(event)
       const visual = coordinateNearLongitude(point, map!.mouseEventToLatLng(event).lng)
-      const draft = mode === 'pen' ? strokeLayer(map!, [visual, visual], color, width * zoom, 1).addTo(map!) : null
+      const draft = mode === 'pen' ? strokeLayer(map!, [visual, visual], color, width * zoom, opacity).addTo(map!) : null
       gesture = { pointerId: event.pointerId, start, last: start, points: [point], screen: [start], draft, longitude: visual[1], moved: false }
       node!.setPointerCapture(event.pointerId)
     }
@@ -144,8 +146,8 @@ export function PlanDrawing({ navigationKey, mode, color, width, fixed, strokes,
       if (!current) return
       if (mode === 'pen') {
         if (current.points.length === 1) { current.points.push({ ...current.points[0]! }); current.screen.push(current.screen[0]!) }
-        callbacks.current.onStroke(fixed ? { id: crypto.randomUUID(), color, width, ...anchor(current.screen) }
-          : { id: crypto.randomUUID(), color, width, points: current.points })
+        const look = { id: crypto.randomUUID(), color, width, ...(opacity < 1 ? { strokeOpacity: opacity } : {}) }
+        callbacks.current.onStroke(fixed ? { ...look, ...anchor(current.screen) } : { ...look, points: current.points })
       } else if (!current.moved && mode === 'place' && placeId) {
         callbacks.current.onPlace(placeId, coordinate(event))
       }
@@ -188,7 +190,7 @@ export function PlanDrawing({ navigationKey, mode, color, width, fixed, strokes,
       node.removeEventListener('lostpointercapture', lost)
       node.removeEventListener('wheel', wheel)
     }
-  }, [mapRef, navigationKey, active, blockedRef, mode, color, width, fixed, zoom, placeId])
+  }, [mapRef, navigationKey, active, blockedRef, mode, color, width, opacity, fixed, zoom, placeId])
   return <div ref={surface} className={`plan-drawing ${styles.base}`} data-map-surface data-active={active} data-mode={mode} aria-hidden="true" onClick={event => event.stopPropagation()}>
     {active && mode === 'pen' && <DrawingCursor diameter={width * zoom} color={color} />}
   </div>

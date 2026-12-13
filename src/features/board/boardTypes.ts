@@ -7,7 +7,7 @@ export type BoardMode = import('../drawing/DrawingToolbar').DrawingTool | 'image
 export interface BoardState { board: Board; mode: BoardMode; draft: BoardStroke | null; selectedNoteId: string | null }
 export type BoardAction =
   | { type: 'mode'; mode: BoardMode }
-  | { type: 'start'; id: string; point: Position; color: string; width: number }
+  | { type: 'start'; id: string; point: Position; color: string; width: number; opacity?: number }
   | { type: 'point'; point: Position }
   | { type: 'finish'; place?: (stroke: BoardStroke) => BoardStroke }
   | { type: 'cancel' }

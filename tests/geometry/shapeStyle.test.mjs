@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { arrowHeads, dashPattern, trimmedForArrows, withStyle } from '../../src/features/drawing/shapeStyle.ts'
+import { arrowHeads, dashPattern, fillable, lineLoops, loopsPath, trimmedForArrows, withStyle } from '../../src/features/drawing/shapeStyle.ts'
 import { near, shape } from './helpers.mjs'
 
 describe('estilo de las figuras', () => {
@@ -33,5 +33,28 @@ describe('estilo de las figuras', () => {
     assert.equal('fillOpacity' in withStyle(filled, { fillOpacity: 1 }), false)
     assert.equal('fill' in withStyle(filled, { fill: undefined }), false)
     assert.equal('dash' in withStyle(withStyle(line, { dash: 'dot' }), { dash: undefined }), false)
+  })
+})
+
+describe('relleno del bucle de una línea', () => {
+  const p = (x, y) => ({ x, y })
+  test('una línea que vuelve a un nodo suyo tiene un bucle sin la cola', () => {
+    const line = { kind: 'line', points: [p(0, 0), p(10, 0), p(20, -10), p(30, 0), p(10, 0)], nodes: [null, 'a', null, null, 'a'] }
+    assert.deepEqual(lineLoops(line), [[1, 2, 3, 4]])
+    assert.equal(fillable(line), true)
+    assert.equal(loopsPath(line, line.points), 'M10 0L20 -10L30 0L10 0Z')
+  })
+  test('también vale el mismo sitio sin unir; una línea normal no se rellena', () => {
+    assert.equal(lineLoops({ kind: 'line', points: [p(0, 0), p(10, 0), p(10, 10), p(0, 0)] }).length, 1)
+    assert.equal(fillable({ kind: 'line', points: [p(0, 0), p(10, 0), p(10, 10)] }), false)
+    assert.deepEqual(lineLoops({ kind: 'line', points: [p(0, 0), p(10, 0), p(0, 0)] }), [])
+  })
+  test('una curva Bézier que vuelve a su nodo rellena su bucle (por anclas, con tiradores)', () => {
+    // anclas en 0, 3, 6: la 2.ª vuelta acaba en el nodo de la 1.ª ancla
+    const curve = { kind: 'curve', points: [p(0, 0), p(10, -10), p(20, -10), p(30, 0), p(20, 10), p(10, 10), p(0, 0)], nodes: ['a', null, null, null, null, null, 'a'] }
+    assert.deepEqual(lineLoops(curve), [[0, 1, 2, 3, 4, 5, 6]])
+    assert.equal(fillable(curve), true)
+    assert.match(loopsPath(curve, curve.points), /^M0,0C.*Z$/)
+    assert.deepEqual(lineLoops({ kind: 'curve', points: [p(0, 0), p(10, -10), p(20, -10), p(30, 0)] }), [])
   })
 })

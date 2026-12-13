@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
 import * as L from 'leaflet'
 import { createPortal } from 'react-dom'
 import { MAX_MAP_LATITUDE } from '../map/mapNavigation'
@@ -7,8 +7,9 @@ import { useMapSurface } from '../map/MapSurfaceContext'
 import { ShapeSurface, type ShapeSurfaceProps } from '../drawing/ShapeSurface'
 import { ellipseRing, ghostOpacity, groupVisible, outlinePoints, placePoints, screenPoints, shapeScale, type Placed, type Projection } from '../drawing/shapeGeometry'
 import { fromPlanInk, planInk } from './planInk'
-import { arrowHeads, dashPattern, fillable, trimmedForArrows } from '../drawing/shapeStyle'
-import { InkSurface } from '../drawing/InkSurface'
+import { arrowHeads, dashPattern, fillable, loopRings, trimmedForArrows } from '../drawing/shapeStyle'
+import { compoundFills, filledByCompound } from '../drawing/compoundFill'
+import { InkSurface, type UnplugAt } from '../drawing/InkSurface'
 import { unlockedOf, withoutLocked } from '../drawing/drawingOrder'
 import { isOpen } from '../drawing/curveGeometry'
 import { inkAt, inkReferences, replaceInk } from '../drawing/inkGeometry'
@@ -117,21 +118,33 @@ export function PlanShapes(props: Omit<ShapeSurfaceProps, 'projection' | 'native
     function latlng(p: Position) { return L.latLng(p.y, p.x + 360 * Math.round((map!.getCenter().lng - p.x) / 360)) }
     function paint() {
       group.clearLayers()
+      // Compound paths fill as one polygon with holes (Leaflet fills even-odd), under their first figure.
+      const fills = compoundFills((shapes ?? []).filter(s => groupVisible({ groups }, s.id)), projection)
       for (const s of shapes ?? []) {
         if (!groupVisible({ groups }, s.id)) continue
+        for (const f of fills.filter(item => item.first === s.id)) {
+          L.polygon(f.rings.map(ring => ring.map(q => map!.containerPointToLatLng([q.x, q.y]))), { pane: 'operational-figures', interactive: false, stroke: false,
+            fill: true, fillColor: f.fill, fillOpacity: f.opacity * (faded.includes(s.id) ? ghostOpacity : 1), fillRule: 'evenodd' }).addTo(group)
+        }
         // A curve is drawn as its sampled path (sampled again at each zoom).
         const points = s.kind === 'curve' ? outlinePoints(s, projection).map(p => map!.containerPointToLatLng([p.x, p.y]))
           : s.anchor ? screenPoints(s, projection).map(p => map!.containerPointToLatLng([p.x, p.y])) : s.points.map(latlng)
         const at = points[0]!
         const fade = faded.includes(s.id) ? ghostOpacity : 1, dash = dashPattern(s.dash, s.width)
         // Fill (closed figures) and dash as Leaflet draws them; the arrow heads of a line are filled triangles.
-        const options = { pane: 'operational-figures', color: s.color, weight: s.width, opacity: fade, interactive: false,
-          fill: Boolean(s.fill && fillable(s)), fillColor: s.fill, fillOpacity: (s.fillOpacity ?? 1) * fade,
+        const options = { pane: 'operational-figures', color: s.color, weight: s.width, opacity: fade * (s.strokeOpacity ?? 1), interactive: false,
+          fill: Boolean(s.fill && fillable(s)) && !isOpen(s) && !filledByCompound(s, fills), fillColor: s.fill, fillOpacity: (s.fillOpacity ?? 1) * fade,
           dashArray: dash?.join(' '), lineCap: s.dash === 'dash' ? 'butt' as const : 'round' as const }
+        // A line fills only its loops (where it comes back to one of its nodes), under its line.
+        if (s.fill && isOpen(s)) {
+          const loops = loopRings(s, screenPoints(s, projection)).map(ring => ring.map(q => map!.containerPointToLatLng([q.x, q.y])))
+          if (loops.length) L.polygon(loops, { pane: 'operational-figures', interactive: false, stroke: false,
+            fill: true, fillColor: s.fill, fillOpacity: (s.fillOpacity ?? 1) * fade, fillRule: 'evenodd' }).addTo(group)
+        }
         if (isOpen(s) && s.arrows) {
           const screen = outlinePoints(s, projection), heads = arrowHeads(screen, s.arrows, s.width), toLatLng = (q: Position) => map!.containerPointToLatLng([q.x, q.y])
           L.polyline(trimmedForArrows(screen, s.arrows, s.width).map(toLatLng), options).addTo(group)
-          for (const head of heads) L.polygon(head.map(toLatLng), { ...options, dashArray: undefined, weight: 0, fill: true, fillColor: s.color, fillOpacity: fade }).addTo(group)
+          for (const head of heads) L.polygon(head.map(toLatLng), { ...options, dashArray: undefined, weight: 0, fill: true, fillColor: s.color, fillOpacity: fade * (s.strokeOpacity ?? 1) }).addTo(group)
           continue
         }
         if (s.kind === 'ellipse' && s.radii) {
@@ -185,17 +198,20 @@ export function PlanShapes(props: Omit<ShapeSurfaceProps, 'projection' | 'native
     ready.on('click', clear)
     return () => { ready.off('click', clear) }
   }, [ready, mode, select, suspended])
+  // Desconectar: the ink surface on top asks the figure surface for the unified point under the pointer.
+  const unplugAt = useRef<UnplugAt | null>(null)
+  const setUnplugAt = useCallback((unplug: UnplugAt | null) => { unplugAt.current = unplug }, [])
   const ink = useMemo(() => strokes.filter(s => groupVisible({ groups }, s.id)).map(s => ({ id: s.id, width: s.width * zoom, color: s.color, ...planInk(s) })), [strokes, groups, zoom])
   if (!ready || !projection) return null
   const placeInk = (stroke: PlanStroke, points: Position[]) => fromPlanInk(stroke, placePoints(planInk(stroke), points, projection))
   return <>
     {imageHost && createPortal(<DrawingImages images={props.objects.images ?? []} actions={props.imageActions} projection={projection} mode={props.imageMode} enabled={!suspended && props.mode === 'select'}
       selected={props.selected} select={props.selectImage} save={props.saveImages} warn={props.warn} />, imageHost)}
-    {!suspended && (props.mode === 'select' || props.mode === 'eraser' || props.mode === 'scissors') && <InkSurface key={'ink-' + props.mode} mode={props.mode} eraserWidth={props.width} paths={unlockedOf(locked, ink)}
+    {!suspended && (props.mode === 'select' || props.mode === 'eraser' || props.mode === 'unplug') && <InkSurface key={'ink-' + props.mode} mode={props.mode} eraserWidth={props.width} pointStore={props.pointStore} unplug={(client, apply) => unplugAt.current?.(client, apply) ?? null} paths={unlockedOf(locked, ink)}
       objects={withoutLocked(props.objects)} projection={projection} selected={props.selected} select={props.select} selection={props.selection} selectMany={props.selectMany} rotate={props.rotateSelection} onGhost={props.onGhost}
       preview={changes => props.previewInk(replaceInk(props.objects.strokes, changes, placeInk))} clear={() => props.previewInk(null)}
       commit={(changes, delta) => props.saveInk({ strokes: replaceInk(props.objects.strokes, changes, placeInk), ...inkReferences(props.objects, changes, projection, delta) })} />}
-    <ShapeSurface key={'shape-' + props.mode} {...props} projection={projection} native ink={ink} anchorAt={point => {
+    <ShapeSurface key={'shape-' + props.mode} {...props} onUnplug={setUnplugAt} projection={projection} native ink={ink} anchorAt={point => {
       const p = projection.screen(point)
       return props.objects.pins.findLast(pin => { const q = projection.screen({ x: pin.longitude, y: pin.latitude })
         return pin.visible && groupVisible(props.objects, pin.elementId) && Math.hypot(p.x - q.x, p.y - q.y) < 12 })?.elementId ?? inkAt(ink, projection, point)

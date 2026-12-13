@@ -20,6 +20,8 @@ export function listenForUnexpectedErrors(target: EventTarget, report: (error: u
   }
   const error = (event: Event) => {
     const failure = event as ErrorEvent
+    // The browser's «ResizeObserver loop» notice is harmless (layout settles on the next frame): not a failed action.
+    if (!failure.error && failure.message?.startsWith('ResizeObserver loop')) return
     report(failure.error ?? failure.message)
   }
   target.addEventListener('unhandledrejection', rejection)

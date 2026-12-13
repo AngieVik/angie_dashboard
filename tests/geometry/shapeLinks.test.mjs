@@ -1,7 +1,8 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { combine, connected, figureName, link, separate, syncLinks, unlinkNode, unlinkPoint, withRing } from '../../src/features/drawing/shapeLinks.ts'
-import { shape } from './helpers.mjs'
+import { combine, compoundOf, connected, figureName, syncCompounds, link, separate, syncLinks, unlinkNode, unlinkPoint, withRing } from '../../src/features/drawing/shapeLinks.ts'
+import { projection, shape } from './helpers.mjs'
+import { compoundFills, filledByCompound, ringsPath } from '../../src/features/drawing/compoundFill.ts'
 
 const line = (points, extra) => shape({ points, ...extra })
 
@@ -85,5 +86,41 @@ describe('figuras conectadas', () => {
     assert.equal(combined[1].color, a.color)
     assert.equal(figureName(combined, [a.id, b.id]), 'Trazo compuesto')
     assert.equal(separate(combined, new Set([a.id])).some(s => s.compound), false)
+  })
+})
+
+describe('trazado compuesto', () => {
+  const square = (o, size, extra) => shape({ kind: 'polygon', points: [{ x: o, y: o }, { x: o + size, y: o }, { x: o + size, y: o + size }, { x: o, y: o + size }], ...extra })
+  test('combinar da un solo estilo (también relleno) y el Selector lo coge entero', () => {
+    const a = square(0, 100, { color: '#ff0000', fill: '#00ff00', fillOpacity: .5 }), b = square(25, 50, { color: '#0000ff' })
+    const combined = combine([a, b], new Set([a.id, b.id]), a)
+    assert.equal(combined[1].fill, '#00ff00')
+    assert.equal(combined[1].fillOpacity, .5)
+    assert.deepEqual([...compoundOf(combined, b.id)].sort(), [a.id, b.id].sort())
+    assert.equal(figureName(combined, [a.id, b.id]), 'Multipolígono')
+  })
+  test('figuras unidas por nodos sin combinar son objetos independientes', () => {
+    const a = line([{ x: 0, y: 0 }, { x: 10, y: 0 }]), b = line([{ x: 10, y: 0 }, { x: 10, y: 10 }])
+    const joined = link([a, b], { id: a.id, index: 1 }, { id: b.id, index: 0 })
+    assert.deepEqual([...compoundOf(joined, a.id)], [a.id])
+  })
+  test('cambiar el estilo de una figura del compuesto lo cambia en todas', () => {
+    const a = square(0, 100), b = square(25, 50)
+    const combined = combine([a, b], new Set([a.id, b.id]), a)
+    const edited = combined.map(s => s.id === b.id ? { ...s, color: '#123456' } : s)
+    assert.equal(syncCompounds(edited, combined)[0].color, '#123456')
+  })
+})
+
+describe('relleno del trazado compuesto', () => {
+  test('un cuadrado dentro de otro: un relleno par-impar con dos anillos y sin relleno propio', () => {
+    const square = (o, size, extra) => shape({ kind: 'polygon', points: [{ x: o, y: o }, { x: o + size, y: o }, { x: o + size, y: o + size }, { x: o, y: o + size }], ...extra })
+    const a = square(0, 100, { fill: '#00ff00' }), b = square(25, 50)
+    const combined = combine([a, b], new Set([a.id, b.id]), a), fills = compoundFills(combined, projection())
+    assert.equal(fills.length, 1)
+    assert.equal(fills[0].first, a.id)
+    assert.equal(ringsPath(fills[0].rings).split('M').length - 1, 2)
+    assert.ok(combined.every(s => filledByCompound(s, fills)))
+    assert.equal(compoundFills([a, b], projection()).length, 0)
   })
 })

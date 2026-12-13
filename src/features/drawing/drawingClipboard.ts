@@ -7,7 +7,7 @@ import { placePoints, screenPoints, type Placed, type Projection } from './shape
  * for what is in px. Pins are not copied (each element has one).
  */
 interface ClipShape { shape: DrawingShape; offsets: Position[]; fixed: boolean }
-interface ClipStroke { id: string; color: string; width: number; rotation?: number; offsets: Position[]; fixed: boolean }
+interface ClipStroke { id: string; color: string; width: number; strokeOpacity?: number; rotation?: number; offsets: Position[]; fixed: boolean }
 interface ClipLabel { label: DrawingLabel; offset: Position }
 export interface DrawingClip {
   surface: string
@@ -29,7 +29,7 @@ function box(points: Position[]) {
 
 /** What is copied of these objects (the strokes as the surface's geometry sees them, with their colour and width) and of
  * the labels stuck to them. */
-export function copyObjects(surface: string, shapes: DrawingShape[], strokes: { id: string; ink: Placed; color: string; width: number }[], labels: DrawingLabel[],
+export function copyObjects(surface: string, shapes: DrawingShape[], strokes: { id: string; ink: Placed; color: string; width: number; strokeOpacity?: number }[], labels: DrawingLabel[],
   projection: Projection): DrawingClip | null {
   const shapePoints = shapes.map(s => screenPoints(s, projection)), strokePoints = strokes.map(s => screenPoints(s.ink, projection))
   const all = [...shapePoints.flat(), ...strokePoints.flat()]
@@ -42,7 +42,7 @@ export function copyObjects(surface: string, shapes: DrawingShape[], strokes: { 
   return {
     surface, centre,
     shapes: shapes.map((s, i) => ({ shape: s, fixed: fixedShape(s), offsets: shapePoints[i]!.map(p => around(p, fixedShape(s))) })),
-    strokes: strokes.map((s, i) => ({ id: s.id, color: s.color, width: s.width, rotation: s.ink.rotation, fixed: Boolean(s.ink.anchor), offsets: strokePoints[i]!.map(p => around(p, Boolean(s.ink.anchor))) })),
+    strokes: strokes.map((s, i) => ({ id: s.id, color: s.color, width: s.width, strokeOpacity: s.strokeOpacity, rotation: s.ink.rotation, fixed: Boolean(s.ink.anchor), offsets: strokePoints[i]!.map(p => around(p, Boolean(s.ink.anchor))) })),
     labels: labels.filter(l => l.owner && ids.has(l.owner)).map(l => ({ label: l, offset: around(projection.screen(l.point), false) })),
   }
 }
@@ -71,7 +71,7 @@ export function pasteObjects(clip: DrawingClip, at: Position, projection: Projec
   })
   const strokes = clip.strokes.map(s => {
     const base: Placed = { points: [], ...(s.fixed ? { anchor: { x: 0, y: 0 } } : {}), ...(s.rotation ? { rotation: s.rotation } : {}) }
-    return { id: fresh(s.id), color: s.color, width: s.width, ink: placePoints(base, s.offsets.map(o => place(o, s.fixed)), projection) }
+    return { id: fresh(s.id), color: s.color, width: s.width, strokeOpacity: s.strokeOpacity, ink: placePoints(base, s.offsets.map(o => place(o, s.fixed)), projection) }
   })
   const labels = clip.labels.flatMap(({ label, offset }) => {
     const owner = label.owner && ids.get(label.owner)

@@ -91,7 +91,7 @@ export function BoardPin({ element, selected, enabled, surface, onSelect, onEdit
     if (!current || current.pointerId !== event.pointerId) return
     event.stopPropagation()
     if (!blockedRef.current && enabled) {
-      onSelect({ additive: event.ctrlKey || event.metaKey, moved: current.moved })
+      onSelect({ additive: event.shiftKey, moved: current.moved })
       // The click that follows would select it again.
       suppressClick.current = true
       if (current.next) {

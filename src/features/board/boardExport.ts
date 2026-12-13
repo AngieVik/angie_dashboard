@@ -1,7 +1,8 @@
 import type { BoardStroke, DocumentElement, DrawingLabel, DrawingObjects, DrawingShape, Position, QuickNote } from '@/domain/document/types'
 import { ellipseRing, groupVisible, outlinePoints, screenPoints, shapeScale, type Projection } from '../drawing/shapeGeometry'
 import { curvePath, isOpen } from '../drawing/curveGeometry'
-import { arrowHeads, dashPattern, fillable, trimmedForArrows } from '../drawing/shapeStyle'
+import { arrowHeads, dashPattern, fillable, loopsPath, trimmedForArrows } from '../drawing/shapeStyle'
+import { compoundFills, filledByCompound, ringsPath } from '../drawing/compoundFill'
 import { boardPinScale, pinShape } from '../elements/pinSize'
 import { getPinBox, ICON_CATALOG } from '../elements/iconCatalog'
 import { getPinNameLayout, PIN_NAME_COLORS, pinNameLines } from '../elements/pinPresentation'
@@ -14,7 +15,8 @@ export interface BoardExport {
   elements: DocumentElement[]
   /** null: everything visible; otherwise only these objects (labels of a chosen figure go with it). */
   only: string[] | null
-  background: string
+  /** null: transparent (without the background colour). */
+  background: string | null
   /** The mesh and axes as they are set in Configuración (null: without mesh). */
   grid: null | { spacing: { x: number; y: number }; color: string; opacity: number; width: number; axes: null | { color: string; opacity: number; width: number }
     cadences: { step: number | null; mode: 'hide' | 'mark' | null; color: string; opacity: number }[] }
@@ -75,10 +77,15 @@ export function boardSvg(input: BoardExport): BoardPicture | null {
   const left = Math.floor(box.left - margin), top = Math.floor(box.top - margin)
   const width = Math.ceil(box.right + margin) - left, height = Math.ceil(box.bottom + margin) - top
   const out: string[] = []
-  out.push(`<rect x="${left}" y="${top}" width="${width}" height="${height}" fill="${esc(input.background)}"/>`)
+  if (input.background) out.push(`<rect x="${left}" y="${top}" width="${width}" height="${height}" fill="${esc(input.background)}"/>`)
   if (input.grid) out.push(gridSvg(input.grid, metres, left, top, width, height))
   if (strokes.length) out.push(`<g fill="none" stroke-linecap="round" stroke-linejoin="round">${strokes.map(s => strokeSvg(s, colors.stroke)).join('')}</g>`)
-  for (const s of shapes) out.push(shapeSvg(s, world))
+  // Compound paths fill as one path with holes (even-odd), under their first figure.
+  const fills = compoundFills(shapes, world)
+  for (const s of shapes) {
+    for (const f of fills.filter(item => item.first === s.id)) out.push(`<path d="${ringsPath(f.rings)}" fill="${esc(f.fill)}" fill-opacity="${f.opacity}" fill-rule="evenodd" stroke="none"/>`)
+    out.push(shapeSvg(s, world, filledByCompound(s, fills)))
+  }
   for (const l of labels) out.push(labelSvg(l, colors, fonts))
   for (const p of pinParts) out.push(p.svg(input.icons))
   for (const note of notes) out.push(noteSvg(note, colors.note, fonts, measure))
@@ -94,20 +101,23 @@ function strokePoints(s: BoardStroke) {
 function strokeSvg(s: BoardStroke, fallback: string) {
   const points = strokePoints(s), color = s.color ?? fallback
   if (points.length === 1 || points.every(p => p.x === points[0]!.x && p.y === points[0]!.y))
-    return `<circle cx="${n(points[0]!.x)}" cy="${n(points[0]!.y)}" r="${n(s.width / 2)}" fill="${esc(color)}" stroke="none"/>`
-  return `<polyline points="${list(points)}"${attrs({ stroke: color, 'stroke-width': n(s.width) })}/>`
+    return `<circle cx="${n(points[0]!.x)}" cy="${n(points[0]!.y)}" r="${n(s.width / 2)}"${attrs({ fill: color, 'fill-opacity': s.strokeOpacity })} stroke="none"/>`
+  return `<polyline points="${list(points)}"${attrs({ stroke: color, 'stroke-opacity': s.strokeOpacity, 'stroke-width': n(s.width) })}/>`
 }
 
 // Like ShapeGraphic of ShapeSurface: fill of closed figures, dash, arrow heads of open lines.
-function shapeSvg(s: DrawingShape, projection: Projection) {
+function shapeSvg(s: DrawingShape, projection: Projection, bare = false) {
   const points = screenPoints(s, projection), c = points[0]!
   const outline = s.kind === 'curve' ? outlinePoints(s, projection) : points
   const dash = dashPattern(s.dash, s.width), heads = isOpen(s) ? arrowHeads(outline, s.arrows, s.width) : []
-  const line = { stroke: s.color, 'stroke-width': n(Math.max(.5, s.width)), 'stroke-dasharray': dash?.join(' '), 'stroke-linecap': s.dash === 'dot' ? 'round' : undefined }
+  const line = { stroke: s.color, 'stroke-opacity': s.strokeOpacity, 'stroke-width': n(Math.max(.5, s.width)), 'stroke-dasharray': dash?.join(' '), 'stroke-linecap': s.dash === 'dot' ? 'round' : undefined }
   const parts: string[] = []
+  // A line fills only its loops (where it comes back to one of its nodes).
+  const loops = s.fill && !bare && isOpen(s) ? loopsPath(s, points) : ''
+  if (loops) parts.push(`<path d="${loops}"${attrs({ fill: s.fill, 'fill-opacity': s.fillOpacity ?? 1, 'fill-rule': 'evenodd', stroke: 'none' })}/>`)
   if (heads.length) parts.push(`<polyline${attrs({ ...line, fill: 'none', points: list(trimmedForArrows(outline, s.arrows, s.width)) })}/>`)
   else {
-    const paint = attrs({ ...line, fill: s.fill && fillable(s) ? s.fill : 'none', 'fill-opacity': s.fill ? s.fillOpacity ?? 1 : undefined })
+    const paint = attrs({ ...line, fill: s.fill && fillable(s) && !isOpen(s) && !bare ? s.fill : 'none', 'fill-opacity': s.fill && !bare ? s.fillOpacity ?? 1 : undefined })
     if (s.radii) {
       const scale = shapeScale(s, projection)
       parts.push(`<ellipse cx="${n(c.x)}" cy="${n(c.y)}" rx="${n(s.radii.x * scale)}" ry="${n(s.radii.y * scale)}"` +
@@ -115,7 +125,7 @@ function shapeSvg(s: DrawingShape, projection: Projection) {
     } else if (s.kind === 'curve') parts.push(`<path d="${curvePath(points)}"${paint}/>`)
     else parts.push(`<${s.kind === 'line' ? 'polyline' : 'polygon'} points="${list(points)}"${paint}/>`)
   }
-  for (const head of heads) parts.push(`<polygon points="${list(head)}" fill="${esc(s.color)}"/>`)
+  for (const head of heads) parts.push(`<polygon points="${list(head)}"${attrs({ fill: s.color, 'fill-opacity': s.strokeOpacity })}/>`)
   return `<g id="${esc(s.id)}">${parts.join('')}</g>`
 }
 
@@ -252,6 +262,25 @@ export async function pictureToPng({ svg, width, height }: BoardPicture, family:
     context.scale(ratio, ratio); context.drawImage(image, 0, 0, width, height)
     return await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('png')), 'image/png'))
   } finally { URL.revokeObjectURL(url) }
+}
+type SavePicker = (options: { suggestedName: string; types: { description: string; accept: Record<string, string[]> }[] }) => Promise<{ createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }> }>
+const savePicker = () => (window as Window & { showSaveFilePicker?: SavePicker }).showSaveFilePicker
+/** Whether the browser can ask where to save a file (Chrome and Edge; elsewhere it goes to the downloads folder). */
+export const canPickLocation = () => typeof window !== 'undefined' && !!savePicker()
+/** Elegir ubicación: the browser asks where to save it. False when the person cancels. */
+export async function saveFileAs(blob: Blob, name: string) {
+  const picker = savePicker()
+  if (!picker) { saveFile(blob, name); return true }
+  const svg = name.endsWith('.svg')
+  try {
+    const handle = await picker({ suggestedName: name, types: [{ description: svg ? 'Imagen SVG' : 'Imagen PNG', accept: { [svg ? 'image/svg+xml' : 'image/png']: [svg ? '.svg' : '.png'] } }] })
+    const writable = await handle.createWritable()
+    await writable.write(blob); await writable.close()
+    return true
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return false
+    throw error
+  }
 }
 export function saveFile(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob), anchor = document.createElement('a')

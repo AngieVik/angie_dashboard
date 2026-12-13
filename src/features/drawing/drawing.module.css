@@ -39,6 +39,10 @@
     .row:not([aria-pressed="true"]):hover { border-color: var(--color-row-hover-border); background: var(--color-row-hover); color: var(--color-row-hover-text); font-weight: var(--font-weight-row-hover); }
   }
   .actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+  /* Exportar: one line per choice, the button last. */
+  .exportForm { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
+  .exportOptions { display: flex; flex-wrap: wrap; gap: 4px var(--space-2); }
+  .panel .exportOptions label { display: inline-flex; align-items: center; gap: var(--control-gap); margin: 0; }
   .notes { position: absolute; inset: 0; pointer-events: none; z-index: 655; overflow: hidden; }
 }
 
@@ -63,20 +67,31 @@
   .ink { position: absolute; inset: 0; touch-action: none; outline: none; }
   .ink:has([data-slot="drawing-cursor"]:not([hidden])) { cursor: none; }
   .inkPaths { overflow: hidden; pointer-events: none; }
-  /* System cursors: open hand on what is moved, pointing hand on points, handles and turn arcs, closed hand while held. */
+  /* System cursors: open hand on what is moved, nodes too (Angie, 13-12: only the open hand on figures), closed hand while held
+     (turn arcs: Angie's turning arrows; frame handles: her resize cursors, SelectionBox). */
   :is(.shapeHit, .ink [data-ink], .groupMember, .image, .label[data-drawing-label], :global(.leaflet-tooltip.drawing-label)) { cursor: grab; }
   /* Circunferencia: the lines are not a target (only its points are); Etiqueta: what the label sticks to shows the hand. */
   .surface[data-tool="circle"] .shapeHit { cursor: inherit; }
   .surface[data-tool="label"] .shapeHit { cursor: pointer; }
-  .vertexTarget { cursor: pointer; }
+  .vertexTarget { cursor: grab; }
   :global(.plan-module) .ink { z-index: 635; }
   /* Goma and Tijera: their mark goes over figures, pins and notes (they work out what they touch from the drawing itself). */
-  .ink[data-tool="eraser"], .ink[data-tool="scissors"], :global(.plan-module) :is(.ink[data-tool="eraser"], .ink[data-tool="scissors"]) { z-index: 660; }
+  .ink:is([data-tool="eraser"], [data-tool="unplug"]), :global(.plan-module) .ink:is([data-tool="eraser"], [data-tool="unplug"]) { z-index: 660; }
 }
 
 @layer components {
   .boardInk { position: absolute; inset: 0; pointer-events: none; }
   .anchorDot { filter: drop-shadow(0 0 1px black); pointer-events: none; }
+  /* Nodes: white with a dark ring; chosen nodes (and those of a selected figure) red. */
+  /* Nodes (nodeMarks.tsx): node colour with its outline, chosen ones in the selection colour; their size follows the line. */
+  .node { fill: var(--color-canvas-node); stroke: var(--color-canvas-node-outline); pointer-events: none; }
+  .node[data-chosen] { fill: var(--color-canvas-selected); }
+  /* A figure selected whole and the segments between chosen nodes: dashes in the selection colour over the stroke (width and
+     dashes set by selectionStroke). */
+  .selectedLine, .chosenSegment { fill: none; stroke: var(--color-canvas-selected); stroke-linecap: butt; stroke-linejoin: round; pointer-events: none; }
+  /* Handles of a curve: thin line and small dot in the handle colour. */
+  .handleLine { stroke: var(--color-canvas-handle); stroke-width: 1px; }
+  .handleDot { fill: var(--color-canvas-handle); stroke: var(--color-canvas-node-outline); stroke-width: 1px; }
   .chosenPoint { filter: drop-shadow(0 0 1px black); }
   .selectionBox { fill: none; }
   .guideOutline { stroke: var(--color-selection-guide-outline); stroke-width: 1px; }
@@ -119,13 +134,20 @@
   /* Group title with its closing X at the right. */
   .heading { display: flex; align-items: center; gap: var(--control-gap); min-width: 0; }
   .heading > strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .headingIcon { display: none; flex: none; width: 1.25em; height: 1.25em; }
+  .headingIcon svg { width: 100%; height: 100%; }
+  .panel { container-type: inline-size; }
+  @container (max-width: 100px) {
+    .heading > strong, .heading > button { display: none; }
+    .headingIcon { display: flex; }
+    /* Collapsed to icons: only buttons (and what holds them) stay, plus sliders such as GeoView's; texts, fields, lists,
+       drop-down lists and closing X are hidden. */
+    .panel section *:not(button, button *, .headingIcon, .headingIcon *, [data-slot="slider"], [data-slot="slider"] *, :has(button, [data-slot="slider"])),
+    .panel section :is(button[role="combobox"], [data-slot="select"], [data-slot="title-close"]) { display: none; }
+  }
   /* The plan's map portals its layers here: they lay out as children of the section. */
   .portal { display: contents; }
-  /* Handles of a Bézier curve: thin line to its anchor and a hollow point. */
-  .curveHandle line { stroke: var(--color-curve-handle); stroke-width: 1; }
-  .curveHandle circle { fill: var(--color-curve-handle-point); stroke: var(--color-selection-guide-outline); stroke-width: .75; }
   /* Plumín: each chosen figure, stroke or pin in its own box. */
-  .shapeChoice { fill: var(--color-shape-choice-fill); stroke: var(--color-shape-choice-border); stroke-width: 1; stroke-dasharray: 4 3; pointer-events: none; }
   .member { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
   .member > label { flex: 1; min-width: 0; }
   .groupName { min-width: 0; width: 100%; height: auto; justify-content: flex-start; text-align: start; white-space: normal; overflow-wrap: anywhere; }
@@ -138,7 +160,7 @@
   .toolbar .unit { width: var(--control-height); min-width: var(--control-height); }
   .cursorIcon { color: var(--color-text); filter: drop-shadow(0 0 1px var(--color-background)) drop-shadow(0 0 1px var(--color-background)); }
   .palette { box-sizing: border-box; width: 18rem; max-width: min(calc(100vw - 1rem), var(--radix-popover-content-available-width, 100vw)); overscroll-behavior: contain; }
-  .colorPicker, .draftActions { gap: var(--control-gap); }
+  .colorPicker { gap: var(--control-gap); }
   .colorPicker { display: grid; min-width: 0; }
   .swatches { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--control-gap); }
   .swatches button, .sample { min-width: 0; min-height: var(--control-height); border: 1px solid var(--color-field-border); border-radius: var(--radius-field); }
@@ -149,14 +171,14 @@
   .hexField input { min-width: 0; }
   .channel { grid-template-columns: 4ch minmax(0, 1fr) 4ch; }
   .channel output { text-align: end; font-variant-numeric: tabular-nums; }
-  .draftActions { position: absolute; z-index: 680; bottom: var(--space-2); left: var(--space-2); right: var(--space-2); display: flex; flex-wrap: wrap; width: fit-content; max-width: calc(100% - 2 * var(--space-2)); padding: var(--space-1); background: var(--surface-toolbar); border: 1px solid var(--color-border); border-radius: var(--radius-control); box-shadow: var(--shadow-panel); }
-  .draftActions button { min-height: max(40px, var(--control-height)); }
   /* Regla: the measure on the surface and its bar (total, save, clear). */
   .ruler { fill: none; }
   .rulerPoint { fill: var(--color-selection-guide); stroke: var(--color-selection-guide-outline); stroke-width: 1px; }
   .rulerText { fill: var(--color-text-active); stroke: var(--color-background); stroke-width: 3px; paint-order: stroke; font: 600 12px var(--font-interface); text-anchor: middle; }
   .rulerText[data-total] { text-anchor: start; }
   .rulerActions { position: absolute; z-index: 680; bottom: var(--space-2); left: var(--space-2); display: flex; align-items: center; gap: var(--control-gap); max-width: calc(100% - 2 * var(--space-2)); padding: 2px; background: var(--surface-toolbar); border: 1px solid var(--color-border); border-radius: var(--radius-control); }
+  .rulerPanel { display: flex; align-items: center; gap: var(--control-gap); min-width: 0; }
+  .rulerPanel output { flex: 1; min-width: 0; padding: 0 var(--space-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
   .rulerActions output { padding: 0 var(--space-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 }
 

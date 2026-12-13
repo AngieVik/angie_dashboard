@@ -1,5 +1,6 @@
 /**
  * Order and lock of drawn objects. The order is that of each list (figures, strokes, labels): the last one is drawn on top.
+ * Pins and quick notes keep theirs in the surface's `stack` (their lists belong to Elementos and the notes).
  * Locked objects are drawn but cannot be selected or changed until they are unlocked.
  */
 export type OrderMove = 'front' | 'up' | 'down' | 'back'
@@ -17,6 +18,24 @@ export function reorder<T extends { id: string }>(list: T[], ids: ReadonlySet<st
     if (ids.has(next[i]!.id) && !ids.has(next[i - 1]!.id)) [next[i], next[i - 1]] = [next[i - 1]!, next[i]!]
   }
   return next.every((item, i) => item === list[i]) ? list : next
+}
+
+/** Pins or quick notes in drawing order: those in `stack` by its order, above the ones it does not list (which keep theirs). */
+export function stacked<T>(list: readonly T[], stack: readonly string[] | undefined, key: (item: T) => string): T[] {
+  if (!stack?.length) return list as T[]
+  const place = new Map(stack.map((id, i) => [id, i]))
+  return list.map((item, i) => ({ item, i, at: place.get(key(item)) ?? -1 })).sort((a, b) => a.at - b.at || a.i - b.i).map(entry => entry.item)
+}
+
+/** The stack with the chosen pins (or notes) moved among the others of their kind (undefined: unchanged). */
+export function restack(stack: readonly string[] | undefined, kinds: readonly (readonly string[])[], ids: ReadonlySet<string>, move: OrderMove): string[] | undefined {
+  let changed = false
+  const next = kinds.flatMap(kind => {
+    const ordered = stacked(kind.map(id => ({ id })), stack, item => item.id), moved = reorder(ordered, ids, move)
+    if (moved !== ordered) changed = true
+    return moved.map(item => item.id)
+  })
+  return changed ? next : undefined
 }
 
 /** The surface's locked ids with these locked or unlocked (undefined: none locked). */

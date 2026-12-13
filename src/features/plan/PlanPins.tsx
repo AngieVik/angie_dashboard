@@ -302,7 +302,7 @@ export function PlanPins({ navigationKey, elements, pins, locked = NONE, mode, s
           const reach = Math.hypot(from.x, from.y)
           if (reach < 1) return
           let turn = rotation + (Math.atan2(to.y, to.x) - Math.atan2(from.y, from.x)) * 180 / Math.PI
-          if (event.shiftKey) turn = Math.round(turn / 15) * 15
+          if (event.ctrlKey || event.metaKey) turn = Math.round(turn / 15) * 15
           drag.nextRotation = (turn % 360 + 360) % 360
           // The preview stops at the pin's size limits instead of springing back on release.
           const length = unit * pinBaseLength(element.visual)
@@ -340,7 +340,7 @@ export function PlanPins({ navigationKey, elements, pins, locked = NONE, mode, s
             : current.kind === 'anchor' && current.nextAnchor ? callbacks.current.onAnchor(element.id, current.nextAnchor, at)
               : current.kind === 'move' ? callbacks.current.onMove(element.id, at) : true)
         if (!saved) { marker.setLatLng(current.origin); current.reset(); return }
-        callbacks.current.onSelect(element.id, { additive: event.ctrlKey || event.metaKey, moved: current.moved })
+        callbacks.current.onSelect(element.id, { additive: event.shiftKey, moved: current.moved })
       }
       function lost(event: globalThis.PointerEvent) { if (drag?.pointerId === event.pointerId) cancel() }
       function key(event: KeyboardEvent) {

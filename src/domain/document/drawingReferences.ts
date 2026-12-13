@@ -17,6 +17,7 @@ export function removeDrawingReferences<T extends DrawingObjects>(objects: T, id
       ? { ...group, members: group.members.filter(id => !ids.has(id)) } : group) }
   }
   if (objects.locked?.some(id => ids.has(id))) result = { ...result, locked: objects.locked.filter(id => !ids.has(id)) }
+  if (objects.stack?.some(id => ids.has(id))) result = { ...result, stack: objects.stack.filter(id => !ids.has(id)) }
   return result
 }
 

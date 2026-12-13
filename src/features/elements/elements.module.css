@@ -39,7 +39,7 @@
   :where(.base) :global(.element-row) :global(.element-select):not(:hover:enabled, :active:enabled) { background: transparent; box-shadow: none; }
   /* Hover on the whole card, like Información: the unified row hover. */
   :where(.base) :global(.element-row):not([data-selected="true"]):has(:global(.element-select):hover:enabled) { border-color: var(--color-row-hover-border); background: var(--color-row-hover); color: var(--color-row-hover-text); font-weight: var(--font-weight-row-hover); }
-  :where(.base) :global(.element-row) :global(.element-select):hover:enabled { border-color: transparent; box-shadow: none; }
+  :where(.base) :global(.element-row) :global(.element-select):hover:enabled { border-color: transparent; background: transparent; box-shadow: none; }
   :where(.base) :global(.element-representation-control) [data-slot="button"] { border-radius: 0; }
   :where(.base) :global(.element-representation-control) [data-slot="button"]:is([aria-pressed="true"], :hover) { position: relative; z-index: 1; }
   :where(.base) :global(.element-representation-control) [data-slot="button"]:first-child { border-radius: var(--radius-control) 0 0 var(--radius-control); }

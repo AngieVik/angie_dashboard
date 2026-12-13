@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from 'react'
+import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { applyDocumentCommands, type DocumentCommand } from '@/domain/document/documentCommand'
 import { removeDrawingObjects } from '@/domain/document/drawingReferences'
 import type { DrawingObjects, DrawingShape, Position } from '@/domain/document/types'
@@ -6,12 +6,14 @@ import type { DrawingTool } from './DrawingToolbar'
 import { flipped, flippedShape, isFixed, mirror, offset, selectionCenter, setAnchored, translated, turn, turned, turnedShape, withUnit,
   type Placed, type Projection } from './shapeGeometry'
 import type { useDrawingTools } from './useDrawingTools'
-import { isLocked, reorder, withLock, type OrderMove } from './drawingOrder'
+import { isLocked, reorder, restack, withLock, type OrderMove } from './drawingOrder'
+import { combine, separate } from './shapeLinks'
+import { groupVisible } from './shapeGeometry'
 import { copyObjects, drawingClipboard, nextPaste, pasteObjects, setDrawingClipboard, type DrawingClip } from './drawingClipboard'
 
 /** A pin shown on the surface: where it is (in the surface's coordinates) and whether its size is in screen px. */
 export interface SelectionPin { id: string; at: Position; fixed: boolean }
-type Stroke = { id: string; color?: string | null; width: number }
+type Stroke = { id: string; color?: string | null; width: number; strokeOpacity?: number }
 type Objects<S extends Stroke> = DrawingObjects & { strokes: S[] }
 
 /** What Pizarra and Plano tell the shared selection about themselves. */
@@ -37,11 +39,13 @@ export interface DrawingSelectionSurface<S extends Stroke> {
   /** Anything else the surface deselects with the selection (the Pizarra's quick note). */
   clearOther?: () => void
   pins: SelectionPin[]
+  /** Ids of the surface's quick notes (they are ordered among themselves, like the pins). */
+  notes: () => string[]
   pinOutlines: (projection: Projection) => { id: string; at: Position; points: Position[] }[]
   retirePin: (id: string) => DocumentCommand
   placePin: (id: string, at: Position) => DocumentCommand
   pinUnit: (id: string, fixed: boolean, projection: Projection) => DocumentCommand
-  color: string; width: number; setColor: (color: string) => void; setWidth: (width: number) => void
+  color: string; width: number; opacity: number; setColor: (color: string) => void; setWidth: (width: number) => void; setOpacity: (opacity: number) => void
   canReplay: (direction: 'undo' | 'redo') => boolean
   replay: (direction: 'undo' | 'redo') => void
   activate: (mode: DrawingTool) => void
@@ -78,6 +82,21 @@ export function useDrawingSelection<S extends Stroke>(surface: DrawingSelectionS
     if (moved && selection.includes(id) && selection.length > 1) return
     tools.select(null); surface.clearOther?.(); surface.onSelect(id)
   }
+  // Selector: a member of a group (Agrupar, Ctrl+G) brings the whole group; taking one out takes the group out.
+  const lastSelection = useRef<string[]>([]), selectionKey = selection.join()
+  useEffect(() => {
+    const before = lastSelection.current, now = selectionKey ? selectionKey.split(',') : []
+    lastSelection.current = now
+    const groups = (objects.groups ?? []).filter(g => g.visible !== false)
+    if (mode !== 'select' || !groups.length) return
+    const present = new Set([...(objects.shapes ?? []).map(s => s.id), ...objects.strokes.map(s => s.id), ...(objects.labels ?? []).map(l => l.id), ...pins.map(pin => pin.id), ...surface.notes()])
+    let next = now
+    for (const id of before.filter(key => !now.includes(key))) for (const g of groups) if (g.members.includes(id)) next = next.filter(key => !g.members.includes(key))
+    for (const id of now.filter(key => !before.includes(key))) for (const g of groups) if (g.members.includes(id)) next = [...next, ...g.members.filter(key => present.has(key) && groupVisible(objects, key))]
+    next = [...new Set(next)]
+    if (next.length !== now.length || next.some(key => !now.includes(key))) { lastSelection.current = next; chooseMany(next) }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the selection changes
+  }, [selectionKey, mode])
   // Supr removes the selected figures and strokes and retires the selected pins; the eraser button asks first. Esc deselects.
   function removeSelection() {
     if (surface.blocked()) return
@@ -98,10 +117,22 @@ export function useDrawingSelection<S extends Stroke>(surface: DrawingSelectionS
       return
     }
     const copyKey = (letter: string) => (event.ctrlKey || event.metaKey) && !event.altKey && (key === letter || event.code === 'Key' + letter.toUpperCase())
+    // S = Seleccionar/mover, A = Plumín.
+    if (!event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && (event.code === 'KeyS' || event.code === 'KeyA')) {
+      event.preventDefault(); chooseTool(event.code === 'KeyS' ? 'select' : 'polyline')
+      // Changing tool may take the focus away (to the page): it goes back to the drawing surface so the next key works too.
+      const host = event.currentTarget as HTMLElement
+      requestAnimationFrame(() => { if (!host.contains(document.activeElement)) host.querySelector<SVGElement>('svg[data-drawing-surface][tabindex]')?.focus({ preventScroll: true }) })
+      return
+    }
     if (copyKey('v')) { const clip = drawingClipboard(); if (clip) { event.preventDefault(); paste(clip, nextPaste()) } return }
     if (!selection.length) return
     if (copyKey('c')) { const clip = copy(); if (clip) { event.preventDefault(); setDrawingClipboard(clip) } return }
     if (copyKey('d')) { event.preventDefault(); const clip = copy(); if (clip) paste(clip, 1); return }
+    // Ctrl+G groups the selection (a group of Grupos); Ctrl+Mayús+G ungroups the groups it touches.
+    if (copyKey('g')) { event.preventDefault(); group(event.shiftKey); return }
+    // Ctrl+K combines the selected figures into one compound path; Ctrl+Mayús+K takes it apart.
+    if (copyKey('k')) { event.preventDefault(); combineSelection(event.shiftKey); return }
     // Arrows move the selection 1 px (10 px with Mayús).
     const arrow = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[event.key]
     if (arrow && !event.ctrlKey && !event.metaKey && !event.altKey && !event.defaultPrevented) {
@@ -111,26 +142,49 @@ export function useDrawingSelection<S extends Stroke>(surface: DrawingSelectionS
     if (event.key === 'Delete') { event.preventDefault(); removeSelection() }
     if (event.key === 'Escape') deselect()
   }
+  function group(apart: boolean) {
+    if (surface.blocked()) return
+    const groups = objects.groups ?? [], ids = selection
+    if (apart) { const kept = groups.filter(g => !g.members.some(id => ids.includes(id))); if (kept.length !== groups.length) surface.apply(surface.patch({ groups: kept } as Partial<Objects<S>>)); return }
+    if (ids.length < 2) return
+    let n = groups.length + 1
+    while (groups.some(g => g.name === 'Grupo ' + n)) n++
+    surface.apply(surface.patch({ groups: [...groups, { id: crypto.randomUUID(), name: 'Grupo ' + n, visible: true, members: [...ids] }] } as Partial<Objects<S>>))
+  }
+  function combineSelection(apart: boolean) {
+    const shapes = objects.shapes ?? [], ids = new Set(selection), style = shapes.find(s => s.id === selection.find(id => shapes.some(item => item.id === id)))
+    if (!style || surface.blocked()) return
+    const next = apart ? separate(shapes, ids) : combine(shapes, ids, style)
+    if (next !== shapes && next.some((s, i) => s !== shapes[i])) surface.apply(surface.patch({ shapes: next } as Partial<Objects<S>>))
+  }
   // Copies the selected figures and strokes with their labels (pins stay: each element has one).
   function copy(): DrawingClip | null {
     const projection = surface.projection(), ids = new Set(selection)
     if (!projection) return null
     const strokes = objects.strokes.filter(s => ids.has(s.id) && surface.styled(s))
-      .map(s => ({ id: s.id, ink: surface.ink(s), color: s.color ?? surface.color, width: s.width }))
+      .map(s => ({ id: s.id, ink: surface.ink(s), color: s.color ?? surface.color, width: s.width, strokeOpacity: s.strokeOpacity }))
     return copyObjects(surface.name, objects.shapes?.filter(s => ids.has(s.id)) ?? [], strokes, objects.labels ?? [], projection)
   }
   // Pastes beside the original on its own surface (10 px further each time) and in the middle of the view on the other one;
   // what is pasted ends up selected.
-  function paste(clip: DrawingClip, count: number) {
+  // `point` (menu «Pegar aquí»): centred on that screen point instead.
+  function paste(clip: DrawingClip, count: number, point?: Position) {
     const projection = surface.projection(), view = surface.viewCenter()
     if (!projection || surface.blocked()) return
-    const step = 10 * count, home = clip.surface === surface.name ? projection.screen(clip.centre) : view
+    const step = 10 * count, home = point ?? (clip.surface === surface.name ? projection.screen(clip.centre) : view)
     if (!home) return
-    const at = clip.surface === surface.name ? { x: home.x + step, y: home.y + step } : { x: home.x + step - 10, y: home.y + step - 10 }
+    const at = point ?? (clip.surface === surface.name ? { x: home.x + step, y: home.y + step } : { x: home.x + step - 10, y: home.y + step - 10 })
     const pasted = pasteObjects(clip, at, projection)
-    const strokes = pasted.strokes.map(item => { const blank = surface.blankStroke(item.id, item.color, item.width); return surface.withInk(blank, { ...surface.ink(blank), ...item.ink }) })
+    const strokes = pasted.strokes.map(item => { const blank = { ...surface.blankStroke(item.id, item.color, item.width), ...(item.strokeOpacity !== undefined ? { strokeOpacity: item.strokeOpacity } : {}) }; return surface.withInk(blank, { ...surface.ink(blank), ...item.ink }) })
     if (surface.apply(surface.patch({ shapes: [...objects.shapes ?? [], ...pasted.shapes], strokes: [...objects.strokes, ...strokes], labels: [...objects.labels ?? [], ...pasted.labels] })))
       chooseMany([...pasted.shapes.map(s => s.id), ...strokes.map(s => s.id)])
+  }
+  // Context menu: Copiar, Duplicar and Pegar aquí do what Ctrl+C, Ctrl+D and Ctrl+V do.
+  const clipboard = {
+    copy() { const clip = copy(); if (clip) setDrawingClipboard(clip) },
+    duplicate() { const clip = copy(); if (clip) paste(clip, 1) },
+    paste(point: Position) { const clip = drawingClipboard(); if (clip) paste(clip, nextPaste(), point) },
+    canPaste: () => drawingClipboard() !== null,
   }
 
   // The unit buttons show and convert the selected figures, strokes and pins (none pressed when they differ);
@@ -147,8 +201,9 @@ export function useDrawingSelection<S extends Stroke>(surface: DrawingSelectionS
   const first = chosenDrawn.length === 1 ? chosenDrawn[0] : undefined
   const shownColor = first?.color ?? surface.color
   const shownWidth = first?.width ?? surface.width
-  function restyle(patch: { color: string } | { width: number }) {
-    if ('color' in patch) surface.setColor(patch.color); else surface.setWidth(patch.width)
+  const shownOpacity = first ? first.strokeOpacity ?? 1 : surface.opacity
+  function restyle(patch: { color: string } | { width: number } | { strokeOpacity: number }) {
+    if ('color' in patch) surface.setColor(patch.color); else if ('width' in patch) surface.setWidth(patch.width); else surface.setOpacity(patch.strokeOpacity)
     if (chosenDrawn.length && !surface.blocked()) surface.apply(surface.patch({ shapes: objects.shapes?.map(s => chosenShapes.includes(s) ? { ...s, ...patch } : s),
       strokes: objects.strokes.map(s => chosenStrokes.includes(s) ? { ...s, ...patch } : s) }))
   }
@@ -203,19 +258,21 @@ export function useDrawingSelection<S extends Stroke>(surface: DrawingSelectionS
     if (c) flipSelection(axis, c)
   }
 
-  // Order of figures, strokes and labels in their lists (the last one on top); pins and notes have none.
+  // Order of figures, strokes and labels in their lists (the last one on top); pins among pins and notes among notes in `stack`.
   function arrange(ids: string[], move: OrderMove) {
     if (surface.blocked()) return
     const set = new Set(ids), shapes = objects.shapes && reorder(objects.shapes, set, move), strokes = reorder(objects.strokes, set, move),
-      labels = objects.labels && reorder(objects.labels, set, move)
-    if (shapes !== objects.shapes || strokes !== objects.strokes || labels !== objects.labels) surface.apply(surface.patch({ shapes, strokes, labels }))
+      labels = objects.labels && reorder(objects.labels, set, move), stack = restack(objects.stack, [surface.pins.map(pin => pin.id), surface.notes()], set, move)
+    if (shapes !== objects.shapes || strokes !== objects.strokes || labels !== objects.labels || stack)
+      surface.apply(surface.patch({ shapes, strokes, labels, ...(stack ? { stack } : {}) }))
   }
-  // Locking takes the objects out of the selection; unlocking leaves them as they are.
+  // Locking leaves the objects in Edición (to unlock them from the same button); on the canvas they take no pointer and the
+  // canvas keys (Supr, arrows…) leave them alone, since `selection` never holds locked objects.
   function lock(ids: string[], on: boolean) {
     if (surface.blocked() || !ids.length) return
-    if (surface.apply(surface.patch({ locked: withLock(objects.locked, ids, on) })) && on) deselect()
+    surface.apply(surface.patch({ locked: withLock(objects.locked, ids, on) }))
   }
 
-  return { selection, selectedPins, deselect, arrange, lock, chooseMany, choosePin, removeSelection, chooseTool, selectionKeys,
-    shownFixed, shownColor, shownWidth, restyle, chooseUnit, moveSelection, flipSelection, rotateSelection, flipChosen }
+  return { selection, selectedPins, deselect, arrange, lock, clipboard, chooseMany, choosePin, removeSelection, chooseTool, selectionKeys,
+    shownFixed, shownColor, shownWidth, shownOpacity, restyle, chooseUnit, moveSelection, flipSelection, rotateSelection, flipChosen }
 }

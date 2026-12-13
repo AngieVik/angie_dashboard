@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { reorder, withLock } from '../../src/features/drawing/drawingOrder.ts'
+import { reorder, restack, stacked, withLock } from '../../src/features/drawing/drawingOrder.ts'
 
 const list = ['a', 'b', 'c', 'd'].map(id => ({ id }))
 const ids = items => items.map(item => item.id).join('')
@@ -27,4 +27,17 @@ describe('bloqueo', () => {
     assert.deepEqual(withLock(['a'], ['a', 'b'], true), ['a', 'b'])
     assert.equal(withLock(['a'], ['a'], false), undefined)
   })
+})
+
+test('stacked keeps unlisted items below, in their order', () => {
+  const list = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+  assert.deepEqual(stacked(list, ['a'], i => i.id).map(i => i.id), ['b', 'c', 'a'])
+  assert.equal(stacked(list, undefined, i => i.id), list)
+})
+
+test('restack moves pins among pins and notes among notes', () => {
+  const pins = ['p1', 'p2', 'p3'], notes = ['n1', 'n2']
+  assert.deepEqual(restack(undefined, [pins, notes], new Set(['p1']), 'front'), ['p2', 'p3', 'p1', 'n1', 'n2'])
+  assert.deepEqual(restack(['p2', 'p3', 'p1'], [pins, notes], new Set(['n2']), 'back'), ['p2', 'p3', 'p1', 'n2', 'n1'])
+  assert.equal(restack(undefined, [pins, notes], new Set(['x']), 'up'), undefined)
 })

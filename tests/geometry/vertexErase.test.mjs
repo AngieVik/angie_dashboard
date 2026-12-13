@@ -32,3 +32,32 @@ describe('goma sobre un punto', () => {
     assert.ok(!sweptOver(P(5, 6), P(0, 0), P(10, 0), 4))
   })
 })
+
+describe('goma sobre un segmento', async () => {
+  const { withoutSides } = await import('../../src/features/drawing/vertexErase.ts')
+  let n = 0; const id = () => 'n' + (++n)
+  test('línea abierta: quita el tramo y quedan dos líneas', () => {
+    const parts = withoutSides(shape('line', [P(0, 0), P(1, 0), P(2, 0), P(3, 0)], { nodes: ['a', null, null, 'b'] }), [1], id)
+    assert.deepEqual(parts.map(p => p.points), [[P(0, 0), P(1, 0)], [P(2, 0), P(3, 0)]])
+    assert.equal(parts[0].id, 's'); assert.deepEqual(parts[0].nodes, ['a', null]); assert.deepEqual(parts[1].nodes, [null, 'b'])
+  })
+  test('tramo del extremo: la parte de un punto desaparece', () => {
+    assert.deepEqual(withoutSides(shape('line', [P(0, 0), P(1, 0), P(2, 0)]), [0], id).map(p => p.points), [[P(1, 0), P(2, 0)]])
+    assert.deepEqual(withoutSides(shape('line', [P(0, 0), P(1, 0)]), [0], id), [])
+  })
+  test('polígono: se abre en el tramo quitado', () => {
+    const parts = withoutSides(shape('rectangle', [P(0, 0), P(1, 0), P(1, 1), P(0, 1)]), [3], id)
+    assert.equal(parts.length, 1); assert.equal(parts[0].kind, 'line')
+    assert.deepEqual(parts[0].points, [P(0, 0), P(1, 0), P(1, 1), P(0, 1)])
+    assert.deepEqual(withoutSides(shape('polygon', [P(0, 0), P(1, 0), P(1, 1)]), [0, 1], id).map(p => p.points), [[P(1, 1), P(0, 0)]])
+  })
+  test('curva: quita el tramo entre dos anclas', () => {
+    const c = shape('curve', [P(0, 0), P(1, 1), P(2, 1), P(3, 0), P(4, -1), P(5, -1), P(6, 0)])
+    assert.deepEqual(withoutSides(c, [1], id).map(p => p.points), [[P(0, 0), P(1, 1), P(2, 1), P(3, 0)]])
+    const closed = shape('curve', [P(0, 0), P(1, 1), P(2, 1), P(3, 0), P(4, -1), P(5, -1), P(6, 0), P(7, 1), P(8, 1)])
+    assert.deepEqual(withoutSides(closed, [2], id).map(p => p.points), [[P(0, 0), P(1, 1), P(2, 1), P(3, 0), P(4, -1), P(5, -1), P(6, 0)]])
+  })
+  test('circunferencia: sin tramos, se va entera', () => {
+    assert.deepEqual(withoutSides(shape('ellipse', [P(0, 0)], { radii: P(5, 5) }), [0], id), [])
+  })
+})

@@ -28,9 +28,19 @@ export function SelectionBox({ points, padding }: { points: Position[]; padding:
 export interface Turn { center: Position; angle: number }
 const rotateStep = 15, arcRadius = 10, arcSpan = 45 * Math.PI / 180
 const degrees = (p: Position, c: Position) => Math.atan2(p.y - c.y, p.x - c.x) * 180 / Math.PI
+// Resize cursor of a scale handle, by where it lies from the centre on screen (also when the frame is tilted): a diagonal
+// for a corner, vertical lines for a left or right side, horizontal lines for a top or bottom side.
+function resizeCursor(p: Position, c: Position, corner: boolean) {
+  const dx = p.x - c.x, dy = p.y - c.y
+  if (corner) return dx * dy < 0 ? 'var(--cursor-resize-nesw, nesw-resize)' : 'var(--cursor-resize-nwse, nwse-resize)'
+  return Math.abs(dx) >= Math.abs(dy) ? 'var(--cursor-resize-x, ew-resize)' : 'var(--cursor-resize-y, ns-resize)'
+}
+// Which screen corner a frame corner lies towards (also when the frame is tilted): its turning arrow cursor.
+const turnCorner = (q: Position, c: Position) => (q.y < c.y ? 'top-' : 'bottom-') + (q.x < c.x ? 'left' : 'right')
+
 // Free rotation from a black arc around the outer side of each corner of the selection box, shown when the pointer is
 // on the corner or the arc (drawing.module.css). While it turns, the box follows the pointer and onTurn lets the caller
-// draw the turned objects. Shift snaps the object's own direction (base, in degrees) to steps of 15° from the screen
+// draw the turned objects. Ctrl snaps the object's own direction (base, in degrees) to steps of 15° from the screen
 // axes, so it can always get back square. The caller stores the turn on release.
 // tilt: the points are the frame of an object already turned by those degrees, so the frame and the arcs turn with it.
 export function RotateHandle({ points, padding, base = 0, tilt = 0, onTurn, onRotate }: {
@@ -64,7 +74,7 @@ export function RotateHandle({ points, padding, base = 0, tilt = 0, onTurn, onRo
       if (g?.id !== e.pointerId) return
       e.stopPropagation()
       const raw = ((degrees(at(e), c) - g.start + 540) % 360) - 180
-      const next = e.shiftKey ? Math.round((base + raw) / rotateStep) * rotateStep - base : raw
+      const next = (e.ctrlKey || e.metaKey) ? Math.round((base + raw) / rotateStep) * rotateStep - base : raw
       setAngle(next); onTurn({ center: c, angle: next })
     },
     onPointerUp: (e: PointerEvent<SVGGElement>) => end(e, true), onPointerCancel: (e: PointerEvent<SVGGElement>) => end(e, false),
@@ -83,7 +93,7 @@ export function RotateHandle({ points, padding, base = 0, tilt = 0, onTurn, onRo
       <polygon className={styles.guide} fill="none" points={list} />
     </g>}
     {corners.map((q, k) => <g key={k} data-rotate data-turn-arc={k} className={styles.turnArc} data-turning={held === k || undefined}
-      pointerEvents="all" aria-label="Girar" {...turning}>
+      pointerEvents="all" aria-label="Girar" style={{ cursor: `var(--cursor-turn-${turnCorner(q, c)}, pointer)` }} {...turning}>
       <path className={styles.turnArcOutline} d={arc(q)} pointerEvents="none" />
       <path className={styles.turnArcLine} d={arc(q)} pointerEvents="none" />
       <path className={styles.turnArcHit} d={arc(q)} />
@@ -95,7 +105,7 @@ export function RotateHandle({ points, padding, base = 0, tilt = 0, onTurn, onRo
 const scaleHandles = [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [1, 0], [0, 1], [-1, 0]] as const
 const handleHit = 8, minSide = 1
 // Selection frame of one object with handles to resize it. A corner moves with the opposite corner fixed and a side
-// with the opposite side fixed. Shift gives the perfect shape: equal sides (square, circle; shiftCorner 'square') or the
+// with the opposite side fixed. Ctrl gives the perfect shape: equal sides (square, circle; shiftCorner 'square') or the
 // same proportions (strokes, lines; 'ratio'); a corner keeps the opposite corner fixed and a side keeps the centre fixed.
 // frame is the object's box before it is turned by angle around its centre; onScale previews each new box (null when
 // it ends) and onCommit stores it.
@@ -143,7 +153,7 @@ export function ScaleFrame({ frame, angle = 0, padding, shiftCorner, onScale, on
     const g = drag.current
     if (g?.id !== e.pointerId) return
     e.stopPropagation(); drag.current = null; onScale(null); setGrabbing(false)
-    if (commit && g.moved) onCommit(resize(g, local(e, g.center), e.shiftKey))
+    if (commit && g.moved) onCommit(resize(g, local(e, g.center), (e.ctrlKey || e.metaKey)))
   }
   return <>
     <g className={styles.selectionBox} pointerEvents="none">
@@ -153,7 +163,7 @@ export function ScaleFrame({ frame, angle = 0, padding, shiftCorner, onScale, on
     </g>
     {scaleHandles.map(([sx, sy], i) => {
       const p = at(sx, sy)
-      return <g key={i} data-resize={i} pointerEvents="all"
+      return <g key={i} data-resize={i} pointerEvents="all" style={{ cursor: resizeCursor(p, c, sx !== 0 && sy !== 0) }}
         onPointerDown={e => {
           if (e.button !== 0 || !e.isPrimary) return
           e.preventDefault(); e.stopPropagation()
@@ -165,11 +175,11 @@ export function ScaleFrame({ frame, angle = 0, padding, shiftCorner, onScale, on
           e.stopPropagation()
           const q = local(e, g.center)
           if (!g.moved && Math.hypot(q.x - g.start.x, q.y - g.start.y) < 2) return
-          g.moved = true; onScale(resize(g, q, e.shiftKey))
+          g.moved = true; onScale(resize(g, q, (e.ctrlKey || e.metaKey)))
         }}
         onPointerUp={e => end(e, true)} onPointerCancel={e => end(e, false)} onLostPointerCapture={e => end(e, false)}>
         <circle cx={p.x} cy={p.y} r={5} className={styles.vertexHandle} />
-        <rect className={styles.vertexTarget} x={p.x - handleHit} y={p.y - handleHit} width={handleHit * 2} height={handleHit * 2} fill="transparent" />
+        <rect className={styles.vertexTarget} style={{ cursor: 'inherit' }} x={p.x - handleHit} y={p.y - handleHit} width={handleHit * 2} height={handleHit * 2} fill="transparent" />
       </g>
     })}
   </>

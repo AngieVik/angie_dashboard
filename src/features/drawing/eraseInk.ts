@@ -1,6 +1,6 @@
-import type { DrawingObjects, Position } from '@/domain/document/types'
-import { distance, ellipseRing, groupVisible, outlinePoints, type Projection } from './shapeGeometry'
-import { isOpen } from './curveGeometry'
+import type { DrawingObjects, DrawingShape, Position } from '@/domain/document/types'
+import { distance, ellipseRing, groupVisible, outlinePoints, screenPoints, type Projection } from './shapeGeometry'
+import { bezierPoint, curveSegments, isOpen } from './curveGeometry'
 
 type Interval = [number, number]
 const interpolate = (a: Position, b: Position, t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t })
@@ -75,4 +75,19 @@ export function sweptShapes(objects: DrawingObjects, from: Position, to: Positio
     for (let i = 0; i < ring.length - (closed ? 0 : 1); i++) if (cut(ring[i]!, ring[(i + 1) % ring.length]!, from, to, r)) return true
     return false
   }).map(shape => shape.id)
+}
+
+/** Goma on a figure that is not selected: each side of it (side i from point i to the next; a curve's side k from anchor k to
+ *  the next) as a screen polyline. A circle has none. */
+export function figureSides(shape: DrawingShape, projection: Projection): Position[][] {
+  if (shape.radii) return []
+  const points = screenPoints(shape, projection)
+  if (shape.kind === 'curve') return curveSegments(points).map(segment => Array.from({ length: 17 }, (_, k) => bezierPoint(segment, k / 16)))
+  const closed = !isOpen(shape), n = points.length
+  return Array.from({ length: closed ? n : n - 1 }, (_, i) => [points[i]!, points[(i + 1) % n]!])
+}
+/** The sides of `shape` that the eraser, swept from `from` to `to`, touches. */
+export function sweptSides(shape: DrawingShape, from: Position, to: Position, radius: number, projection: Projection) {
+  const r = radius + shape.width / 2
+  return figureSides(shape, projection).flatMap((line, i) => line.slice(1).some((q, k) => cut(line[k]!, q, from, to, r)) ? [i] : [])
 }

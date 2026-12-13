@@ -4,6 +4,7 @@ import { FileText, Proportions, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useValidationNotice } from '@/hooks/useValidationNotice'
 import { moduleCollapsedWidth, moduleCompactsInPlace, moduleRemembersSize, moduleExpandedMinimumSize, MODULE_ICONS, MODULE_REGISTRY } from './moduleRegistry'
 import type { ModuleId, Size } from './layoutTypes'
@@ -71,6 +72,7 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
   }, [locateToken])
   const locating = locateToken > 0 && expiredLocate !== locateToken
   const collapseLabel = (collapsed ? 'Desplegar ' : 'Plegar ') + name
+  const iconOnly = width === undefined ? iconCollapsed : width <= 29 && collapsed
   const content = useRef<HTMLDivElement>(null), frame = useRef<HTMLElement>(null)
   const { blocked, blockedRef, moduleNavigationsRef } = useViewportInteraction()
   const currentScale = useRef(scale)
@@ -353,7 +355,12 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
     if (size.width !== section.offsetWidth || size.height !== section.offsetHeight) onFit(size)
   }, [growsWithItems, blockedRef, collapsed, onFit, id, width, height, sizeMode])
   return <section ref={frame} data-slot="module-frame" className={`${styles.base} module-frame`} data-active={active} data-locate={locating ? (locateToken % 2 ? 'odd' : 'even') : undefined} data-scroll-side={sizeMode === 'feed' ? (id === 'information' || id === 'timeline' ? 'right' : 'left') : sizeMode === 'editable' ? 'right' : undefined} data-collapsed={collapsed} data-icon-only={width === undefined ? iconCollapsed : width <= 29 && collapsed} role="region" aria-label={name}>
-    <header data-slot="module-header" className="module-header">
+    {/* Double click on the title bar (not on its buttons): Ajustar al contenido. Right click (or long press): the title bar menu. */}
+    <ContextMenu><ContextMenuTrigger asChild disabled={blocked}>
+    <header data-slot="module-header" className="module-header" onDoubleClick={event => {
+      if (blocked || !onFit || (event.target as Element).closest('button')) return
+      fitContent()
+    }}>
       <Button data-control="module-icon" className={`${controlStyles.base} module-icon`} aria-label={'Recoger o restaurar ' + name} title={(width === undefined ? iconCollapsed : width <= 29 && collapsed) ? 'Restaurar' : 'Recoger'} aria-pressed={active} aria-expanded={!(width === undefined ? iconCollapsed : width <= 29 && collapsed)} disabled={blocked || !onFit}
         onPointerDownCapture={event => {
           iconDragged.current = false
@@ -370,6 +377,17 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
       <Button data-control="module-collapse" className={`${controlStyles.base} module-fit`} aria-label={collapseLabel} title={collapsed ? 'Desplegar' : 'Plegar'} aria-expanded={!collapsed} disabled={blocked || !onFit} onClick={event => { if (event.detail < 2) toggleCollapse() }}><Proportions aria-hidden="true" /></Button>
       <Button key={generation} data-control="module-close" className={`${controlStyles.base} module-close`} aria-label={'Cerrar ' + name} title="Cerrar" disabled={blocked} onClick={onClose}><X aria-hidden="true" /></Button>
     </header>
+    </ContextMenuTrigger>
+      <ContextMenuContent aria-label={name}>
+        {onFit && <>
+          <ContextMenuItem onSelect={toggleCollapse}>{collapsed ? 'Desplegar' : 'Plegar'}</ContextMenuItem>
+          <ContextMenuItem onSelect={toggleIcon}>{iconOnly ? 'Restaurar' : 'Recoger'}</ContextMenuItem>
+          <ContextMenuItem onSelect={fitContent}>Ajustar al contenido</ContextMenuItem>
+          <ContextMenuSeparator />
+        </>}
+        <ContextMenuItem onSelect={onClose}>Cerrar</ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
     <div ref={content} data-slot="module-content" className="module-content" hidden={collapsed}
       onScrollCapture={event => {
         const root = content.current, node = event.target

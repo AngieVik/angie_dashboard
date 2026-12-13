@@ -40,3 +40,34 @@ export function sweptOver(p: Position, from: Position, to: Position, r: number) 
   const t = length ? Math.max(0, Math.min(1, ((p.x - from.x) * dx + (p.y - from.y) * dy) / length)) : 0
   return Math.hypot(p.x - from.x - dx * t, p.y - from.y - dy * t) <= r
 }
+
+/** Goma on a side (figure not selected): the figure without its sides `sides` (side i goes from point i to the next; a
+ *  curve's side k from anchor k to the next). What is left comes apart into open lines or curves; a closed figure opens there.
+ *  The first part keeps the id; parts of a single point go. A circle has no sides: nothing is left. */
+export function withoutSides(s: DrawingShape, sides: Iterable<number>, newId: () => string = () => crypto.randomUUID()): DrawingShape[] {
+  const cut = new Set(sides)
+  if (s.radii) return []
+  if (!cut.size) return [s]
+  const nodes = s.points.map((_, i) => s.nodes?.[i] ?? null), curve = s.kind === 'curve'
+  const closed = curve ? curveClosed(s.points) : s.kind !== 'line'
+  const count = curve ? (closed ? s.points.length / 3 : (s.points.length + 2) / 3) : s.points.length
+  const total = closed ? count : count - 1
+  const at = (k: number) => curve ? 3 * (k % count) : k % count
+  // Walk from the vertex after the first cut side (a closed figure) or from the first vertex; each kept side adds its next vertex.
+  const first = closed ? [...cut].sort((a, b) => a - b)[0]! + 1 : 0
+  const parts: { points: Position[]; nodes: (string | null)[] }[] = []
+  let current = { points: [s.points[at(first)]!], nodes: [nodes[at(first)] ?? null] }
+  for (let step = 0; step < total; step++) {
+    const side = (first + step) % count
+    if (cut.has(side)) {
+      parts.push(current)
+      current = { points: [s.points[at(side + 1)]!], nodes: [nodes[at(side + 1)] ?? null] }
+      continue
+    }
+    if (curve) { current.points.push(s.points[3 * side + 1]!, s.points[(3 * side + 2) % s.points.length]!); current.nodes.push(null, null) }
+    current.points.push(s.points[at(side + 1)]!); current.nodes.push(nodes[at(side + 1)] ?? null)
+  }
+  parts.push(current)
+  return parts.filter(part => part.points.length > 1).map((part, i) =>
+    withNodes({ ...s, id: i === 0 ? s.id : newId(), kind: curve ? 'curve' : 'line', points: part.points } as DrawingShape, part.nodes))
+}

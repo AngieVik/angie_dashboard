@@ -34,6 +34,8 @@ export type BoardStroke = {
   anchor?: Position
   /** Clockwise turn in degrees on screen of the stroke's own axes (its selection frame). */
   rotation?: number
+  /** Opacity of the line (0–1; without it, opaque). */
+  strokeOpacity?: number
 } & ({ tool: 'pen'; color: string } | { tool: 'eraser'; color: null })
 
 export interface DrawingShape {
@@ -63,6 +65,8 @@ export interface DrawingShape {
   /** Polygons, rectangles and circles: fill colour (HEX of the user) and its opacity (0–1; without it, opaque). */
   fill?: string
   fillOpacity?: number
+  /** Opacity of the line (0–1; without it, opaque). */
+  strokeOpacity?: number
   /** Trazo: dashed or dotted (without it, continuous). */
   dash?: 'dash' | 'dot'
   /** Open lines: arrow heads at the first point, the last one or both. */
@@ -82,6 +86,8 @@ export interface DrawingObjects {
   groups?: DrawingGroup[]
   /** Locked objects of this surface (figures, strokes, labels, pins by element id, quick notes): drawn, but not selected or changed. */
   locked?: string[]
+  /** Drawing order of this surface's pins (element ids) and quick notes, from bottom to top; those not listed go below. */
+  stack?: string[]
 }
 export interface QuickNote { id: string; title: string; text: string; scale: number; position: Position; width: number; height: number }
 export interface UnitOperational { status: OperationalStatus | null; currentEntryId: string | null; notes: string; notesColor?: string; tags: string[] }
@@ -168,7 +174,7 @@ export interface PinLook {
 }
 export interface PlanPin extends GeographicPosition { elementId: string; visible: boolean; look?: PinLook }
 /** A screen-pixel stroke keeps its anchor on the map and its points as pixel offsets. */
-export type PlanStroke = { id: string; color: string; width: number; rotation?: number }
+export type PlanStroke = { id: string; color: string; width: number; rotation?: number; strokeOpacity?: number }
   & ({ anchor?: undefined; points: GeographicPosition[] } | { anchor: GeographicPosition; points: Position[] })
 interface OperationalPlanDocument extends DrawingObjects { quickNotes?: QuickNote[]; pins: PlanPin[]; strokes: PlanStroke[] }
 export interface ReferencedBoardImage { resourceId: string; layout: { x: number; y: number; width: number; height: number } }
@@ -185,7 +191,7 @@ export type UIBoardElement = {
 /** Notes saved before their place was kept have only their text and are laid out again. */
 export type UIBoardQuickNote = Pick<QuickNote, 'id' | 'title' | 'text'> & Partial<Pick<QuickNote, 'scale' | 'position' | 'width' | 'height'>>
 /** Drawn objects of the Pizarra or the Plano. Images are not kept (they are files of the session). */
-export interface UIBoardDrawing<Stroke> { strokes?: Stroke[]; shapes?: DrawingShape[]; labels?: DrawingLabel[]; groups?: DrawingGroup[]; locked?: string[] }
+export interface UIBoardDrawing<Stroke> { strokes?: Stroke[]; shapes?: DrawingShape[]; labels?: DrawingLabel[]; groups?: DrawingGroup[]; locked?: string[]; stack?: string[] }
 
 /** The only file and recovery contract: drawings, pins, quick notes and markers, never images, GPX or other resources. */
 export interface UIBoardData {

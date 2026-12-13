@@ -17,7 +17,7 @@ export function boardReducer(state: BoardState, action: BoardAction): BoardState
       if ((state.mode !== 'pen' && state.mode !== 'eraser') || !finitePoint(action.point) ||
         !Number.isFinite(action.width) || action.width <= 0 || !colorPattern.test(action.color)) return state
       const common = { id: action.id, width: action.width, points: [action.point] }
-      return { ...state, draft: state.mode === 'pen' ? { ...common, tool: 'pen', color: action.color.toUpperCase() } : { ...common, tool: 'eraser', color: null } }
+      return { ...state, draft: state.mode === 'pen' ? { ...common, tool: 'pen', color: action.color.toUpperCase(), ...(action.opacity !== undefined && action.opacity < 1 ? { strokeOpacity: action.opacity } : {}) } : { ...common, tool: 'eraser', color: null } }
     }
     case 'point': return state.draft && finitePoint(action.point) ? { ...state, draft: { ...state.draft, points: [...state.draft.points, action.point] } } : state
     case 'finish': return state.draft ? { ...state, draft: null, board: { ...board, strokes: [...board.strokes, action.place?.(state.draft) ?? state.draft] } } : state

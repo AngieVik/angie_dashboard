@@ -42,8 +42,10 @@ function caretAt(node: HTMLInputElement, clientX: number) {
   return caret
 }
 
-export function DurationInput({ value, disabled, onChange, onBlur, className }: {
+export function DurationInput({ value, disabled, onChange, onBlur, onEnter, className }: {
   value: string; disabled: boolean; onChange: (value: string) => void; onBlur: () => void; className: string
+  /** Intro: starts the timer. */
+  onEnter?: () => void
 }) {
   const input = useRef<HTMLInputElement>(null)
   const [selection, setSelection] = useState<{ caret: number } | null>(null)
@@ -95,6 +97,7 @@ export function DurationInput({ value, disabled, onChange, onBlur, className }: 
     }}
     onKeyDown={event => {
       if (event.ctrlKey || event.metaKey || event.altKey || event.nativeEvent.isComposing) return
+      if (event.key === 'Enter' && onEnter) { event.preventDefault(); onEnter(); return }
       const start = event.currentTarget.selectionStart ?? 8, end = event.currentTarget.selectionEnd ?? start
       if (/^[0-9]$/.test(event.key)) {
         event.preventDefault(); commit(editDuration(value, start, end, event.key))

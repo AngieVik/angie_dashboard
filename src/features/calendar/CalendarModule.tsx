@@ -1,3 +1,4 @@
+import { listKeyDown } from '@/hooks/listKeys'
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ComponentProps } from 'react'
 import { addDays, addMonths, format, isSameDay, parseISO, startOfWeek } from 'date-fns'
@@ -159,7 +160,8 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
       <section ref={agendaRef} className={styles.agenda} aria-label="Agenda del día" hidden={!showEvents}>
         <header className={styles.agendaHeader}><h3>{dayLabel(selected)}</h3><Button disabled={disabled || Boolean(error)} aria-label="Nuevo evento" onClick={() => edit()}><Plus aria-hidden="true" /></Button></header>
         <MoonPhase day={selectedKey} />
-        {editing ? <form className={styles.form} aria-label={editing.original ? 'Editar evento' : 'Nuevo evento'} onSubmit={event => { event.preventDefault(); void save() }}>
+        {editing ? <form className={styles.form} aria-label={editing.original ? 'Editar evento' : 'Nuevo evento'} onSubmit={event => { event.preventDefault(); void save() }}
+          onKeyDown={event => { if (event.key === 'Escape' && !busy) { event.preventDefault(); event.stopPropagation(); setEditing(null) } }}>
           <label>Título<Input autoFocus aria-label="Título del evento" required maxLength={120} value={editing.input.title} disabled={disabled || Boolean(error)} onChange={event => change({ title: event.target.value })} /></label>
           <div className={styles.fields}>
             <label>Desde<Input type="date" aria-label="Fecha inicial" required value={editing.input.startDate} disabled={disabled || Boolean(error)} onChange={event => change({ startDate: event.target.value, ...(event.target.value > editing.input.endDate ? { endDate: event.target.value } : {}) })} /></label>
@@ -172,7 +174,10 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
           <div className={styles.actions}><Button type="submit" disabled={disabled || Boolean(error)}><Check aria-hidden="true" />Guardar</Button><Button disabled={busy || blocked} onClick={() => setEditing(null)}><X aria-hidden="true" />Cancelar</Button></div>
         </form> : <>
           {!daily.length && <p className={styles.empty}>Sin eventos</p>}
-          <ol className={styles.events}>{daily.map(event => <li key={event.id} className={styles.event} style={{ borderLeftColor: event.color }}>
+          <ol className={styles.events}>{daily.map(event => <li key={event.id} className={styles.event} style={{ borderLeftColor: event.color }} onKeyDown={key => listKeyDown(key, {
+            remove: () => { if (!disabled && !error) setDeleting(event.id) },
+            escape: () => { if (deleting !== event.id) return false; setDeleting(null); return true },
+          })}>
             <div className={styles.eventText}><span className={styles.eventTitle}>{event.title}</span>
               <span className={styles.eventTime}>{event.time ? formatClockTime(event.time, settings.formats.time) : 'Sin hora'}{event.endDate !== event.startDate && ` · ${formatDateKey(event.startDate, settings.formats.date)}–${formatDateKey(event.endDate, settings.formats.date)}`}</span>
             </div>

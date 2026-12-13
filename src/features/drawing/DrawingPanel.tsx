@@ -1,6 +1,10 @@
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useOutsideDismiss } from '@/hooks/useOutsideDismiss'
-import { Check, Eye, EyeOff, Focus, Group, Lock, LockOpen, MapPin, MapPinOff, Trash2 } from 'lucide-react'
+import { Check, Download, Eye, EyeOff, Flag, Focus, Group, Lock, LockOpen, MapPin, MapPinOff, Pin, Route, Shapes, SlidersHorizontal, SquarePi, Trash2, type LucideIcon } from 'lucide-react'
+
+// Each group's icon, the same as its button in the bar (shown instead of the title when the column is narrow).
+const panelIcons: Record<Panel, LucideIcon> = { resources: Pin, edit: SlidersHorizontal, groups: Group, geometry: Shapes, export: Download, src: SquarePi, markers: Flag, gpx: Route }
 import { Input } from '@/components/ui/input'
 import { Checkbox, CheckboxView } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
@@ -33,6 +37,10 @@ interface Props {
   editTitle?: string | null
   /** Quick note, label and image tools, right under the «Edición» title. */
   annotations?: ReactNode
+  /** Geometría column: Cuadro, Circunferencia and Regla. */
+  geometry?: ReactNode
+  /** Exportar column (Pizarra): format, what, background, mesh and where to save. */
+  exporting?: ReactNode
   /** Narrowest column in unzoomed px; the plan needs room for its SRC fields. */
   minimum?: number
   /** Plan: the map portals its layers straight into the SRC section, which then has no title. */
@@ -41,21 +49,20 @@ interface Props {
   markersSection?: (node: HTMLElement | null) => void
   gpxSection?: (node: HTMLElement | null) => void
 }
-// Narrowest panel: a row of four icon buttons.
-const panelMinimum = 180
+// Narrowest column (10-12): only a limit, so it can be narrowed for a moment; what does not fit is hidden.
+const panelMinimum = 40
 
 export function DrawingPanel({ srcSection, markersSection, gpxSection, ...p }: Props) {
   const id = useId(), groupFormId = useId()
-  // Multiple selection from the list: held on a row; it also shows when the surface has several pins selected.
+  // Multiple selection from the list: «Seleccionar varias» in the right-click menu or Mayús/Ctrl + click; it also shows when
+  // the surface has several pins selected.
   const [multi, setMulti] = useState(false)
   const aside = useRef<HTMLElement>(null)
   const last = useRef<string | null>(null)
   const [name, setName] = useState('')
   const [active, setActive] = useState('')
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const gesture = useRef<{ id: string; x: number; y: number; dragged: boolean; held: boolean } | null>(null)
+  const gesture = useRef<{ id: string; x: number; y: number; dragged: boolean } | null>(null)
   const skipClick = useRef(false)
-  useEffect(() => () => clearTimeout(timer.current), [])
   const resourceIds = new Set(p.elements.map(e => e.id))
   const selection = p.selection.filter(key => resourceIds.has(key))
   const selectedIds = new Set(selection)
@@ -68,12 +75,19 @@ export function DrawingPanel({ srcSection, markersSection, gpxSection, ...p }: P
   // A placed pin keeps the same action: placing it again relocates it.
   const placeLabel = p.placing ? 'Cancelar colocación' : single && p.placed.has(single) ? 'Reubicar pin' : 'Colocar pin'
   const group = p.groups.find(g => g.id === active)
-  const heading = (title: string, panel: Panel) => <div className={styles.heading}><strong>{title}</strong><TitleClose label={'Cerrar ' + title} onClose={() => p.close(panel)} /></div>
+  // A narrow column shows the group's icon instead of its title, without the X (the bar's button opens and closes it).
+  const heading = (title: string, panel: Panel) => {
+    const Icon = panelIcons[panel]
+    return <div className={styles.heading}><span className={styles.headingIcon} role="img" aria-label={title} title={title}><Icon aria-hidden="true" /></span>
+      <strong>{title}</strong><TitleClose label={'Cerrar ' + title} onClose={() => p.close(panel)} /></div>
+  }
   return <>
     <ReportSelectionResize container={p.container} value={p.width} onChange={p.setWidth} controls={id} disabled={p.blocked} label="Cambiar ancho de la columna" keep={p.minimum ?? panelMinimum} pixels />
     {/* Fixed width in unzoomed px: resizing the window only changes the canvas. */}
     <aside ref={aside} className={styles.panel} id={id} aria-label="Panel de dibujo" inert={p.blocked} style={{ flex: `0 1 calc(${p.width}px * var(--module-zoom, 1))` }}>
       {p.panels.includes('edit') && <section aria-label="Edición">{heading(p.editTitle ? 'Edición · ' + p.editTitle : 'Edición', 'edit')}{p.annotations}{p.editor}</section>}
+      {p.panels.includes('geometry') && <section aria-label="Geometría">{heading('Geometría', 'geometry')}{p.geometry}</section>}
+      {p.panels.includes('export') && p.exporting && <section aria-label="Exportar">{heading('Exportar', 'export')}{p.exporting}</section>}
       {p.panels.includes('resources') && <>
         <section aria-label="Pines">{heading('Pines', 'resources')}
           <div className={styles.actions}>
@@ -87,44 +101,43 @@ export function DrawingPanel({ srcSection, markersSection, gpxSection, ...p }: P
             }}><Check /></Button>}
           </div>
           {p.elements.length === 0 && <p className={styles.empty}>Ningún elemento/dotación creado</p>}
-          {p.elements.map(e => <button type="button" key={e.id} className={styles.row} aria-pressed={selectedIds.has(e.id)} data-horizontal-drag
+          {p.elements.map(e => <ContextMenu key={e.id}><ContextMenuTrigger asChild disabled={p.blocked}><button type="button" className={styles.row} aria-pressed={selectedIds.has(e.id)} data-horizontal-drag
             onPointerDown={event => {
               if (!event.isPrimary || event.button !== 0) return
               skipClick.current = false
-              gesture.current = { id: e.id, x: event.clientX, y: event.clientY, dragged: false, held: false }
+              gesture.current = { id: e.id, x: event.clientX, y: event.clientY, dragged: false }
               event.currentTarget.setPointerCapture(event.pointerId)
-              clearTimeout(timer.current)
-              timer.current = setTimeout(() => {
-                if (!gesture.current) return
-                gesture.current.held = true; setMulti(true); last.current = e.id
-                if (!p.selection.includes(e.id)) p.choose([...p.selection, e.id])
-              }, 2000)
             }} onPointerMove={event => {
               const g = gesture.current
-              if (!g || g.id !== e.id || g.held) return
+              if (!g || g.id !== e.id) return
               const dx = Math.abs(event.clientX - g.x), dy = Math.abs(event.clientY - g.y)
               if (Math.max(dx, dy) <= 5) return
-              clearTimeout(timer.current)
               if (dx > dy && !g.dragged && !p.placed.has(e.id)) { g.dragged = true; setMulti(false); p.select(e.id) }
             }} onPointerUp={event => {
               const g = gesture.current
-              clearTimeout(timer.current); gesture.current = null
-              skipClick.current = Boolean(g?.dragged || g?.held)
+              gesture.current = null
+              skipClick.current = Boolean(g?.dragged)
               if (g?.dragged) p.place(e.id, { x: event.clientX, y: event.clientY })
-            }} onPointerCancel={() => { clearTimeout(timer.current); gesture.current = null; skipClick.current = true }}
-            // Scrolling the list takes the pointer: no hold to multiple selection, no click.
-            onLostPointerCapture={() => { if (!gesture.current) return; clearTimeout(timer.current); gesture.current = null; skipClick.current = true }}
-            // Ctrl + click, or a click while several are selected, adds the pin to the selection or takes it out.
+            }} onPointerCancel={() => { gesture.current = null; skipClick.current = true }}
+            // Scrolling the list takes the pointer: no click.
+            onLostPointerCapture={() => { if (!gesture.current) return; gesture.current = null; skipClick.current = true }}
+            // Mayús or Ctrl + click leaves no focus ring nor selected text: the card looks the same with either key.
+            onMouseDown={event => { if (event.shiftKey || event.ctrlKey || event.metaKey) event.preventDefault() }}
+            // Mayús or Ctrl + click, or a click while several are selected, adds the pin to the selection or takes it out.
             onClick={event => {
               if (skipClick.current) { skipClick.current = false; return }
               last.current = e.id
-              if (listing || event.ctrlKey || event.metaKey) toggle(e.id); else p.select(e.id)
+              if (listing || event.shiftKey || event.ctrlKey || event.metaKey) toggle(e.id); else p.select(e.id)
             }}>
             <PinThumbnail visual={e.visual} />
             <span className={styles.resourceText}><strong>{e.name}</strong>{e.information && <span>{e.information}</span>}</span>
             {p.placed.has(e.id) && <span className={styles.placement} role="img" aria-label="Pin colocado" title="Pin colocado"><MapPin /></span>}
             {listing && <CheckboxView checked={selectedIds.has(e.id)} />}
-          </button>)}
+          </button></ContextMenuTrigger>
+            <ContextMenuContent>{listing
+              ? <ContextMenuItem onSelect={() => { setMulti(false); p.choose([]) }}>Salir de selección múltiple</ContextMenuItem>
+              : <ContextMenuItem onSelect={() => { setMulti(true); last.current = e.id; if (!p.selection.includes(e.id)) p.choose([e.id]) }}>Seleccionar varias</ContextMenuItem>}
+            </ContextMenuContent></ContextMenu>)}
         </section>
       </>}
       {p.panels.includes('groups') && <section aria-label="Grupos">{heading('Grupos', 'groups')}
@@ -158,7 +171,7 @@ export function DrawingPanel({ srcSection, markersSection, gpxSection, ...p }: P
           <Button aria-label={text} title={shut ? 'Desbloquear' : 'Bloquear'} aria-pressed={shut} disabled={!p.lock} onClick={() => p.lock?.([m.id], !shut)}>{shut ? <Lock /> : <LockOpen />}</Button>
         </div> })}
       </section>}
-      {p.panels.includes('src') && <section aria-label={srcSection ? 'MapEngine' : 'SRC'}>{heading(srcSection ? 'MapEngine' : 'SRC', 'src')}<div className={styles.portal} ref={srcSection}>{p.src}</div></section>}
+      {p.panels.includes('src') && (srcSection || p.src) && <section aria-label={srcSection ? 'MapEngine' : 'SRC'}>{heading(srcSection ? 'MapEngine' : 'SRC', 'src')}<div className={styles.portal} ref={srcSection}>{p.src}</div></section>}
       {p.panels.includes('markers') && <section aria-label="Marcadores" ref={markersSection} />}
       {p.panels.includes('gpx') && <section aria-label="GPX" ref={gpxSection} />}
     </aside>

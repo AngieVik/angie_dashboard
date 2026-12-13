@@ -1,29 +1,45 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { DrawingObjects, DrawingShape, Position } from '@/domain/document/types'
 import type { InkPath, InkChanges, InkPiece } from './inkGeometry'
-import { eraseInk, sweptShapes } from './eraseInk'
-import { sweptOver, withoutVertices } from './vertexErase'
+import { eraseInk, figureSides, sweptShapes, sweptSides } from './eraseInk'
+import { sweptOver, withoutSides, withoutVertices } from './vertexErase'
+import { isOpen, nearestOnCurve } from './curveGeometry'
+import { anchorAt, anchorIndex, anchorsOf, usePoints, type PointStore } from './penPoints'
 import { cutPartners, cutPoint, cutPolyline, cutShape, nearestOnPolyline } from './scissors'
-import { distance, groupVisible, shapeScale, offset, direction, placePoints, refitTilted, screenPoints, tiltedFrame, translated, turned, type Frame, type Projection } from './shapeGeometry'
+import { distance, ellipseRing, groupVisible, outlinePoints, shapeScale, offset, direction, placePoints, refitTilted, screenPoints, tiltedFrame, translated, turned, type Frame, type Projection } from './shapeGeometry'
 import { setGrabbing } from '@/components/iconCursors'
 import { RotateHandle, ScaleFrame, SelectionBox, type Turn } from './SelectionBox'
+import { NodeDot } from './nodeMarks'
+import { withNodes } from './shapeLinks'
+import { contactPoints, markPoints, nearestOnRing } from './shapeRing'
+import { nodeKind, selectionStroke } from './nodeGeometry'
 import styles from './drawing.module.css'
 
-export function InkSurface({ mode, eraserWidth, projection, paths, objects, selected, select, selection, selectMany, preview, commit, clear, rotate, onGhost }: {
-  mode: 'select' | 'eraser' | 'scissors'; eraserWidth: number; projection: Projection; paths: InkPath[]; objects: DrawingObjects; selected: string | null
+/** Desconectar: the unified point near a client point (client px), separated when `apply`; null when there is none. */
+export type UnplugAt = (client: Position, apply: boolean) => Position | null
+
+export function InkSurface({ mode, eraserWidth, projection, paths, objects, selected, select, selection, selectMany, preview, commit, clear, rotate, onGhost, unplug, pointStore }: {
+  mode: 'select' | 'eraser' | 'unplug'; eraserWidth: number; projection: Projection; paths: InkPath[]; objects: DrawingObjects; selected: string | null
   select: (id: string | null) => void; selection: string[]; selectMany: (ids: string[]) => void; preview: (changes: InkChanges) => void
   commit: (changes: InkChanges, translation?: Position) => void; clear: () => void
   /** Turns the selected stroke around a screen point, in degrees clockwise. */
   rotate?: (center: Position, deg: number) => void
   /** Ids being moved or turned: the module shows their old version faded. */
   onGhost?: (ids: string[]) => void
+  /** Desconectar: the unified point at a screen point (client px), separated when `apply`; null when there is none. */
+  unplug?: UnplugAt
+  /** Plumín's chosen points: the Goma keeps them (shown as in the Plumín) and a click on one of them takes them all away. */
+  pointStore?: PointStore
 }) {
   const node = useRef<HTMLDivElement>(null)
+  const chosenPoints = usePoints(pointStore)
+  // Selected whole: in the selection without chosen points.
+  const wholeSelection = () => { const partial = new Set(chosenPoints.map(q => q.id)); return new Set(selection.filter(id => !partial.has(id))) }
   // The width selector sets the eraser diameter in screen pixels.
   const eraserRadius = Math.max(1, eraserWidth / 2)
   const gesture = useRef<{ id: number; start: Position; path: InkPath } | null>(null)
   // The eraser sweeps a circle: strokes lose what it passes over, figures go when it touches their line.
-  const sweep = useRef<{ id: number; last: Position; pieces: Map<string, InkPiece[]>; changed: Set<string>; shapes: Set<string>; vertices: Map<string, Set<number>> } | null>(null)
+  const sweep = useRef<{ id: number; last: Position; pieces: Map<string, InkPiece[]>; changed: Set<string>; shapes: Set<string>; vertices: Map<string, Set<number>>; sides: Map<string, Set<number>> } | null>(null)
   const [pointer, setPointer] = useState<Position | null>(null)
   const nextPointer = useRef<Position | null>(null)
   // A stroke being moved or turned is drawn here in its new place; the module fades the old one.
@@ -37,8 +53,82 @@ export function InkSurface({ mode, eraserWidth, projection, paths, objects, sele
     return { x: (e.clientX - rect.left) * el.clientWidth / rect.width, y: (e.clientY - rect.top) * el.clientHeight / rect.height }
   }
   useEffect(() => () => setGrabbing(false), [])
-  function cancel() { setGrabbing(false); gesture.current = null; sweep.current = null; setShift(null); clear() }
-  function erase(to: Position) {
+  // Goma with Mayús held: the objects it touches go whole, marked as the Plumín marks a whole object.
+  const wholeKey = useRef(false), [wholeHeld, setWholeHeld] = useState(false)
+  useEffect(() => {
+    if (mode !== 'eraser') return
+    const key = (e: KeyboardEvent) => { if (e.key === 'Shift') { wholeKey.current = e.type === 'keydown'; setWholeHeld(wholeKey.current) } }
+    window.addEventListener('keydown', key); window.addEventListener('keyup', key)
+    return () => { window.removeEventListener('keydown', key); window.removeEventListener('keyup', key); wholeKey.current = false; setWholeHeld(false) }
+  }, [mode])
+  function cancel() { setGrabbing(false); gesture.current = null; sweep.current = null; plugDrag.current = null; setShift(null); clear() }
+  // Conexión: a press waits to see whether it is a click (join, separate, cross or cut) or a drag on a segment (that segment comes
+  // away on its own, as a new line, and follows the pointer).
+  const plugDrag = useRef<{ id: number; start: Position; client: Position; near: { shape: DrawingShape; side: number; at: Position } | null; moved: boolean } | null>(null)
+  function segmentAt(p: Position) {
+    for (const { shape } of cuttable?.shapes ?? []) {
+      // A circumference: the arc between the points on it (where lines are joined, or points made on it) comes away.
+      if (shape.radii) { if (nearestOnRing(shape, p, projection).d <= 8 + shape.width / 2 && circleArc(shape, p)) return { shape, side: -1, at: p }; continue }
+      const side = sweptSides(shape, p, p, 8, projection)[0]
+      if (side !== undefined) return { shape, side, at: p }
+    }
+    return null
+  }
+  // A circumference as a curve opened at one of its points (what was joined to it stays joined on its anchors), and the anchors of
+  // the arc under `p` that run between two of its points. Null when nothing is joined to it or made on it.
+  function circleArc(shape: DrawingShape, p: Position) {
+    const all = objects.shapes ?? []
+    const keep = [
+      ...(shape.ring ?? []).flatMap(node => all.flatMap(s => s.id !== shape.id && s.nodes?.includes(node) ? [screenPoints(s, projection)[s.nodes.indexOf(node)]!] : [])),
+      ...markPoints(shape, projection), ...contactPoints(shape, projection),
+    ]
+    if (!keep.length) return null
+    const curve = cutShape(shape, keep[0]!, projection, () => crypto.randomUUID(), all)?.[0]
+    if (!curve) return null
+    const q = screenPoints(curve, projection), nodes = q.map((_, i) => curve.nodes?.[i] ?? null)
+    // A line's point and a point made on the circumference on one place (a crossing) make two anchors a hair apart: one.
+    for (let i = 3; i < q.length; i += 3) if (distance(q[i]!, q[i - 3]!) < 1) {
+      const node = nodes[i - 3] ?? nodes[i]!
+      q.splice(i - 2, 3); nodes.splice(i - 2, 3); nodes[i - 3] = node; i -= 3
+    }
+    // The curve starts and ends on the same point: the same node at both.
+    nodes[q.length - 1] ??= nodes[0]!
+    const near = nearestOnCurve(q, p)
+    if (near.k < 0) return null
+    const ends = q.flatMap((point, i) => i % 3 === 0 && (i === 0 || i === q.length - 1 || keep.some(k => distance(k, point) < .75)) ? [i] : [])
+    const from = Math.max(...ends.filter(i => i <= 3 * near.k)), to = Math.min(...ends.filter(i => i >= 3 * near.k + 3))
+    return { curve, q, nodes, from, to }
+  }
+  function detached({ shape, side, at }: { shape: DrawingShape; side: number; at: Position }, delta: Position): InkChanges {
+    const piece = (part: DrawingShape) => ({ id: part.id, points: screenPoints(part, projection), shape: part })
+    const loose = (kind: DrawingShape['kind'], base = shape) => {
+      const part: DrawingShape = { ...base, id: crypto.randomUUID(), kind }
+      for (const key of ['nodes', 'ring', 'marks', 'contacts', 'compound', 'fill', 'fillOpacity', 'arrows'] as const) delete part[key]
+      return part
+    }
+    const moved = (points: Position[]) => points.map(q => offset(q, delta.x, delta.y))
+    if (shape.radii) {
+      const arc = circleArc(shape, at)
+      if (!arc) return new Map()
+      const { curve, q, nodes, from, to } = arc
+      const segment = placePoints(loose('curve', curve), moved(q.slice(from, to + 1)), projection)
+      // The rest of the circumference: from the arc's end round to its start (nothing left when the arc was the whole of it).
+      const rest = withNodes(placePoints(curve, [...q.slice(to), ...q.slice(1, from + 1)], projection), [...nodes.slice(to), ...nodes.slice(1, from + 1)])
+      const changes: InkChanges = new Map([[shape.id, from === 0 && to === q.length - 1 ? [piece(segment)] : [piece(rest), piece(segment)]]])
+      // A circle touching it by its edge keeps that point joined (as a point on itself).
+      for (const item of cutPartners(shape, objects.shapes ?? [])) changes.set(item.id, [piece(item)])
+      return changes
+    }
+    if (shape.kind === 'curve') {
+      const q = screenPoints(shape, projection), n = q.length
+      const segment = placePoints(loose('curve'), moved([0, 1, 2, 3].map(k => q[(3 * side + k) % n]!)), projection)
+      return new Map([[shape.id, [...withoutSides(shape, [side]).map(piece), piece(segment)]]])
+    }
+    const ends = figureSides(shape, projection)[side]!, a = ends[0]!, b = ends.at(-1)!
+    const segment = placePoints(loose('line'), moved([a, b]), projection)
+    return new Map([[shape.id, [...withoutSides(shape, [side]).map(piece), piece(segment)]]])
+  }
+  function erase(to: Position, entire = wholeKey.current) {
     const s = sweep.current!, from = s.last
     s.last = to
     let touched = false
@@ -54,9 +144,10 @@ export function InkSurface({ mode, eraserWidth, projection, paths, objects, sele
       })
       if (hit) { s.pieces.set(path.id, next); s.changed.add(path.id); touched = true }
     }
-    // A point it passes over goes (a line left with one point, or a circle's centre, takes its figure); the line elsewhere takes the figure.
+    // A point it passes over goes (a line left with one point, or a circle's centre, takes its figure) and so does a side it
+    // touches (the rest comes apart); a circle touched anywhere goes whole.
     for (const shape of objects.shapes ?? []) {
-      if (!groupVisible(objects, shape.id) || s.shapes.has(shape.id)) continue
+      if (entire || !groupVisible(objects, shape.id) || s.shapes.has(shape.id)) continue
       screenPoints(shape, projection).forEach((q, i) => {
         if (shape.kind === 'curve' && i % 3 !== 0) return
         if (!sweptOver(q, from, to, eraserRadius + Math.max(4, shape.width / 2))) return
@@ -64,7 +155,14 @@ export function InkSurface({ mode, eraserWidth, projection, paths, objects, sele
         if (!set.has(i)) { set.add(i); s.vertices.set(shape.id, set); touched = true }
       })
     }
-    for (const id of sweptShapes(objects, from, to, eraserRadius, projection)) if (!s.shapes.has(id) && !s.vertices.has(id)) { s.shapes.add(id); touched = true }
+    for (const id of sweptShapes(objects, from, to, eraserRadius, projection)) {
+      const shape = objects.shapes?.find(item => item.id === id)
+      if (!shape || s.shapes.has(id) || s.vertices.has(id)) continue
+      if (entire || shape.radii) { s.shapes.add(id); touched = true; continue }
+      const set = s.sides.get(id) ?? new Set<number>(), before = set.size
+      for (const side of sweptSides(shape, from, to, eraserRadius, projection)) set.add(side)
+      if (set.size > before) { s.sides.set(id, set); touched = true }
+    }
     if (touched) preview(changes())
   }
   function changes(): InkChanges {
@@ -73,11 +171,15 @@ export function InkSurface({ mode, eraserWidth, projection, paths, objects, sele
       const shape = objects.shapes?.find(item => item.id === id), next = shape && withoutVertices(shape, indices)
       return [id, next ? [{ id, points: [], shape: next }] : []] as const
     })
-    return new Map([...[...s.changed].map(id => [id, s.pieces.get(id)!] as const), ...[...s.shapes].map(id => [id, [] as InkPiece[]] as const), ...reduced])
+    const split = [...s.sides].filter(([id]) => !s.vertices.has(id) && !s.shapes.has(id)).map(([id, sides]) => {
+      const shape = objects.shapes?.find(item => item.id === id)
+      return [id, shape ? withoutSides(shape, sides).map(part => ({ id: part.id, points: screenPoints(part, projection), shape: part })) : []] as const
+    })
+    return new Map([...[...s.changed].map(id => [id, s.pieces.get(id)!] as const), ...[...s.shapes].map(id => [id, [] as InkPiece[]] as const), ...reduced, ...split])
   }
-  // Tijera: the screen points and box of every stroke and figure, worked out once per change (not at each pointer move).
+  // Conexión: the screen points and box of every stroke and figure, worked out once per change (not at each pointer move).
   const cuttable = useMemo(() => {
-    if (mode !== 'scissors') return null
+    if (mode !== 'unplug') return null
     const box = (points: Position[], pad: number) => points.reduce((b, q) => ({ left: Math.min(b.left, q.x - pad), right: Math.max(b.right, q.x + pad),
       top: Math.min(b.top, q.y - pad), bottom: Math.max(b.bottom, q.y + pad) }), { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity })
     return {
@@ -91,7 +193,7 @@ export function InkSurface({ mode, eraserWidth, projection, paths, objects, sele
   }, [mode, paths, objects, projection])
   const inside = (b: { left: number; right: number; top: number; bottom: number }, p: Position, radius: number) =>
     p.x >= b.left - radius && p.x <= b.right + radius && p.y >= b.top - radius && p.y <= b.bottom + radius
-  // Tijera: the stroke or figure whose line passes nearest to `p` (within 8 px, 16 by touch) and where it would be cut.
+  // Conexión: the stroke or figure whose line passes nearest to `p` (within 8 px, 16 by touch) and where it would be cut.
   function cutAt(p: Position, radius: number) {
     let best: { at: Position; d: number; cut: () => InkChanges | null } | null = null
     for (const { path, points, box } of cuttable?.paths ?? []) {
@@ -125,24 +227,114 @@ export function InkSurface({ mode, eraserWidth, projection, paths, objects, sele
     return refitTilted(points, angle, tiltedFrame(points, angle), next)
   }
   // The mark only shows where a click would cut (not on an end).
-  const cutting = mode === 'scissors', cutMark = cutting && pointer ? (() => { const best = cutAt(pointer, 8); return best?.cut() ? best : null })() : null
-  return <div data-ink-surface data-tool={mode} ref={node} className={styles.ink} style={{ pointerEvents: mode === 'eraser' || cutting ? 'auto' : 'none', cursor: mode === 'eraser' ? 'none' : cutting ? (cutMark ? 'pointer' : 'crosshair') : undefined }} tabIndex={-1}
+  // Goma hover: what it would take out under the pointer, marked as the Plumín marks its selection: the nodes it touches (else the
+  // segments, with their nodes), a circle whole (also by its centre) and the strokes it touches. Locked objects are not in
+  // `objects` or `paths`, so they never show.
+  function eraseTargets(p: Position, entire = false) {
+    const nodes: { shape: DrawingShape; index: number }[] = [], sides: { shape: DrawingShape; side: number }[] = [], wholes: DrawingShape[] = [], strokes: InkPath[] = []
+    const done = new Set<string>()
+    for (const shape of objects.shapes ?? []) {
+      if (!groupVisible(objects, shape.id)) continue
+      const hit = screenPoints(shape, projection).flatMap((q, index) => !(shape.kind === 'curve' && index % 3 !== 0) && sweptOver(q, p, p, eraserRadius + Math.max(4, shape.width / 2)) ? [index] : [])
+      if (!hit.length) continue
+      done.add(shape.id)
+      if (entire || shape.radii) wholes.push(shape); else nodes.push(...hit.map(index => ({ shape, index })))
+    }
+    for (const id of sweptShapes(objects, p, p, eraserRadius, projection)) {
+      const shape = objects.shapes?.find(item => item.id === id)
+      if (!shape || done.has(id)) continue
+      if (entire || shape.radii) { wholes.push(shape); continue }
+      for (const side of sweptSides(shape, p, p, eraserRadius, projection)) sides.push({ shape, side })
+    }
+    for (const path of paths) if (eraseInk(screenPoints(path, projection), p, p, eraserRadius + path.width / 2)) strokes.push(path)
+    return nodes.length || sides.length || wholes.length || strokes.length ? { nodes, sides, wholes, strokes } : null
+  }
+  const eraseHover = mode === 'eraser' && pointer ? eraseTargets(pointer, wholeHeld) : null
+  // What is chosen: a node of the Plumín, a segment between two of them, or an object selected whole.
+  const isChosenNode = (shape: DrawingShape, anchor: number | null) => anchor !== null && chosenPoints.some(q => q.id === shape.id && q.anchor === anchor)
+  function sideEnds(shape: DrawingShape, side: number) { const count = anchorsOf(shape).anchors.length; return [side, (side + 1) % count] }
+  function touchesChosen(t: NonNullable<ReturnType<typeof eraseTargets>>) {
+    const whole = wholeSelection()
+    return t.nodes.some(n => whole.has(n.shape.id) || isChosenNode(n.shape, anchorAt(n.shape, n.index)))
+      || t.sides.some(n => whole.has(n.shape.id) || sideEnds(n.shape, n.side).every(k => isChosenNode(n.shape, k)))
+      || t.wholes.some(shape => selection.includes(shape.id)) || t.strokes.some(path => selection.includes(path.id))
+  }
+  // A click on what is chosen takes all of it away: the chosen nodes, and the objects selected whole.
+  function chosenGone(): InkChanges {
+    const whole = wholeSelection(), out: InkChanges = new Map()
+    for (const shape of objects.shapes ?? []) {
+      if (whole.has(shape.id)) { out.set(shape.id, []); continue }
+      const gone = chosenPoints.filter(q => q.id === shape.id).map(q => anchorIndex(shape, q.anchor))
+      if (!gone.length) continue
+      const left = withoutVertices(shape, gone)
+      out.set(shape.id, left ? [{ id: shape.id, points: [], shape: left }] : [])
+    }
+    for (const path of paths) if (whole.has(path.id)) out.set(path.id, [])
+    return out
+  }
+  // The hover drawn with the classes of the Plumín's selection (red nodes, red dashes between them, red line along a whole one).
+  function hoverMarks(t: NonNullable<ReturnType<typeof eraseTargets>>) {
+    const list = (points: Position[]) => points.map(q => q.x + ',' + q.y).join(' ')
+    const dots: { at: Position; shape: DrawingShape; k: number }[] = t.nodes.map(n => ({ at: screenPoints(n.shape, projection)[n.index]!, shape: n.shape, k: anchorAt(n.shape, n.index) ?? 0 }))
+    // A whole figure: the selection line along it and all its nodes chosen (a circle: only the line, as in the Plumín).
+    for (const shape of t.wholes) if (!shape.radii) { const points = screenPoints(shape, projection); dots.push(...anchorsOf(shape).anchors.map((_, k) => ({ at: points[anchorIndex(shape, k)]!, shape, k }))) }
+    const dashes = t.sides.map(({ shape, side }) => {
+      const points = screenPoints(shape, projection)
+      for (const k of sideEnds(shape, side)) dots.push({ at: points[anchorIndex(shape, k)]!, shape, k })
+      return { points: figureSides(shape, projection)[side]!, width: shape.width }
+    })
+    return <g pointerEvents="none">
+      {t.wholes.map(shape => shape.radii || !isOpen(shape)
+        ? <polygon key={'whole-' + shape.id} className={styles.selectedLine} style={selectionStroke(shape.width)} points={list(shape.radii ? ellipseRing(shape, projection) : outlinePoints(shape, projection))} />
+        : <polyline key={'whole-' + shape.id} className={styles.selectedLine} style={selectionStroke(shape.width)} points={list(outlinePoints(shape, projection))} />)}
+      {t.strokes.map(path => <polyline key={'stroke-' + path.id} className={styles.selectedLine} style={selectionStroke(path.width)} points={list(screenPoints(path, projection))} />)}
+      {dashes.map((side, i) => <polyline key={'side-' + i} className={styles.chosenSegment} style={selectionStroke(side.width)} points={list(side.points)} />)}
+      {dots.map((q, i) => <NodeDot key={'node-' + i} at={q.at} width={q.shape.width} chosen kind={nodeKind(q.shape, q.k)} />)}
+    </g>
+  }
+  // Client px ↔ px of this surface.
+  function toClient(p: Position) { const el = node.current!, rect = el.getBoundingClientRect(); return { x: rect.left + p.x * rect.width / el.clientWidth, y: rect.top + p.y * rect.height / el.clientHeight } }
+  function toLocal(c: Position) { const el = node.current!, rect = el.getBoundingClientRect(); return { x: (c.x - rect.left) * el.clientWidth / rect.width, y: (c.y - rect.top) * el.clientHeight / rect.height } }
+  // Conexión joins or separates the nodes under the pointer and, if there are none, cuts there.
+  const cutting = mode === 'unplug'
+  const unplugAt = mode === 'unplug' && pointer && unplug ? (c => c && { at: toLocal(c) })(unplug(toClient(pointer), false)) : null
+  const cutMark = unplugAt ?? (cutting && pointer ? (() => { const best = cutAt(pointer, 8); return best?.cut() ? best : null })() : null)
+  return <div data-ink-surface data-tool={mode} ref={node} className={styles.ink} style={{ pointerEvents: mode === 'eraser' || cutting ? 'auto' : 'none', cursor: mode === 'eraser' ? 'var(--cursor-tool-eraser, none)' : mode === 'unplug' ? 'var(--cursor-tool-unplug, default)' : cutting ? (cutMark ? 'pointer' : 'crosshair') : undefined }} tabIndex={-1}
     onKeyDown={e => { if (e.key === 'Escape' && (gesture.current || sweep.current)) cancel() }}
+    // Goma, Desconectar: this layer lies on top, so the right click (or long press) goes to what is under it and opens its menu.
+    onContextMenu={e => {
+      const layer = node.current
+      if (!layer || e.nativeEvent.target !== layer && !layer.contains(e.nativeEvent.target as Node)) return
+      e.preventDefault(); cancel()
+      // The figures' layer of the same surface (it may take no pointer itself while this tool is on).
+      let scope = layer.parentElement
+      while (scope && !scope.querySelector('svg[data-drawing-surface][data-tool]')) scope = scope.parentElement
+      const under = scope?.querySelector('svg[data-drawing-surface][data-tool]')
+      under?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY, screenX: e.screenX, screenY: e.screenY, button: 2 }))
+    }}
     onPointerLeave={() => { nextPointer.current = null; setPointer(null) }}
     onPointerDown={e => {
       if (!e.isPrimary) { cancel(); return }
       if (e.button !== 0) return
-      // Tijera: a click cuts the stroke or figure under it.
+      // Conexión away from nodes: a click cuts the stroke or figure under it.
       if (cutting) {
         e.preventDefault(); e.stopPropagation(); e.currentTarget.focus({ preventScroll: true })
+        if (mode === 'unplug') {
+          const start = point(e), client = { x: e.clientX, y: e.clientY }
+          plugDrag.current = { id: e.pointerId, start, client, near: unplug?.(client, false) ? null : segmentAt(start), moved: false }
+          e.currentTarget.setPointerCapture(e.pointerId); return
+        }
         const done = cutAt(point(e), 8)?.cut()
         if (done) { commit(done); setPointer(null) }
         return
       }
       if (mode === 'eraser') {
         e.preventDefault(); e.stopPropagation(); e.currentTarget.focus({ preventScroll: true })
-        const start = point(e)
-        sweep.current = { id: e.pointerId, last: start, changed: new Set(), shapes: new Set(), vertices: new Map(),
+        const start = point(e), under = eraseTargets(start)
+        // On what is chosen (without Mayús): all of it goes. Elsewhere the selection goes and the Goma takes what it touches.
+        if (under && !wholeKey.current && touchesChosen(under)) { const done = chosenGone(); if (done.size) commit(done); select(null); pointStore?.set([]); return }
+        if (selection.length || selected) { select(null); pointStore?.set([]) }
+        sweep.current = { id: e.pointerId, last: start, changed: new Set(), shapes: new Set(), vertices: new Map(), sides: new Map(),
           pieces: new Map(paths.map(path => [path.id, [{ id: path.id, points: screenPoints(path, projection) }]])) }
         e.currentTarget.setPointerCapture(e.pointerId); setPointer(start); erase(start); return
       }
@@ -150,8 +342,8 @@ export function InkSurface({ mode, eraserWidth, projection, paths, objects, sele
       const path = paths.find(p => p.id === id)
       if (!path) return
       e.preventDefault(); e.stopPropagation(); e.currentTarget.focus({ preventScroll: true })
-      // Ctrl + click adds the stroke to the selection or takes it out.
-      if (e.ctrlKey || e.metaKey) {
+      // Mayús + click adds the stroke to the selection or takes it out.
+      if (e.shiftKey) {
         selectMany(selection.includes(path.id) ? selection.filter(id => id !== path.id) : [...selection, path.id]); return
       }
       // Pressing the stroke selects it and dragging it moves it.
@@ -159,7 +351,12 @@ export function InkSurface({ mode, eraserWidth, projection, paths, objects, sele
       gesture.current = { id: e.pointerId, start, path }; setGrabbing(true); e.currentTarget.setPointerCapture(e.pointerId)
       select(path.id)
     }} onPointerMove={e => {
-      // The Tijera mark follows the pointer once per frame.
+      // The Conexión mark follows the pointer once per frame.
+      const drag = plugDrag.current
+      if (drag?.id === e.pointerId) {
+        const p = point(e), delta = { x: p.x - drag.start.x, y: p.y - drag.start.y }
+        if (drag.near && (drag.moved || distance(drag.start, p) > 4)) { drag.moved = true; setPointer(null); preview(detached(drag.near, delta)); return }
+      }
       if (cutting) {
         if (e.pointerType === 'touch') return
         const p = point(e), first = !nextPointer.current
@@ -179,6 +376,17 @@ export function InkSurface({ mode, eraserWidth, projection, paths, objects, sele
       const p = point(e)
       if (distance(g.start, p) >= 3) setShift({ x: p.x - g.start.x, y: p.y - g.start.y })
     }} onPointerUp={e => {
+      const drag = plugDrag.current
+      if (drag?.id === e.pointerId) {
+        e.stopPropagation(); plugDrag.current = null
+        const p = point(e)
+        if (drag.moved && drag.near) { commit(detached(drag.near, { x: p.x - drag.start.x, y: p.y - drag.start.y })); setPointer(null); return }
+        // A click: what is at the point joins, comes apart or gets a node; else the segment or stroke is cut there.
+        if (unplug?.(drag.client, true)) { setPointer(null); return }
+        const done = cutAt(drag.start, 8)?.cut()
+        if (done) { commit(done); setPointer(null) }
+        return
+      }
       const s = sweep.current
       if (s?.id === e.pointerId) {
         e.stopPropagation()
@@ -197,9 +405,11 @@ export function InkSurface({ mode, eraserWidth, projection, paths, objects, sele
       cancel()
     }} onLostPointerCapture={() => { if (gesture.current || sweep.current) cancel() }} onPointerCancel={cancel}>
     {mode === 'eraser' ? pointer && <svg width="100%" height="100%" className={styles.inkPaths} aria-hidden="true">
+      {/* Hover: what the Goma would take there, marked exactly as the Plumín marks its selection. */}
+      {eraseHover && hoverMarks(eraseHover)}
       <circle cx={pointer.x} cy={pointer.y} r={eraserRadius} fill="var(--color-accent)" fillOpacity={0.18} stroke="var(--color-accent)" />
     </svg> : cutting ? cutMark && <svg width="100%" height="100%" className={styles.inkPaths} aria-hidden="true">
-      {/* Where the Tijera would cut, marked like a magnet point. */}
+      {/* Where Conexión would act, marked like a magnet point. */}
       <g className={styles.snapRing} pointerEvents="none">{[styles.snapOutline, styles.snapLine].map(c => <circle key={c} className={c} cx={cutMark.at.x} cy={cutMark.at.y} r={6} />)}</g>
     </svg> :
       <svg width="100%" height="100%" className={styles.inkPaths}>{paths.map(path => {

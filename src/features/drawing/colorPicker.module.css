@@ -6,6 +6,8 @@
   .hue, .footer { display: flex; align-items: center; gap: var(--control-gap); color: var(--color-text-secondary); }
   .hue input { appearance: none; flex: 1; min-width: 0; height: 12px; border: 1px solid var(--color-frame-border); border-radius: var(--radius-field); background: linear-gradient(to right, red, yellow, lime, cyan, blue, magenta, red); }
   .hue input::-webkit-slider-thumb { appearance: none; width: 10px; height: 18px; border: 2px solid white; border-radius: 3px; box-shadow: 0 0 0 1px black; background: transparent; }
+  .alpha input { background: linear-gradient(to right, transparent, var(--picker-color)), repeating-conic-gradient(var(--palette-gray-55) 0 25%, var(--palette-gray-20) 0 50%) 0 0 / 8px 8px; }
+  .alpha output { min-width: 5ch; text-align: end; font-variant-numeric: tabular-nums; }
   .swatches { display: grid; grid-template-columns: repeat(10,minmax(0,1fr)); gap: 2px; }
   .swatches button { display: grid; place-items: center; margin: 0; padding: 0; min-width: 0; min-height: var(--control-height); border: 1px solid var(--color-frame-border); border-radius: var(--radius-field); cursor: pointer; }
   .swatches svg { color: white; filter: drop-shadow(0 0 1px black) drop-shadow(0 0 1px black); }

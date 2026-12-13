@@ -13,7 +13,8 @@ import { DrawingColorPicker } from '../drawing/DrawingColorPicker'
 import drawingStyles from '../drawing/drawing.module.css'
 import { tokenColor } from '@/styles/tokenColors'
 import { BOARD_SCALE_MAX, BOARD_SCALE_MIN, GRID_CADENCES, GRID_OPACITY_MIN, GRID_SPACING_MAX, GRID_SPACING_MIN, GRID_TEXT_MAX, GRID_TEXT_MIN, GRID_UNITS, GRID_WIDTH_MAX, GRID_WIDTH_MIN,
-  SELECTION_OPACITY_MIN, type BoardGrid, type GridCadence, type GridUnit } from './drawingPreferences'
+  SELECTION_OPACITY_MIN, type BoardGrid, type CanvasColors, type GridCadence, type GridUnit } from './drawingPreferences'
+import { CANVAS_TOKENS } from '../drawing/canvasColors'
 import type { SettingsStore } from './settingsStore'
 import { PIN_SIZE_BOUNDS, type SizeLimits } from '../elements/pinSize'
 import type { PinPreferences, PinSurface } from './pinPreferences'
@@ -62,7 +63,7 @@ function ColorButton({ title, color, disabled, apply }: { title: string; color: 
   return <Popover open={open && !disabled} onOpenChange={setOpen}>
     <PopoverTrigger asChild><Button disabled={disabled} aria-label={title} title={title}><InkPaletteIcon color={color} icon={PaintBucket} /></Button></PopoverTrigger>
     <PopoverContent hideWhenDetached side="bottom" aria-label={title} className={drawingStyles.palette}>
-      <DrawingColorPicker value={color} disabled={disabled} apply={value => { apply(value); setOpen(false) }} />
+      <DrawingColorPicker value={color} disabled={disabled} apply={value => apply(value)} />
     </PopoverContent>
   </Popover>
 }
@@ -78,6 +79,17 @@ export function SelectionOpacitySetting({ store, module, settings }: { store: Se
     <OpacityButton title="Opacidad del marco selector" min={SELECTION_OPACITY_MIN} value={drawing.selectionOpacity[module]} disabled={blocked(settings)}
       onChange={value => { void store.updateDrawing({ ...drawing, selectionOpacity: { ...drawing.selectionOpacity, [module]: value } }) }} />
   </Row>
+}
+
+// Colours of the canvas marks (selection, nodes, their outline, curve handles), shared by Pizarra and Plano operativo.
+export function CanvasColorsSetting({ store, settings }: { store: SettingsStore; settings: Snapshot }) {
+  const drawing = settings.settings.drawing, disabled = blocked(settings)
+  const save = (key: keyof CanvasColors, patch: Partial<CanvasColors[keyof CanvasColors]>) => { void store.updateDrawing({ ...drawing, canvas: { ...drawing.canvas, [key]: { ...drawing.canvas[key], ...patch } } }) }
+  const rows: [keyof CanvasColors, string][] = [['selection', 'Color de selección'], ['node', 'Color de nodos'], ['outline', 'Borde de nodos'], ['handle', 'Color de tiradores']]
+  return <>{rows.map(([key, title]) => <Row key={key} title={title}>
+    <ColorButton title={title} color={drawing.canvas[key].color ?? tokenColor(CANVAS_TOKENS[key])} disabled={disabled} apply={color => save(key, { color })} />
+    <OpacityButton title={'Opacidad: ' + title.toLowerCase()} min={GRID_OPACITY_MIN} value={drawing.canvas[key].opacity} disabled={disabled} onChange={opacity => save(key, { opacity })} />
+  </Row>)}</>
 }
 
 // Background colour of the Pizarra, for every UIBoard.

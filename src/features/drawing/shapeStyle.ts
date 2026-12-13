@@ -1,13 +1,37 @@
 import type { DrawingShape, Position } from '@/domain/document/types'
-import { isOpen } from './curveGeometry'
+import { curvePath, flattenCurve, isOpen } from './curveGeometry'
 
 /** Trazo of a figure: continuous (no field), dashed or dotted. */
 export type ShapeDash = NonNullable<DrawingShape['dash']>
 /** Arrow heads of an open line: none (no field), at its first point, at its last one or at both. */
 export type ShapeArrows = NonNullable<DrawingShape['arrows']>
 
-/** Polygons, rectangles, circles and closed curves: the figures that can be filled. */
-export const fillable = (s: Pick<DrawingShape, 'kind' | 'points'>) => !isOpen(s)
+/** The loops of an open line or curve that comes back to one of its own nodes (same unified point, or the same place): the
+ * point indices of each loop, first and last on that node (a curve's loop takes its handles too, and one segment can be a loop). */
+export function lineLoops(s: Pick<DrawingShape, 'kind' | 'points' | 'nodes'>): number[][] {
+  if (!isOpen(s)) return []
+  const step = s.kind === 'curve' ? 3 : 1, least = s.kind === 'curve' ? 1 : 3
+  const seen = new Map<string, number>(), loops: number[][] = []
+  for (let j = 0; j * step < s.points.length; j++) {
+    const at = j * step, q = s.points[at]!, key = s.nodes?.[at] ?? q.x + ',' + q.y, i = seen.get(key)
+    if (i !== undefined && j - i >= least) loops.push(Array.from({ length: (j - i) * step + 1 }, (_, k) => i * step + k))
+    seen.set(key, j)
+  }
+  return loops
+}
+/** The loops as rings of screen points (a curve's sampled along it), for whatever fills polygons. */
+export const loopRings = (s: Pick<DrawingShape, 'kind' | 'points' | 'nodes'>, screen: readonly Position[]) =>
+  lineLoops(s).map(loop => { const ring = loop.map(i => screen[i]!); return s.kind === 'curve' ? flattenCurve(ring) : ring })
+/** SVG path of the loops of an open line or curve (on its screen points), filled even-odd; empty when it has none. */
+export const loopsPath = (s: Pick<DrawingShape, 'kind' | 'points' | 'nodes'>, screen: readonly Position[]) =>
+  lineLoops(s).map(loop => {
+    const ring = loop.map(i => screen[i]!)
+    if (s.kind !== 'curve') return 'M' + ring.map(q => q.x + ' ' + q.y).join('L') + 'Z'
+    const d = curvePath(ring)
+    return d.endsWith('Z') ? d : d + 'Z'
+  }).join('')
+/** Polygons, rectangles, circles and closed curves can be filled, and so can the loops of a line that comes back to its own node. */
+export const fillable = (s: Pick<DrawingShape, 'kind' | 'points' | 'nodes'>) => !isOpen(s) || lineLoops(s).length > 0
 /** Only open lines and curves carry arrow heads. */
 export const arrowed = (s: Pick<DrawingShape, 'kind' | 'points'>) => isOpen(s)
 /** Fill opacity of a figure filled for the first time. */

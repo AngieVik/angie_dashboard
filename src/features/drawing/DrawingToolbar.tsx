@@ -1,6 +1,7 @@
 import { useRef, useState, type Ref } from 'react'
-import { Earth, SquareMousePointer, SplinePointer, Undo, Redo, Pencil, DraftingCompass, Eraser, StickyNote, NotebookPen, ImagePlus, Pin, Group, SquarePi, SlidersHorizontal, Flag, Route, X, Ruler, Cable, Unplug, Bolt, Grid3x3, Slice, VectorSquare, ScissorsLineDashed, Download } from 'lucide-react'
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Shapes, Earth, SquareMousePointer, SplinePointer, Undo, Redo, Pencil, DraftingCompass, Eraser, StickyNote, NotebookPen, ImagePlus, Pin, Group, SquarePi, SlidersHorizontal, Flag, Route, Ruler, PanelRightClose, PanelRightOpen, Unplug, Grid3x3, Slice, VectorSquare, Download } from 'lucide-react'
+import { Checkbox } from '@/components/ui/checkbox'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Button } from '@/components/ui/button'
 import toolbar from '@/layout/moduleToolbar.module.css'
 import { DrawingControls } from './DrawingControls'
@@ -17,16 +18,14 @@ const tools = [
   { mode: 'eraser', name: 'Goma', icon: Eraser },
   { mode: 'label', name: 'Etiqueta de texto', icon: NotebookPen },
   { mode: 'measure', name: 'Regla', icon: Ruler },
-  { mode: 'unplug', name: 'Desconectar', icon: Unplug },
-  { mode: 'vertex', name: 'Añadir vértice', icon: Bolt },
-  { mode: 'scissors', name: 'Tijera', icon: ScissorsLineDashed },
+  { mode: 'unplug', name: 'Conexión', icon: Unplug },
 ] as const
 export type DrawingTool = typeof tools[number]['mode']
 // Pressed again, these tools give way to the last of Plumín or Seleccionar.
-const toggles = new Set<string>(['scissors', 'vertex', 'unplug', 'measure', 'eraser', 'circle', 'square', 'pen'])
+const toggles = new Set<string>(['unplug', 'measure', 'eraser', 'circle', 'square', 'pen'])
 // Tools by their mode, so adding one does not move the others.
 const toolOf = (mode: DrawingTool) => tools.find(item => item.mode === mode)!
-const panels = [{ id: 'resources', name: 'Pines', icon: Pin }, { id: 'edit', name: 'Edición', icon: SlidersHorizontal }, { id: 'groups', name: 'Grupos', icon: Group }, { id: 'src', name: 'SRC', icon: SquarePi },
+const panels = [{ id: 'resources', name: 'Pines', icon: Pin }, { id: 'edit', name: 'Edición', icon: SlidersHorizontal }, { id: 'groups', name: 'Grupos', icon: Group }, { id: 'geometry', name: 'Geometría', icon: Shapes }, { id: 'export', name: 'Exportar', icon: Download }, { id: 'src', name: 'SRC', icon: SquarePi },
   // Plan only: the map's markers and GPX open in the same column.
   { id: 'markers', name: 'Marcadores', icon: Flag, map: true }, { id: 'gpx', name: 'GPX', icon: Route, map: true }] as const
 export type Panel = typeof panels[number]['id']
@@ -37,10 +36,8 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
   worldUnit?: string
   onMode: (mode: DrawingTool) => void; canUndo: boolean; canRedo: boolean; replay: (dir: 'undo' | 'redo') => void
   panels: Panel[]; toggle: (panel: Panel) => void
-  /** Plan: closes the side column with all its groups. */
-  closeColumn?: () => void
-  /** «Cable»: dragged points join the point or line they are dropped on. */
-  connect: boolean; onConnect: (connect: boolean) => void
+  /** Hides the side column with all its groups, or shows them again. */
+  toggleColumn?: () => void
   /** Pizarra: «Imán a la malla» (new and dragged points go to the mesh lines near them). */
   gridSnap?: boolean; onGridSnap?: (on: boolean) => void
   /** Pizarra: canvas zoom shown as a percentage with its slider. */
@@ -76,73 +73,114 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
       const next = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1 : (at + (e.key === 'ArrowLeft' ? -1 : 1) + buttons.length) % buttons.length
       buttons[next]?.focus()
     }}>
-    <div className={styles.toolGroup} role="group" aria-label="Selección e historial">
-      <Button data-board-mode={cursor} aria-label={cursorTool.name} aria-pressed={cursorActive} disabled={props.blocked}
-        title={cursorActive ? `${cursorTool.name} · Otro clic: ${cursor === 'pan' ? 'Seleccionar/mover' : 'Desplazar vista'}` : cursorTool.name}
-        onClick={chooseCursor}><CursorIcon /></Button>
-      {/* Size unit of Trazo, Plumín and Circunferencia, beside the cursor so both read together. */}
-      <Button variant="icon" className={styles.unit} disabled={props.blocked} aria-label={props.fixed ? 'Unidad: píxeles de pantalla' : `Unidad: ${props.worldUnit ?? 'm'} a escala`}
-        title={props.fixed ? 'Unidad: píxeles de pantalla' : `Unidad: ${props.worldUnit ?? 'm'} a escala`} onClick={() => props.onFixed(!props.fixed)}>{props.fixed ? 'px' : props.worldUnit ?? 'm'}</Button>
+    {/* Order (10-12): Historial · Cursor · Dibujar · Modificar · Estilo · Ayudas · Vista · Columna. */}
+    <div className={styles.toolGroup} role="group" aria-label="Historial">
       <Button disabled={props.blocked || !props.canUndo} aria-label="Deshacer" title="Deshacer" onClick={() => props.replay('undo')}><Undo /></Button>
       <Button disabled={props.blocked || !props.canRedo} aria-label="Rehacer" title="Rehacer" onClick={() => props.replay('redo')}><Redo /></Button>
     </div>
-    <div className={styles.toolGroup} role="group" aria-label="Dibujo">
-      {/* Lápiz, Plumín, Cuadro, Circunferencia and Goma. */}
-      {(['pen', 'polyline', 'square', 'circle', 'eraser'] as const).map(mode => tool(toolOf(mode)))}
-      {tool(toolOf('measure'))}
-      <Button disabled={props.blocked} aria-label="Conectar puntos" title="Conectar puntos" aria-pressed={props.connect}
-        onClick={() => props.onConnect(!props.connect)}><Cable /></Button>
-      {props.onGridSnap && <Button disabled={props.blocked} aria-label="Imán a la malla" title="Imán a la malla" aria-pressed={props.gridSnap}
-        onClick={() => props.onGridSnap?.(!props.gridSnap)}><Grid3x3 /></Button>}
-      {tool(toolOf('unplug'))}
-      {tool(toolOf('vertex'))}
-      {tool(toolOf('scissors'))}
-      <DrawingControls {...props} />
+    <div className={styles.toolGroup} role="group" aria-label="Cursor">
+      <Button data-board-mode={cursor} aria-label={cursorTool.name} aria-pressed={cursorActive} disabled={props.blocked}
+        title={cursorActive ? `${cursorTool.name} · Otro clic: ${cursor === 'pan' ? 'Seleccionar/mover' : 'Desplazar vista'}` : cursorTool.name}
+        onClick={chooseCursor}><CursorIcon /></Button>
     </div>
+    <div className={styles.toolGroup} role="group" aria-label="Dibujar">
+      {/* Cuadro, Circunferencia and Regla live in the Geometría column (10-12). */}
+      {(['polyline', 'pen'] as const).map(mode => tool(toolOf(mode)))}
+    </div>
+    <div className={styles.toolGroup} role="group" aria-label="Modificar">
+      {(['eraser', 'unplug'] as const).map(mode => tool(toolOf(mode)))}
+    </div>
+    <div className={styles.toolGroup} role="group" aria-label="Estilo">
+      <DrawingControls {...props} />
+      {/* Size unit of Trazo, Plumín and Circunferencia. */}
+      <Button variant="icon" className={styles.unit} disabled={props.blocked} aria-label={props.fixed ? 'Unidad: píxeles de pantalla' : `Unidad: ${props.worldUnit ?? 'm'} a escala`}
+        title={props.fixed ? 'Unidad: píxeles de pantalla' : `Unidad: ${props.worldUnit ?? 'm'} a escala`} onClick={() => props.onFixed(!props.fixed)}>{props.fixed ? 'px' : props.worldUnit ?? 'm'}</Button>
+    </div>
+    {props.onGridSnap && <div className={styles.toolGroup} role="group" aria-label="Ayudas">
+      <Button disabled={props.blocked} aria-label="Imán a la malla" title="Imán a la malla" aria-pressed={props.gridSnap}
+        onClick={() => props.onGridSnap?.(!props.gridSnap)}><Grid3x3 /></Button>
+    </div>}
     {props.zoom && <div className={styles.toolGroup} role="group" aria-label="Zoom del lienzo">
       <ZoomControl valueButton label="Zoom del lienzo" scale={props.zoom.scale} min={props.zoom.min} max={props.zoom.max} disabled={props.blocked} onChange={props.zoom.onChange} />
     </div>}
     <div className={`${styles.toolGroup} ${styles.panelGroup}`} role="group" aria-label="Paneles">
-      {panels.filter(panel => props.module === 'plan' || !('map' in panel)).map(({ id, name, icon }) => {
+      {/* Pines opens from Edición; SRC only exists in the Plano (as MapEngine). */}
+      {panels.filter(panel => panel.id !== 'resources' && (props.module === 'plan' ? panel.id !== 'export' : !('map' in panel) && panel.id !== 'src')).map(({ id, name, icon }) => {
         // In the plan the «src» column holds the map layers: MapEngine.
         const [label, Icon] = props.module === 'plan' && id === 'src' ? ['MapEngine', Earth] : [name, icon]
         return <Button key={id} disabled={props.blocked} aria-label={label} title={label} aria-pressed={props.panels.includes(id)}
           onClick={() => props.toggle(id)}><Icon /></Button>
       })}
     </div>
-    {props.closeColumn && <div className={styles.toolGroup} role="group" aria-label="Columna">
-      <Button disabled={props.blocked || !props.panels.length} aria-label="Cerrar columna" title="Cerrar columna" onClick={props.closeColumn}><X /></Button>
+    {props.toggleColumn && <div className={styles.toolGroup} role="group" aria-label="Columna">
+      {(() => { const open = props.panels.length > 0, text = open ? 'Ocultar columna' : 'Mostrar columna'
+        return <Button disabled={props.blocked} aria-label={text} title={text} onClick={props.toggleColumn}>{open ? <PanelRightClose /> : <PanelRightOpen />}</Button> })()}
     </div>}
   </div>
 }
 
 
-// Quick note, text label and image: shown under the «Edición» title of the side column.
+// Geometría column (10-12): Cuadro, Circunferencia and Regla; the Regla's measure and buttons appear under them (`rulerSlot`).
+export function GeometryTools({ mode, onMode, blocked, rulerSlot }: {
+  mode: string; onMode: (mode: DrawingTool) => void; blocked: boolean; rulerSlot: (node: HTMLDivElement | null) => void
+}) {
+  return <>
+    <div className={styles.actions} role="group" aria-label="Geometría">
+      {(['square', 'circle', 'measure'] as const).map(item => {
+        const tool = toolOf(item), Icon = tool.icon
+        // Pressed again, the tool gives way to Seleccionar.
+        return <Button key={item} data-board-mode={item} disabled={blocked} aria-label={tool.name} title={tool.name} aria-pressed={mode === item}
+          onClick={() => onMode(mode === item ? 'select' : item)}><Icon /></Button>
+      })}
+    </div>
+    <div ref={rulerSlot} />
+  </>
+}
+
 export type ExportFormat = 'svg' | 'png'
-export function AnnotationTools({ mode, onMode, onAddNote, onImage, blocked, onExport, canExportSelection = false }: {
+export interface ExportOptions { format: ExportFormat; selection: boolean; background: boolean; grid: boolean; pick: boolean }
+// Exportar (Pizarra): its own section of the column, with every option of the export and the button that makes the file.
+export function ExportTools({ blocked, canExportSelection, canPick, onExport }: {
+  blocked: boolean; canExportSelection: boolean
+  /** The browser can ask where to save (otherwise the file goes to the downloads folder). */
+  canPick: boolean
+  onExport: (options: ExportOptions) => void
+}) {
+  const [options, setOptions] = useState<ExportOptions>({ format: 'png', selection: false, background: true, grid: false, pick: canPick })
+  const set = (patch: Partial<ExportOptions>) => setOptions(current => ({ ...current, ...patch }))
+  const selection = options.selection && canExportSelection
+  const check = (key: 'background' | 'grid' | 'pick', text: string, disabled = false) =>
+    <label><Checkbox checked={options[key]} disabled={blocked || disabled} onCheckedChange={value => set({ [key]: value === true })} />{text}</label>
+  return <div className={styles.exportForm}>
+    <RadioGroup className={styles.exportOptions} aria-label="Formato" disabled={blocked} value={options.format}
+      onValueChange={value => { if (value === 'svg' || value === 'png') set({ format: value }) }}>
+      <label><RadioGroupItem value="png" />PNG</label><label><RadioGroupItem value="svg" />SVG</label>
+    </RadioGroup>
+    <RadioGroup className={styles.exportOptions} aria-label="Qué exportar" disabled={blocked} value={selection ? 'selection' : 'all'}
+      onValueChange={value => set({ selection: value === 'selection' })}>
+      <label><RadioGroupItem value="all" />Todo</label><label><RadioGroupItem value="selection" disabled={!canExportSelection} />Selección</label>
+    </RadioGroup>
+    <div className={styles.exportOptions}>{check('background', 'Fondo')}{check('grid', 'Malla')}</div>
+    <div className={styles.exportOptions}>{check('pick', 'Elegir ubicación', !canPick)}</div>
+    <Button disabled={blocked} aria-label="Exportar" title="Exportar" onClick={() => onExport({ ...options, selection, pick: options.pick && canPick })}><Download />Exportar</Button>
+  </div>
+}
+
+// Quick note, text label and image: shown under the «Edición» title of the side column.
+export function AnnotationTools({ mode, onMode, onAddNote, onImage, blocked, pins }: {
   mode: string; onMode: (mode: DrawingTool) => void; onAddNote: () => void; onImage: (file: File) => void; blocked: boolean
-  /** Pizarra: Exportar the drawing (all or the selection) as SVG or PNG, with or without the mesh. */
-  onExport?: (format: ExportFormat, selection: boolean, grid: boolean) => void; canExportSelection?: boolean
+  /** Pines: opens or closes the pin list in the column (it moved here from the bar, 10-12). */
+  pins?: { open: boolean; toggle: () => void }
 }) {
   const file = useRef<HTMLInputElement>(null)
-  const [withGrid, setWithGrid] = useState(false)
   const label = toolOf('label'), LabelIcon = label.icon
   return <div className={styles.actions} role="group" aria-label="Anotaciones">
+    {pins && <Button disabled={blocked} aria-label="Pines" title="Pines" aria-pressed={pins.open} onClick={pins.toggle}><Pin /></Button>}
     <Button disabled={blocked} aria-label="Nota rápida" title="Nota rápida" aria-pressed={mode === 'note'}
       onClick={onAddNote}><StickyNote /></Button>
     <Button data-board-mode={label.mode} disabled={blocked} aria-label={label.name} title={label.name} aria-pressed={mode === label.mode}
       onClick={() => onMode(label.mode)}><LabelIcon /></Button>
     <Button disabled={blocked} aria-label="Insertar imagen" title="Insertar imagen" onClick={() => file.current?.click()}><ImagePlus /></Button>
-    {onExport && <DropdownMenu>
-      <DropdownMenuTrigger asChild><Button disabled={blocked} aria-label="Exportar" title="Exportar"><Download /></Button></DropdownMenuTrigger>
-      <DropdownMenuContent aria-label="Exportar">
-        <DropdownMenuCheckboxItem checked={withGrid} onCheckedChange={setWithGrid} onSelect={event => event.preventDefault()}>Incluir malla</DropdownMenuCheckboxItem>
-        <DropdownMenuSeparator />
-        {(['svg', 'png'] as const).flatMap(format => [false, true].map(selection =>
-          <DropdownMenuItem key={format + selection} disabled={selection && !canExportSelection} onSelect={() => onExport(format, selection, withGrid)}>
-            {format.toUpperCase()} · {selection ? 'selección' : 'todo'}</DropdownMenuItem>))}
-      </DropdownMenuContent>
-    </DropdownMenu>}
     <input type="file" hidden ref={file} accept="image/png,image/jpeg" onChange={e => { const image = e.target.files?.[0]; e.target.value = ''; if (image) onImage(image) }} />
   </div>
 }

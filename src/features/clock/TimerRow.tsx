@@ -59,7 +59,8 @@ export const TimerRow = memo(function TimerRow({ timer, index, store, disabled =
   // One row: field, play, stop, name (with the bell while ringing) and close.
   return <div ref={row} className={`${styles.base} timer-row`} role="group" aria-label={name} aria-description={STATUS_LABELS[snapshot.status]} data-alarm={snapshot.alertActive || undefined}>
     <div className="timer-field">{timer.kind !== 'tzero' && snapshot.status === 'idle'
-      ? <DurationInput className="technical-data timer-value" disabled={disabled} value={durationText} onBlur={normalize} onChange={setDurationText} />
+      ? <DurationInput className="technical-data timer-value" disabled={disabled} value={durationText} onBlur={normalize} onChange={setDurationText}
+        onEnter={() => { if (!disabled && enteredDuration() > 0) start() }} />
       : snapshot.alertActive ? <span className="timer-alarm" role="alert">{time}</span> : time}</div>
     <div className="timer-controls">
       <Button appearance="integrated" aria-label={snapshot.status === 'running' ? 'Pausar' : 'Iniciar'}

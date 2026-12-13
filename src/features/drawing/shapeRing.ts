@@ -1,6 +1,6 @@
 import type { DrawingShape, Position } from '@/domain/document/types'
 import { distance, placePoints, screenPoints, shapeScale, translated, turn, type Projection } from './shapeGeometry'
-import { nodeOf, syncLinks, withContacts } from './shapeLinks'
+import { nodeOf, syncCompounds, syncLinks, withContacts } from './shapeLinks'
 
 /**
  * Points unified on the circumference of a circle (DrawingShape.ring): the lines joined there keep their point on it.
@@ -150,7 +150,7 @@ export function syncContacts(next: DrawingShape[], before: DrawingShape[], proje
 }
 /** Every rule that keeps joined figures together after an edit: edge contacts, unified points and points on circumferences. */
 export function syncFigures(next: DrawingShape[], before: DrawingShape[], projection: Projection) {
-  return syncRings(syncCurves(syncLinks(syncContacts(next, before, projection), before), before), before, projection)
+  return syncCompounds(syncRings(syncCurves(syncLinks(syncContacts(next, before, projection), before), before), before, projection), before)
 }
 /** A curve's anchor moved by a unified point (its handles did not): its handles go with it. */
 export function syncCurves(next: DrawingShape[], before: DrawingShape[]): DrawingShape[] {

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   width="20"
+   height="20"
+   viewBox="0 0 24 24"
+   fill="none"
+   stroke="currentColor"
+   stroke-width="2"
+   stroke-linecap="round"
+   stroke-linejoin="round"
+   class="lucide lucide-arrow-up-left preview-icon"
+   version="1.1"
+   id="svg2"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <defs
+     id="defs2" />
+  <g
+     id="g45"
+     transform="translate(0,-24)">
+    <path
+       style="fill:#ffffff;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:0.36;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:0;stroke-dasharray:none;stroke-opacity:1;paint-order:normal"
+       d="m 0.99414914,34.813825 c 0,0 -0.74276496,-0.0019 -0.74276496,-1.562885 0,-1.560879 0.74276651,-1.558874 0.74276651,-1.558874 L 22.986416,31.623441 c 0,0 0.752832,0.0022 0.762122,1.562937 0.0093,1.560912 -0.762122,1.558823 -0.762122,1.558823 z"
+       id="path11-4-2" />
+    <path
+       style="fill:#ffffff;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:0.36;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:0;stroke-dasharray:none;stroke-opacity:1;paint-order:normal"
+       d="m 0.99414953,40.376556 c 0,0 -0.742765,-0.0019 -0.742765,-1.562884 0,-1.56088 0.7427666,-1.558875 0.7427666,-1.558875 L 22.986416,37.186175 c 0,0 0.752832,0.0022 0.762122,1.562937 0.0093,1.560912 -0.762122,1.558824 -0.762122,1.558824 z"
+       id="path11-4-2-8" />
+  </g>
+</svg>

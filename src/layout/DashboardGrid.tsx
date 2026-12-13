@@ -16,7 +16,12 @@ import { constrainWindowContentSize, measureModuleContentFit } from './windowCon
 import type { ModuleId, ModuleLayout, Size } from './layoutTypes'
 import { useViewportInteraction } from './ViewportContext'
 import { HandleBottomRight } from './HandleBottomRight'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { keyboardResizeDelta, RESIZE_INSTRUCTIONS, resizeAnnouncement } from './keyboardResize'
+
+// Windows resize from their bottom corners (with a visible handle), their top corners and every edge.
+const RESIZE_EDGES = ['sw', 'se', 'nw', 'ne', 'w', 'e', 'n', 's'] as const
+type ResizeEdge = typeof RESIZE_EDGES[number]
 
 export interface OpenModule { id: ModuleId; layout: ModuleLayout; resetSizeOnMount?: boolean; restoreRevision?: number }
 const unpack = (item: LayoutItem, bounds: Size): ModuleLayout => ({ x: item.x, y: item.y, width: item.w, height: item.h, referenceSize: { ...bounds } })
@@ -26,11 +31,13 @@ function ModuleContent({ id, renderModule }: { id: ModuleId; renderModule?: (id:
   return renderModule?.(id)
 }
 
-export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale, active, onActive, onClose, onRetry, onLayout, onGrow, onGrowEnd, renderModule, generation = 0, magnet = false, magnetOptions = DEFAULT_MAGNET_OPTIONS, navigationKey, viewOrigin = { x: 0, y: 0 }, revisions = {}, locationHighlight, onReset, onActions }: {
+export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale, active, onActive, onClose, onRetry, onLayout, onGrow, onGrowEnd, renderModule, generation = 0, magnet = false, magnetOptions = DEFAULT_MAGNET_OPTIONS, navigationKey, viewOrigin = { x: 0, y: 0 }, revisions = {}, locationHighlight, onReset, onActions, desktopMenu }: {
   modules: readonly OpenModule[]; bounds: Size; visible?: Size; layers: readonly ModuleId[]; scale: number; active: ModuleId | null; onActive: (id: ModuleId) => void
   onClose: (id: ModuleId) => void; onLayout: (id: ModuleId, layout: ModuleLayout, kind?: 'move' | 'resize') => void
   onRetry: (id: ModuleId) => void
   onActions?: (id: ModuleId, actions: ModuleActions | null) => void
+  /** Right click (or long press) on the empty desktop: the Vista menu's desktop actions. */
+  desktopMenu?: { disabled: boolean; onAutoArrange: () => void; onCollapseAll: () => void }
   locationHighlight?: { id: ModuleId; sequence: number }
   viewOrigin?: { x: number; y: number }; revisions?: Partial<Record<ModuleId, number>>; onReset?: (id: ModuleId) => void
   onGrow?: (candidate: ModuleLayout) => void; onGrowEnd?: () => void; renderModule?: (id: ModuleId) => ReactNode; generation?: number; magnet?: boolean; magnetOptions?: Readonly<MagnetOptions>; navigationKey?: string
@@ -75,7 +82,7 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
       document.removeEventListener('pointerup', pointerUp, true)
     }
   }, [])
-  const gesture = useRef<{ pointerId: number; x: number; y: number; layout: ModuleLayout; resize: false | 'se' | 'sw' } | null>(null)
+  const gesture = useRef<{ pointerId: number; x: number; y: number; layout: ModuleLayout; resize: false | ResizeEdge } | null>(null)
   // Capture raw pointer movement before react-resizable applies its finite
   // maxConstraints. Growing cols and width together keeps one column = one pixel.
   useEffect(() => {
@@ -83,9 +90,10 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
       const start = gesture.current
       if (!start || start.pointerId !== event.pointerId || blockedRef.current || !onGrow) return
       const dx = (event.clientX - start.x) / scale, dy = (event.clientY - start.y) / scale
-      // The bottom-left handle grows towards the left: only the bottom edge can need more desktop.
-      const next = start.resize === 'sw' ? { ...start.layout, height: Math.max(1, Math.round(start.layout.height + dy)) }
-        : start.resize ? { ...start.layout, width: Math.max(1, Math.round(start.layout.width + dx)), height: Math.max(1, Math.round(start.layout.height + dy)) }
+      // Only the right and bottom edges can need more desktop (the left and top ones stop at the workspace).
+      const right = start.resize && start.resize.includes('e'), bottom = start.resize && start.resize.includes('s')
+      const next = start.resize ? { ...start.layout, width: right ? Math.max(1, Math.round(start.layout.width + dx)) : start.layout.width,
+        height: bottom ? Math.max(1, Math.round(start.layout.height + dy)) : start.layout.height }
         : { ...start.layout, x: Math.max(0, Math.round(start.layout.x + dx)), y: Math.max(0, Math.round(start.layout.y + dy)) }
       if (next.x + next.width + 12 > bounds.width || next.y + next.height + 12 > bounds.height) {
         const reserve = { ...next, width: next.width + (next.x + next.width + 12 > bounds.width ? visible.width : 0),
@@ -121,8 +129,9 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
       isDraggable: !blocked, isResizable: !blocked && layout.height > 29 }
   })
   const origin: LayoutConstraint = { name: 'workspace-origin', constrainPosition: (_item, x, y) => ({ x: Math.max(viewOrigin.x, x), y: Math.max(viewOrigin.y, y) }),
-    // Growing from the bottom-left handle stops at the left edge of the workspace.
-    constrainSize: (item, w, h, handle) => handle === 'sw' ? { w: Math.min(w, item.x + item.w - viewOrigin.x), h } : { w, h } }
+    // Growing from the left or top edge stops at the edge of the workspace.
+    constrainSize: (item, w, h, handle) => ({ w: handle.includes('w') ? Math.min(w, item.x + item.w - viewOrigin.x) : w,
+      h: handle.includes('n') ? Math.min(h, item.y + item.h - viewOrigin.y) : h }) }
   const magneticEdges: LayoutConstraint = { name: 'magnetic-edges', constrainPosition: (item, x, y) => {
     if (!magnet || blockedRef.current) return { x, y }
     const next = snapModulePosition({ ...unpack(item, bounds), x, y }, modules.filter(module => module.id !== item.i).map(module => module.layout), scale, magnetOptions)
@@ -133,8 +142,9 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
     const iconOnly = module && module.layout.height <= 29 && module.layout.width <= 29
     const collapsed = module && module.layout.height <= 29 && !iconOnly
     const threshold = 8 / scale
-    const fromLeft = handle === 'sw'
-    const next = magnet ? snapModuleSize({ ...unpack(item, bounds), x: fromLeft ? item.x + item.w - w : item.x, width: w, height: h }, modules.filter(module => module.id !== item.i).map(module => module.layout), scale, magnetOptions, fromLeft)
+    const fromLeft = handle.includes('w')
+    // From the top edge the bottom one stays: no edge magnets (they look at the bottom edge).
+    const next = magnet && !handle.includes('n') ? snapModuleSize({ ...unpack(item, bounds), x: fromLeft ? item.x + item.w - w : item.x, width: w, height: h }, modules.filter(module => module.id !== item.i).map(module => module.layout), scale, magnetOptions, fromLeft)
       : { width: w, height: h }
     // Use the requested size so nearby module edges cannot pull a compact bar off its detents.
     const collapsedWidth = moduleCollapsedWidth(item.i as ModuleId)
@@ -209,6 +219,7 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
     if (!container) return
     // RGL renders the raw pointer size during resize; draw the constrained size instead.
     container.style.setProperty('--module-resize-x', item.x + 'px')
+    container.style.setProperty('--module-resize-y', item.y + 'px')
     container.style.setProperty('--module-resize-width', item.w + 'px')
     container.style.setProperty('--module-resize-height', item.h + 'px')
   }
@@ -216,14 +227,14 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
     return (layout, _old, item, _placeholder, _event, node) => {
       node?.style.removeProperty('--module-drag-x'); node?.style.removeProperty('--module-drag-y')
       const container = node?.closest<HTMLElement>('[data-module]')
-      container?.style.removeProperty('--module-resize-x'); container?.style.removeProperty('--module-resize-width'); container?.style.removeProperty('--module-resize-height')
+      container?.style.removeProperty('--module-resize-x'); container?.style.removeProperty('--module-resize-y'); container?.style.removeProperty('--module-resize-width'); container?.style.removeProperty('--module-resize-height')
       if (blockedRef.current || !item) return
       const finalItem = layout.find(candidate => candidate.i === item.i)
       if (finalItem) onLayout(item.i as ModuleId, unpack(finalItem, bounds), kind)
     }
   }
   return (
-    <div ref={grid} data-grid-surface="dashboard" onPointerDownCapture={event => {
+    <div ref={grid} data-grid-surface="dashboard" style={{ position: 'relative' }} onPointerDownCapture={event => {
       if (blockedRef.current) return
       draggedModule.current = null
       iconTap.current = null
@@ -232,7 +243,7 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
       const icon = target.closest<HTMLButtonElement>('.module-header .module-icon')
       if (icon && event.pointerType === 'touch') iconTap.current = { pointerId: event.pointerId, icon }
       const handle = target.closest('.react-resizable-handle')
-      const resize = handle ? handle.classList.contains('react-resizable-handle-sw') ? 'sw' as const : 'se' as const : false
+      const resize = handle ? RESIZE_EDGES.find(edge => handle.classList.contains('react-resizable-handle-' + edge)) ?? false : false
       if (!resize && !target.closest('.module-header')) return
       const module = modules.find(module => module.id === container.dataset.module)
       if (module) gesture.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, layout: module.layout, resize }
@@ -245,13 +256,28 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
       // Keep a pointer click so the viewport can still cancel a multi-finger sequence.
       tap.icon.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
     }} onPointerCancelCapture={() => { iconTap.current = null }}>
+    {/* Empty desktop under the windows: the grid lets pointers through to it (react-grid-layout.css), windows keep theirs. */}
+    <ContextMenu><ContextMenuTrigger asChild disabled={blocked || !desktopMenu || desktopMenu.disabled}>
+      <div data-slot="desktop-backdrop" aria-hidden="true" style={{ position: 'absolute', top: 0, left: 0, width: bounds.width, height: bounds.height }} />
+    </ContextMenuTrigger>
+      {desktopMenu && <ContextMenuContent aria-label="Escritorio">
+        <ContextMenuItem onSelect={desktopMenu.onAutoArrange}>Ordenar módulos</ContextMenuItem>
+        <ContextMenuItem onSelect={desktopMenu.onCollapseAll}>Recoger todos en barras</ContextMenuItem>
+      </ContextMenuContent>}
+    </ContextMenu>
     <GridLayout width={bounds.width} layout={layout} autoSize={false} style={{ height: bounds.height }}
       gridConfig={{ cols: bounds.width, rowHeight: 1, maxRows: bounds.height, margin: [0, 0], containerPadding: [0, 0] }}
       compactor={keepLayout}
       constraints={[magneticEdges, contentMinimum, origin, minMaxSize]}
       positionStrategy={{ ...transformStrategy, scale }}
       dragConfig={{ enabled: !blocked, bounded: false, handle: '.module-header', cancel: 'button:not(.module-icon),input,textarea,select' }}
-      resizeConfig={{ enabled: !blocked, handles: ['sw', 'se'], handleComponent: (axis, ref) => <button type="button" ref={node => {
+      resizeConfig={{ enabled: !blocked, handles: RESIZE_EDGES, handleComponent: (axis, ref) => axis !== 'se' && axis !== 'sw'
+        // Edges and top corners: an invisible area centred on the border (the bottom corners keep their icon and the keyboard).
+        ? <span aria-hidden="true" className={'react-resizable-handle react-resizable-handle-' + axis} ref={node => {
+          if (typeof ref === 'function') ref(node)
+          else if (ref) ref.current = node
+        }} />
+        : <button type="button" ref={node => {
         if (typeof ref === 'function') ref(node)
         else if (ref) ref.current = node
       }} className={'react-resizable-handle react-resizable-handle-' + axis} disabled={blocked}

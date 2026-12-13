@@ -129,6 +129,13 @@
           "items": {
             "$ref": "#/$defs/uuid"
           }
+        },
+        "stack": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/uuid"
+          }
         }
       }
     },
@@ -161,6 +168,13 @@
           }
         },
         "locked": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/uuid"
+          }
+        },
+        "stack": {
           "type": "array",
           "uniqueItems": true,
           "items": {
@@ -855,6 +869,11 @@
             "end",
             "both"
           ]
+        },
+        "strokeOpacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
         }
       }
     },
@@ -904,6 +923,11 @@
               "type": "null"
             }
           ]
+        },
+        "strokeOpacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
         }
       },
       "if": {
@@ -967,6 +991,11 @@
               }
             ]
           }
+        },
+        "strokeOpacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
         }
       },
       "if": {
