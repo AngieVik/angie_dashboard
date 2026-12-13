@@ -1,5 +1,5 @@
 import { listKeyDown } from '@/hooks/listKeys'
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useContext, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useOutsideDismiss } from '@/hooks/useOutsideDismiss'
@@ -115,6 +115,42 @@ function ElementsContent({ store, selectedId, onSelect, isUnit = false }: Props)
     lastCardTap.current = null
     onSelect(id); setEditor({ kind: 'edit', id })
   }
+  // Toolbar and context menu actions (the menu acts on the card, or on all the checked cards when it is one of them).
+  type Item = (typeof elements)[number]
+  function modifyElements(targets: Item[], batch: boolean) {
+    if (blockedRef.current || !targets.length) return
+    cancelHold()
+    if (batch) setEditor({ kind: 'batch', id: null })
+    else edit(targets[0]!.id)
+  }
+  function duplicateElements(targets: Item[]) {
+    if (blockedRef.current || !targets.length) return
+    cancelHold()
+    let id = ''
+    if (!mutate(document => applyDocumentCommands(document, targets.map(element => document => {
+      const result = duplicateElement(document, element.id)
+      id = result.value.id
+      return result
+    })))) return
+    addControl.current?.focus(); onSelect(id)
+  }
+  function togglePins(targets: Item[]) {
+    const placed = targets.filter(element => element.position !== null), hide = placed.some(element => element.pinVisible)
+    if (blockedRef.current || !placed.length) return
+    cancelHold()
+    mutate(document => applyDocumentCommands(document, placed.filter(element => element.pinVisible === hide)
+      .map(element => document => togglePinVisibility(document, element.id))))
+  }
+  function removeElements(targets: Item[]) {
+    if (blockedRef.current || !targets.length) return
+    cancelHold()
+    const ids = targets.map(element => element.id)
+    if (!mutate(document => applyDocumentCommands(document, ids.map(id => document => deleteElement(document, id))))) return
+    setCheckedIds(checkedIds => checkedIds.filter(id => !ids.includes(id)))
+    if (selectedId && ids.includes(selectedId)) onSelect(null)
+    addControl.current?.focus()
+  }
+  const inSelection = (element: Item) => selectionMode && checkedIds.includes(element.id)
   function mutate(command: DocumentCommand) {
     if (blockedRef.current) return false
     try {
@@ -144,38 +180,10 @@ function ElementsContent({ store, selectedId, onSelect, isUnit = false }: Props)
         }}><PrimaryIcon aria-hidden="true" /></Button>
         {!editor &&
           <div className="elements-selection-actions" role="group" aria-label={selectionMode ? 'Acciones de la selección' : 'Acciones del elemento seleccionado'}>
-            <Button aria-label="Modificar" disabled={blocked || !actionElements.length} onClick={() => {
-              if (blockedRef.current || !actionElements.length) return
-              cancelHold()
-              if (selectionMode) setEditor({ kind: 'batch', id: null })
-              else edit(actionElements[0]!.id)
-            }}><Wrench aria-hidden="true" /></Button>
-            <Button aria-label="Duplicar" disabled={blocked || !actionElements.length} onClick={() => {
-              if (blockedRef.current || !actionElements.length) return
-              cancelHold()
-              let id = ''
-              if (!mutate(document => applyDocumentCommands(document, actionElements.map(element => document => {
-                const result = duplicateElement(document, element.id)
-                id = result.value.id
-                return result
-              })))) return
-              addControl.current?.focus(); onSelect(id)
-            }}><CopyPlus aria-hidden="true" /></Button>
-            <Button aria-label={visibilityLabel} disabled={blocked || !placedElements.length} onClick={() => {
-              if (blockedRef.current || !placedElements.length) return
-              cancelHold()
-              mutate(document => applyDocumentCommands(document, placedElements.filter(element => element.pinVisible === hidePins)
-                .map(element => document => togglePinVisibility(document, element.id))))
-            }}>{hidePins ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}</Button>
-            <Button ref={removeControl} aria-label="Borrar" disabled={blocked || !actionElements.length} onClick={() => {
-              if (blockedRef.current || !actionElements.length) return
-              cancelHold()
-              const ids = actionElements.map(element => element.id)
-              if (!mutate(document => applyDocumentCommands(document, ids.map(id => document => deleteElement(document, id))))) return
-              setCheckedIds(checkedIds => checkedIds.filter(id => !ids.includes(id)))
-              if (selectedId && ids.includes(selectedId)) onSelect(null)
-              addControl.current?.focus()
-            }}><Trash aria-hidden="true" /></Button>
+            <Button aria-label="Modificar" disabled={blocked || !actionElements.length} onClick={() => modifyElements(actionElements, selectionMode)}><Wrench aria-hidden="true" /></Button>
+            <Button aria-label="Duplicar" disabled={blocked || !actionElements.length} onClick={() => duplicateElements(actionElements)}><CopyPlus aria-hidden="true" /></Button>
+            <Button aria-label={visibilityLabel} disabled={blocked || !placedElements.length} onClick={() => togglePins(actionElements)}>{hidePins ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}</Button>
+            <Button ref={removeControl} aria-label="Borrar" disabled={blocked || !actionElements.length} onClick={() => removeElements(actionElements)}><Trash aria-hidden="true" /></Button>
           </div>}
         {editor && <>
           {modifying && <Button type="submit" form={formId} name="action" value="apply" aria-label="Aplicar" disabled={blocked}><ApplyIcon aria-hidden="true" /></Button>}
@@ -270,10 +278,19 @@ function ElementsContent({ store, selectedId, onSelect, isUnit = false }: Props)
                 <span className={`${pinSummaryStyles.name} element-row-text`} title={pinListName(element.name) === element.name ? undefined : element.name}><strong>{pinListName(element.name)}</strong></span>
               </Button>
               </ContextMenuTrigger>
-                <ContextMenuContent>{selectionMode
-                  ? <ContextMenuItem onSelect={endSelection}>Salir de selección múltiple</ContextMenuItem>
-                  : <ContextMenuItem onSelect={() => { setSelectionMode(true); setCheckedIds([element.id]); onSelect(element.id) }}>Seleccionar varias</ContextMenuItem>}
-                </ContextMenuContent></ContextMenu>
+                {(() => {
+                  const targets = inSelection(element) ? checked : [element], placed = targets.filter(item => item.position !== null)
+                  return <ContextMenuContent>
+                    <ContextMenuItem onSelect={() => modifyElements(targets, inSelection(element))}>Modificar</ContextMenuItem>
+                    <ContextMenuItem onSelect={() => duplicateElements(targets)}>Duplicar</ContextMenuItem>
+                    {placed.length > 0 && <ContextMenuItem onSelect={() => togglePins(targets)}>{placed.some(item => item.pinVisible) ? (targets.length > 1 ? 'Ocultar pines' : 'Ocultar pin') : (targets.length > 1 ? 'Mostrar pines' : 'Mostrar pin')}</ContextMenuItem>}
+                    <ContextMenuItem onSelect={() => removeElements(targets)}>Borrar</ContextMenuItem>
+                    <ContextMenuSeparator />
+                    {selectionMode
+                      ? <ContextMenuItem onSelect={endSelection}>Salir de selección múltiple</ContextMenuItem>
+                      : <ContextMenuItem onSelect={() => { setSelectionMode(true); setCheckedIds([element.id]); onSelect(element.id) }}>Seleccionar varias</ContextMenuItem>}
+                  </ContextMenuContent>
+                })()}</ContextMenu>
             </div>
           })}</div>
           {!elements.length && <p className="elements-empty">{isUnit ? 'Sin dotaciones' : 'Sin elementos'}</p>}

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { NotebookBlock } from '../../domain/document/types'
 import { Button } from '@/components/ui/button'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { ListChecks, Minus, Plus, StickyNote, Trash } from 'lucide-react'
 import { useValidationNotice } from '@/hooks/useValidationNotice'
 import { useViewportInteraction } from '../../layout/ViewportContext'
@@ -70,40 +71,45 @@ function NotebookContent({ store }: { store: DocumentStore }) {
       return withItem
     })) focus(target)
   }
+  // Toolbar and context menu (a press, also the right one, first selects the block and row under it).
+  function removeBlock() {
+    if (!selected || blockedRef.current) return
+    const index = document.notebook.indexOf(selected)
+    const next = document.notebook[index + 1] ?? document.notebook[index - 1]
+    if (mutate(document => deleteNotebookBlock(document, selected.id))) focus(next ? { blockId: next.id } : null)
+  }
+  function addRow() {
+    if (!checklist || blockedRef.current) return
+    let itemId: string | undefined
+    if (mutate(document => {
+      const result = addChecklistItem(document, checklist.id, item?.id)
+      itemId = result.value.id
+      return result
+    })) focus({ blockId: checklist.id, itemId })
+  }
+  function removeRow() {
+    if (!checklist || !item || blockedRef.current) return
+    const index = checklist.items.indexOf(item)
+    const next = checklist.items[index + 1] ?? checklist.items[index - 1]
+    if (mutate(document => deleteChecklistItem(document, checklist.id, item.id))) focus({ blockId: checklist.id, itemId: next?.id })
+  }
   return <div data-slot="notebook-module" className={`${styles.base} notebook-module`}>
     <div className={`notebook-toolbar ${toolbarStyles.base}`} role="group" aria-label="Acciones del Cuaderno">
       <Button ref={noteControl} aria-label="Crear nota" disabled={blocked} onClick={() => add('note')}><StickyNote aria-hidden="true" /></Button>
       <Button aria-label="Crear checklist" disabled={blocked} onClick={() => add('checklist')}><ListChecks aria-hidden="true" /></Button>
-      <Button aria-label="Eliminar bloque seleccionado" disabled={blocked || !selected} onClick={() => {
-        if (!selected || blockedRef.current) return
-        const index = document.notebook.indexOf(selected)
-        const next = document.notebook[index + 1] ?? document.notebook[index - 1]
-        if (mutate(document => deleteNotebookBlock(document, selected.id))) focus(next ? { blockId: next.id } : null)
-      }}><Trash aria-hidden="true" /></Button>
+      <Button aria-label="Eliminar bloque seleccionado" disabled={blocked || !selected} onClick={removeBlock}><Trash aria-hidden="true" /></Button>
       <div className="notebook-checklist-actions" role="group" aria-label="Filas del checklist seleccionado">
-        <Button aria-label="Añadir fila al checklist" disabled={blocked || !checklist} onClick={() => {
-          if (!checklist || blockedRef.current) return
-          let itemId: string | undefined
-          if (mutate(document => {
-            const result = addChecklistItem(document, checklist.id, item?.id)
-            itemId = result.value.id
-            return result
-          })) focus({ blockId: checklist.id, itemId })
-        }}><Plus aria-hidden="true" /></Button>
-        <Button aria-label="Eliminar fila seleccionada" disabled={blocked || !checklist || !item} onClick={() => {
-          if (!checklist || !item || blockedRef.current) return
-          const index = checklist.items.indexOf(item)
-          const next = checklist.items[index + 1] ?? checklist.items[index - 1]
-          if (mutate(document => deleteChecklistItem(document, checklist.id, item.id))) focus({ blockId: checklist.id, itemId: next?.id })
-        }}><Minus aria-hidden="true" /></Button>
+        <Button aria-label="Añadir fila al checklist" disabled={blocked || !checklist} onClick={addRow}><Plus aria-hidden="true" /></Button>
+        <Button aria-label="Eliminar fila seleccionada" disabled={blocked || !checklist || !item} onClick={removeRow}><Minus aria-hidden="true" /></Button>
       </div>
     </div>
     <ol className="notebook-list" aria-label="Bloques del Cuaderno" ref={list}
       onPointerDownCapture={event => selectTarget(event.target)} onFocusCapture={event => selectTarget(event.target)}>
-      {document.notebook.map((block, index) => <li key={block.id} className="notebook-block" data-block-id={block.id} data-block-type={block.type} data-selected={block.id === selected?.id}
+      {document.notebook.map((block, index) => <ContextMenu key={block.id}><ContextMenuTrigger asChild disabled={blocked}><li className="notebook-block" data-block-id={block.id} data-block-type={block.type} data-selected={block.id === selected?.id}
         data-dragging={reorder.preview?.id === block.id} data-drop-target={reorder.preview?.targetId === block.id && reorder.preview.id !== block.id}>
         <Button appearance="integrated" className="notebook-handle" aria-label={`Reordenar bloque ${index + 1}`} disabled={blocked} {...reorder.handleProps(block.id)} />
-        <div className="notebook-block-content">
+        {/* Text fields keep the browser's menu. */}
+        <div className="notebook-block-content" onContextMenu={event => { if ((event.target as Element).closest('textarea,input')) event.stopPropagation() }}>
           {block.type === 'note' ? <NoteBlock block={block} disabled={blocked} onEdit={text => mutate(document => editNotebookNote(document, block.id, text))} /> :
             <ChecklistBlock block={block} selectedItemId={block.id === selected?.id ? item?.id : undefined} disabled={blocked}
               onAdd={initial => {
@@ -119,7 +125,16 @@ function NotebookContent({ store }: { store: DocumentStore }) {
               onEdit={(id, text) => mutate(document => editChecklistItem(document, block.id, id, text))}
               onCheck={(id, checked) => mutate(document => setChecklistItemChecked(document, block.id, id, checked))} />}
         </div>
-      </li>)}
+      </li></ContextMenuTrigger>
+        <ContextMenuContent aria-label={`Bloque ${index + 1}`}>
+          {block.type === 'checklist' && <>
+            <ContextMenuItem onSelect={addRow}>Añadir fila</ContextMenuItem>
+            {block.id === selected?.id && item && <ContextMenuItem onSelect={removeRow}>Eliminar fila</ContextMenuItem>}
+            <ContextMenuSeparator />
+          </>}
+          <ContextMenuItem onSelect={removeBlock}>Eliminar bloque</ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>)}
     </ol>
   </div>
 }

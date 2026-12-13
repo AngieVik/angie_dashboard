@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 
 import { toast } from '@/components/ui/sonner'
 import { ClipboardPaste, Copy, Trash } from 'lucide-react'
@@ -220,6 +221,8 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
       credit: 'MDT05 CC-BY 4.0' })
   // Order and visibility chosen in Configuración › Coordenadas.
   const shown = settings.coordinates.rows.filter(row => row.visible).flatMap(({ id }) => rows.filter(row => row.format === id))
+  // Context menu «Copiar todas»: one line «name: value» per shown row with a value.
+  const allRows = shown.filter(row => row.value !== null).map(row => COORDINATE_ROW_INFO[row.format].label + ': ' + row.value).join('\n')
   return <div data-slot="coordinates-module" className={`${styles.base} coordinates-module`}>
     <form className={toolbarStyles.base} aria-label="Coordenadas" onSubmit={event => { event.preventDefault(); convert() }}>
       <Input id={id + '-input'} aria-label="Coordenadas" className="technical-data coordinates-input" value={input} disabled={blocked}
@@ -250,7 +253,7 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
         </div>
         const available = row.value !== null
         // Only the value copies: the name and the licence credit do not.
-        return <div key={row.format}>
+        return <ContextMenu key={row.format}><ContextMenuTrigger asChild disabled={blocked}><div>
           {/* Help on the name. The value shows its full text only when it is cut («…») or abbreviated (Maps, OsmAnd);
               MTN rows list the other overlapping sheets. */}
           <dt title={COORDINATE_ROW_INFO[row.format].help}>{COORDINATE_ROW_INFO[row.format].label}</dt>
@@ -268,7 +271,16 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
               }}>{row.value !== null ? row.preview ?? row.value : row.status ?? '—'}</span>
             {row.value !== null && (row.credit || row.creditLink) && <span className="coordinates-credit"><Credit text={row.credit} link={row.creditLink} after={row.creditAfter} /></span>}
           </dd>
-        </div>
+        </div></ContextMenuTrigger>
+          <ContextMenuContent aria-label={COORDINATE_ROW_INFO[row.format].label}>
+            {available && <ContextMenuItem onSelect={() => { void copyRow(row.value) }}>Copiar</ContextMenuItem>}
+            {available && row.url && <ContextMenuItem onSelect={() => window.open(row.url, '_blank', 'noopener,noreferrer')}>Abrir</ContextMenuItem>}
+            {allRows && <ContextMenuItem onSelect={() => { void copyRow(allRows) }}>Copiar todas</ContextMenuItem>}
+            {allRows && <ContextMenuSeparator />}
+            <ContextMenuItem onSelect={() => { void paste() }}>Pegar coordenadas</ContextMenuItem>
+            {input && <ContextMenuItem onSelect={clear}>Borrar coordenadas</ContextMenuItem>}
+          </ContextMenuContent>
+        </ContextMenu>
       })}
     </dl>
   </div>

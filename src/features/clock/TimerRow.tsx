@@ -1,5 +1,6 @@
 import { memo, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Button } from '@/components/ui/button'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { X, Play, Pause, Square, BellRing } from 'lucide-react'
 import { DurationInput } from './DurationInput'
 import { calculateTimerValue, formatDuration, normalizeDuration } from './timerEngine'
@@ -56,20 +57,30 @@ export const TimerRow = memo(function TimerRow({ timer, index, store, disabled =
     next?.focus()
   }
   const time = <output className="technical-data timer-value" aria-label="Tiempo">{formatDuration(snapshot.valueSeconds)}</output>
-  // One row: field, play, stop, name (with the bell while ringing) and close.
-  return <div ref={row} className={`${styles.base} timer-row`} role="group" aria-label={name} aria-description={STATUS_LABELS[snapshot.status]} data-alarm={snapshot.alertActive || undefined}>
-    <div className="timer-field">{timer.kind !== 'tzero' && snapshot.status === 'idle'
+  const canPlay = !(snapshot.status === 'completed' || timer.kind !== 'tzero' && timer.status === 'idle' && enteredDuration() === 0)
+  function playPause() { if (snapshot.status === 'running') store.pause(timer.id); else start() }
+  // One row: field, play, stop, name (with the bell while ringing) and close. Right click: the same actions
+  // (the duration field keeps the browser's menu).
+  return <ContextMenu><ContextMenuTrigger asChild disabled={disabled}><div ref={row} className={`${styles.base} timer-row`} role="group" aria-label={name} aria-description={STATUS_LABELS[snapshot.status]} data-alarm={snapshot.alertActive || undefined}>
+    <div className="timer-field" onContextMenu={event => { if ((event.target as Element).closest('input')) event.stopPropagation() }}>{timer.kind !== 'tzero' && snapshot.status === 'idle'
       ? <DurationInput className="technical-data timer-value" disabled={disabled} value={durationText} onBlur={normalize} onChange={setDurationText}
         onEnter={() => { if (!disabled && enteredDuration() > 0) start() }} />
       : snapshot.alertActive ? <span className="timer-alarm" role="alert">{time}</span> : time}</div>
     <div className="timer-controls">
       <Button appearance="integrated" aria-label={snapshot.status === 'running' ? 'Pausar' : 'Iniciar'}
-        disabled={disabled || snapshot.status === 'completed' || timer.kind !== 'tzero' && timer.status === 'idle' && enteredDuration() === 0} onClick={() => { if (snapshot.status === 'running') store.pause(timer.id); else start() }}>
+        disabled={disabled || !canPlay} onClick={playPause}>
         {snapshot.status === 'running' ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
       </Button>
       <Button appearance="integrated" aria-label="Poner a cero" disabled={disabled} onClick={stop}><Square aria-hidden="true" /></Button>
     </div>
     <div className="timer-heading"><span>{TIMER_LABELS[timer.kind]}</span>{snapshot.alertActive && <BellRing className="timer-alarm-icon" role="img" aria-label="Alarma sonando" />}</div>
     <Button appearance="integrated" className="timer-close" aria-label="Cerrar temporizador" disabled={disabled} onClick={close}><X aria-hidden="true" /></Button>
-  </div>
+  </div></ContextMenuTrigger>
+    <ContextMenuContent aria-label={name}>
+      {canPlay && <ContextMenuItem onSelect={playPause}>{snapshot.status === 'running' ? 'Pausar' : 'Iniciar'}</ContextMenuItem>}
+      <ContextMenuItem onSelect={stop}>Poner a cero</ContextMenuItem>
+      <ContextMenuSeparator />
+      <ContextMenuItem onSelect={close}>Cerrar temporizador</ContextMenuItem>
+    </ContextMenuContent>
+  </ContextMenu>
 })

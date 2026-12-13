@@ -7,6 +7,7 @@ import { MonthCaption } from 'react-day-picker'
 import type { DayButtonProps } from 'react-day-picker'
 import { Check, ChevronLeft, ChevronRight, NotepadText, PenLine, Plus, RefreshCw, Trash, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Calendar, CalendarDayButton } from '@/components/ui/calendar'
 import { Input } from '@/components/ui/input'
 import { useValidationNotice } from '@/hooks/useValidationNotice'
@@ -101,9 +102,18 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
     if (view === 'week') choose(addDays(selected, direction * 7))
     else { const next = addMonths(month, direction); setMonth(next); store.selectDate(dateKey(next)) }
   }
-  function edit(event?: CalendarEvent) {
+  // `day`: Nuevo evento from the context menu of a day (otherwise the selected day).
+  function edit(event?: CalendarEvent, day = selectedKey) {
     setDeleting(null)
-    setEditing({ original: event ?? null, input: event ? { ...event } : { title: '', startDate: selectedKey, endDate: selectedKey, time: null, color: tokenColor('--color-default-event') } })
+    setEditing({ original: event ?? null, input: event ? { ...event } : { title: '', startDate: day, endDate: day, time: null, color: tokenColor('--color-default-event') } })
+  }
+  // Context menu of a day (month or week): Nuevo evento on that day, showing the agenda if it is hidden.
+  const [menuDay, setMenuDay] = useState<string | null>(null)
+  function newEventOn(day: string) {
+    if (blockedRef.current) return
+    choose(parseISO(day))
+    if (!showEvents) toggleEvents(true)
+    edit(undefined, day)
   }
   function change(patch: Partial<CalendarEventInput>) { setEditing(current => current ? { ...current, input: { ...current.input, ...patch } } : null) }
   async function save() {
@@ -142,14 +152,22 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
         <Button appearance="integrated" disabled={disabled} aria-pressed={view === 'month'} onClick={() => setView('month')}>Mes</Button>
         <Button appearance="integrated" disabled={disabled} aria-label={view === 'month' ? 'Mes siguiente' : 'Semana siguiente'} onClick={() => navigate(1)}><ChevronRight aria-hidden="true" /></Button>
       </div>
-      <section ref={datesRef} className={styles.dates} aria-label={view === 'month' ? 'Calendario mensual' : 'Calendario semanal'}>
+      <ContextMenu><ContextMenuTrigger asChild disabled={disabled || Boolean(error)}>
+      <section ref={datesRef} className={styles.dates} aria-label={view === 'month' ? 'Calendario mensual' : 'Calendario semanal'} onContextMenu={event => {
+        // The month grid gives the day's instant (ISO with time); the week buttons, the day key.
+        const raw = (event.target as Element).closest<HTMLElement>('[data-day]')?.dataset.day
+        const day = !raw ? null : /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : Number.isNaN(Date.parse(raw)) ? null : dateKey(new Date(raw))
+        setMenuDay(day)
+        // Off a day there is nothing to offer: no menu.
+        if (!day) event.preventDefault()
+      }}>
         {view === 'month' ? <EventsContext value={events}>
           <Calendar mode="single" required selected={selected} onSelect={choose} month={month} onMonthChange={setMonth} hideNavigation fixedWeeks
             components={{ MonthCaption: HiddenMonthCaption, DayButton: EventDayButton }} disabled={disabled} />
         </EventsContext> : <div className={styles.week}>
           {week.map(date => {
             const items = eventsOnDate(events, dateKey(date))
-            return <Button key={dateKey(date)} className={styles.weekDay} disabled={disabled} aria-label={dayLabel(date)} aria-pressed={isSameDay(date, selected)} data-today={isSameDay(date, new Date())} onClick={() => choose(date)}>
+            return <Button key={dateKey(date)} data-day={dateKey(date)} className={styles.weekDay} disabled={disabled} aria-label={dayLabel(date)} aria-pressed={isSameDay(date, selected)} data-today={isSameDay(date, new Date())} onClick={() => choose(date)}>
               <span>{format(date, 'EEE', { locale: es })}</span><time dateTime={dateKey(date)}>{format(date, 'd')}</time>
               {items.slice(0, 3).map(event => <span key={event.id} className={styles.weekEvent} style={{ borderColor: event.color }}>{event.title}</span>)}
               {items.length > 3 && <span>+{items.length - 3}</span>}
@@ -157,6 +175,9 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
           })}
         </div>}
       </section>
+      </ContextMenuTrigger>
+        <ContextMenuContent aria-label="Día">{menuDay && <ContextMenuItem onSelect={() => newEventOn(menuDay)}>Nuevo evento</ContextMenuItem>}</ContextMenuContent>
+      </ContextMenu>
       <section ref={agendaRef} className={styles.agenda} aria-label="Agenda del día" hidden={!showEvents}>
         <header className={styles.agendaHeader}><h3>{dayLabel(selected)}</h3><Button disabled={disabled || Boolean(error)} aria-label="Nuevo evento" onClick={() => edit()}><Plus aria-hidden="true" /></Button></header>
         <MoonPhase day={selectedKey} />
@@ -174,7 +195,7 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
           <div className={styles.actions}><Button type="submit" disabled={disabled || Boolean(error)}><Check aria-hidden="true" />Guardar</Button><Button disabled={busy || blocked} onClick={() => setEditing(null)}><X aria-hidden="true" />Cancelar</Button></div>
         </form> : <>
           {!daily.length && <p className={styles.empty}>Sin eventos</p>}
-          <ol className={styles.events}>{daily.map(event => <li key={event.id} className={styles.event} style={{ borderLeftColor: event.color }} onKeyDown={key => listKeyDown(key, {
+          <ol className={styles.events}>{daily.map(event => <ContextMenu key={event.id}><ContextMenuTrigger asChild disabled={disabled || Boolean(error)}><li className={styles.event} style={{ borderLeftColor: event.color }} onKeyDown={key => listKeyDown(key, {
             remove: () => { if (!disabled && !error) setDeleting(event.id) },
             escape: () => { if (deleting !== event.id) return false; setDeleting(null); return true },
           })}>
@@ -185,7 +206,12 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
               <Button disabled={disabled || Boolean(error)} aria-label={'Editar ' + event.title} onClick={() => edit(event)}><PenLine aria-hidden="true" /></Button>
               <Button disabled={disabled || Boolean(error)} aria-label={'Eliminar ' + event.title} onClick={() => setDeleting(event.id)}><Trash aria-hidden="true" /></Button>
             </div>}
-          </li>)}</ol>
+          </li></ContextMenuTrigger>
+            <ContextMenuContent aria-label={event.title}>
+              <ContextMenuItem onSelect={() => edit(event)}>Editar</ContextMenuItem>
+              <ContextMenuItem onSelect={() => setDeleting(event.id)}>Eliminar</ContextMenuItem>
+            </ContextMenuContent>
+          </ContextMenu>)}</ol>
         </>}
       </section>
     </div>

@@ -1,5 +1,5 @@
 import { listKeyDown } from '@/hooks/listKeys'
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useOutsideDismiss } from '@/hooks/useOutsideDismiss'
 import { useSettings } from '../settings/useSettings'
@@ -98,6 +98,18 @@ function TimelineContent({ store }: { store: DocumentStore }) {
     }
     catch (error) { setErrorField(field); setError(error instanceof Error ? error.message : 'No se pudo modificar la entrada.'); return false }
   }
+  function removeEntries(targets: TimelineEntry[]) {
+    if (blockedRef.current || !targets.length) return
+    cancelHold()
+    const ids = targets.map(entry => entry.id)
+    const now = new Date().toISOString()
+    if (attempt(() => store.applyDocumentCommand(document => applyDocumentCommands(document, ids.map(id => document => deleteTimelineEntry(document, id, now)))))) {
+      setCheckedIds(idsBefore => idsBefore.filter(id => !ids.includes(id)))
+      if (selectedId && ids.includes(selectedId)) setSelectedId(null)
+    }
+  }
+  // Context menu of an entry: on a checked entry of the multiple selection it acts on all the checked ones.
+  const menuTargets = (entry: TimelineEntry) => selectionMode && checkedIds.includes(entry.id) ? checked : [entry]
   function finishEditing() { restoreList.current = true; setEditing(null); setError(null) }
   function edit(targets: TimelineEntry[]) {
     if (blockedRef.current || !targets.length) return
@@ -160,16 +172,7 @@ function TimelineContent({ store }: { store: DocumentStore }) {
           <Input ref={newEntryInput} aria-label="Acontecimiento" aria-invalid={Boolean(error && errorField === 'new')} placeholder="Acontecimiento" value={text} disabled={blocked} onChange={event => setText(event.target.value)} />
         </form>
         <Button key="edit" ref={editControl} aria-label="Editar" disabled={blocked || !actionEntries.length} onClick={() => edit(actionEntries)}><PenLine aria-hidden="true" /></Button>
-        <Button ref={removeControl} aria-label="Eliminar" disabled={blocked || !actionEntries.length} onClick={() => {
-          if (blockedRef.current || !actionEntries.length) return
-          cancelHold()
-          const ids = actionEntries.map(entry => entry.id)
-          const now = new Date().toISOString()
-          if (attempt(() => store.applyDocumentCommand(document => applyDocumentCommands(document, ids.map(id => document => deleteTimelineEntry(document, id, now)))))) {
-            setCheckedIds(idsBefore => idsBefore.filter(id => !ids.includes(id)))
-            if (selectedId && ids.includes(selectedId)) setSelectedId(null)
-          }
-        }}><Trash aria-hidden="true" /></Button>
+        <Button ref={removeControl} aria-label="Eliminar" disabled={blocked || !actionEntries.length} onClick={() => removeEntries(actionEntries)}><Trash aria-hidden="true" /></Button>
         {selectionMode && <div className="timeline-selection-controls">
           <label><Checkbox aria-label="Todos" checked={entries.length > 0 && checked.length === entries.length} disabled={blocked || !entries.length} onCheckedChange={next => {
             if (!blockedRef.current) { cancelHold(); setCheckedIds(next ? entries.map(entry => entry.id) : []) }
@@ -206,9 +209,13 @@ function TimelineContent({ store }: { store: DocumentStore }) {
           {isTimelineEntryCorrected(entry) && <Badge variant="outline">Corregida</Badge>}
         </Button>
         </ContextMenuTrigger>
-          <ContextMenuContent>{selectionMode
-            ? <ContextMenuItem onSelect={endSelection}>Salir de selección múltiple</ContextMenuItem>
-            : <ContextMenuItem onSelect={() => { setSelectionMode(true); setSelectedId(entry.id); setCheckedIds([entry.id]) }}>Seleccionar varias</ContextMenuItem>}
+          <ContextMenuContent>
+            <ContextMenuItem onSelect={() => edit(menuTargets(entry))}>Editar</ContextMenuItem>
+            <ContextMenuItem onSelect={() => removeEntries(menuTargets(entry))}>Eliminar</ContextMenuItem>
+            <ContextMenuSeparator />
+            {selectionMode
+              ? <ContextMenuItem onSelect={endSelection}>Salir de selección múltiple</ContextMenuItem>
+              : <ContextMenuItem onSelect={() => { setSelectionMode(true); setSelectedId(entry.id); setCheckedIds([entry.id]) }}>Seleccionar varias</ContextMenuItem>}
           </ContextMenuContent></ContextMenu>
       </li>)}</ol>
     </div>
