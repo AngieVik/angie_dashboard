@@ -38,6 +38,12 @@ function resizeCursor(p: Position, c: Position, corner: boolean) {
 // Which screen corner a frame corner lies towards (also when the frame is tilted): its turning arrow cursor.
 const turnCorner = (q: Position, c: Position) => (q.y < c.y ? 'top-' : 'bottom-') + (q.x < c.x ? 'left' : 'right')
 
+/** A direction in degrees, from 0 to 359, whole when it is (Ctrl steps) and with one decimal otherwise. */
+function formatTurn(deg: number) {
+  const d = ((deg % 360) + 360) % 360, r = Math.round(d * 10) / 10
+  return (Number.isInteger(r) ? String(r % 360) : r.toFixed(1).replace('.', ',')) + '°'
+}
+
 // Free rotation from a black arc around the outer side of each corner of the selection box, shown when the pointer is
 // on the corner or the arc (drawing.module.css). While it turns, the box follows the pointer and onTurn lets the caller
 // draw the turned objects. Ctrl snaps the object's own direction (base, in degrees) to steps of 15° from the screen
@@ -92,6 +98,10 @@ export function RotateHandle({ points, padding, base = 0, tilt = 0, onTurn, onRo
       <polygon className={styles.guideOutline} fill="none" points={list} />
       <polygon className={styles.guide} fill="none" points={list} />
     </g>}
+    {/* While turning, the object's direction in degrees beside the arc held, so the 15° steps of Ctrl are seen (Angie, 14-12). */}
+    {angle !== null && held !== null && corners[held] && <text className={styles.rulerText} pointerEvents="none"
+      x={corners[held]!.x + (corners[held]!.x >= c.x ? 14 : -14)} y={corners[held]!.y + (corners[held]!.y >= c.y ? 22 : -14)}
+      style={{ textAnchor: corners[held]!.x >= c.x ? 'start' : 'end' }}>{formatTurn(base + a)}</text>}
     {corners.map((q, k) => <g key={k} data-rotate data-turn-arc={k} className={styles.turnArc} data-turning={held === k || undefined}
       pointerEvents="all" aria-label="Girar" style={{ cursor: `var(--cursor-turn-${turnCorner(q, c)}, pointer)` }} {...turning}>
       <path className={styles.turnArcOutline} d={arc(q)} pointerEvents="none" />

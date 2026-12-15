@@ -16,6 +16,23 @@ export interface Ruler {
   area: (points: Position[]) => number
   /** Pizarra: areas in its own unit squared instead of the format preferences. */
   formatArea?: (squareMeters: number) => string
+  /** Pizarra: its own unit (name and metres per unit) for lists of lengths, instead of lengthUnit. */
+  unit?: LengthUnit
+}
+
+/** A unit of length: its name and how many metres it holds. */
+export interface LengthUnit { name: string; size: number }
+/** The unit a length is written in, as formatLength picks it: cm under 1 m, m up to 1 km, then km (ft and mi in imperial). */
+export function lengthUnit(meters: number, units: FormatPreferences['units']): LengthUnit {
+  if (units === 'metric') return meters < 1 ? { name: 'cm', size: .01 } : meters < 1000 ? { name: 'm', size: 1 } : { name: 'km', size: 1000 }
+  return distanceInUnits(meters, units) >= 1 ? { name: 'mi', size: 1609.344 } : { name: 'ft', size: .3048 }
+}
+/** Several lengths in one line (Angie, 14-12: «Tramos 88.8, 88.8, 88.8 cm», decimal point): one unit for all, the one the
+ * longest takes. */
+export function formatLengths(list: number[], ruler: Pick<Ruler, 'units' | 'unit'>) {
+  if (!list.length) return ''
+  const unit = ruler.unit ?? lengthUnit(Math.max(...list), ruler.units), digits = unit.size >= 1000 ? 2 : 1
+  return list.map(meters => (meters / unit.size).toLocaleString('en-US', { maximumFractionDigits: digits, useGrouping: false })).join(', ') + ' ' + unit.name
 }
 
 /** Short length: centimetres under 1 m (metric), metres (or feet) up to 1 km (or 1 mi), then kilometres (or miles) with two decimals. */
@@ -75,3 +92,24 @@ export function measureOutline(points: Position[], closed: boolean, ruler: Pick<
   const segments = ends.slice(1).map((q, i) => ruler.length(ends[i]!, q))
   return { segments, total: segments.reduce((sum, d) => sum + d, 0), ...(closed && points.length >= 3 ? { area: ruler.area(points) } : {}) }
 }
+
+/** Angle in degrees (0–180) at `b` between its sides towards `a` and `c` (screen points: the map's projection keeps angles).
+ * Angie (15-12): where the two sides make two angles, the one under 180°. */
+export function vertexAngle(a: Position, b: Position, c: Position) {
+  const u = { x: a.x - b.x, y: a.y - b.y }, v = { x: c.x - b.x, y: c.y - b.y }
+  const lu = Math.hypot(u.x, u.y), lv = Math.hypot(v.x, v.y)
+  if (!lu || !lv) return null
+  return Math.acos(Math.max(-1, Math.min(1, (u.x * v.x + u.y * v.y) / (lu * lv)))) * 180 / Math.PI
+}
+/** The angle at each vertex of an outline that has two sides (every one when closed; the inner ones of an open line). */
+export function vertexAngles(points: Position[], closed: boolean): number[] {
+  const n = points.length
+  if (n < 3) return []
+  const at = (i: number) => vertexAngle(points[(i - 1 + n) % n]!, points[i]!, points[(i + 1) % n]!)
+  const indices = closed ? points.map((_, i) => i) : points.slice(1, -1).map((_, i) => i + 1)
+  return indices.map(at).filter((angle): angle is number => angle !== null)
+}
+/** An angle as the column and the labels write it (decimal point, one decimal at most). */
+export const formatAngle = (degrees: number) => degrees.toLocaleString('en-US', { maximumFractionDigits: 1, useGrouping: false }) + '°'
+/** Several angles in one line: «90, 45.5, 44.5°». */
+export const formatAngles = (list: number[]) => list.length ? list.map(d => d.toLocaleString('en-US', { maximumFractionDigits: 1, useGrouping: false })).join(', ') + '°' : ''

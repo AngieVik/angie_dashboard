@@ -130,6 +130,54 @@
             "$ref": "#/$defs/uuid"
           }
         },
+        "hidden": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/uuid"
+          }
+        },
+        "opacities": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "opacity"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/uuid"
+              },
+              "opacity": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            }
+          }
+        },
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/uuid"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
         "stack": {
           "type": "array",
           "uniqueItems": true,
@@ -172,6 +220,54 @@
           "uniqueItems": true,
           "items": {
             "$ref": "#/$defs/uuid"
+          }
+        },
+        "hidden": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/uuid"
+          }
+        },
+        "opacities": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "opacity"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/uuid"
+              },
+              "opacity": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            }
+          }
+        },
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/uuid"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
           }
         },
         "stack": {
@@ -858,10 +954,8 @@
           "maximum": 1
         },
         "dash": {
-          "enum": [
-            "dash",
-            "dot"
-          ]
+          "type": "string",
+          "pattern": "^(dash|dot|[0-9]+(\\.[0-9]+)?( [0-9]+(\\.[0-9]+)?)+)$"
         },
         "arrows": {
           "enum": [
@@ -869,6 +963,18 @@
             "end",
             "both"
           ]
+        },
+        "marker": {
+          "enum": [
+            "barbed",
+            "dot",
+            "square",
+            "diamond",
+            "bar"
+          ]
+        },
+        "ruler": {
+          "const": true
         },
         "strokeOpacity": {
           "type": "number",
@@ -1059,6 +1165,26 @@
         },
         "background": {
           "$ref": "#/$defs/color"
+        },
+        "backgroundOpacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "measure": {
+          "oneOf": [
+            {
+              "const": "figure"
+            },
+            {
+              "type": "integer",
+              "minimum": 0
+            }
+          ]
+        },
+        "angle": {
+          "type": "integer",
+          "minimum": 0
         }
       }
     },
@@ -1087,6 +1213,11 @@
           "items": {
             "$ref": "#/$defs/uuid"
           }
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
         }
       }
     },

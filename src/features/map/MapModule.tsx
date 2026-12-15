@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { focusField } from '@/platform/touchInput'
 import type { ChangeEvent, PointerEvent, ReactNode } from 'react'
 import { Copy, Crosshair, Earth, Eye, EyeOff, Flag, Focus, FolderOpen, Minus, Palette, Plus, Route, RouteArrowRight, Search, Trash, X } from 'lucide-react'
 import { useValidationNotice } from '@/hooks/useValidationNotice'
@@ -492,7 +493,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     const pendingRequest = request.current
     const view = readMapView(navigationKey)
     const map = L.map(node, { zoomControl: false, minZoom: 2, maxZoom: 19, zoomSnap: .25, zoomDelta: .25, wheelPxPerZoomLevel: 240, preferCanvas: true, zoomAnimation: false,
-      // Double click and Mayús + drag do not zoom (decided 09-12): double click chooses and edits, Mayús adds to the selection.
+      // Double click and Mayús + drag do not zoom (decided 09-12): Mayús adds to the selection.
       doubleClickZoom: false, boxZoom: false })
       .setView([view.latitude, view.longitude], view.zoom)
     mapRef.current = map
@@ -732,7 +733,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     else { setFormat('DD'); setInput(`${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}`) }
     selectCoordinate(point); setSelectedGpxId(null); setSelectedMarkerId(null)
     mapRef.current?.panTo([point.latitude, point.longitude], { animate: false })
-    searchInput.current?.focus()
+    focusField(searchInput.current)
   }
   async function loadFiles(event: ChangeEvent<HTMLInputElement>) {
     const chosen = Array.from(event.target.files ?? [])
@@ -782,15 +783,13 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     const markerId = target.closest<HTMLElement>('.map-marker')?.dataset.markerId
     const marker = markerId ? markers.find(item => item.id === markerId) : undefined
     if (marker) return [
-      { key: 'center', label: 'Centrar', run: () => centerMarker(marker) },
-      { key: 'remove', label: 'Eliminar', run: () => removeMarker(marker.id) },
+      { key: 'remove', label: 'Quitar marcador', run: () => removeMarker(marker.id) },
     ]
     if (!target.closest('.leaflet-container') || target.closest('.leaflet-control,.map-marker,.map-poi,.map-selection-pin,input,textarea,select,button,a,form')) return []
     const at = map.mouseEventToLatLng(client as MouseEvent), point = { latitude: at.lat, longitude: at.wrap().lng }
     return [
-      { key: 'copy', label: 'Copiar coordenadas aquí', run: () => { void copyPoint(point) } },
-      { key: 'marker', label: 'Agregar marcador aquí', run: () => placeMarker(point) },
-      { key: 'center', label: 'Centrar aquí', run: () => map.panTo(at, { animate: false }) },
+      { key: 'copy', label: 'Copiar coordenadas', run: () => { void copyPoint(point) } },
+      { key: 'marker', label: 'Agregar marcador', run: () => placeMarker(point) },
     ]
   }
   useLayoutEffect(() => {

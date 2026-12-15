@@ -16,6 +16,8 @@ import type { Size } from '../../layout/layoutTypes'
 
 interface BoardPinProps {
   element: DocumentElement; selected: boolean; enabled: boolean; surface: RefObject<HTMLDivElement | null>
+  /** Opacity chosen in the Grupos panel (pin and name). */
+  opacity?: number
   /** `additive`: Ctrl + click adds the pin to the selection or takes it out; `moved`: after dragging it. */
   onSelect: (options?: { additive?: boolean; moved?: boolean }) => void; onEdit?: () => void; onMove: (position: Position) => void
   onNameMove?: (offset: Position) => void; onNameColor?: (color: PinNameColor) => void
@@ -29,7 +31,7 @@ interface BoardPinProps {
 }
 // Preview `scale` is board units per base unit; `nameOffset` is in base units, like the stored one.
 type PinPreview = { position: Position; scale: number; nameOffset?: Position }
-export function BoardPin({ element, selected, enabled, surface, onSelect, onEdit, onMove, onNameMove, onNameColor, view = { scale: 1, offsetX: 0, offsetY: 0 }, viewportSize, metersPerUnit = 1, zoom = 1, grouped = false, onGesture }: BoardPinProps) {
+export function BoardPin({ element, selected, enabled, surface, onSelect, onEdit, onMove, onNameMove, onNameColor, view = { scale: 1, offsetX: 0, offsetY: 0 }, viewportSize, metersPerUnit = 1, zoom = 1, grouped = false, onGesture, opacity }: BoardPinProps) {
   const { blocked, blockedRef } = useViewportInteraction()
   const [preview, setPreview] = useState<PinPreview | null>(null)
   const [colorsOpen, setColorsOpen] = useState(false)
@@ -117,7 +119,7 @@ export function BoardPin({ element, selected, enabled, surface, onSelect, onEdit
     if (enabled && !blockedRef.current && !suppressClick.current) { lastTap.current = null; onEdit?.() }
   }
   const interactive = enabled && !blocked
-  return <div className={`board-pin ${styles.base}`} data-element-id={element.id} data-selected={selected} data-grouped={grouped} style={{ position: 'absolute', left: position.x, top: position.y, width: box.width, height: box.height, transform: 'translate(-50%, -50%)', pointerEvents: interactive ? 'auto' : 'none' }}>
+  return <div className={`board-pin ${styles.base}`} data-element-id={element.id} data-selected={selected} data-grouped={grouped} style={{ position: 'absolute', left: position.x, top: position.y, width: box.width, height: box.height, transform: 'translate(-50%, -50%)', pointerEvents: interactive ? 'auto' : 'none', opacity: opacity !== undefined && opacity < 1 ? opacity : undefined }}>
     <button type="button" className="board-pin-visual" aria-label={`Seleccionar ${element.name}`} aria-pressed={selected} disabled={!interactive}
       style={{ width: box.width, height: box.height, opacity: element.visual.opacity }} onPointerDown={event => start(event, 'move')} onPointerMove={move} onPointerUp={finish}
       onPointerCancel={() => { lastTap.current = null; cancel() }} onLostPointerCapture={cancel} onClick={select} onDoubleClick={edit}>

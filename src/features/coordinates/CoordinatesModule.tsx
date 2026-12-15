@@ -221,8 +221,16 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
       credit: 'MDT05 CC-BY 4.0' })
   // Order and visibility chosen in Configuración › Coordenadas.
   const shown = settings.coordinates.rows.filter(row => row.visible).flatMap(({ id }) => rows.filter(row => row.format === id))
-  // Context menu «Copiar todas»: one line «name: value» per shown row with a value.
-  const allRows = shown.filter(row => row.value !== null).map(row => COORDINATE_ROW_INFO[row.format].label + ': ' + row.value).join('\n')
+  // Context menu of the results: clicking a value already copies it, so the menu only opens links and selects/copies text.
+  const resultsRef = useRef<HTMLDListElement>(null)
+  const [selectedText, setSelectedText] = useState('')
+  function selectAllResults() {
+    const list = resultsRef.current, selection = window.getSelection()
+    if (!list || !selection) return
+    const range = document.createRange()
+    range.selectNodeContents(list)
+    selection.removeAllRanges(); selection.addRange(range)
+  }
   return <div data-slot="coordinates-module" className={`${styles.base} coordinates-module`}>
     <form className={toolbarStyles.base} aria-label="Coordenadas" onSubmit={event => { event.preventDefault(); convert() }}>
       <Input id={id + '-input'} aria-label="Coordenadas" className="technical-data coordinates-input" value={input} disabled={blocked}
@@ -238,7 +246,7 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
       <Button aria-label="Pegar coordenadas" disabled={blocked} onClick={() => { void paste() }}><ClipboardPaste aria-hidden="true" /></Button>
       <Button aria-label="Borrar coordenadas" disabled={blocked} onClick={clear}><Trash aria-hidden="true" /></Button>
     </form>
-    <dl className="coordinates-results">
+    <dl ref={resultsRef} className="coordinates-results">
       {shown.map(row => {
         if (row.format === 'UTM ED50') return <div key={row.format}>
           <dt title={COORDINATE_ROW_INFO[row.format].help}><label htmlFor={id + '-ed50'}>{COORDINATE_ROW_INFO[row.format].label}</label></dt>
@@ -253,7 +261,11 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
         </div>
         const available = row.value !== null
         // Only the value copies: the name and the licence credit do not.
-        return <ContextMenu key={row.format}><ContextMenuTrigger asChild disabled={blocked}><div>
+        return <ContextMenu key={row.format} onOpenChange={open => {
+          if (!open) return
+          const selection = window.getSelection(), list = resultsRef.current
+          setSelectedText(selection && list && !selection.isCollapsed && list.contains(selection.anchorNode) ? selection.toString() : '')
+        }}><ContextMenuTrigger asChild disabled={blocked}><div>
           {/* Help on the name. The value shows its full text only when it is cut («…») or abbreviated (Maps, OsmAnd);
               MTN rows list the other overlapping sheets. */}
           <dt title={COORDINATE_ROW_INFO[row.format].help}>{COORDINATE_ROW_INFO[row.format].label}</dt>
@@ -273,12 +285,10 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
           </dd>
         </div></ContextMenuTrigger>
           <ContextMenuContent aria-label={COORDINATE_ROW_INFO[row.format].label}>
-            {available && <ContextMenuItem onSelect={() => { void copyRow(row.value) }}>Copiar</ContextMenuItem>}
-            {available && row.url && <ContextMenuItem onSelect={() => window.open(row.url, '_blank', 'noopener,noreferrer')}>Abrir</ContextMenuItem>}
-            {allRows && <ContextMenuItem onSelect={() => { void copyRow(allRows) }}>Copiar todas</ContextMenuItem>}
-            {allRows && <ContextMenuSeparator />}
-            <ContextMenuItem onSelect={() => { void paste() }}>Pegar coordenadas</ContextMenuItem>
-            {input && <ContextMenuItem onSelect={clear}>Borrar coordenadas</ContextMenuItem>}
+            {available && row.url && <ContextMenuItem onSelect={() => window.open(row.url, '_blank', 'noopener,noreferrer')}>Abrir enlace</ContextMenuItem>}
+            {available && row.url && <ContextMenuSeparator />}
+            <ContextMenuItem onSelect={selectAllResults}>Seleccionar todo</ContextMenuItem>
+            {selectedText && <ContextMenuItem onSelect={() => { void copyRow(selectedText) }}>Copiar</ContextMenuItem>}
           </ContextMenuContent>
         </ContextMenu>
       })}

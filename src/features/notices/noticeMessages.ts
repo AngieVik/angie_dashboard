@@ -249,6 +249,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "El mapa aún no está listo.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "El nombre del estado personalizado debe tener una sola línea.",
     "levels": [
       "error"
@@ -262,6 +268,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "El paso de zoom no es válido.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "El Plano no tiene nada que exportar.",
     "levels": [
       "error"
     ]
@@ -843,7 +855,19 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "No se pudo elegir dónde guardar.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "No se pudo enviar la geometría GPX.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "No se pudo exportar el Plano.",
     "levels": [
       "error"
     ]

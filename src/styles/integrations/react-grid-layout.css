@@ -56,6 +56,20 @@
   /* Invisible round grab area, 4px around the icon (same on touch screens). */
   [data-grid-surface] .react-grid-item > :is(.react-resizable-handle-se, .react-resizable-handle-sw)::before { content: ''; position: absolute; inset: calc(-1 * var(--resize-handle-reach)); border-radius: 50%; }
   [data-grid-surface] .react-grid-item > :is(.react-resizable-handle-se, .react-resizable-handle-sw) { --resize-handle-reach: 4px; }
+  /* Touch screens (Angie, 14-12: resizing was hard to grab): wider strips, 10px out and 4px in, so the title bar and the
+     content keep their own presses; corners reach 10px out as well. */
+  @media (any-pointer: coarse) {
+    [data-grid-surface] .react-grid-item > :is(.react-resizable-handle-n, .react-resizable-handle-s) { height: 14px; }
+    [data-grid-surface] .react-grid-item > :is(.react-resizable-handle-e, .react-resizable-handle-w) { width: 14px; }
+    [data-grid-surface] .react-grid-item > .react-resizable-handle-w { left: -10px; }
+    [data-grid-surface] .react-grid-item > .react-resizable-handle-e { right: -10px; }
+    [data-grid-surface] .react-grid-item > .react-resizable-handle-n { top: -10px; }
+    [data-grid-surface] .react-grid-item > .react-resizable-handle-s { bottom: -10px; }
+    [data-grid-surface] .react-grid-item > :is(.react-resizable-handle-nw, .react-resizable-handle-ne) { top: -10px; width: 14px; height: 14px; }
+    [data-grid-surface] .react-grid-item > .react-resizable-handle-nw { left: -10px; }
+    [data-grid-surface] .react-grid-item > .react-resizable-handle-ne { right: -10px; }
+    [data-grid-surface] .react-grid-item > :is(.react-resizable-handle-se, .react-resizable-handle-sw) { --resize-handle-reach: 10px; }
+  }
   /* Same icon as the bottom-right handle, mirrored. */
   [data-grid-surface] .react-grid-item > .react-resizable-handle-sw svg { transform: scaleX(-1); }
   [data-grid-surface] .react-grid-item > :is(.react-resizable-handle-se, .react-resizable-handle-sw)::after { display: none; }

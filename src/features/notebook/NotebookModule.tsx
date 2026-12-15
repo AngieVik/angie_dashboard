@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { focusField } from '@/platform/touchInput'
 import type { NotebookBlock } from '../../domain/document/types'
 import { Button } from '@/components/ui/button'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
@@ -52,7 +53,7 @@ function NotebookContent({ store }: { store: DocumentStore }) {
     const block = Array.from(list.current?.children ?? []).find(node => (node as HTMLElement).dataset.blockId === target.blockId)
     const row = target.itemId ? Array.from(block?.querySelectorAll<HTMLElement>('[data-item-id]') ?? []).find(node => node.dataset.itemId === target.itemId) : block
     const field = row?.querySelector<HTMLElement>('textarea') ?? row?.querySelector<HTMLElement>('[role="checkbox"], button')
-    field?.focus()
+    if (field?.tagName === 'TEXTAREA') focusField(field); else field?.focus()
   }, [document.notebook])
   function selectTarget(target: EventTarget) {
     if (blockedRef.current || !(target instanceof Element)) return

@@ -5,7 +5,6 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select } from '@/components/ui/select'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Slider } from '@/components/ui/slider'
 import { InkPaletteIcon } from '@/components/InkPaletteIcon'
 import { PointerFeedback } from '@/layout/ZoomFeedback'
@@ -148,20 +147,17 @@ export function BoardGridSetting({ store, settings }: { store: SettingsStore; se
       <GridSpacing axis="X" meters={grid.spacing.x} unit={drawing.boardUnit} disabled={disabled} save={x => update({ spacing: { ...grid.spacing, x } })} />
       <GridSpacing axis="Y" meters={grid.spacing.y} unit={drawing.boardUnit} disabled={disabled} save={y => update({ spacing: { ...grid.spacing, y } })} />
     </Row>
-    {/* Nothing chosen: every line. Ocultar 1/N leaves each N-th line; Remarcar draws each N-th in its own colour. Clicking the chosen option clears it.
-        Two rows alike: the second one hides or marks other lines. */}
+    {/* Two drop-downs per row (Angie, 14-12): frequency (0 = off, 1/N) and style. Ocultar 1/N leaves each N-th line; Remarcar draws each N-th
+        in its own colour; Sin estilo leaves every line. Two rows alike: the second one hides or marks other lines. */}
     {(['cadence', 'cadence2'] as const).map((key, row) => {
       const value = grid[key], set = (patch: Partial<GridCadence>) => update({ [key]: { ...value, ...patch } })
       return <Row key={key} title={row ? 'Cadencia 2' : 'Cadencia'}>
-        <RadioGroup className={`${styles.unitOptions} ${styles.cadenceOptions}`} aria-label={row ? 'Segunda cadencia de la malla' : 'Cadencia de la malla'} disabled={disabled} value={value.step === null ? '' : String(value.step)}
-          onValueChange={v => { const step = GRID_CADENCES.find(c => String(c) === v); if (step) set({ step }) }}>
-          {GRID_CADENCES.map(step => <label key={step}><RadioGroupItem value={String(step)} onClick={() => { if (value.step === step) set({ step: null }) }} />1/{step}</label>)}
-        </RadioGroup>
-        <RadioGroup className={`${styles.unitOptions} ${styles.cadenceOptions}`} aria-label={row ? 'Líneas de la segunda cadencia' : 'Líneas de la cadencia'} disabled={disabled} value={value.mode ?? ''}
-          onValueChange={v => { if (v === 'hide' || v === 'mark') set({ mode: v }) }}>
-          <label><RadioGroupItem value="hide" onClick={() => { if (value.mode === 'hide') set({ mode: null }) }} />Ocultar</label>
-          <label><RadioGroupItem value="mark" onClick={() => { if (value.mode === 'mark') set({ mode: null }) }} />Remarcar</label>
-        </RadioGroup>
+        <Select sizeToOptions aria-label={row ? 'Frecuencia de la segunda cadencia' : 'Frecuencia de la cadencia'} disabled={disabled} value={String(value.step ?? 0)}
+          options={[{ value: '0', label: '0' }, ...GRID_CADENCES.map(step => ({ value: String(step), label: `1/${step}` }))]}
+          onValueChange={v => { const step = GRID_CADENCES.find(c => String(c) === v); set({ step: step ?? null }) }} />
+        <Select sizeToOptions aria-label={row ? 'Estilo de la segunda cadencia' : 'Estilo de la cadencia'} disabled={disabled} value={value.mode ?? 'none'}
+          options={[{ value: 'none', label: 'Sin estilo' }, { value: 'hide', label: 'Ocultar' }, { value: 'mark', label: 'Remarcar' }]}
+          onValueChange={v => set({ mode: v === 'hide' || v === 'mark' ? v : null })} />
         <ColorButton title="Color de las líneas remarcadas" color={value.color ?? grid.color ?? tokenColor('--color-board-grid')} disabled={disabled || value.mode !== 'mark'} apply={color => set({ color })} />
         <OpacityButton title="Opacidad de las líneas remarcadas" min={GRID_OPACITY_MIN} value={value.opacity} disabled={disabled || value.mode !== 'mark'} onChange={opacity => set({ opacity })} />
       </Row>
@@ -213,10 +209,9 @@ export function BoardUnitSetting({ store, settings }: { store: SettingsStore; se
   const disabled = blocked(settings)
   return <div className={styles.settingRow}>
     <span>Unidad</span>
-    <RadioGroup className={styles.unitOptions} aria-label="Unidad de la Pizarra" disabled={disabled} value={drawing.boardUnit}
-      onValueChange={value => { if (!disabled && (value === 'mm' || value === 'cm' || value === 'm')) void store.updateDrawing({ ...drawing, boardUnit: value }) }}>
-      {(['mm', 'cm', 'm'] as const).map(unit => <label key={unit}><RadioGroupItem value={unit} />{unit}</label>)}
-    </RadioGroup>
+    <Select sizeToOptions aria-label="Unidad de la Pizarra" disabled={disabled} value={drawing.boardUnit} style={{ '--select-option-width': '4ch' } as CSSProperties}
+      options={(['mm', 'cm', 'm'] as const).map(unit => ({ value: unit, label: unit }))}
+      onValueChange={value => { if (!disabled && (value === 'mm' || value === 'cm' || value === 'm')) void store.updateDrawing({ ...drawing, boardUnit: value }) }} />
   </div>
 }
 

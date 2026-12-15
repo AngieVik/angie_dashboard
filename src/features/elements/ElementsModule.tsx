@@ -279,11 +279,10 @@ function ElementsContent({ store, selectedId, onSelect, isUnit = false }: Props)
               </Button>
               </ContextMenuTrigger>
                 {(() => {
-                  const targets = inSelection(element) ? checked : [element], placed = targets.filter(item => item.position !== null)
+                  // Modificar and Mostrar/Ocultar pin stay on the toolbar: each pin is edited from Pizarra or Plano (decisión de Angie 14-12).
+                  const targets = inSelection(element) ? checked : [element]
                   return <ContextMenuContent>
-                    <ContextMenuItem onSelect={() => modifyElements(targets, inSelection(element))}>Modificar</ContextMenuItem>
                     <ContextMenuItem onSelect={() => duplicateElements(targets)}>Duplicar</ContextMenuItem>
-                    {placed.length > 0 && <ContextMenuItem onSelect={() => togglePins(targets)}>{placed.some(item => item.pinVisible) ? (targets.length > 1 ? 'Ocultar pines' : 'Ocultar pin') : (targets.length > 1 ? 'Mostrar pines' : 'Mostrar pin')}</ContextMenuItem>}
                     <ContextMenuItem onSelect={() => removeElements(targets)}>Borrar</ContextMenuItem>
                     <ContextMenuSeparator />
                     {selectionMode

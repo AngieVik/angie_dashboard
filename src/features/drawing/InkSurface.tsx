@@ -33,8 +33,14 @@ export function InkSurface({ mode, eraserWidth, projection, paths, objects, sele
 }) {
   const node = useRef<HTMLDivElement>(null)
   const chosenPoints = usePoints(pointStore)
-  // Selected whole: in the selection without chosen points.
-  const wholeSelection = () => { const partial = new Set(chosenPoints.map(q => q.id)); return new Set(selection.filter(id => !partial.has(id))) }
+  // Selected whole: strokes in the selection, and figures with all their nodes chosen (a selected figure with none chosen
+  // no longer counts as whole: Angie, 14-12).
+  const wholeSelection = () => new Set(selection.filter(id => {
+    const shape = objects.shapes?.find(item => item.id === id)
+    if (!shape) return true
+    const mine = new Set(chosenPoints.filter(q => q.id === id).map(q => q.anchor))
+    return mine.size > 0 && mine.size >= anchorsOf(shape).anchors.length
+  }))
   // The width selector sets the eraser diameter in screen pixels.
   const eraserRadius = Math.max(1, eraserWidth / 2)
   const gesture = useRef<{ id: number; start: Position; path: InkPath } | null>(null)
@@ -103,7 +109,7 @@ export function InkSurface({ mode, eraserWidth, projection, paths, objects, sele
     const piece = (part: DrawingShape) => ({ id: part.id, points: screenPoints(part, projection), shape: part })
     const loose = (kind: DrawingShape['kind'], base = shape) => {
       const part: DrawingShape = { ...base, id: crypto.randomUUID(), kind }
-      for (const key of ['nodes', 'ring', 'marks', 'contacts', 'compound', 'fill', 'fillOpacity', 'arrows'] as const) delete part[key]
+      for (const key of ['nodes', 'ring', 'marks', 'contacts', 'compound', 'fill', 'fillOpacity', 'arrows', 'marker'] as const) delete part[key]
       return part
     }
     const moved = (points: Position[]) => points.map(q => offset(q, delta.x, delta.y))
@@ -257,7 +263,7 @@ export function InkSurface({ mode, eraserWidth, projection, paths, objects, sele
     const whole = wholeSelection()
     return t.nodes.some(n => whole.has(n.shape.id) || isChosenNode(n.shape, anchorAt(n.shape, n.index)))
       || t.sides.some(n => whole.has(n.shape.id) || sideEnds(n.shape, n.side).every(k => isChosenNode(n.shape, k)))
-      || t.wholes.some(shape => selection.includes(shape.id)) || t.strokes.some(path => selection.includes(path.id))
+      || t.wholes.some(shape => whole.has(shape.id)) || t.strokes.some(path => selection.includes(path.id))
   }
   // A click on what is chosen takes all of it away: the chosen nodes, and the objects selected whole.
   function chosenGone(): InkChanges {

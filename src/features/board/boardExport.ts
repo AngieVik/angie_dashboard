@@ -1,7 +1,10 @@
 import type { BoardStroke, DocumentElement, DrawingLabel, DrawingObjects, DrawingShape, Position, QuickNote } from '@/domain/document/types'
-import { ellipseRing, groupVisible, outlinePoints, screenPoints, shapeScale, type Projection } from '../drawing/shapeGeometry'
+import { fitNoteFont, NOTE_LINE } from './noteGeometry'
+import { liveLabel } from '../drawing/figureMeasure'
+import type { Ruler } from '../drawing/measure'
+import { ellipseRing, groupVisible, objectOpacity, outlinePoints, screenPoints, shapeScale, type Projection } from '../drawing/shapeGeometry'
 import { curvePath, isOpen } from '../drawing/curveGeometry'
-import { arrowHeads, dashPattern, fillable, loopsPath, trimmedForArrows } from '../drawing/shapeStyle'
+import { arrowHeads, dashCap, dashPattern, fillable, loopsPath, trimmedForArrows } from '../drawing/shapeStyle'
 import { compoundFills, filledByCompound, ringsPath } from '../drawing/compoundFill'
 import { boardPinScale, pinShape } from '../elements/pinSize'
 import { getPinBox, ICON_CATALOG } from '../elements/iconCatalog'
@@ -22,10 +25,14 @@ export interface BoardExport {
     cadences: { step: number | null; mode: 'hide' | 'mark' | null; color: string; opacity: number }[] }
   colors: { stroke: string; label: string; labelOutline: string; note: { start: string; end: string; edge: string; text: string } }
   fonts: { family: string; label: number; note: number }
+  /** How the Pizarra measures: labels that measure their figure take its measure as it is now. */
+  ruler?: Ruler
   /** Width in px of a text in a CSS font (a canvas measures it). */
   measure: (text: string, font: string) => number
   /** Data URL of each icon file used by the pins (an SVG shown as an image cannot load other files). */
   icons: Map<string, string>
+  /** Size of each pin as its surface draws it (the Plano); without it, the Pizarra's. */
+  pinScale?: (element: DocumentElement) => number
 }
 export interface BoardPicture { svg: string; width: number; height: number }
 
@@ -50,16 +57,17 @@ export function exportedObjects({ board, elements, only }: Pick<BoardExport, 'bo
   const strokes = board.strokes.filter(s => s.tool !== 'eraser' && wanted(s.id))
   const pins = elements.filter(e => e.pinVisible && e.position && wanted(e.id))
   const owners = new Set([...shapes, ...strokes, ...pins].map(o => o.id))
-  const labels = (board.labels ?? []).filter(l => l.owner ? owners.has(l.owner) && (!only || only.includes(l.id) || only.includes(l.owner))
+  const labels = (board.labels ?? []).filter(l => l.owner ? groupVisible(board, l.id) && owners.has(l.owner) && (!only || only.includes(l.id) || only.includes(l.owner))
     : wanted(l.id))
-  const notes = board.quickNotes.filter(note => !only || only.includes(note.id))
+  const notes = board.quickNotes.filter(note => groupVisible(board, note.id) && (!only || only.includes(note.id)))
   return { shapes, strokes, labels, pins, notes }
 }
 
 /** The SVG document, cut to what it holds plus a margin; 1 board unit = 1 px (zoom 100 %). */
 export function boardSvg(input: BoardExport): BoardPicture | null {
   const { board, colors, fonts, measure } = input
-  const { shapes, strokes, labels, pins, notes } = exportedObjects(input)
+  const { shapes, strokes, labels: saved, pins, notes } = exportedObjects(input)
+  const labels = saved.flatMap(l => { const shown = liveLabel(l, board.shapes ?? [], { screen: p => p, world: p => p, pixelsPerUnit: () => 1 / boardMeters(board) }, input.ruler); return shown ? [shown] : [] })
   if (!shapes.length && !strokes.length && !labels.length && !pins.length && !notes.length) return null
   const metres = boardMeters(board)
   const world: Projection = { screen: p => p, world: p => p, pixelsPerUnit: () => 1 / metres }
@@ -71,24 +79,26 @@ export function boardSvg(input: BoardExport): BoardPicture | null {
     const size = l.size ?? fonts.label
     grow(box, [{ x: l.point.x - 2, y: l.point.y - size }, { x: l.point.x + measure(l.text, labelFont(l)) + 2, y: l.point.y + size * .3 }])
   }
-  const pinParts = pins.map(e => pinPart(e, metres, fonts.family, measure))
+  const pinParts = pins.map(e => pinPart(e, input.pinScale?.(e) ?? boardPinScale(e.visual, metres, 1, 1), fonts.family, measure))
   for (const p of pinParts) grow(box, p.corners)
   for (const note of notes) grow(box, [{ x: note.position.x - note.width / 2, y: note.position.y - note.height / 2 }, { x: note.position.x + note.width / 2, y: note.position.y + note.height / 2 }], 2)
   const left = Math.floor(box.left - margin), top = Math.floor(box.top - margin)
   const width = Math.ceil(box.right + margin) - left, height = Math.ceil(box.bottom + margin) - top
   const out: string[] = []
+  // Opacity chosen in the Grupos panel.
+  const shown = (id: string, svg: string) => { const o = objectOpacity(board, id); return o < 1 ? `<g opacity="${n(o)}">${svg}</g>` : svg }
   if (input.background) out.push(`<rect x="${left}" y="${top}" width="${width}" height="${height}" fill="${esc(input.background)}"/>`)
   if (input.grid) out.push(gridSvg(input.grid, metres, left, top, width, height))
-  if (strokes.length) out.push(`<g fill="none" stroke-linecap="round" stroke-linejoin="round">${strokes.map(s => strokeSvg(s, colors.stroke)).join('')}</g>`)
+  if (strokes.length) out.push(`<g fill="none" stroke-linecap="round" stroke-linejoin="round">${strokes.map(s => shown(s.id, strokeSvg(s, colors.stroke))).join('')}</g>`)
   // Compound paths fill as one path with holes (even-odd), under their first figure.
   const fills = compoundFills(shapes, world)
   for (const s of shapes) {
-    for (const f of fills.filter(item => item.first === s.id)) out.push(`<path d="${ringsPath(f.rings)}" fill="${esc(f.fill)}" fill-opacity="${f.opacity}" fill-rule="evenodd" stroke="none"/>`)
-    out.push(shapeSvg(s, world, filledByCompound(s, fills)))
+    out.push(shown(s.id, fills.filter(item => item.first === s.id).map(f => `<path d="${ringsPath(f.rings)}" fill="${esc(f.fill)}" fill-opacity="${f.opacity}" fill-rule="evenodd" stroke="none"/>`).join('')
+      + shapeSvg(s, world, filledByCompound(s, fills))))
   }
-  for (const l of labels) out.push(labelSvg(l, colors, fonts))
-  for (const p of pinParts) out.push(p.svg(input.icons))
-  for (const note of notes) out.push(noteSvg(note, colors.note, fonts, measure))
+  for (const l of labels) out.push(shown(l.id, labelSvg(l, colors, fonts)))
+  pinParts.forEach((p, i) => out.push(shown(pins[i]!.id, p.svg(input.icons))))
+  for (const note of notes) out.push(shown(note.id, noteSvg(note, colors.note, fonts, measure)))
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${left} ${top} ${width} ${height}"` +
     ` font-family="${esc(fonts.family)}">\n<defs><linearGradient id="note-paper" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${esc(colors.note.start)}"/>` +
     `<stop offset="1" stop-color="${esc(colors.note.end)}"/></linearGradient></defs>\n${out.join('\n')}\n</svg>\n`
@@ -109,13 +119,19 @@ function strokeSvg(s: BoardStroke, fallback: string) {
 function shapeSvg(s: DrawingShape, projection: Projection, bare = false) {
   const points = screenPoints(s, projection), c = points[0]!
   const outline = s.kind === 'curve' ? outlinePoints(s, projection) : points
-  const dash = dashPattern(s.dash, s.width), heads = isOpen(s) ? arrowHeads(outline, s.arrows, s.width) : []
-  const line = { stroke: s.color, 'stroke-opacity': s.strokeOpacity, 'stroke-width': n(Math.max(.5, s.width)), 'stroke-dasharray': dash?.join(' '), 'stroke-linecap': s.dash === 'dot' ? 'round' : undefined }
+  const dash = dashPattern(s.dash, s.width), heads = isOpen(s) ? arrowHeads(outline, s.arrows, s.width, s.marker) : []
+  const line = { stroke: s.color, 'stroke-opacity': s.strokeOpacity, 'stroke-width': n(Math.max(.5, s.width)), 'stroke-dasharray': dash?.join(' '), 'stroke-linecap': dashCap(s.dash) }
   const parts: string[] = []
+  // Lápiz regla kept as drawn (15-12): thin dashed line and its hollow points.
+  if (s.ruler) {
+    parts.push(`<${isOpen(s) ? 'polyline' : 'polygon'} points="${list(points)}"${attrs({ stroke: s.color, 'stroke-width': 1, 'stroke-dasharray': '5 3', fill: 'none' })}/>`)
+    for (const q of points) parts.push(`<circle cx="${n(q.x)}" cy="${n(q.y)}" r="3"${attrs({ fill: 'none', stroke: s.color, 'stroke-width': 1 })}/>`)
+    return `<g id="${esc(s.id)}">${parts.join('')}</g>`
+  }
   // A line fills only its loops (where it comes back to one of its nodes).
   const loops = s.fill && !bare && isOpen(s) ? loopsPath(s, points) : ''
   if (loops) parts.push(`<path d="${loops}"${attrs({ fill: s.fill, 'fill-opacity': s.fillOpacity ?? 1, 'fill-rule': 'evenodd', stroke: 'none' })}/>`)
-  if (heads.length) parts.push(`<polyline${attrs({ ...line, fill: 'none', points: list(trimmedForArrows(outline, s.arrows, s.width)) })}/>`)
+  if (heads.length) parts.push(`<polyline${attrs({ ...line, fill: 'none', points: list(trimmedForArrows(outline, s.arrows, s.width, s.marker)) })}/>`)
   else {
     const paint = attrs({ ...line, fill: s.fill && fillable(s) && !isOpen(s) && !bare ? s.fill : 'none', 'fill-opacity': s.fill && !bare ? s.fillOpacity ?? 1 : undefined })
     if (s.radii) {
@@ -135,13 +151,13 @@ function labelSvg(l: DrawingLabel, colors: BoardExport['colors'], fonts: BoardEx
     stroke: l.background ? undefined : colors.labelOutline, 'stroke-width': l.background ? undefined : 3, 'paint-order': l.background ? undefined : 'stroke' })}>${esc(l.text)}</text>`
   if (!l.background) return text
   const id = 'label-background-' + l.id
-  return `<filter id="${esc(id)}" x="-0.1" y="-0.15" width="1.2" height="1.3"><feFlood flood-color="${esc(l.background)}"/><feMerge><feMergeNode/>` +
+  return `<filter id="${esc(id)}" x="-0.1" y="-0.15" width="1.2" height="1.3"><feFlood flood-color="${esc(l.background)}" flood-opacity="${l.backgroundOpacity ?? 1}"/><feMerge><feMergeNode/>` +
     `<feMergeNode in="SourceGraphic"/></feMerge></filter>` + text.replace('<text', `<text filter="url(#${esc(id)})"`)
 }
 
 // A pin at zoom 100 %: its icon (turned and flipped like on the Pizarra) and its name box under it.
-function pinPart(e: DocumentElement, metres: number, family: string, measure: BoardExport['measure']) {
-  const visual = pinShape(e.visual, boardPinScale(e.visual, metres, 1, 1)), box = getPinBox(visual), c = e.position!
+function pinPart(e: DocumentElement, scale: number, family: string, measure: BoardExport['measure']) {
+  const visual = pinShape(e.visual, scale), box = getPinBox(visual), c = e.position!
   const corners = [{ x: c.x - box.width / 2, y: c.y - box.height / 2 }, { x: c.x + box.width / 2, y: c.y + box.height / 2 }]
   const named = !e.nameHidden && e.name
   const layout = getPinNameLayout({ ...e, visual }), theme = PIN_NAME_COLORS[e.nameColor ?? 'dark']
@@ -182,10 +198,12 @@ export function wrapText(text: string, width: number, measure: (text: string) =>
 }
 
 function noteSvg(note: QuickNote, colors: BoardExport['colors']['note'], fonts: BoardExport['fonts'], measure: BoardExport['measure']) {
-  const left = note.position.x - note.width / 2, top = note.position.y - note.height / 2, size = fonts.note, line = size * 1.25
+  const left = note.position.x - note.width / 2, top = note.position.y - note.height / 2
   const text = note.title ? [note.title, note.text].filter(Boolean).join('\n') : note.text
-  const font = `${size}px ${fonts.family}`, lines = wrapText(text, note.width - 31, t => measure(t, font))
-  const shown = lines.slice(0, Math.max(0, Math.floor((note.height - 8) / line)))
+  // The text as big as fits in the note, like on the canvas.
+  const linesAt = (size: number) => wrapText(text, note.width - 31, t => measure(t, `${size}px ${fonts.family}`))
+  const size = fitNoteFont(s => linesAt(s).length * s * NOTE_LINE <= note.height - 10, note.height), line = size * NOTE_LINE
+  const shown = linesAt(size).slice(0, Math.max(0, Math.floor((note.height - 6) / line)))
   const clip = 'note-' + note.id
   return `<g id="${esc(note.id)}"><clipPath id="${esc(clip)}"><rect x="${n(left)}" y="${n(top)}" width="${n(note.width)}" height="${n(note.height)}"/></clipPath>` +
     `<rect x="${n(left + .5)}" y="${n(top + .5)}" width="${n(note.width - 1)}" height="${n(note.height - 1)}" rx="2" fill="url(#note-paper)" stroke="${esc(colors.edge)}"/>` +
@@ -263,24 +281,29 @@ export async function pictureToPng({ svg, width, height }: BoardPicture, family:
     return await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('png')), 'image/png'))
   } finally { URL.revokeObjectURL(url) }
 }
-type SavePicker = (options: { suggestedName: string; types: { description: string; accept: Record<string, string[]> }[] }) => Promise<{ createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }> }>
+/** A file chosen in «Guardar en»: its name (the browser never shows the folder) and where to write it. */
+export interface SaveTarget { name: string; createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }> }
+type SavePicker = (options: { suggestedName: string; types: { description: string; accept: Record<string, string[]> }[] }) => Promise<SaveTarget>
 const savePicker = () => (window as Window & { showSaveFilePicker?: SavePicker }).showSaveFilePicker
-/** Whether the browser can ask where to save a file (Chrome and Edge; elsewhere it goes to the downloads folder). */
+/** Whether the browser can ask where to save a file (Chrome, Edge and Chrome for Android; elsewhere it goes to the downloads folder). */
 export const canPickLocation = () => typeof window !== 'undefined' && !!savePicker()
-/** Elegir ubicación: the browser asks where to save it. False when the person cancels. */
-export async function saveFileAs(blob: Blob, name: string) {
+/** «Guardar en»: the browser asks for the file's name and folder; nothing is written yet. Null when the person cancels. */
+export async function chooseSaveTarget(name: string): Promise<SaveTarget | null> {
   const picker = savePicker()
-  if (!picker) { saveFile(blob, name); return true }
+  if (!picker) return null
   const svg = name.endsWith('.svg')
   try {
-    const handle = await picker({ suggestedName: name, types: [{ description: svg ? 'Imagen SVG' : 'Imagen PNG', accept: { [svg ? 'image/svg+xml' : 'image/png']: [svg ? '.svg' : '.png'] } }] })
-    const writable = await handle.createWritable()
-    await writable.write(blob); await writable.close()
-    return true
+    return await picker({ suggestedName: name, types: [{ description: svg ? 'Imagen SVG' : 'Imagen PNG', accept: { [svg ? 'image/svg+xml' : 'image/png']: [svg ? '.svg' : '.png'] } }] })
   } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') return false
+    if (error instanceof DOMException && error.name === 'AbortError') return null
     throw error
   }
+}
+/** Exportar: into the chosen file (written again each time), or to the downloads folder without one. */
+export async function saveExport(blob: Blob, name: string, target: SaveTarget | null) {
+  if (!target) { saveFile(blob, name); return }
+  const writable = await target.createWritable()
+  await writable.write(blob); await writable.close()
 }
 export function saveFile(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob), anchor = document.createElement('a')

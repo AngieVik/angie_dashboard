@@ -67,14 +67,28 @@ export interface DrawingShape {
   fillOpacity?: number
   /** Opacity of the line (0–1; without it, opaque). */
   strokeOpacity?: number
-  /** Trazo: dashed or dotted (without it, continuous). */
-  dash?: 'dash' | 'dot'
-  /** Open lines: arrow heads at the first point, the last one or both. */
+  /** Trazo: dashed or dotted (without it, continuous): 'dash', 'dot' or a pattern of dash and gap lengths in line widths («4 2 1 2»). */
+  dash?: string
+  /** Open lines: markers at the first point, the last one or both. */
   arrows?: 'start' | 'end' | 'both'
+  /** Shape of those markers (without it, a filled arrow). */
+  marker?: 'barbed' | 'dot' | 'square' | 'diamond' | 'bar'
+  /** A measure of the Lápiz regla kept as it was drawn (Angie, 15-12): thin dashed line, hollow points and its measure labels
+   * in the measure's own letter. Colour, width and dash are the measure's, not the user's. */
+  ruler?: true
 }
 // size is in screen pixels; colours are the user's HEX choice. Without them the label uses the theme.
-export interface DrawingLabel { id: string; text: string; point: Position; owner?: string; size?: number; color?: string; background?: string }
-export interface DrawingGroup { id: string; name: string; visible: boolean; members: string[] }
+// measure (14-12): the text follows its owner's measure: 'figure' = total, or perimeter and area; a number = that side's length
+// (and the label sits on the side). Without it (nor `angle`) the text is the user's.
+export interface DrawingLabel { id: string; text: string; point: Position; owner?: string; size?: number; color?: string; background?: string; backgroundOpacity?: number; measure?: 'figure' | number
+  /** 15-12: the label shows the angle at this vertex of its owner (the one under 180°) and sits inside it. */
+  angle?: number }
+// opacity: 0–1 for the whole group (Grupos panel); without it, opaque.
+export interface DrawingGroup { id: string; name: string; visible: boolean; members: string[]; opacity?: number }
+/** Own name of a drawn object (figure, stroke, label or quick note), set in «Objetos y formas» (Angie, 15-12). */
+export interface DrawingName { id: string; name: string }
+/** Opacity (0–1) of one object chosen in the Grupos panel. */
+export interface DrawingOpacity { id: string; opacity: number }
 export interface DrawingImage {
   id: string; source: { name: string }; corners: [Position, Position]; rotation: number; flipX: boolean; flipY: boolean
   crop: { left: number; top: number; right: number; bottom: number }
@@ -86,6 +100,12 @@ export interface DrawingObjects {
   groups?: DrawingGroup[]
   /** Locked objects of this surface (figures, strokes, labels, pins by element id, quick notes): drawn, but not selected or changed. */
   locked?: string[]
+  /** Objects hidden one by one from the Grupos panel (the eye of their card). */
+  hidden?: string[]
+  /** Objects made translucent from the Grupos panel; multiplied by their groups' opacity. */
+  opacities?: DrawingOpacity[]
+  /** Own names of drawn objects (Grupos and «Objetos y formas» show them instead of «Polígono 3»…). */
+  names?: DrawingName[]
   /** Drawing order of this surface's pins (element ids) and quick notes, from bottom to top; those not listed go below. */
   stack?: string[]
 }
@@ -191,7 +211,7 @@ export type UIBoardElement = {
 /** Notes saved before their place was kept have only their text and are laid out again. */
 export type UIBoardQuickNote = Pick<QuickNote, 'id' | 'title' | 'text'> & Partial<Pick<QuickNote, 'scale' | 'position' | 'width' | 'height'>>
 /** Drawn objects of the Pizarra or the Plano. Images are not kept (they are files of the session). */
-export interface UIBoardDrawing<Stroke> { strokes?: Stroke[]; shapes?: DrawingShape[]; labels?: DrawingLabel[]; groups?: DrawingGroup[]; locked?: string[]; stack?: string[] }
+export interface UIBoardDrawing<Stroke> { strokes?: Stroke[]; shapes?: DrawingShape[]; labels?: DrawingLabel[]; groups?: DrawingGroup[]; locked?: string[]; hidden?: string[]; opacities?: DrawingOpacity[]; names?: DrawingName[]; stack?: string[] }
 
 /** The only file and recovery contract: drawings, pins, quick notes and markers, never images, GPX or other resources. */
 export interface UIBoardData {

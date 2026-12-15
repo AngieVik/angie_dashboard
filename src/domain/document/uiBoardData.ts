@@ -25,7 +25,7 @@ function captureItems<Source, Value>(items: Source[], previous: Source[] | undef
   return captured && next.length === captured.length && next.every((item, index) => item === captured[index]) ? captured : next
 }
 
-const DRAWING_KEYS = ['strokes', 'shapes', 'labels', 'groups', 'locked', 'stack', 'pins'] as const
+const DRAWING_KEYS = ['strokes', 'shapes', 'labels', 'groups', 'locked', 'hidden', 'opacities', 'names', 'stack', 'pins'] as const
 function sameDrawing(left: Partial<Record<typeof DRAWING_KEYS[number], unknown>> | undefined, right: typeof left): boolean {
   return left === right || !!left && !!right && DRAWING_KEYS.every(key => left[key] === right[key])
 }
@@ -46,7 +46,7 @@ function copyShape(shape: DrawingShape): DrawingShape {
   return { id: shape.id, kind: shape.kind, points: shape.points.map(copyPosition), color: shape.color, width: shape.width, unit: shape.unit,
     ...optional({ anchor: shape.anchor && copyPosition(shape.anchor), radii: shape.radii && copyPosition(shape.radii), rotation: shape.rotation,
       nodes: shape.nodes && [...shape.nodes], ring: shape.ring && [...shape.ring], marks: shape.marks && [...shape.marks], contacts: shape.contacts?.map(c => ({ node: c.node, angle: c.angle })), compound: shape.compound,
-      fill: shape.fill, fillOpacity: shape.fillOpacity, strokeOpacity: shape.strokeOpacity, dash: shape.dash, arrows: shape.arrows }) }
+      fill: shape.fill, fillOpacity: shape.fillOpacity, strokeOpacity: shape.strokeOpacity, dash: shape.dash, arrows: shape.arrows, marker: shape.marker, ruler: shape.ruler }) }
 }
 function copyBoardStroke(stroke: BoardStroke): BoardStroke {
   const common = { id: stroke.id, width: stroke.width, points: stroke.points.map(copyPosition),
@@ -58,8 +58,8 @@ function copyPlanStroke(stroke: PlanStroke): PlanStroke {
   return stroke.anchor ? { ...common, anchor: copyGeo(stroke.anchor), points: stroke.points.map(copyPosition) } : { ...common, points: stroke.points.map(copyGeo) }
 }
 const copyLabel = (label: DrawingLabel): DrawingLabel => ({ id: label.id, text: label.text, point: copyPosition(label.point),
-  ...optional({ owner: label.owner, size: label.size, color: label.color, background: label.background }) })
-const copyGroup = (group: DrawingGroup): DrawingGroup => ({ id: group.id, name: group.name, visible: group.visible, members: [...group.members] })
+  ...optional({ owner: label.owner, size: label.size, color: label.color, background: label.background, backgroundOpacity: label.backgroundOpacity, measure: label.measure, angle: label.angle }) })
+const copyGroup = (group: DrawingGroup): DrawingGroup => ({ id: group.id, name: group.name, visible: group.visible, members: [...group.members], ...optional({ opacity: group.opacity }) })
 const copyLook = (look: PinLook): PinLook => ({ size: look.size, unit: look.unit, ...optional({ rotation: look.rotation, flipX: look.flipX, opacity: look.opacity,
   nameFontSize: look.nameFontSize, nameHidden: look.nameHidden, nameOffset: look.nameOffset && copyPosition(look.nameOffset),
   anchor: look.anchor && (typeof look.anchor === 'string' ? look.anchor : copyPosition(look.anchor)) }) })
@@ -87,6 +87,9 @@ function captureDrawing<Stroke>(current: DrawingSource<Stroke> | undefined, prev
     labels: current?.labels?.length ? captureItems(current.labels, previous?.labels, captured?.labels, copyLabel) : undefined,
     groups: current?.groups?.length ? captureItems(current.groups, previous?.groups, captured?.groups, copyGroup) : undefined,
     locked: current?.locked?.length ? captureItems(current.locked, previous?.locked, captured?.locked, id => id) : undefined,
+    hidden: current?.hidden?.length ? captureItems(current.hidden, previous?.hidden, captured?.hidden, id => id) : undefined,
+    opacities: current?.opacities?.length ? captureItems(current.opacities, previous?.opacities, captured?.opacities, item => ({ id: item.id, opacity: item.opacity })) : undefined,
+    names: current?.names?.length ? captureItems(current.names, previous?.names, captured?.names, item => ({ id: item.id, name: item.name })) : undefined,
     stack: current?.stack?.length ? captureItems(current.stack, previous?.stack, captured?.stack, id => id) : undefined,
     pins: current?.pins?.length ? captureItems(current.pins, previous?.pins, captured?.pins, copyPlanPin) : undefined,
   }
@@ -149,8 +152,10 @@ function restoreDrawing<Stroke extends { id: string }>(data: UIBoardDrawing<Stro
   const groups = (data?.groups ?? []).map(group => ({ ...group, members: group.members.filter(id => known.has(id)) }))
   for (const note of notes) known.add(note.id)
   const locked = [...new Set(data?.locked ?? [])].filter(id => known.has(id)), stack = [...new Set(data?.stack ?? [])].filter(id => known.has(id))
+  const hidden = [...new Set(data?.hidden ?? [])].filter(id => known.has(id)), opacities = (data?.opacities ?? []).filter(item => known.has(item.id)).map(item => ({ ...item }))
+  const names = (data?.names ?? []).filter(item => known.has(item.id) && item.name.trim()).map(item => ({ ...item }))
   return { strokes, ...(shapes.length ? { shapes } : {}), ...(labels.length ? { labels } : {}), ...(groups.length ? { groups } : {}), ...(locked.length ? { locked } : {}),
-    ...(stack.length ? { stack } : {}) }
+    ...(hidden.length ? { hidden } : {}), ...(opacities.length ? { opacities } : {}), ...(names.length ? { names } : {}), ...(stack.length ? { stack } : {}) }
 }
 
 export function openUIBoard(data: UIBoardData): AngieDocument {

@@ -10,6 +10,21 @@ describe('estilo de las figuras', () => {
     assert.deepEqual(dashPattern('dash', 1), [4, 3])
     assert.equal(dashPattern('dot', 4)[1], 8)
   })
+  test('los patrones de guiones van en anchos de línea (mínimo 2 px por ancho)', () => {
+    assert.deepEqual(dashPattern('4 2 1 2', 3), [12, 6, 3, 6])
+    assert.deepEqual(dashPattern('1 1', 1), [2, 2])
+    assert.equal(dashPattern('x', 3), null)
+  })
+  test('los marcadores se colocan en el extremo con su forma', () => {
+    const points = [{ x: 0, y: 0 }, { x: 100, y: 0 }]
+    const [dot] = arrowHeads(points, 'end', 2, 'dot')
+    assert.equal(dot.length, 16); near(assert, dot.reduce((t, q) => t + q.x, 0) / 16, 100)
+    const [barbed] = arrowHeads(points, 'end', 2, 'barbed')
+    assert.deepEqual(barbed[0], { x: 100, y: 0 }); assert.equal(barbed.length, 4)
+    assert.deepEqual(trimmedForArrows(points, 'end', 2, 'square'), points)
+    near(assert, trimmedForArrows(points, 'end', 2, 'barbed')[1].x, 96)
+    assert.equal('marker' in withStyle(shape({ points }), { arrows: undefined, marker: 'dot' }), false)
+  })
   test('las flechas tienen la punta en el extremo y apuntan hacia fuera', () => {
     const points = [{ x: 0, y: 0 }, { x: 100, y: 0 }]
     const [start, end] = arrowHeads(points, 'both', 2)

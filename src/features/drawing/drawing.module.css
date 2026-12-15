@@ -31,18 +31,25 @@
   .row[aria-pressed="true"] { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); font-weight: var(--font-weight-selected); }
   .row > svg, .placement > svg { flex: none; width: var(--icon-size); height: var(--icon-size); }
   .resourceText { display: grid; flex: 1; min-width: 0; }
+  /* Pines card (15-12): the icon picks the pin; the name field sits where the name was. */
+  .row[data-selected] { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); }
+  .pinPick { display: inline-flex; flex: none; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+  .pinPick:focus-visible { outline: 2px solid var(--color-selection-border); outline-offset: -2px; }
   .resourceText strong, .resourceText > span { overflow-wrap: anywhere; white-space: pre-line; }
   .resourceText > span, .placement, .empty { color: var(--color-text-secondary); }
   .placement { display: inline-flex; flex: none; }
   .empty { margin: 0; }
   @media (hover: hover) {
-    .row:not([aria-pressed="true"]):hover { border-color: var(--color-row-hover-border); background: var(--color-row-hover); color: var(--color-row-hover-text); font-weight: var(--font-weight-row-hover); }
+    .row:not([aria-pressed="true"], [data-selected]):hover { border-color: var(--color-row-hover-border); background: var(--color-row-hover); color: var(--color-row-hover-text); font-weight: var(--font-weight-row-hover); }
   }
   .actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
   /* Exportar: one line per choice, the button last. */
   .exportForm { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
-  .exportOptions { display: flex; flex-wrap: wrap; gap: 4px var(--space-2); }
-  .panel .exportOptions label { display: inline-flex; align-items: center; gap: var(--control-gap); margin: 0; }
+  .subheading { color: var(--color-text-secondary); }
+  .exportRow { display: flex; gap: var(--control-gap); }
+  .exportList { flex: none; width: calc(80px * var(--module-zoom, 1)); }
+  /* Two lists and their gap. */
+  .exportWide { flex: none; width: calc(160px * var(--module-zoom, 1) + var(--control-gap)); }
   .notes { position: absolute; inset: 0; pointer-events: none; z-index: 655; overflow: hidden; }
 }
 
@@ -120,6 +127,21 @@
   .measure > div { display: flex; justify-content: space-between; gap: var(--control-gap); min-height: 20px; align-items: center; }
   .measure dt { color: var(--color-text-secondary); }
   .measure dd { margin: 0; font-variant-numeric: tabular-nums; }
+  /* Buttons of one kind side by side, 1px apart (as in the toolbar groups). */
+  .buttonGroup { display: flex; flex-wrap: wrap; gap: 1px; }
+  /* Guiones and Marcadores: two lists side by side, fixed width, showing the chosen drawing. */
+  .styleLists { display: flex; gap: var(--control-gap); }
+  .styleList { flex: none; width: calc(96px * var(--module-zoom, 1)); }
+  /* «Objetos y formas» (MeasureBlock, Angie 14-12): text lines of 15px with no space between them: «Tramos» (the list
+     wraps; past three lines it scrolls), then «Total»/«Perímetro» and «Área» in one line. */
+  .figureMeasures { display: grid; min-width: 0; line-height: 15px; }
+  /* 15-12: a table, labels in their own column; Total/Perímetro and Área share a row. */
+  .measureTable { width: 100%; border-collapse: collapse; table-layout: auto; }
+  .measureTable th { padding: 0 var(--control-gap) 0 0; color: var(--color-text-secondary); font-weight: inherit; text-align: start; vertical-align: top; white-space: nowrap; width: 1%; }
+  .measureTable td { padding: 0 var(--control-gap) 0 0; min-width: 0; font-variant-numeric: tabular-nums; vertical-align: top; white-space: nowrap; }
+  /* The last cell takes the free width, so «Área» stays right after the total. */
+  .measureTable .measureRest { width: 100%; }
+  .measureSides { max-height: calc(3 * 15px); overflow-y: auto; white-space: normal; overflow-wrap: anywhere; }
   .objectEditor textarea { width: 100%; min-height: 4em; resize: vertical; color: var(--color-text); background: var(--color-field); border: 1px solid var(--color-field-border); border-radius: var(--radius-field); font: inherit; }
   .label[data-selected="true"] { text-decoration: underline; stroke: var(--color-selection-border); }
   .image[data-selected="true"], :global(.board-pin[data-selected="true"][data-grouped="true"]), :global(.plan-pin-content[data-selected="true"][data-group="true"]),
@@ -148,9 +170,36 @@
   /* The plan's map portals its layers here: they lay out as children of the section. */
   .portal { display: contents; }
   /* Plumín: each chosen figure, stroke or pin in its own box. */
-  .member { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
-  .member > label { flex: 1; min-width: 0; }
-  .groupName { min-width: 0; width: 100%; height: auto; justify-content: flex-start; text-align: start; white-space: normal; overflow-wrap: anywhere; }
+  /* Grupos (14-12): tree of folders; each card is one fixed-height row, its icons keep their place. */
+  /* Fixed height with its own scroll bar; the corner handle changes the height (Angie, 14-12). */
+  /* Its own box (Angie, 14-12): darker than the column, sunk in by a light inset relief, vertical scroll bar always in view. */
+  .layerTree { display: flex; flex-direction: column; gap: 0; min-width: 0; height: calc(160px * var(--module-zoom, 1)); min-height: calc(50px * var(--module-zoom, 1));
+    overflow-x: hidden; overflow-y: scroll; resize: vertical; padding: 1px; background: var(--color-background); border: 1px solid var(--color-border);
+    border-radius: var(--radius-field); box-shadow: var(--shadow-button-active); }
+  .layerTree > * { flex: none; }
+  /* Rows of 20px with a 15px text line and no space between them (Angie, 14-12). */
+  .layerRow { position: relative; display: flex; align-items: center; gap: 1px; min-width: 0; height: 20px; line-height: 15px; border: 1px solid transparent; border-radius: var(--radius-field); }
+  .layerRow > :global(button[data-slot="button"]):first-child { width: 18px; height: 18px; min-width: 0; padding: 0; }
+  .layerRow:not([data-folder]) { padding-inline-start: 18px; }
+  .layerRow[data-selected] { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); }
+  .layerName { flex: 1; min-width: 0; padding: 0 2px; border: 0; background: none; color: inherit; font: inherit; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
+  .layerName:focus-visible { outline: 2px solid var(--color-selection-border); outline-offset: -2px; }
+  .layerRow > :global(input) { flex: 1; min-width: 0; }
+  .layerTools, .layerSlider { display: flex; flex: none; gap: 1px; }
+  /* The icons go over the end of the row instead of keeping a place: the names use the whole width (Angie, 14-12: the box
+     had to be opened very wide for them). Only the active ones show at rest. */
+  .layerTools { position: absolute; inset-block: 0; inset-inline-end: 0; align-items: center; background: var(--color-background); }
+  .layerRow:is([data-selected], :hover) .layerTools { background: inherit; }
+  .layerTools > :is(button, span) { height: 18px; }
+  .layerTools :global(button[data-slot="button"]) { width: 18px; height: 18px; min-width: 0; padding: 0; }
+  /* With the keyboard they show once the row has the focus (its name). */
+  .layerTools > * { display: none; }
+  .layerRow:hover .layerTools > *, .layerRow:focus-within .layerTools > *, .layerTools > [data-on] { display: flex; }
+  @media (hover: none) { .layerTools > * { display: flex; } }
+  .layerEmpty { margin: 0; padding-inline-start: 20px; line-height: 20px; color: var(--color-text-secondary); }
+  @media (hover: hover) {
+    .layerRow:not([data-selected]):hover { background: var(--color-row-hover); color: var(--color-row-hover-text); }
+  }
   .toolbar .toolGroup { display: flex; flex: none; align-items: center; gap: inherit; }
   /* Column toggles (Pines, Edición, Grupos and the map panels) sit at the right end of the bar. */
   .toolbar .panelGroup { margin-inline-start: auto; }
@@ -174,11 +223,20 @@
   /* Regla: the measure on the surface and its bar (total, save, clear). */
   .ruler { fill: none; }
   .rulerPoint { fill: var(--color-selection-guide); stroke: var(--color-selection-guide-outline); stroke-width: 1px; }
+  /* Plumín with Ctrl: faint guides (rays every 15°, the previous side's line, a circle of its length). */
   .rulerText { fill: var(--color-text-active); stroke: var(--color-background); stroke-width: 3px; paint-order: stroke; font: 600 12px var(--font-interface); text-anchor: middle; }
   .rulerText[data-total] { text-anchor: start; }
   .rulerActions { position: absolute; z-index: 680; bottom: var(--space-2); left: var(--space-2); display: flex; align-items: center; gap: var(--control-gap); max-width: calc(100% - 2 * var(--space-2)); padding: 2px; background: var(--surface-toolbar); border: 1px solid var(--color-border); border-radius: var(--radius-control); }
-  .rulerPanel { display: flex; align-items: center; gap: var(--control-gap); min-width: 0; }
-  .rulerPanel output { flex: 1; min-width: 0; padding: 0 var(--space-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+  /* Regla in «Objetos y formas»: in the place (and size) of the figure's measures, its buttons under them. */
+  .rulerMeter { display: grid; gap: var(--control-gap); min-width: 0; }
+  /* Title of the chosen object (15-12): one field as a pin's name, with its three buttons inside on the right. */
+  .objectTitle { min-width: 0; }
+  .objectTitle > .titleSample { align-self: center; width: calc(var(--field-height) - 2px); min-width: calc(var(--field-height) - 2px); height: calc(var(--field-height) - 2px); min-height: 0; padding: 0; color: var(--color-text-secondary); font-size: var(--control-font-size); font-weight: 700; line-height: 1; }
+  .panel .idleEditor { display: grid; gap: var(--control-gap); margin: 0; padding: 0; border: 0; border-radius: 0; min-width: 0; }
+  .rulerChosen { stroke: var(--color-selection-guide); stroke-width: 3px; }
+  .rulerPoint[data-chosen] { stroke-width: 2px; }
+  .rulerActions .measure { margin: 0; }
+  .rulerActions > .figureMeasures { width: calc(240px * var(--module-zoom, 1)); }
   .rulerActions output { padding: 0 var(--space-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 }
 
@@ -188,10 +246,15 @@
     font-size: var(--label-size, var(--control-font-size)); text-shadow: 0 0 2px var(--color-field), 0 0 2px var(--color-field), 0 0 2px var(--color-field); }
   :global(.leaflet-tooltip.drawing-label[data-background]) { background: var(--label-background); text-shadow: none; }
   :global(.leaflet-tooltip.drawing-label)::before { display: none; }
+  /* Labels of a Lápiz regla kept as drawn (15-12): the measure's letter. */
+  :global(.leaflet-tooltip.drawing-label.drawing-ruler-label) { color: var(--label-color, var(--color-text-active)); font: 600 12px var(--font-interface); text-shadow: 0 0 2px var(--color-background), 0 0 2px var(--color-background), 0 0 2px var(--color-background); }
 }
 /* Side column: visible scrollbar on the right, with its space always reserved. */
 :global(.app-shell) :global(.module-frame) .panel { scrollbar-width: var(--module-scrollbar-width); scrollbar-color: var(--module-scrollbar-color); scrollbar-gutter: stable; }
 :global(.app-shell) :global(.module-frame) .panel::-webkit-scrollbar { display: block; width: var(--scrollbar-size); height: 0; }
+/* Grupos: its own vertical bar, like the column's (Angie, 14-12). */
+:global(.app-shell) :global(.module-frame) .layerTree { scrollbar-width: var(--module-scrollbar-width); scrollbar-color: var(--module-scrollbar-color); scrollbar-gutter: stable; }
+:global(.app-shell) :global(.module-frame) .layerTree::-webkit-scrollbar { display: block; width: var(--scrollbar-size); height: 0; }
 /* Side column scrolls: its content must not raise the window minimum while measuring. */
 :global(.module-scaled-content)[data-measuring] .panel { contain: size; }
 

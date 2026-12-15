@@ -1,4 +1,5 @@
 import { listKeyDown } from '@/hooks/listKeys'
+import { touchPointer } from '@/platform/touchInput'
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ComponentProps } from 'react'
 import { addDays, addMonths, format, isSameDay, parseISO, startOfWeek } from 'date-fns'
@@ -183,7 +184,7 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
         <MoonPhase day={selectedKey} />
         {editing ? <form className={styles.form} aria-label={editing.original ? 'Editar evento' : 'Nuevo evento'} onSubmit={event => { event.preventDefault(); void save() }}
           onKeyDown={event => { if (event.key === 'Escape' && !busy) { event.preventDefault(); event.stopPropagation(); setEditing(null) } }}>
-          <label>Título<Input autoFocus aria-label="Título del evento" required maxLength={120} value={editing.input.title} disabled={disabled || Boolean(error)} onChange={event => change({ title: event.target.value })} /></label>
+          <label>Título<Input autoFocus={!touchPointer()} aria-label="Título del evento" required maxLength={120} value={editing.input.title} disabled={disabled || Boolean(error)} onChange={event => change({ title: event.target.value })} /></label>
           <div className={styles.fields}>
             <label>Desde<Input type="date" aria-label="Fecha inicial" required value={editing.input.startDate} disabled={disabled || Boolean(error)} onChange={event => change({ startDate: event.target.value, ...(event.target.value > editing.input.endDate ? { endDate: event.target.value } : {}) })} /></label>
             <label>Hasta<Input type="date" aria-label="Fecha final" required min={editing.input.startDate} value={editing.input.endDate} disabled={disabled || Boolean(error)} onChange={event => change({ endDate: event.target.value })} /></label>

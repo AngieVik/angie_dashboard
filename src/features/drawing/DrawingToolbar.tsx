@@ -1,33 +1,45 @@
-import { useRef, useState, type Ref } from 'react'
-import { Shapes, Earth, SquareMousePointer, SplinePointer, Undo, Redo, Pencil, DraftingCompass, Eraser, StickyNote, NotebookPen, ImagePlus, Pin, Group, SquarePi, SlidersHorizontal, Flag, Route, Ruler, PanelRightClose, PanelRightOpen, Unplug, Grid3x3, Slice, VectorSquare, Download } from 'lucide-react'
-import { Checkbox } from '@/components/ui/checkbox'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { useRef, useState, type ReactNode, type Ref } from 'react'
+import { Angle, Circle, Shapes, Earth, SquareMousePointer, SplinePointer, Undo, Redo, Pencil, PencilRuler, Eraser, NotebookPen, ImagePlus, Pin, Group, SquarePi, Flag, Route, RulerDimensionLine, PanelRightClose, PanelRightOpen, Unplug, Grid3x3, Slice, Square, Triangle, Pentagon, Hexagon, Octagon, DraftingCompass, Download, FolderOpen } from 'lucide-react'
+import { Select } from '@/components/ui/select'
+import { Input } from '@/components/ui/input'
+import { InputGroup } from '@/components/ui/input-group'
 import { Button } from '@/components/ui/button'
 import toolbar from '@/layout/moduleToolbar.module.css'
 import { DrawingControls } from './DrawingControls'
 import { ZoomControl } from '@/layout/ZoomControl'
 import styles from './drawing.module.css'
+import type { SaveTarget } from '../board/boardExport'
 
 const tools = [
   { mode: 'pan', name: 'Desplazar vista', icon: SquareMousePointer },
   { mode: 'select', name: 'Seleccionar/mover', icon: SplinePointer },
   { mode: 'pen', name: 'Lápiz', icon: Pencil },
   { mode: 'polyline', name: 'Plumín', icon: Slice },
-  { mode: 'square', name: 'Cuadro', icon: VectorSquare },
-  { mode: 'circle', name: 'Circunferencia', icon: DraftingCompass },
+  { mode: 'square', name: 'Cuadrado', icon: Square },
+  { mode: 'circle', name: 'Círculo', icon: Circle },
+  { mode: 'triangle', name: 'Triángulo', icon: Triangle },
+  { mode: 'pentagon', name: 'Pentágono', icon: Pentagon },
+  { mode: 'hexagon', name: 'Hexágono', icon: Hexagon },
+  { mode: 'octagon', name: 'Octógono', icon: Octagon },
+  { mode: 'compass', name: 'Compás', icon: DraftingCompass },
   { mode: 'eraser', name: 'Goma', icon: Eraser },
   { mode: 'label', name: 'Etiqueta de texto', icon: NotebookPen },
-  { mode: 'measure', name: 'Regla', icon: Ruler },
+  { mode: 'measure', name: 'Lápiz regla', icon: PencilRuler },
+  { mode: 'sideLabel', name: 'Etiqueta de tramo', icon: RulerDimensionLine },
+  { mode: 'angleLabel', name: 'Etiqueta de ángulo', icon: Angle },
   { mode: 'unplug', name: 'Conexión', icon: Unplug },
 ] as const
 export type DrawingTool = typeof tools[number]['mode']
 // Pressed again, these tools give way to the last of Plumín or Seleccionar.
-const toggles = new Set<string>(['unplug', 'measure', 'eraser', 'circle', 'square', 'pen'])
+const toggles = new Set<string>(['unplug', 'measure', 'eraser', 'circle', 'square', 'triangle', 'pentagon', 'hexagon', 'octagon', 'compass', 'pen', 'sideLabel', 'angleLabel'])
 // Tools by their mode, so adding one does not move the others.
 const toolOf = (mode: DrawingTool) => tools.find(item => item.mode === mode)!
-const panels = [{ id: 'resources', name: 'Pines', icon: Pin }, { id: 'edit', name: 'Edición', icon: SlidersHorizontal }, { id: 'groups', name: 'Grupos', icon: Group }, { id: 'geometry', name: 'Geometría', icon: Shapes }, { id: 'export', name: 'Exportar', icon: Download }, { id: 'src', name: 'SRC', icon: SquarePi },
+// Buttons in the order of the column (Angie, 14-12): «Objetos y formas» (with Edición) first, Grupos, then the Plano's
+// Marcadores, Pines, its map layers and GPX, and Importar y exportar last.
+const panels = [{ id: 'geometry', name: 'Objetos y formas', icon: Shapes }, { id: 'groups', name: 'Grupos', icon: Group },
   // Plan only: the map's markers and GPX open in the same column.
-  { id: 'markers', name: 'Marcadores', icon: Flag, map: true }, { id: 'gpx', name: 'GPX', icon: Route, map: true }] as const
+  { id: 'markers', name: 'Marcadores', icon: Flag, map: true }, { id: 'resources', name: 'Pines', icon: Pin }, { id: 'src', name: 'SRC', icon: SquarePi },
+  { id: 'gpx', name: 'GPX', icon: Route, map: true }, { id: 'export', name: 'Importar y exportar', icon: Download }] as const
 export type Panel = typeof panels[number]['id']
 export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<typeof DrawingControls> & {
   toolbarRef?: Ref<HTMLDivElement>; module: 'plan' | 'board'; mode: string
@@ -65,6 +77,8 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
   }
   return <div ref={toolbarRef} data-drawing-toolbar className={props.module + '-toolbar ' + toolbar.base + ' ' + styles.toolbar}
     role="toolbar" aria-label={props.module === 'board' ? 'Herramientas de Pizarra' : 'Herramientas del Plano operativo'}
+    // No browser menu on the toolbar (its text fields keep theirs).
+    onContextMenu={e => { if (!(e.target as Element).closest('input,textarea')) e.preventDefault() }}
     onKeyDown={e => {
       const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
       const at = buttons.indexOf(e.target as HTMLButtonElement)
@@ -84,7 +98,7 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
         onClick={chooseCursor}><CursorIcon /></Button>
     </div>
     <div className={styles.toolGroup} role="group" aria-label="Dibujar">
-      {/* Cuadro, Circunferencia and Regla live in the Geometría column (10-12). */}
+      {/* Cuadro, Circunferencia and Regla live in «Objetos y formas». */}
       {(['polyline', 'pen'] as const).map(mode => tool(toolOf(mode)))}
     </div>
     <div className={styles.toolGroup} role="group" aria-label="Modificar">
@@ -104,11 +118,11 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
       <ZoomControl valueButton label="Zoom del lienzo" scale={props.zoom.scale} min={props.zoom.min} max={props.zoom.max} disabled={props.blocked} onChange={props.zoom.onChange} />
     </div>}
     <div className={`${styles.toolGroup} ${styles.panelGroup}`} role="group" aria-label="Paneles">
-      {/* Pines opens from Edición; SRC only exists in the Plano (as MapEngine). */}
-      {panels.filter(panel => panel.id !== 'resources' && (props.module === 'plan' ? panel.id !== 'export' : !('map' in panel) && panel.id !== 'src')).map(({ id, name, icon }) => {
+      {/* SRC only exists in the Plano (as MapEngine); markers and GPX too. */}
+      {panels.filter(panel => props.module === 'plan' || !('map' in panel) && panel.id !== 'src').map(({ id, name, icon }) => {
         // In the plan the «src» column holds the map layers: MapEngine.
         const [label, Icon] = props.module === 'plan' && id === 'src' ? ['MapEngine', Earth] : [name, icon]
-        return <Button key={id} disabled={props.blocked} aria-label={label} title={label} aria-pressed={props.panels.includes(id)}
+        return <Button key={id} disabled={props.blocked} aria-label={label} title={label} aria-pressed={id === 'geometry' ? props.panels.length > 0 : props.panels.includes(id)}
           onClick={() => props.toggle(id)}><Icon /></Button>
       })}
     </div>
@@ -120,67 +134,56 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
 }
 
 
-// Geometría column (10-12): Cuadro, Circunferencia and Regla; the Regla's measure and buttons appear under them (`rulerSlot`).
-export function GeometryTools({ mode, onMode, blocked, rulerSlot }: {
-  mode: string; onMode: (mode: DrawingTool) => void; blocked: boolean; rulerSlot: (node: HTMLDivElement | null) => void
-}) {
-  return <>
-    <div className={styles.actions} role="group" aria-label="Geometría">
-      {(['square', 'circle', 'measure'] as const).map(item => {
-        const tool = toolOf(item), Icon = tool.icon
-        // Pressed again, the tool gives way to Seleccionar.
-        return <Button key={item} data-board-mode={item} disabled={blocked} aria-label={tool.name} title={tool.name} aria-pressed={mode === item}
-          onClick={() => onMode(mode === item ? 'select' : item)}><Icon /></Button>
-      })}
-    </div>
-    <div ref={rulerSlot} />
-  </>
-}
-
 export type ExportFormat = 'svg' | 'png'
-export interface ExportOptions { format: ExportFormat; selection: boolean; background: boolean; grid: boolean; pick: boolean }
-// Exportar (Pizarra): its own section of the column, with every option of the export and the button that makes the file.
-export function ExportTools({ blocked, canExportSelection, canPick, onExport }: {
+/** Fondo: «background» = the board colour, «grid» = colour and mesh, «none» = transparent. */
+export type ExportBackground = 'background' | 'grid' | 'none'
+export interface ExportOptions { format: ExportFormat; selection: boolean; background: ExportBackground }
+const FORMAT_OPTIONS = [{ value: 'png', label: 'PNG' }, { value: 'svg', label: 'SVG' }] as const
+// Exportar (Angie, 14-12): three fixed-width lists, «Guardar en» (only chooses the file) and the button that writes it.
+export function ExportTools({ blocked, canExportSelection, backgrounds = ['background', 'none', 'grid'], pickTarget, onExport }: {
   blocked: boolean; canExportSelection: boolean
-  /** The browser can ask where to save (otherwise the file goes to the downloads folder). */
-  canPick: boolean
-  onExport: (options: ExportOptions) => void
+  /** Fondo choices this surface can draw; the rest stay listed but disabled (the Plano has no map in the file). */
+  backgrounds?: readonly ExportBackground[]
+  /** Asks the browser for a file (Chrome, Edge, Chrome for Android); missing elsewhere: the file goes to Descargas. */
+  pickTarget?: (format: ExportFormat) => Promise<SaveTarget | null>
+  onExport: (options: ExportOptions, target: SaveTarget | null) => void
 }) {
-  const [options, setOptions] = useState<ExportOptions>({ format: 'png', selection: false, background: true, grid: false, pick: canPick })
-  const set = (patch: Partial<ExportOptions>) => setOptions(current => ({ ...current, ...patch }))
-  const selection = options.selection && canExportSelection
-  const check = (key: 'background' | 'grid' | 'pick', text: string, disabled = false) =>
-    <label><Checkbox checked={options[key]} disabled={blocked || disabled} onCheckedChange={value => set({ [key]: value === true })} />{text}</label>
+  const [format, setFormat] = useState<ExportFormat>('png')
+  const [selection, setSelection] = useState(false)
+  const [background, setBackground] = useState<ExportBackground>(backgrounds[0] ?? 'none')
+  const [target, setTarget] = useState<SaveTarget | null>(null)
+  const what = selection && canExportSelection ? 'selection' : 'all'
+  const fondo = backgrounds.includes(background) ? background : backgrounds[0] ?? 'none'
+  const place = target?.name ?? (pickTarget ? 'Sin elegir: Descargas' : 'Descargas')
   return <div className={styles.exportForm}>
-    <RadioGroup className={styles.exportOptions} aria-label="Formato" disabled={blocked} value={options.format}
-      onValueChange={value => { if (value === 'svg' || value === 'png') set({ format: value }) }}>
-      <label><RadioGroupItem value="png" />PNG</label><label><RadioGroupItem value="svg" />SVG</label>
-    </RadioGroup>
-    <RadioGroup className={styles.exportOptions} aria-label="Qué exportar" disabled={blocked} value={selection ? 'selection' : 'all'}
-      onValueChange={value => set({ selection: value === 'selection' })}>
-      <label><RadioGroupItem value="all" />Todo</label><label><RadioGroupItem value="selection" disabled={!canExportSelection} />Selección</label>
-    </RadioGroup>
-    <div className={styles.exportOptions}>{check('background', 'Fondo')}{check('grid', 'Malla')}</div>
-    <div className={styles.exportOptions}>{check('pick', 'Elegir ubicación', !canPick)}</div>
-    <Button disabled={blocked} aria-label="Exportar" title="Exportar" onClick={() => onExport({ ...options, selection, pick: options.pick && canPick })}><Download />Exportar</Button>
+    <div className={styles.exportRow}>
+      <Select className={styles.exportList} aria-label="Formato" title="Formato" disabled={blocked} value={format} options={FORMAT_OPTIONS}
+        onValueChange={value => { if ((value === 'png' || value === 'svg') && value !== format) { setFormat(value); setTarget(null) } }} />
+      <Select className={styles.exportList} aria-label="Qué exportar" title="Qué exportar" disabled={blocked} value={what}
+        options={[{ value: 'all', label: 'Todo' }, { value: 'selection', label: 'Selección', disabled: !canExportSelection }]} onValueChange={value => setSelection(value === 'selection')} />
+    </div>
+    <Select className={styles.exportWide} aria-label="Fondo" title="Fondo" disabled={blocked || backgrounds.length < 2} value={fondo}
+      options={[{ value: 'background', label: 'Con fondo' }, { value: 'none', label: 'Transparente' }, { value: 'grid', label: 'Con fondo y malla' }]
+        .map(option => ({ ...option, disabled: !backgrounds.includes(option.value as ExportBackground) }))}
+      onValueChange={value => setBackground(value as ExportBackground)} />
+    <InputGroup className={styles.exportWide}>
+      <Input readOnly aria-label="Guardar en" title={place} value={place} disabled={blocked} />
+      <Button appearance="integrated" aria-label="Elegir dónde guardar" title={pickTarget ? 'Elegir dónde guardar' : 'Este navegador guarda en Descargas'}
+        disabled={blocked || !pickTarget} onClick={() => { void pickTarget?.(format).then(file => { if (file) setTarget(file) }) }}><FolderOpen /></Button>
+    </InputGroup>
+    <Button disabled={blocked} aria-label="Exportar" title="Exportar" onClick={() => onExport({ format, selection: what === 'selection', background: fondo }, target)}><Download />Exportar</Button>
   </div>
 }
 
-// Quick note, text label and image: shown under the «Edición» title of the side column.
-export function AnnotationTools({ mode, onMode, onAddNote, onImage, blocked, pins }: {
-  mode: string; onMode: (mode: DrawingTool) => void; onAddNote: () => void; onImage: (file: File) => void; blocked: boolean
-  /** Pines: opens or closes the pin list in the column (it moved here from the bar, 10-12). */
-  pins?: { open: boolean; toggle: () => void }
-}) {
+// «Importar y exportar» (Angie, 14-12): Importar (Insertar imagen) and, in the Pizarra, Exportar with its options.
+export function ImportExportTools({ onImage, blocked, exporting }: { onImage: (file: File) => void; blocked: boolean; exporting?: ReactNode }) {
   const file = useRef<HTMLInputElement>(null)
-  const label = toolOf('label'), LabelIcon = label.icon
-  return <div className={styles.actions} role="group" aria-label="Anotaciones">
-    {pins && <Button disabled={blocked} aria-label="Pines" title="Pines" aria-pressed={pins.open} onClick={pins.toggle}><Pin /></Button>}
-    <Button disabled={blocked} aria-label="Nota rápida" title="Nota rápida" aria-pressed={mode === 'note'}
-      onClick={onAddNote}><StickyNote /></Button>
-    <Button data-board-mode={label.mode} disabled={blocked} aria-label={label.name} title={label.name} aria-pressed={mode === label.mode}
-      onClick={() => onMode(label.mode)}><LabelIcon /></Button>
-    <Button disabled={blocked} aria-label="Insertar imagen" title="Insertar imagen" onClick={() => file.current?.click()}><ImagePlus /></Button>
-    <input type="file" hidden ref={file} accept="image/png,image/jpeg" onChange={e => { const image = e.target.files?.[0]; e.target.value = ''; if (image) onImage(image) }} />
+  return <div className={styles.exportForm}>
+    <span className={styles.subheading}>Importar</span>
+    <div className={styles.buttonGroup} role="group" aria-label="Importar">
+      <Button disabled={blocked} aria-label="Insertar imagen" title="Insertar imagen" onClick={() => file.current?.click()}><ImagePlus /></Button>
+      <input type="file" hidden ref={file} accept="image/png,image/jpeg" onChange={e => { const image = e.target.files?.[0]; e.target.value = ''; if (image) onImage(image) }} />
+    </div>
+    {exporting && <><span className={styles.subheading}>Exportar</span>{exporting}</>}
   </div>
 }

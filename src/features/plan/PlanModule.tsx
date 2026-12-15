@@ -24,13 +24,18 @@ import { PlanDrawing } from './PlanDrawing'
 import { PlanPins } from './PlanPins'
 import { createDraftStore } from '../drawing/draftStore'
 import { createPointStore } from '../drawing/penPoints'
-import { AnnotationTools, GeometryTools, DrawingToolbar, type DrawingTool } from '../drawing/DrawingToolbar'
+import { ExportTools, ImportExportTools, DrawingToolbar, type DrawingTool, type ExportOptions } from '../drawing/DrawingToolbar'
+import { boardSvg, canPickLocation, canvasMeasure, chooseSaveTarget, exportName, pictureToPng, pinIcons, saveExport, type SaveTarget } from '../board/boardExport'
+import { planPicture } from './planExport'
+import { ObjectTools } from '../drawing/ObjectTools'
+import { PinLookActions, PinNameField } from '../elements/PinEditor'
 import { DrawingPanel } from '../drawing/DrawingPanel'
+import type { Layers } from '../drawing/GroupTree'
 import { SelectionEditor } from '../drawing/SelectionEditor'
 import { stacked } from '../drawing/drawingOrder'
 import { ImageTools, type ImageMode, type ImageActions } from '../drawing/DrawingImages'
 import { useDrawingTools } from '../drawing/useDrawingTools'
-import { drawingMembers, groupVisible, type Projection } from '../drawing/shapeGeometry'
+import { drawingMembers, groupVisible, objectOpacity, type Projection } from '../drawing/shapeGeometry'
 import { useDrawingSelection } from '../drawing/useDrawingSelection'
 import { fromPlanInk, planInk } from './planInk'
 import { PlanShapes, type PlanSurfaceActions } from './PlanShapes'
@@ -70,7 +75,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
   const workspace = useRef<HTMLDivElement>(null)
   const tools = useDrawingTools(workspace)
   const mapItems: { current: ((client: { clientX: number; clientY: number }) => MapMenuItem[]) | null } = useRef(null)
-  const canvas = useRef<PlanSurfaceActions>(null), notes = useRef<{ add: (at?: Position) => void }>(null)
+  const canvas = useRef<PlanSurfaceActions>(null), notes = useRef<{ add: (at?: Position, box?: { width: number; height: number }) => void }>(null)
   const [srcPanel, setSrcPanel] = useState<HTMLElement | null>(null)
   // Geometría column: where the Regla shows its measure and buttons.
   const [rulerSlot, setRulerSlot] = useState<HTMLElement | null>(null)
@@ -80,15 +85,19 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
   const imageActions = useRef<ImageActions>(null), [imageMode, setImageMode] = useState<ImageMode>('move')
   // A slider of Edición shows its figures before they are saved.
   const [shapeDraft, setShapeDraft] = useState<DrawingShape[] | null>(null)
+  // An opacity slider of Grupos shows its change before it is saved.
+  const [layerDraft, setLayerDraft] = useState<Layers | null>(null)
   // The figure being drawn, measured live in Edición.
   const [draftStore] = useState(createDraftStore), [pointStore] = useState(createPointStore)
   const savedPlan: NonNullable<typeof document.plan> = document.plan ?? EMPTY_PLAN
-  const plan = useMemo(() => shapeDraft ? { ...savedPlan, shapes: shapeDraft } : savedPlan, [shapeDraft, savedPlan])
+  const plan = useMemo(() => { const drafted = shapeDraft ? { ...savedPlan, shapes: shapeDraft } : savedPlan; return layerDraft ? { ...drafted, ...layerDraft } : drafted }, [shapeDraft, savedPlan, layerDraft])
   const visiblePins = useMemo(() => stacked(plan.pins.filter(pin => groupVisible(plan, pin.elementId)), plan.stack, pin => pin.elementId), [plan])
   const [inkPreview, setInkPreview] = useState<PlanStroke[] | null>(null)
   // What is being moved, turned or edited, drawn faded under its new version.
   const [ghost, setGhost] = useState<string[]>([])
-  const visibleStrokes = useMemo(() => ((!blocked && (mode === 'eraser' || mode === 'select') && inkPreview) || plan.strokes).filter(s => groupVisible(plan, s.id)), [plan, blocked, mode, inkPreview])
+  const visibleStrokes = useMemo(() => ((!blocked && (mode === 'eraser' || mode === 'select' || mode === 'unplug') && inkPreview) || plan.strokes).filter(s => groupVisible(plan, s.id))
+    // Opacity from the Grupos panel, only to draw them.
+    .map(s => { const shown = objectOpacity(plan, s.id); return shown < 1 ? { ...s, strokeOpacity: (s.strokeOpacity ?? 1) * shown } : s }), [plan, blocked, mode, inkPreview])
   const history = drawingHistory(store, 'plan')
   const noticeId = navigationKey + '-plan-notice'
   const mounted = useRef(false)
@@ -111,6 +120,11 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
     const looks = new Map(plan.pins.map(pin => [pin.elementId, pin.look]))
     return document.elements.map(element => withPinLook(element, looks.get(element.id)))
   }, [document.elements, plan.pins])
+  // As drawn: with the opacity chosen in the Grupos panel (the editor keeps the pin's own).
+  const shownElements = useMemo(() => planElements.map(element => {
+    const shown = objectOpacity(plan, element.id)
+    return shown < 1 ? { ...element, visual: { ...element.visual, opacity: (element.visual.opacity ?? 1) * shown } } : element
+  }), [planElements, plan])
   const selected = planElements.find(element => element.id === selectedId)
   const pin = pins.find(pin => pin.elementId.toLowerCase() === selectedId?.toLowerCase())
   function apply(update: DocumentCommand) {
@@ -154,7 +168,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
   // Selection, Supr/Esc/Ctrl+Z, colour, width, unit and transforms, as in the Pizarra (useDrawingSelection).
   const {
     selection, chooseMany, choosePin, removeSelection, chooseTool, selectionKeys,
-    shownFixed, shownColor, shownWidth, shownOpacity, restyle, chooseUnit, moveSelection, rotateSelection, flipChosen, arrange, lock, clipboard,
+    shownFixed, shownColor, shownWidth, shownOpacity, restyle, chooseUnit, moveSelection, rotateSelection, flipChosen, turnChosen, arrange, lock, clipboard,
   } = useDrawingSelection<PlanStroke>({
     objects: plan, tools, mode, patch: planPatch, apply, blocked: () => blockedRef.current,
     projection: () => canvas.current?.projection() ?? null, ink: planInk, withInk: fromPlanInk, styled: () => true,
@@ -173,31 +187,51 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
     name: 'plan', blankStroke: (id, color, width) => ({ id, color, width, points: [] }), viewCenter: () => canvas.current?.viewCenter() ?? null,
   })
   const placed = new Map(plan.pins.map(p => [p.elementId, p.visible]))
-  // Whether something is chosen once the clicks of a double click have chosen it.
+  // Whether something is chosen (a click on the map then only clears it).
   const chosen = useRef<() => boolean>(() => false)
-  useEffect(() => { chosen.current = () => selection.length > 0 })
+  useEffect(() => { chosen.current = () => selection.length > 0 || !!tools.selected })
+  // The press clears the selection before the map gets its click: what was chosen is read when the button goes down.
+  const chosenAtPress = useRef(false)
   const settings = useSettings().settings, selectionOpacity = settings.drawing.selectionOpacity.plan
   // Regla: distance on the sphere and bearing from geographic north, or from magnetic north (WMM) when Configuración says so.
   const magnetic = settings.drawing.planBearing === 'magnetic'
   const ruler: Ruler = { units: settings.formats.units, magnetic, area: geographicArea,
     length: (a, b) => geographicDistance({ latitude: a.y, longitude: a.x }, { latitude: b.y, longitude: b.x }),
     bearing: (a, b) => geographicBearing(a, b) - (magnetic ? magneticDeclination(a.y, a.x, decimalYear(new Date())) : 0) }
+  // Exportar (Angie, 14-12): the drawing over the map as the view shows it now, without the map (its tiles cannot go into a file yet).
+  const chosenIds = [...selection, tools.selected].filter((id): id is string => Boolean(id))
+  const exportTitle = document.document.title + ' Plano'
+  async function exportPlan({ format, selection: onlySelection }: ExportOptions, target: SaveTarget | null) {
+    try {
+      const projection = canvas.current?.projection()
+      if (!projection) throw new Error('El mapa aún no está listo.')
+      const root = getComputedStyle(window.document.documentElement)
+      const family = root.getPropertyValue('--font-interface').trim() || 'sans-serif'
+      const flat = planPicture(plan, shownElements, projection, ruler,
+        (element, pin) => pinScreenScale(element.visual, projection.pixelsPerUnit({ x: pin.longitude, y: pin.latitude }), moduleZoom, pinPreferences.shown))
+      const picture = boardSvg({ ...flat, only: onlySelection ? chosenIds : null, background: null, grid: null,
+        colors: { stroke: tokenColor('--color-default-stroke'), label: tokenColor('--color-text'), labelOutline: tokenColor('--color-field'),
+          note: { start: tokenColor('--color-quick-note-start'), end: tokenColor('--color-quick-note-end'), edge: tokenColor('--color-quick-note-edge'), text: tokenColor('--color-quick-note-text') } },
+        fonts: { family, label: parseFloat(root.getPropertyValue('--control-font-size')) || 13, note: 13 },
+        measure: canvasMeasure(), icons: await pinIcons(flat.elements) })
+      if (!picture) { toast.error(onlySelection ? 'La selección no tiene nada que exportar.' : 'El Plano no tiene nada que exportar.', { notice: 'planEdit', id: noticeId }); return }
+      const name = exportName(exportTitle, format)
+      await saveExport(format === 'svg' ? new Blob([picture.svg], { type: 'image/svg+xml' }) : await pictureToPng(picture, family), name, target)
+    } catch (error) { console.error('Exportar Plano', error); toast.error('No se pudo exportar el Plano.', { notice: 'planEdit', id: noticeId }) }
+  }
   return <div className={`plan-module ${styles.base}`} data-mode={mode} onKeyDown={selectionKeys} style={{ '--selection-opacity': selectionOpacity / 100, ...canvasColorVars(settings.drawing.canvas) } as CSSProperties}>
     <DrawingToolbar module="plan" mode={mode} fixed={shownFixed} onFixed={chooseUnit} panels={tools.panels} toggle={tools.toggle} toggleColumn={tools.toggleColumn} onMode={chooseTool} replay={replay}
       canUndo={!!history.undo.length} canRedo={!!history.redo.length} color={shownColor} width={shownWidth} opacity={shownOpacity} blocked={blocked} onWidth={width => restyle({ width })} onColor={color => restyle({ color })} onOpacity={strokeOpacity => restyle({ strokeOpacity })} />
     <div className={drawingStyles.workspace} ref={workspace}>
-    {/* Double click on a figure (or anything chosen on the map) opens its Edición, as in the Pizarra. */}
-    <div className={styles.mapArea} onDoubleClick={event => {
+    {/* Double click no longer opens Edición (Angie, 14-12); on a marker it still opens its list (Marcadores). */}
+    <div className={styles.mapArea} onPointerDownCapture={() => { chosenAtPress.current = chosen.current() }} onDoubleClick={event => {
       const target = event.target as Element
-      // Mayús + double click chooses every node of a figure (Plumín): it does not open Edición.
       if (blockedRef.current || event.shiftKey || target.closest('input, textarea, button')) return
-      // A marker opens its list (Marcadores); a figure, pin or anything chosen, its Edición (with any tool, as in the Pizarra).
-      if (target.closest('.map-marker')) { tools.show('markers'); return }
-      requestAnimationFrame(() => { if (chosen.current()) tools.show('edit') })
+      if (target.closest('.map-marker')) tools.show('markers')
     }}>
-    <MapModule contextItems={mapItems} srcPanel={srcPanel} column={column} toolMode={mode} markersInteractive={mode === 'select'} navigationKey={'plan.' + navigationKey} store={store} onCoordinateSelect={onCoordinateSelect} onNoticesChange={onNoticesChange} noticeSource="plan" claimsClick={() => chosen.current()} overlay={<>
-      <PlanPins navigationKey={navigationKey} elements={planElements} pins={visiblePins} locked={plan.locked} mode={mode} selected={selection} moving={moving}
-        onSelect={choosePin} onEdit={id => { if (!blockedRef.current) { choosePin(id); tools.show('edit') } }} onMove={(id, point) => apply(document => placePlanPin(document, id, point, newPin))}
+    <MapModule contextItems={mapItems} srcPanel={srcPanel} column={column} toolMode={mode} markersInteractive={mode === 'select'} navigationKey={'plan.' + navigationKey} store={store} onCoordinateSelect={onCoordinateSelect} onNoticesChange={onNoticesChange} noticeSource="plan" claimsClick={() => chosenAtPress.current || chosen.current()} overlay={<>
+      <PlanPins navigationKey={navigationKey} elements={shownElements} pins={visiblePins} locked={plan.locked} mode={mode} selected={selection} moving={moving}
+        onSelect={choosePin} onMove={(id, point) => apply(document => placePlanPin(document, id, point, newPin))}
         onNameMove={(id, nameOffset) => apply(document => updatePlanPin(document, id, { nameOffset }))}
         onTransform={(id, size, rotation) => apply(document => {
           const element = planElements.find(element => element.id === id)
@@ -207,13 +241,14 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
         limits={pinLimits}
         onAnchor={(id, pinAnchor, point) => apply(document => applyDocumentCommands(document, [
           doc => updatePlanPin(doc, id, { pinAnchor }), doc => placePlanPin(doc, id, point)]))} />
-      <PlanShapes emptyItems={client => mapItems.current?.(client) ?? []} rulerSlot={tools.panels.includes('geometry') ? rulerSlot : null} onDraft={draftStore.set} pointStore={pointStore} previewInk={setInkPreview} saveInk={change} objects={plan} suspended={blocked} mode={mode} actions={canvas}
+      <PlanShapes emptyItems={client => mapItems.current?.(client) ?? []} rulerSlot={tools.panels.length > 0 ? rulerSlot : null} onDraft={draftStore.set} pointStore={pointStore} previewInk={setInkPreview} saved={savedPlan} previewShapes={setShapeDraft} saveInk={change} objects={plan} suspended={blocked} mode={mode} actions={canvas}
         imageMode={imageMode} imageActions={imageActions} saveImages={images => change({ images })} selectImage={id => { selectObject(id); activate('select') }}
         color={color} width={width} opacity={opacity} fixed={tools.fixed} selected={tools.selected} select={selectObject}
         selection={selection} selectMany={chooseMany} pins={pinOutlines} previewPins={previewPins} moveSelection={moveSelection} rotateSelection={rotateSelection} onGhost={setGhost} faded={ghost}
         pick={mode === 'note' ? (_, at) => { notes.current?.add(at); setMode('select') } : undefined}
-        change={change} ruler={ruler} flip={flipChosen} remove={removeSelection} arrange={arrange} lock={lock} clipboard={clipboard} openEdit={() => tools.show('edit')} onLabel={id => { tools.show('edit'); setNewLabel(id); chooseTool('select') }} warn={message => toast.error(message, { notice: 'planInput', id: noticeId })} />
-      <PlanNotes notes={stacked(plan.quickNotes ?? [], plan.stack, note => note.id)} locked={plan.locked} enabled={!blocked && mode === 'select'} store={store} generation={documentGeneration} actions={notes}
+        pickBox={mode === 'note' ? (_a, _b, a, b) => { notes.current?.add({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y) }, { width: Math.abs(b.x - a.x), height: Math.abs(b.y - a.y) }); setMode('select') } : undefined}
+        change={change} ruler={ruler} flip={flipChosen} remove={removeSelection} arrange={arrange} lock={lock} clipboard={clipboard} openEdit={() => tools.show('geometry')} onLabel={id => { tools.show('geometry'); setNewLabel(id); chooseTool('select') }} warn={message => toast.error(message, { notice: 'planInput', id: noticeId })} />
+      <PlanNotes notes={stacked((plan.quickNotes ?? []).filter(note => groupVisible(plan, note.id)), plan.stack, note => note.id)} opacity={id => objectOpacity(plan, id)} locked={plan.locked} enabled={!blocked && mode === 'select'} store={store} generation={documentGeneration} actions={notes}
         selected={tools.selected} select={selectObject} activate={() => activate('select')} save={update => apply(d => {
           const current = d.plan ?? EMPTY_PLAN
           return commandResult(d, { ...d, plan: { ...current, quickNotes: update(d.plan?.quickNotes ?? []) } })
@@ -232,22 +267,30 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
         if (!client) { setMode('place'); return }
         const point = canvas.current?.drop(client)
         if (point && apply(d => placePlanPin(d, id, { latitude: point.y, longitude: point.x }, newPin))) setMode('select')
-      }} center={id => { const p = pins.find(p => p.elementId === id); if (p) canvas.current?.center({ x: p.longitude, y: p.latitude }) }}
+      }}
       pins={(ids, visible) => apply(d => applyDocumentCommands(d, ids.filter(id => visible === null || placed.get(id) !== visible).map(id =>
         doc => visible === null ? removePlanPin(doc, id) : togglePlanPin(doc, id))))}
-      groups={plan.groups ?? []} saveGroups={groups => change({ groups })} fit={ids => canvas.current?.fit(ids)} locked={plan.locked} lock={lock}
-      members={[...document.elements.filter(e => placed.has(e.id)).map(e => ({ id: e.id, name: e.name })), ...drawingMembers(plan)]}
-      editor={<><SelectionEditor draftStore={draftStore} pointStore={pointStore} ink={{ color: shownColor, width: shownWidth, opacity: shownOpacity, restyle }} selection={tools.selection} key={tools.selection.join() || selectedId} objects={plan} selected={tools.selected} focusText={!!newLabel && newLabel === tools.selected} textFocused={() => setNewLabel(null)} pin={selected} clear={() => selectObject(null)}
-        change={change} previewShapes={setShapeDraft} measure={s => { const p = canvas.current?.projection(); return p ? describeFigure(s, p, ruler) : null }} flip={flipChosen} arrange={arrange} lock={lock} pinRanges={pinLimits.range}
+      groups={plan.groups ?? []} layers={plan} saveLayers={patch => change(patch)} previewLayers={setLayerDraft} locked={plan.locked} lock={lock}
+      members={[...drawingMembers(plan), ...stacked(document.elements.filter(e => placed.has(e.id)), plan.stack, e => e.id).map(e => ({ id: e.id, name: e.name }))]}
+      editor={<><SelectionEditor pointStore={pointStore} ink={{ color: shownColor, width: shownWidth, opacity: shownOpacity, restyle }} selection={tools.selection} key={tools.selection.join() || selectedId} objects={plan} selected={tools.selected} focusText={!!newLabel && newLabel === tools.selected} textFocused={() => setNewLabel(null)} pin={selected} clear={() => selectObject(null)}
+        change={change} previewShapes={setShapeDraft} flip={flipChosen} turn={turnChosen} arrange={arrange} lock={lock}
         pinInformation updatePin={patch => !!selected && apply(d => updatePlanPin(d, selected.id, patch))}
-        previewPin={patch => { if (selected && !blockedRef.current) store.applyDocumentCommand(d => updatePlanPin(d, selected.id, patch)) }}
-        removePin={pin ? () => { if (apply(d => removePlanPin(d, pin.elementId))) selectObject(null) } : undefined} />
+        previewPin={patch => { if (selected && !blockedRef.current) store.applyDocumentCommand(d => updatePlanPin(d, selected.id, patch)) }} />
         <ImageTools selected={!!plan.images?.some(i => i.id === tools.selected)} mode={imageMode}
         setMode={value => { activate('select'); setImageMode(value) }} remove={() => change({ images: plan.images?.filter(i => i.id !== tools.selected) })} /></>}
-      annotations={<AnnotationTools mode={mode} onMode={chooseTool} blocked={blocked} onImage={file => imageActions.current?.insert(file)}
-        onAddNote={() => activate(mode === 'note' ? 'select' : 'note')}
-        pins={{ open: tools.panels.includes('resources'), toggle: () => tools.toggle('resources') }} />}
-      geometry={<GeometryTools mode={mode} onMode={chooseTool} blocked={blocked} rulerSlot={setRulerSlot} />}
+      pinName={element => { const pin = planElements.find(item => item.id === element.id) ?? element
+        return <PinNameField pin={pin} disabled={blocked} fixedLook={!placed.has(pin.id)} updatePin={patch => apply(d => updatePlanPin(d, pin.id, patch))}
+          previewPin={patch => { if (!blockedRef.current && placed.has(pin.id)) store.applyDocumentCommand(d => updatePlanPin(d, pin.id, patch)) }} /> }}
+      pinLook={<PinLookActions pin={selected} disabled={blocked} updatePin={patch => !!selected && apply(d => updatePlanPin(d, selected.id, patch))}
+        previewPin={patch => { if (selected && !blockedRef.current) store.applyDocumentCommand(d => updatePlanPin(d, selected.id, patch)) }} />}
+      geometry={<ObjectTools mode={mode} onMode={chooseTool} blocked={blocked} rulerSlot={setRulerSlot} shapes={plan.shapes ?? []} selected={tools.selected}
+        draftStore={draftStore} measure={s => { const p = canvas.current?.projection(); return p ? describeFigure(s, p, ruler) : null }}
+        addLabel={label => change({ labels: [...plan.labels ?? [], label] })} onAddNote={() => activate(mode === 'note' ? 'select' : 'note')} />}
+      exporting={<ImportExportTools blocked={blocked} onImage={file => imageActions.current?.insert(file)}
+        exporting={<ExportTools blocked={blocked} canExportSelection={chosenIds.length > 0} backgrounds={['none']}
+          pickTarget={canPickLocation() ? format => chooseSaveTarget(exportName(exportTitle, format)).catch(error => {
+            console.error('Guardar en', error); toast.error('No se pudo elegir dónde guardar.', { notice: 'planEdit', id: noticeId }); return null }) : undefined}
+          onExport={(options, target) => { void exportPlan(options, target) }} />} />}
       src={null} srcSection={setSrcPanel} markersSection={setMarkersPanel} gpxSection={setGpxPanel} />}
     </div>
     {selected && <div className="plan-selection" aria-label="Recurso seleccionado">

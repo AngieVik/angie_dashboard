@@ -209,7 +209,9 @@ export function squared(shape: DrawingShape, projection: Projection): DrawingSha
   const xs = points.map(q => q.x), ys = points.map(q => q.y)
   return placePoints({ ...shape, kind: 'rectangle' }, corners({ x: Math.min(...xs), y: Math.min(...ys) }, { x: Math.max(...xs), y: Math.max(...ys) }), projection)
 }
+// Hidden from the Grupos panel: the object's own eye, or every group it belongs to is hidden.
 export function groupVisible(objects: DrawingObjects, id: string) {
+  if (objects.hidden?.includes(id)) return false
   let member = false
   for (const group of objects.groups ?? []) if (group.members.includes(id)) {
     if (group.visible) return true
@@ -217,11 +219,26 @@ export function groupVisible(objects: DrawingObjects, id: string) {
   }
   return !member
 }
+/** Opacity chosen in the Grupos panel: the object's own times that of each group it belongs to (1 without any). */
+export function objectOpacity(objects: DrawingObjects, id: string) {
+  let value = objects.opacities?.find(item => item.id === id)?.opacity ?? 1
+  for (const group of objects.groups ?? []) if (group.opacity !== undefined && group.members.includes(id)) value *= group.opacity
+  return value
+}
 export type ShapeMode = 'polyline' | 'circle' | 'label'
 
 
-const shapeNames = { line: 'Polilínea', polygon: 'Polígono', rectangle: 'Rectángulo', ellipse: 'Circunferencia u óvalo', curve: 'Curva' }
-export function drawingMembers(objects: DrawingObjects & { strokes: { id: string; tool?: string }[] }) {
+export const shapeNames = { line: 'Polilínea', polygon: 'Polígono', rectangle: 'Rectángulo', ellipse: 'Circunferencia u óvalo', curve: 'Curva' }
+// Names of the Grupos panel: figures and strokes numbered, labels and notes with the start of their text.
+const excerpt = (text: string) => { const line = text.trim().split('\n')[0] ?? ''; return line.length > 24 ? line.slice(0, 23) + '…' : line }
+// An object's own name (Angie, 15-12: set in «Objetos y formas») goes before the one given by its kind.
+export function drawingMembers(objects: DrawingObjects & { strokes: { id: string; tool?: string }[]; quickNotes?: { id: string; title: string; text: string }[] }) {
+  const own = new Map((objects.names ?? []).map(item => [item.id, item.name]))
+  return kindMembers(objects).map(member => ({ id: member.id, name: own.get(member.id) ?? member.name }))
+}
+function kindMembers(objects: DrawingObjects & { strokes: { id: string; tool?: string }[]; quickNotes?: { id: string; title: string; text: string }[] }) {
   return [...(objects.shapes ?? []).map((s, i) => ({ id: s.id, name: shapeNames[s.kind] + ' ' + (i + 1) })),
-    ...objects.strokes.filter(s => s.tool !== 'eraser').map((s, i) => ({ id: s.id, name: 'Trazo ' + (i + 1) }))]
+    ...objects.strokes.filter(s => s.tool !== 'eraser').map((s, i) => ({ id: s.id, name: 'Trazo ' + (i + 1) })),
+    ...(objects.labels ?? []).map((l, i) => ({ id: l.id, name: excerpt(l.text) ? 'Etiqueta «' + excerpt(l.text) + '»' : 'Etiqueta ' + (i + 1) })),
+    ...(objects.quickNotes ?? []).map((n, i) => { const text = excerpt(n.title || n.text); return { id: n.id, name: text ? 'Nota «' + text + '»' : 'Nota ' + (i + 1) } })]
 }

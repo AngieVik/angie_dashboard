@@ -35,4 +35,12 @@
   .option[data-highlighted]:not(:focus-visible) { border-color: var(--color-row-hover-border); background: var(--color-row-hover); color: var(--color-row-hover-text); font-weight: var(--font-weight-row-hover); }
   .option > span:first-child { color: var(--color-text); }
   .optionLabel { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  /* Grid of previews: no mark column, each option just its drawing. */
+  .grid { display: grid; grid-template-columns: repeat(var(--select-columns), 64px); gap: 1px; }
+  .grid .option { justify-content: center; padding-inline: var(--control-gap); }
+  .grid .option > span:first-child { display: none; }
+  .grid .optionLabel { flex: none; width: 54px; height: 12px; }
+  .value:has(> svg) { display: flex; align-items: center; }
+  .value > svg { display: block; width: 100%; height: 12px; }
+  .optionLabel > svg { display: block; width: 100%; height: 100%; }
 }

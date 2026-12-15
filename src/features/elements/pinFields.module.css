@@ -3,7 +3,9 @@
   .row { display: flex; align-items: center; gap: var(--control-gap); min-width: 0; height: var(--control-height); }
   .row > [data-slot="button"] { flex: none; width: var(--control-height); min-width: var(--control-height); }
   .name { flex: 1 1 auto; min-width: 0; }
-  .row > .sample { width: 25px; min-width: 25px; height: 25px; min-height: 25px; padding: 0; border: 0; font-size: var(--control-font-size); font-weight: 700; line-height: 1; }
+  .row > .sample, .inlineName > .sample { width: 25px; min-width: 25px; height: 25px; min-height: 25px; padding: 0; border: 0; font-size: var(--control-font-size); font-weight: 700; line-height: 1; }
+  /* Edición: the sample sits inside the field, at its right end, without a gap. */
+  .inlineName > .sample { align-self: center; width: calc(var(--field-height) - 2px); min-width: calc(var(--field-height) - 2px); height: calc(var(--field-height) - 2px); min-height: 0; }
   /* One row by default, grows with the text and by hand (the panel rule gives text areas 4em). */
   .base .information { min-height: var(--field-height); padding-block: max(0px, calc((var(--field-height) - 1lh) / 2 - 1px)); resize: vertical; }
 }

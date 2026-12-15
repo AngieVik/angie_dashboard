@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { touchPointer } from '@/platform/touchInput'
 import { MapPin, RefreshCw, Search, Settings } from 'lucide-react'
 import { AlertDialogForm } from '@/components/ui/alert-dialog'
 import { Dialog } from 'radix-ui'
@@ -210,7 +211,7 @@ function LocationSettings({ value, onChange, disabled, onSave }: { value: Locati
   return <div className={styles.location}>
     <form className={styles.search} aria-label="Buscar localidad" onSubmit={event => { event.preventDefault(); if (!disabled && query.trim()) void search.search(query.trim()) }}>
       <InputGroup>
-        <Input autoFocus aria-label="Localidad" maxLength={160} value={query} autoComplete="off" disabled={disabled} onChange={event => { onChange({ query: event.target.value }); search.reset() }} />
+        <Input autoFocus={!touchPointer()} aria-label="Localidad" maxLength={160} value={query} autoComplete="off" disabled={disabled} onChange={event => { onChange({ query: event.target.value }); search.reset() }} />
         <Button type="submit" appearance="integrated" aria-label={search.state.status === 'loading' ? 'Buscando localidad' : 'Buscar localidad'} disabled={disabled || !query.trim() || search.state.status === 'loading'}><Search aria-hidden="true" /></Button>
       </InputGroup>
     </form>

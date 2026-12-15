@@ -27,6 +27,12 @@
     font: inherit;
   }
 
+  /* Touch screens: a press does not select the interface's text (Angie, 14-12); fields and the Coordenadas results keep it. */
+  @media (any-pointer: coarse) {
+    body { -webkit-user-select: none; user-select: none; }
+    :is(input, textarea, [contenteditable="true"], .coordinates-results) { -webkit-user-select: text; user-select: text; }
+  }
+
   .technical-data {
     font-family: var(--font-interface);
     font-variant-numeric: tabular-nums;

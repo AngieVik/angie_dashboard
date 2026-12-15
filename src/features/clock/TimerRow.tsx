@@ -56,13 +56,13 @@ export const TimerRow = memo(function TimerRow({ timer, index, store, disabled =
     store.close(timer.id)
     next?.focus()
   }
-  const time = <output className="technical-data timer-value" aria-label="Tiempo">{formatDuration(snapshot.valueSeconds)}</output>
+  const time = <output className="technical-data timer-value" aria-label="Tiempo" tabIndex={0}>{formatDuration(snapshot.valueSeconds)}</output>
   const canPlay = !(snapshot.status === 'completed' || timer.kind !== 'tzero' && timer.status === 'idle' && enteredDuration() === 0)
   function playPause() { if (snapshot.status === 'running') store.pause(timer.id); else start() }
-  // One row: field, play, stop, name (with the bell while ringing) and close. Right click: the same actions
-  // (the duration field keeps the browser's menu).
+  // One row: field, play, stop, name (with the bell while ringing) and close. Right click anywhere on the row, the duration
+  // field included, opens the same actions in every timer (Angie, 14-12). The time shown takes focus like the field does.
   return <ContextMenu><ContextMenuTrigger asChild disabled={disabled}><div ref={row} className={`${styles.base} timer-row`} role="group" aria-label={name} aria-description={STATUS_LABELS[snapshot.status]} data-alarm={snapshot.alertActive || undefined}>
-    <div className="timer-field" onContextMenu={event => { if ((event.target as Element).closest('input')) event.stopPropagation() }}>{timer.kind !== 'tzero' && snapshot.status === 'idle'
+    <div className="timer-field">{timer.kind !== 'tzero' && snapshot.status === 'idle'
       ? <DurationInput className="technical-data timer-value" disabled={disabled} value={durationText} onBlur={normalize} onChange={setDurationText}
         onEnter={() => { if (!disabled && enteredDuration() > 0) start() }} />
       : snapshot.alertActive ? <span className="timer-alarm" role="alert">{time}</span> : time}</div>

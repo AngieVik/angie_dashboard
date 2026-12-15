@@ -1,4 +1,5 @@
 import { listKeyDown } from '@/hooks/listKeys'
+import { touchPointer } from '@/platform/touchInput'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useOutsideDismiss } from '@/hooks/useOutsideDismiss'
@@ -227,7 +228,7 @@ function TimelineContent({ store }: { store: DocumentStore }) {
     }}>
       {editing.map(({ entry, text }, index) => <div className="timeline-edit-field" key={entry.id}>
         <label htmlFor={`${formId}-${entry.id}`}><time className="technical-data" dateTime={entry.occurredAt}>{formatTimelineTime(entry.occurredAt, settings.formats)}</time>{entry.type === 'status-change' && <span>{entry.unitName} · {entry.nextStatus === 'Personalizada' ? entry.customLabel : entry.nextStatus}</span>}</label>
-        <Textarea id={`${formId}-${entry.id}`} aria-label={`Texto del registro ${index + 1}`} aria-invalid={Boolean(error && errorField === 'edit')} autoFocus={index === 0} value={text} disabled={blocked} onChange={event => {
+        <Textarea id={`${formId}-${entry.id}`} aria-label={`Texto del registro ${index + 1}`} aria-invalid={Boolean(error && errorField === 'edit')} autoFocus={index === 0 && !touchPointer()} value={text} disabled={blocked} onChange={event => {
           if (!blockedRef.current) setEditing(current => current?.map(draft => draft.entry.id === entry.id ? { ...draft, text: event.target.value } : draft) ?? null)
         }} />
       </div>)}

@@ -1,4 +1,5 @@
 import { limitPinText } from './pinText'
+import { touchPointer } from '@/platform/touchInput'
 import { Select } from '@/components/ui/select'
 import { useRef, useState } from 'react'
 import type { AssetId, DocumentElement, ElementVisual, PinNameColor } from '../../domain/document/types'
@@ -68,7 +69,7 @@ export function ElementEditor({ element, onSave, onSaveBatch, batchCount, formId
   }}>
     <fieldset disabled={blocked}>
       {onSaveBatch && <p className="element-batch-summary">{batchCount} pines · Solo controles modificados</p>}
-      <PinFields autoFocusName disabled={blocked} onChange={changeFields} values={{ ...(onSaveBatch ? {} : { name, information }), nameColor: nameColor ?? 'dark' }}
+      <PinFields autoFocusName={!touchPointer()} disabled={blocked} onChange={changeFields} values={{ ...(onSaveBatch ? {} : { name, information }), nameColor: nameColor ?? 'dark' }}
         nameActions={<Button aria-label={nameHidden ? 'Mostrar nombre' : 'Ocultar nombre'} title={nameHidden ? 'Mostrar nombre' : 'Ocultar nombre'} disabled={blocked} onClick={() => {
           if (!blockedRef.current) { changed.current.add('nameHidden'); setNameHidden(value => !value) }
         }}>{nameHidden ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}</Button>} />

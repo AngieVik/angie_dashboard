@@ -1,4 +1,5 @@
 import type { RefObject } from 'react'
+import { touchPointer } from '@/platform/touchInput'
 import { ClipboardCheck, ClipboardPen, ClipboardX } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -26,7 +27,7 @@ export function FileMenuDialogs({ snapshot, nameInput, naming, pending, closing,
     {naming && <AlertDialog open onOpenChange={open => { if (!open) naming.onClose() }}>
       <FileDialogContent fitToContent title={naming.mode === 'rename' ? 'Cambiar nombre' : 'Nuevo UIBoard'} icon={ClipboardPen} onClose={naming.onClose}
         onCloseAutoFocus={event => { event.preventDefault(); onCloseFocus() }}
-        onOpenAutoFocus={event => { event.preventDefault(); nameInput.current?.focus(); nameInput.current?.select() }}>
+        onOpenAutoFocus={event => { event.preventDefault(); if (touchPointer()) return; nameInput.current?.focus(); nameInput.current?.select() }}>
         <AlertDialogForm onSubmit={event => { event.preventDefault(); naming.onSubmit() }}>
           <Input ref={nameInput} aria-label="Nombre" placeholder="Nombre" aria-invalid={Boolean(naming.error && naming.nameError)} maxLength={120} value={naming.value} disabled={fileBusy || naming.busy}
             onChange={event => naming.onChange(event.target.value)} />

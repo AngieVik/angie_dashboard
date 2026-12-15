@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
 import * as L from 'leaflet'
+import { tokenColor } from '@/styles/tokenColors'
 import { createPortal } from 'react-dom'
 import { MAX_MAP_LATITUDE } from '../map/mapNavigation'
 import { unwrapLongitude } from '../map/longitudeGeometry'
 import { useMapSurface } from '../map/MapSurfaceContext'
 import { ShapeSurface, type ShapeSurfaceProps } from '../drawing/ShapeSurface'
-import { ellipseRing, ghostOpacity, groupVisible, outlinePoints, placePoints, screenPoints, shapeScale, type Placed, type Projection } from '../drawing/shapeGeometry'
+import { liveLabel } from '../drawing/figureMeasure'
+import { ellipseRing, ghostOpacity, groupVisible, objectOpacity, outlinePoints, placePoints, screenPoints, shapeScale, type Placed, type Projection } from '../drawing/shapeGeometry'
 import { fromPlanInk, planInk } from './planInk'
 import { arrowHeads, dashPattern, fillable, loopRings, trimmedForArrows } from '../drawing/shapeStyle'
 import { compoundFills, filledByCompound } from '../drawing/compoundFill'
@@ -16,7 +18,7 @@ import { inkAt, inkReferences, replaceInk } from '../drawing/inkGeometry'
 import { useModuleZoom } from '@/layout/ModuleZoomContext'
 import { DrawingImages, type ImageMode, type ImageActions } from '../drawing/DrawingImages'
 import styles from '../drawing/drawing.module.css'
-import type { AngieDocument, DrawingImage, PlanStroke, Position } from '@/domain/document/types'
+import type { AngieDocument, DrawingImage, DrawingObjects, DrawingShape, PlanStroke, Position } from '@/domain/document/types'
 
 function projectMap(map: L.Map): Projection {
   return {
@@ -38,6 +40,8 @@ export interface PlanSurfaceActions {
 }
 export function PlanShapes(props: Omit<ShapeSurfaceProps, 'projection' | 'native' | 'objects'> & {
   objects: NonNullable<AngieDocument['plan']>; actions: Ref<PlanSurfaceActions>; imageActions: Ref<ImageActions>; imageMode: ImageMode
+  /** The plan as saved (without previews) and where the figures of a preview go (Conexión pulling a piece off). */
+  saved?: DrawingObjects; previewShapes?: (shapes: DrawingShape[] | null) => void
   previewInk: (strokes: PlanStroke[] | null) => void; saveInk: (patch: Partial<NonNullable<AngieDocument['plan']>>) => boolean
   saveImages: (images: DrawingImage[]) => boolean; selectImage: (id: string) => void
   /** Figures being moved, turned or edited, drawn faded under their new version. */
@@ -119,22 +123,32 @@ export function PlanShapes(props: Omit<ShapeSurfaceProps, 'projection' | 'native
     function paint() {
       group.clearLayers()
       // Compound paths fill as one polygon with holes (Leaflet fills even-odd), under their first figure.
-      const fills = compoundFills((shapes ?? []).filter(s => groupVisible({ groups }, s.id)), projection)
+      const fills = compoundFills((shapes ?? []).filter(s => groupVisible(props.objects, s.id)), projection)
       for (const s of shapes ?? []) {
-        if (!groupVisible({ groups }, s.id)) continue
+        if (!groupVisible(props.objects, s.id)) continue
         for (const f of fills.filter(item => item.first === s.id)) {
           L.polygon(f.rings.map(ring => ring.map(q => map!.containerPointToLatLng([q.x, q.y]))), { pane: 'operational-figures', interactive: false, stroke: false,
-            fill: true, fillColor: f.fill, fillOpacity: f.opacity * (faded.includes(s.id) ? ghostOpacity : 1), fillRule: 'evenodd' }).addTo(group)
+            fill: true, fillColor: f.fill, fillOpacity: f.opacity * (faded.includes(s.id) ? ghostOpacity : 1) * objectOpacity(props.objects, s.id), fillRule: 'evenodd' }).addTo(group)
         }
         // A curve is drawn as its sampled path (sampled again at each zoom).
         const points = s.kind === 'curve' ? outlinePoints(s, projection).map(p => map!.containerPointToLatLng([p.x, p.y]))
           : s.anchor ? screenPoints(s, projection).map(p => map!.containerPointToLatLng([p.x, p.y])) : s.points.map(latlng)
         const at = points[0]!
-        const fade = faded.includes(s.id) ? ghostOpacity : 1, dash = dashPattern(s.dash, s.width)
+        const fade = (faded.includes(s.id) ? ghostOpacity : 1) * objectOpacity(props.objects, s.id), dash = dashPattern(s.dash, s.width)
+        // Lápiz regla kept as drawn (15-12): thin dashed line in the measure's colour and its hollow points.
+        if (s.ruler) {
+          const guide = tokenColor('--color-selection-guide'), edge = tokenColor('--color-selection-guide-outline')
+          const shape = isOpen(s) ? L.polyline(points, { pane: 'operational-figures', color: edge, weight: 1, opacity: fade, interactive: false }) : L.polygon(points, { pane: 'operational-figures', color: edge, weight: 1, opacity: fade, fill: false, interactive: false })
+          shape.addTo(group)
+          ;(isOpen(s) ? L.polyline(points, { pane: 'operational-figures', color: guide, weight: 1, opacity: fade, dashArray: '5 3', interactive: false })
+            : L.polygon(points, { pane: 'operational-figures', color: guide, weight: 1, opacity: fade, dashArray: '5 3', fill: false, interactive: false })).addTo(group)
+          for (const q of points) L.circleMarker(q, { pane: 'operational-figures', radius: 3, color: edge, weight: 1, fill: true, fillColor: guide, fillOpacity: fade, opacity: fade, interactive: false }).addTo(group)
+          continue
+        }
         // Fill (closed figures) and dash as Leaflet draws them; the arrow heads of a line are filled triangles.
         const options = { pane: 'operational-figures', color: s.color, weight: s.width, opacity: fade * (s.strokeOpacity ?? 1), interactive: false,
           fill: Boolean(s.fill && fillable(s)) && !isOpen(s) && !filledByCompound(s, fills), fillColor: s.fill, fillOpacity: (s.fillOpacity ?? 1) * fade,
-          dashArray: dash?.join(' '), lineCap: s.dash === 'dash' ? 'butt' as const : 'round' as const }
+          dashArray: dash?.join(' '), lineCap: s.dash && s.dash !== 'dot' ? 'butt' as const : 'round' as const }
         // A line fills only its loops (where it comes back to one of its nodes), under its line.
         if (s.fill && isOpen(s)) {
           const loops = loopRings(s, screenPoints(s, projection)).map(ring => ring.map(q => map!.containerPointToLatLng([q.x, q.y])))
@@ -142,8 +156,8 @@ export function PlanShapes(props: Omit<ShapeSurfaceProps, 'projection' | 'native
             fill: true, fillColor: s.fill, fillOpacity: (s.fillOpacity ?? 1) * fade, fillRule: 'evenodd' }).addTo(group)
         }
         if (isOpen(s) && s.arrows) {
-          const screen = outlinePoints(s, projection), heads = arrowHeads(screen, s.arrows, s.width), toLatLng = (q: Position) => map!.containerPointToLatLng([q.x, q.y])
-          L.polyline(trimmedForArrows(screen, s.arrows, s.width).map(toLatLng), options).addTo(group)
+          const screen = outlinePoints(s, projection), heads = arrowHeads(screen, s.arrows, s.width, s.marker), toLatLng = (q: Position) => map!.containerPointToLatLng([q.x, q.y])
+          L.polyline(trimmedForArrows(screen, s.arrows, s.width, s.marker).map(toLatLng), options).addTo(group)
           for (const head of heads) L.polygon(head.map(toLatLng), { ...options, dashArray: undefined, weight: 0, fill: true, fillColor: s.color, fillOpacity: fade * (s.strokeOpacity ?? 1) }).addTo(group)
           continue
         }
@@ -159,18 +173,24 @@ export function PlanShapes(props: Omit<ShapeSurfaceProps, 'projection' | 'native
         else if (!isOpen(s)) L.polygon(points, options).addTo(group)
         else L.polyline(points, options).addTo(group)
       }
-      for (const label of labels ?? []) {
-        if (label.owner && (!groupVisible({ groups }, label.owner) || pins.some(p => p.elementId === label.owner && !p.visible))) continue
+      for (const saved of labels ?? []) {
+        // A label that measures its figure shows the measure as it is now.
+        const label = liveLabel(saved, shapes ?? [], projection, props.ruler)
+        if (!label) continue
+        if (!groupVisible(props.objects, label.id) || label.owner && (!groupVisible(props.objects, label.owner) || pins.some(p => p.elementId === label.owner && !p.visible))) continue
         const content = document.createElement('span')
         content.textContent = label.text
         const interactive = mode === 'select' && !suspended && !locked?.includes(label.id)
-        const tip = L.tooltip({ permanent: true, interactive, className: 'drawing-label' }).setContent(content).setLatLng(latlng(label.point)).addTo(group)
+        const rulerLabel = saved.measure !== undefined && shapes?.some(s => s.id === saved.owner && s.ruler)
+        const tip = L.tooltip({ permanent: true, interactive, className: rulerLabel ? 'drawing-label drawing-ruler-label' : 'drawing-label' }).setContent(content).setLatLng(latlng(label.point)).addTo(group)
         const node = tip.getElement()
         if (node) {
           node.dataset.drawingLabel = label.id
           if (label.size) node.style.setProperty('--label-size', label.size + 'px')
+          const shown = objectOpacity(props.objects, label.id)
+          if (shown < 1) node.style.opacity = String(shown)
           if (label.color) node.style.setProperty('--label-color', label.color)
-          if (label.background) { node.style.setProperty('--label-background', label.background); node.dataset.background = '' }
+          if (label.background) { node.style.setProperty('--label-background', `color-mix(in srgb, ${label.background} ${Math.round((label.backgroundOpacity ?? 1) * 100)}%, transparent)`); node.dataset.background = '' }
           node.dataset.selected = String(label.id === selectedLabel.current)
           if (interactive) {
             L.DomEvent.disableClickPropagation(node)
@@ -191,7 +211,8 @@ export function PlanShapes(props: Omit<ShapeSurfaceProps, 'projection' | 'native
       if (frame !== undefined) cancelAnimationFrame(frame)
       group.remove()
     }
-  }, [mapRef, shapes, labels, groups, pins, locked, mode, suspended, faded])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- hidden and opacities come with props.objects
+  }, [mapRef, shapes, labels, groups, pins, locked, mode, suspended, faded, props.objects.hidden, props.objects.opacities, props.ruler])
   useEffect(() => {
     if (!ready || suspended || mode !== 'select') return
     const clear = () => select(null)
@@ -201,7 +222,9 @@ export function PlanShapes(props: Omit<ShapeSurfaceProps, 'projection' | 'native
   // Desconectar: the ink surface on top asks the figure surface for the unified point under the pointer.
   const unplugAt = useRef<UnplugAt | null>(null)
   const setUnplugAt = useCallback((unplug: UnplugAt | null) => { unplugAt.current = unplug }, [])
-  const ink = useMemo(() => strokes.filter(s => groupVisible({ groups }, s.id)).map(s => ({ id: s.id, width: s.width * zoom, color: s.color, ...planInk(s) })), [strokes, groups, zoom])
+  const ink = useMemo(() => strokes.filter(s => groupVisible(props.objects, s.id)).map(s => ({ id: s.id, width: s.width * zoom, color: s.color, ...planInk(s) })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- hidden and opacities come with props.objects
+    [strokes, groups, zoom, props.objects.hidden, props.objects.opacities])
   if (!ready || !projection) return null
   const placeInk = (stroke: PlanStroke, points: Position[]) => fromPlanInk(stroke, placePoints(planInk(stroke), points, projection))
   return <>
@@ -209,8 +232,10 @@ export function PlanShapes(props: Omit<ShapeSurfaceProps, 'projection' | 'native
       selected={props.selected} select={props.selectImage} save={props.saveImages} warn={props.warn} />, imageHost)}
     {!suspended && (props.mode === 'select' || props.mode === 'eraser' || props.mode === 'unplug') && <InkSurface key={'ink-' + props.mode} mode={props.mode} eraserWidth={props.width} pointStore={props.pointStore} unplug={(client, apply) => unplugAt.current?.(client, apply) ?? null} paths={unlockedOf(locked, ink)}
       objects={withoutLocked(props.objects)} projection={projection} selected={props.selected} select={props.select} selection={props.selection} selectMany={props.selectMany} rotate={props.rotateSelection} onGhost={props.onGhost}
-      preview={changes => props.previewInk(replaceInk(props.objects.strokes, changes, placeInk))} clear={() => props.previewInk(null)}
-      commit={(changes, delta) => props.saveInk({ strokes: replaceInk(props.objects.strokes, changes, placeInk), ...inkReferences(props.objects, changes, projection, delta) })} />}
+      // Conexión (Angie, 14-12): the piece being pulled off a figure shows while it is dragged (figures from the saved plan).
+      preview={changes => { props.previewInk(replaceInk(props.objects.strokes, changes, placeInk)); if (props.mode === 'unplug') props.previewShapes?.(inkReferences(props.saved ?? props.objects, changes, projection).shapes ?? null) }}
+      clear={() => { props.previewInk(null); if (props.mode === 'unplug') props.previewShapes?.(null) }}
+      commit={(changes, delta) => { props.saveInk({ strokes: replaceInk(props.objects.strokes, changes, placeInk), ...inkReferences(props.saved ?? props.objects, changes, projection, delta) }); if (props.mode === 'unplug') { props.previewInk(null); props.previewShapes?.(null) } }} />}
     <ShapeSurface key={'shape-' + props.mode} {...props} onUnplug={setUnplugAt} projection={projection} native ink={ink} anchorAt={point => {
       const p = projection.screen(point)
       return props.objects.pins.findLast(pin => { const q = projection.screen({ x: pin.longitude, y: pin.latitude })

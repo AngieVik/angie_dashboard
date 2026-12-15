@@ -38,6 +38,8 @@
     white-space: nowrap;
   }
   .base :global(.timer-value) { position: absolute; inset: 0; width: 100%; }
+  /* The time shown (T-Zero, running or paused) gets the field's focus look when clicked, like the duration field. */
+  .base :global(output.timer-value):focus { outline: var(--focus-width) solid var(--focus-color); outline-offset: calc(-1 * var(--focus-width)); box-shadow: var(--shadow-field-focus); }
   /* Alarm display: white, weight 600 and the bell next to the timer name. */
   .base[data-alarm] :global(.timer-value) { color: var(--color-warning); font-weight: var(--font-weight-warning); }
   .base :global(.timer-alarm-icon) { flex: none; width: 1lh; height: 1lh; margin-inline-start: var(--control-gap); color: var(--color-warning); }

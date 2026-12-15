@@ -16,7 +16,7 @@ interface PinLimits { range: Record<PinUnit, SizeLimits>; shown: SizeLimits }
 const NONE: string[] = []
 const DEFAULT_LIMITS: PinLimits = { range: PIN_SIZE_RANGE, shown: PIN_SCREEN_LIMITS }
 
-export function PlanPins({ navigationKey, elements, pins, locked = NONE, mode, selected: selection, moving, onSelect, onEdit, onMove, onNameMove, onTransform, onAnchor, limits = DEFAULT_LIMITS }: {
+export function PlanPins({ navigationKey, elements, pins, locked = NONE, mode, selected: selection, moving, onSelect, onMove, onNameMove, onTransform, onAnchor, limits = DEFAULT_LIMITS }: {
   navigationKey: string
   elements: DocumentElement[]
   pins: PlanPin[]
@@ -29,7 +29,6 @@ export function PlanPins({ navigationKey, elements, pins, locked = NONE, mode, s
   moving: Map<string, GeographicPosition> | null
   /** `additive`: Ctrl + click adds the pin to the selection or takes it out; `moved`: after dragging it. */
   onSelect: (id: string, options?: { additive?: boolean; moved?: boolean }) => void
-  onEdit: (id: string) => void
   onMove: (id: string, point: GeographicPosition) => boolean
   onNameMove: (id: string, offset: Position) => boolean
   /** Size and turn from the frame's handle, around the coordinate anchor. */
@@ -43,10 +42,10 @@ export function PlanPins({ navigationKey, elements, pins, locked = NONE, mode, s
   const { blocked, blockedRef } = useViewportInteraction()
   const { scale: zoom } = useModuleZoom()
   const selectionKey = selection.join()
-  const callbacks = useRef({ selection, onSelect, onEdit, onMove, onNameMove, onTransform, onAnchor })
+  const callbacks = useRef({ selection, onSelect, onMove, onNameMove, onTransform, onAnchor })
   const renderedPins = useRef(new Map<string, L.Marker>())
   const focusedPin = useRef<{ id: string; part: 'pin' | 'name' | 'handle' } | null>(null)
-  useLayoutEffect(() => { callbacks.current = { selection, onSelect, onEdit, onMove, onNameMove, onTransform, onAnchor } }, [selection, onSelect, onEdit, onMove, onNameMove, onTransform, onAnchor])
+  useLayoutEffect(() => { callbacks.current = { selection, onSelect, onMove, onNameMove, onTransform, onAnchor } }, [selection, onSelect, onMove, onNameMove, onTransform, onAnchor])
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
@@ -267,10 +266,9 @@ export function PlanPins({ navigationKey, elements, pins, locked = NONE, mode, s
         if (skipClick) { skipClick = false; return }
         if (enabled && !blockedRef.current && !suppressSelection.current) callbacks.current.onSelect(element.id)
       }
+      // Double click on a pin: kept from the map (no zoom); it no longer opens Edición (Angie, 14-12).
       function edit(event: MouseEvent) {
         event.preventDefault(); event.stopPropagation()
-        if (event.target instanceof Element && event.target.closest('.plan-pin-handle, .plan-pin-anchor')) return
-        if (enabled && !blockedRef.current && !suppressSelection.current) callbacks.current.onEdit(element.id)
       }
       function down(event: globalThis.PointerEvent) {
         if (!enabled || interrupted || blockedRef.current || suppressSelection.current || event.button !== 0) return
