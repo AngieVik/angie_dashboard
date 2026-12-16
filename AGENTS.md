@@ -1,18 +1,24 @@
 # Angie Dashboard
 
-PWA personal para el puesto de mando de eventos de montaña: escritorio con ventanas modulares (Pizarra, Mapa, Plano operativo, listas, Reloj, Informes…) que se guarda en un documento UIBoard. La desarrolla Angie con ayuda de agentes; trabaja en español de España y decide paso a paso.
+PWA personal para DRP, escritorio con ventanas modulares (Pizarra, Mapa, Plano operativo, listas, Reloj, Informes…) que se guarda en un documento UIBoard. La desarrolla Angie con ayuda de agentes; trabaja en español de España y decide paso a paso.
 
 ## Dónde está cada cosa
 
-| Tema | Archivo |
-| --- | --- |
-| Datos, contratos, persistencia y propietarios del código | [docs/architecture.md](docs/architecture.md) |
-| Medidas, colores, tipografía y estados comunes de la interfaz | [docs/design.md](docs/design.md) |
-| Validar, comprobar a mano, servir, publicar y resolver problemas | [docs/OPERATIONS.md](docs/OPERATIONS.md) |
-| Scripts de diagnóstico y auditoría | [docs/guia_scripts.md](docs/guia_scripts.md) |
-| Seguridad y dependencias | [SECURITY.md](SECURITY.md) |
+| Tema                                                             | Archivo                                      |
+| ---------------------------------------------------------------- | -------------------------------------------- |
+| Datos, contratos, persistencia y propietarios del código         | [docs/architecture.md](docs/architecture.md) |
+| Medidas, colores, tipografía y estados comunes de la interfaz    | [docs/design.md](docs/design.md)             |
+| Validar, comprobar a mano, servir, publicar y resolver problemas | [docs/OPERATIONS.md](docs/OPERATIONS.md)     |
+| Scripts de diagnóstico y auditoría                               | [docs/guia_scripts.md](docs/guia_scripts.md) |
+| Seguridad y dependencias                                         | [SECURITY.md](SECURITY.md)                   |
 
 Cada tema vive en un solo archivo y los demás enlazan a él. En los largos, busca el encabezado y lee solo esa sección. Los informes de auditoría van a `output/` y los archivos de trabajo, copias y borradores a `docs/.temp/`.
+
+### Archivos de trabajo (`docs/.temp/`, fuera de Git)
+
+- `docs/.temp/estado.md`: estado actual del proyecto (hecho, pendiente de probar, pendiente de decidir). Léelo al empezar una sesión y actualízalo al terminar un encargo.
+- `docs/.temp/checklist.md`: la única lista viva de lo que Angie tiene que probar. Lo nuevo entra ahí, en su formato; no crees checklists sueltos. Angie marca [👍] lo que va bien y escribe debajo lo que falla: esas notas son hallazgos por resolver aunque el punto esté marcado.
+- Planteamientos y propuestas largas también van en `docs/.temp/` (por ejemplo `planteamiento_gpx_enrutado.md`).
 
 ## Entorno
 
