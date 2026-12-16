@@ -7,7 +7,9 @@ import { bezierPoint, curveSegments, isOpen } from './curveGeometry'
  * closed) and area, the text of its measure label and where that label goes (world point). */
 export interface FigureMeasureText { sides: string; total: string; closed: boolean; area: string; label: string; at: Position
   /** Angle at each vertex (Angie, 15-12; none for circles and curves). */
-  angles: string }
+  angles: string
+  /** How many sides (0 for circles). */
+  count: number }
 
 /** Lines: length of each side and total; closed figures (circles as a fine polygon): each side, perimeter and area.
  * Circles list no sides; curves list one per segment, measured along it. */
@@ -24,10 +26,11 @@ export function describeFigure(shape: DrawingShape, projection: Projection, rule
   const length = (meters: number) => ruler.format?.(meters) ?? formatLength(meters, ruler.units)
   const sides = shape.radii ? '' : formatLengths(segments, ruler)
   const angles = shape.radii || shape.kind === 'curve' ? '' : formatAngles(vertexAngles(outlinePoints(shape, projection), closed))
-  if (!closed) return { sides, angles, total: length(total), closed, area: '', label: (segments.length > 1 && sides ? 'Total ' : '') + length(total), at: outline.at(-1)! }
+  const count = shape.radii ? 0 : segments.length
+  if (!closed) return { sides, angles, count, total: length(total), closed, area: '', label: (segments.length > 1 && sides ? 'Total ' : '') + length(total), at: outline.at(-1)! }
   const surface = ruler.formatArea?.(area ?? 0) ?? formatArea(area ?? 0, ruler.units)
   const centre = shape.radii ? shape.points[0]! : { x: outline.reduce((s, p) => s + p.x, 0) / outline.length, y: outline.reduce((s, p) => s + p.y, 0) / outline.length }
-  return { sides, angles, total: length(total), closed, area: surface, label: 'Área ' + surface + ' · Perímetro ' + length(total), at: centre }
+  return { sides, angles, count, total: length(total), closed, area: surface, label: 'Área ' + surface + ' · Perímetro ' + length(total), at: centre }
 }
 
 /** Etiqueta de ángulo (Angie, 15-12): the angle at its vertex (under 180°), inside it along the line that halves it.

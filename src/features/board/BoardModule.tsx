@@ -21,9 +21,12 @@ import { transformBoardImage } from './boardImageGeometry'
 import type { BoardImageLayout, ImageAction } from './boardImageGeometry'
 import { drawingHistory, recordDrawingEdit, replayDrawingEdit } from '../drawing/drawingHistory'
 import { createDraftStore } from '../drawing/draftStore'
+import { createGuideStore } from '../drawing/guideStore'
+import { figureData } from '../drawing/figureData'
 import { createPointStore } from '../drawing/penPoints'
 import { ExportTools, ImportExportTools, DrawingToolbar, type DrawingTool, type ExportOptions } from '../drawing/DrawingToolbar'
 import { ObjectTools } from '../drawing/ObjectTools'
+import { InfoTools } from '../drawing/InfoTools'
 import { PinLookActions, PinNameField } from '../elements/PinEditor'
 import { boardSvg, canPickLocation, canvasMeasure, chooseSaveTarget, exportName, pictureToPng, pinIcons, saveExport, type SaveTarget } from './boardExport'
 import { DrawingPanel } from '../drawing/DrawingPanel'
@@ -365,7 +368,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
   // An opacity slider of Grupos shows its change before it is saved.
   const [layerDraft, setLayerDraft] = useState<Layers | null>(null)
   // The figure being drawn, measured live in Edición.
-  const [draftStore] = useState(createDraftStore), [pointStore] = useState(createPointStore)
+  const [draftStore] = useState(createDraftStore), [pointStore] = useState(createPointStore), [guideStore] = useState(createGuideStore)
   const board = useMemo(() => { const drafted = shapeDraft ? { ...scaledBoard, shapes: shapeDraft } : scaledBoard; return layerDraft ? { ...drafted, ...layerDraft } : drafted }, [scaledBoard, shapeDraft, layerDraft])
   const projection = boardProjection(view.scale, view.offsetX, view.offsetY, boardMeters(board))
   // Unified points of figures follow the one that moved (shapeLinks).
@@ -475,7 +478,9 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
     format: meters => (meters / unitMetres).toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' ' + boardUnit,
     area: points => planeArea(points) * boardMeters(board) ** 2,
     formatArea: squareMeters => (squareMeters / unitMetres ** 2).toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' ' + boardUnit + '²',
-    unit: { name: boardUnit, size: unitMetres } }
+    unit: { name: boardUnit, size: unitMetres },
+    // As the mesh corners write them (Y upwards).
+    place: p => formatGridValue(p.x * boardMeters(board), unitMetres) + ', ' + formatGridValue(-p.y * boardMeters(board), unitMetres) + ' ' + boardUnit }
   const committed = !blocked && (state.mode === 'eraser' || state.mode === 'select' || state.mode === 'unplug') ? inkPreview ?? board.strokes : board.strokes
   const strokes = state.draft && !blocked ? [...committed, state.draft] : committed
   return <div className={`board-module ${styles.base}`} data-mode={state.mode} onKeyDown={selectionKeys} style={{ '--selection-opacity': selectionOpacity / 100, ...canvasColorVars(settings.drawing.canvas) } as CSSProperties}>
@@ -556,7 +561,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
           preview={changes => { setInkPreview(replaceInk(board.strokes, changes, placeInk)); if (inkMode === 'unplug') setShapeDraft(inkReferences(scaledBoard, changes, projection).shapes ?? null) }}
           clear={() => { setInkPreview(null); if (inkMode === 'unplug') setShapeDraft(null) }}
           commit={(changes, delta) => { change({ strokes: replaceInk(board.strokes, changes, placeInk), ...inkReferences(scaledBoard, changes, projection, delta) }); if (inkMode === 'unplug') { setInkPreview(null); setShapeDraft(null) } }} />}
-        <ShapeSurface onUnplug={setUnplugAt} rulerSlot={tools.panels.length > 0 ? rulerSlot : null} suspended={blocked} key={'shape-' + state.mode} mode={state.mode} onDraft={draftStore.set} pointStore={pointStore}
+        <ShapeSurface onUnplug={setUnplugAt} rulerSlot={tools.panels.includes('info') ? rulerSlot : null} suspended={blocked} key={'shape-' + state.mode} mode={state.mode} onDraft={draftStore.set} pointStore={pointStore} guideStore={guideStore}
           color={color} width={width} opacity={opacity} fixed={tools.fixed} objects={board} projection={projection} ink={ink} selection={selection} selectMany={selectDrawings} pins={pinOutlines} previewPins={setMoving} moveSelection={moveSelection} rotateSelection={rotateSelection} onGhost={setGhost}
           ownerVisible={id => placed.get(id) !== false}
           anchorAt={p => pins.findLast(e => e.pinVisible && groupVisible(board, e.id) && distance(projection.screen(e.position!), projection.screen(p)) < 12)?.id ?? inkAt(ink, projection, p)}
@@ -617,9 +622,11 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
         previewPin={patch => { if (!blockedRef.current) store.applyDocumentCommand(d => updateElement(d, pin.id, patch)) }} />}
       pinLook={<PinLookActions pin={editPin} disabled={blocked} updatePin={patch => !!editPin && apply(d => updateElement(d, editPin.id, patch))}
         previewPin={patch => { if (editPin && !blockedRef.current) store.applyDocumentCommand(d => updateElement(d, editPin.id, patch)) }} />}
-      geometry={<ObjectTools mode={state.mode} onMode={chooseTool} blocked={blocked} rulerSlot={setRulerSlot} shapes={board.shapes ?? []} selected={tools.selected}
+      geometry={<ObjectTools mode={state.mode} onMode={chooseTool} blocked={blocked} shapes={board.shapes ?? []} selected={tools.selected}
         draftStore={draftStore} measure={s => describeFigure(s, projection, ruler)} addLabel={label => change({ labels: [...board.labels ?? [], label] })}
         onAddNote={() => dispatch({ type: 'mode', mode: state.mode === 'note' ? 'select' : 'note' })} />}
+      info={<InfoTools mode={state.mode} rulerSlot={setRulerSlot} shapes={board.shapes ?? []} selected={tools.selected} draftStore={draftStore}
+        measure={s => describeFigure(s, projection, ruler)} data={s => figureData(s, projection, ruler)} guides={guideStore} />}
       exporting={<ImportExportTools blocked={blocked} onImage={file => imageActions.current?.insert(file)}
         exporting={<ExportTools blocked={blocked} canExportSelection={chosenIds.length > 0} pickTarget={canPickLocation() ? format => chooseSaveTarget(exportName(document.document.title, format)).catch(error => {
             console.error('Guardar en', error); toast.error('No se pudo elegir dónde guardar.', { notice: 'boardEdit' }); return null }) : undefined}

@@ -3,7 +3,7 @@ import { tokenColor } from '@/styles/tokenColors'
 import { CANVAS_COLOR_KEYS, type CanvasColors } from '../settings/drawingPreferences'
 
 /** The theme token of each canvas colour (Configuración › Pizarra / Plano operativo). */
-export const CANVAS_TOKENS = { selection: '--color-canvas-selected', node: '--color-canvas-node', outline: '--color-canvas-node-outline', handle: '--color-canvas-handle' } as const
+export const CANVAS_TOKENS = { selection: '--color-canvas-selected', node: '--color-canvas-node', outline: '--color-canvas-node-outline', handle: '--color-canvas-handle', guide: '--color-canvas-guide' } as const
 
 /** The canvas colours chosen in Configuración as CSS variables for a module (only those that differ from the theme). */
 export function canvasColorVars(colors: CanvasColors): CSSProperties {

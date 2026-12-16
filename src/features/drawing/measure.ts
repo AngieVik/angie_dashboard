@@ -18,6 +18,8 @@ export interface Ruler {
   formatArea?: (squareMeters: number) => string
   /** Pizarra: its own unit (name and metres per unit) for lists of lengths, instead of lengthUnit. */
   unit?: LengthUnit
+  /** A world point as coordinates (Pizarra: x, y in its unit; Plano: latitude, longitude), for Datos geométricos. */
+  place?: (p: Position) => string
 }
 
 /** A unit of length: its name and how many metres it holds. */
@@ -113,3 +115,6 @@ export function vertexAngles(points: Position[], closed: boolean): number[] {
 export const formatAngle = (degrees: number) => degrees.toLocaleString('en-US', { maximumFractionDigits: 1, useGrouping: false }) + '°'
 /** Several angles in one line: «90, 45.5, 44.5°». */
 export const formatAngles = (list: number[]) => list.length ? list.map(d => d.toLocaleString('en-US', { maximumFractionDigits: 1, useGrouping: false })).join(', ') + '°' : ''
+
+/** Angie (14-12): the whole block with a decimal point, as the sides are listed (no thousands separator). */
+export const withPoint = (text: string) => text.replace(/(\d)\.(?=\d{3}(?!\d))/g, '$1').replace(/(\d),(\d)/g, '$1.$2')

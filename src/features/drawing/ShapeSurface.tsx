@@ -20,6 +20,7 @@ import { eraserBox, rectangleHits } from './rectangleErase'
 import { keepTouching, touchedOwner, type Box } from './labelPlacement'
 import { formatAngles, formatArea, formatBearing, formatLength, formatLengths, vertexAngles, type Ruler } from './measure'
 import { MeasureBlock } from './MeasureBlock'
+import { useGuides, type GuideStore } from './guideStore'
 import { describeFigure, liveLabel } from './figureMeasure'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { contactPoints, markPoints, nearestOnRing, ringAngle, ringPoint, syncFigures, syncRings, tangentTarget, touch } from './shapeRing'
@@ -85,6 +86,8 @@ export interface ShapeSurfaceProps {
   onDraft?: (shape: DrawingShape | null) => void
   /** Plumín: the points chosen with it (shared with the Moldeador of Edición). */
   pointStore?: PointStore
+  /** Datos geométricos (15-12): the soft lines of the chosen figure's data that «Objetos y formas» shows now. */
+  guideStore?: GuideStore
 }
 type Drag = { id: number; start: Position; started: number; tolerance: number; initial?: DrawingShape; handle?: number; still?: boolean
   /** Plumín: the chosen points that move together with the one dragged (it is one of them). */
@@ -196,7 +199,8 @@ function segmentDistance(p: Position, a: Position, b: Position) {
   return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy)
 }
 
-export function ShapeSurface({ mode: tool, suspended = false, color, width, opacity = 1, fixed, objects, projection: givenProjection, native, selected, select, selection, selectMany, ink = [], moveSelection, rotateSelection, onGhost, pins, previewPins, change, pick, onLabel, anchorAt, ownerVisible, warn, ruler, flip, remove, arrange, lock, clipboard, openEdit, emptyItems, gridSnap, gridGap, onDraft, pointStore, rulerSlot, onUnplug, pickBox }: ShapeSurfaceProps) {
+export function ShapeSurface({ mode: tool, suspended = false, color, width, opacity = 1, fixed, objects, projection: givenProjection, native, selected, select, selection, selectMany, ink = [], moveSelection, rotateSelection, onGhost, pins, previewPins, change, pick, onLabel, anchorAt, ownerVisible, warn, ruler, flip, remove, arrange, lock, clipboard, openEdit, emptyItems, gridSnap, gridGap, onDraft, pointStore, guideStore, rulerSlot, onUnplug, pickBox }: ShapeSurfaceProps) {
+  const figureGuides = useGuides(guideStore)
   const root = useRef<SVGSVGElement>(null)
   const projection = useSteadyProjection(givenProjection)
   const [vertices, setVertices] = useState<Position[]>([])
@@ -2121,6 +2125,13 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
             : sides.length > 1 && <text x={shown.at(-1)!.x + 8} y={shown.at(-1)!.y + 16} className={styles.rulerText} data-total>{'Total ' + lengthText(total)}</text>}
         </g>
       })()}
+      {figureGuides.length > 0 && <g pointerEvents="none" aria-hidden>
+        {figureGuides.map((g, i) => {
+          if (g.kind === 'cross') { const c = screen(g.point); return <path key={i} className={styles.figureGuide} d={`M${c.x - 6} ${c.y}H${c.x + 6}M${c.x} ${c.y - 6}V${c.y + 6}`} /> }
+          const points = g.points.map(screen).map(p => p.x + ',' + p.y).join(' ')
+          return g.kind === 'box' ? <polygon key={i} className={styles.figureGuide} data-box points={points} /> : <polyline key={i} className={styles.figureGuide} points={points} />
+        })}
+      </g>}
       {compassing && compass && (() => {
         // Compás: its point, the opening (a faint circle and the radius line) and the arc being drawn.
         const at = compass.centre ? screen(compass.centre) : hover
@@ -2208,7 +2219,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
       // Angie (14-12): the same block as every figure, every side listed; the bearing of each side stays on the canvas.
       const actions = <div className={rulerSlot ? styles.rulerMeter : styles.rulerActions} role="group" aria-label="Medida"
         onPointerDown={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()}>
-        <MeasureBlock sides={ruler ? formatLengths(sides, ruler) : ''} total={sides.length ? lengthText(total) : ''} closed={closed} area={closed ? areaText(measure.points) : ''} angles={formatAngles(vertexAngles(points.map(screen), closed))} />
+        <MeasureBlock count={sides.length} sides={ruler ? formatLengths(sides, ruler) : ''} total={sides.length ? lengthText(total) : ''} closed={closed} area={closed ? areaText(measure.points) : ''} angles={formatAngles(vertexAngles(points.map(screen), closed))} />
         <div className={styles.buttonGroup}>
           <Button disabled={measure.points.length < 2} aria-label="Guardar medida" title="Guardar medida (figura con sus medidas)" onClick={saveMeasure}><Save /></Button>
           <Button disabled={!measurePick} aria-label="Quitar punto o tramo elegido" title="Quitar punto o tramo elegido (Supr)" onClick={removeMeasurePick}><Trash2 /></Button>

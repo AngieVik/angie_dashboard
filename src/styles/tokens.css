@@ -106,6 +106,8 @@
   --color-canvas-node-outline: #000000;
   --color-canvas-selected: #FF0000;
   --color-canvas-handle: #0000FF;
+  /* Datos geométricos: soft sky-blue lines of the chosen figure (Configuración › Color de guías, default at 70 %). */
+  --color-canvas-guide: #7FCBF5;
   --color-selection-handle: var(--palette-gray-60);
   /* Dibujo, Plumín: tiradores de curva (línea y extremo). */
   --color-curve-handle: #0000FF;

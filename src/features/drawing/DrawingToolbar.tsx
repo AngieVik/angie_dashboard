@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode, type Ref } from 'react'
-import { Angle, Circle, Shapes, Earth, SquareMousePointer, SplinePointer, Undo, Redo, Pencil, PencilRuler, Eraser, NotebookPen, ImagePlus, Pin, Group, SquarePi, Flag, Route, RulerDimensionLine, PanelRightClose, PanelRightOpen, Unplug, Grid3x3, Slice, Square, Triangle, Pentagon, Hexagon, Octagon, DraftingCompass, Download, FolderOpen } from 'lucide-react'
+import { Angle, Circle, Shapes, Earth, SquareMousePointer, SplinePointer, Undo, Redo, Pencil, PencilRuler, Eraser, NotebookPen, ImagePlus, Pin, Group, SquarePi, Flag, Route, RulerDimensionLine, PanelRightClose, PanelRightOpen, Unplug, Grid3x3, Slice, Square, Triangle, Pentagon, Hexagon, Octagon, DraftingCompass, Download, FolderOpen, Info } from 'lucide-react'
 import { Select } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { InputGroup } from '@/components/ui/input-group'
@@ -34,9 +34,9 @@ export type DrawingTool = typeof tools[number]['mode']
 const toggles = new Set<string>(['unplug', 'measure', 'eraser', 'circle', 'square', 'triangle', 'pentagon', 'hexagon', 'octagon', 'compass', 'pen', 'sideLabel', 'angleLabel'])
 // Tools by their mode, so adding one does not move the others.
 const toolOf = (mode: DrawingTool) => tools.find(item => item.mode === mode)!
-// Buttons in the order of the column (Angie, 14-12): «Objetos y formas» (with Edición) first, Grupos, then the Plano's
-// Marcadores, Pines, its map layers and GPX, and Importar y exportar last.
-const panels = [{ id: 'geometry', name: 'Objetos y formas', icon: Shapes }, { id: 'groups', name: 'Grupos', icon: Group },
+// Buttons in the order of the column (Angie, 14-12 and 15-12): «Objetos y formas» (with Edición), «Información» (measures
+// and data), Grupos, then the Plano's Marcadores, Pines, its map layers and GPX, and Importar y exportar last.
+const panels = [{ id: 'geometry', name: 'Objetos y formas', icon: Shapes }, { id: 'info', name: 'Información', icon: Info }, { id: 'groups', name: 'Grupos', icon: Group },
   // Plan only: the map's markers and GPX open in the same column.
   { id: 'markers', name: 'Marcadores', icon: Flag, map: true }, { id: 'resources', name: 'Pines', icon: Pin }, { id: 'src', name: 'SRC', icon: SquarePi },
   { id: 'gpx', name: 'GPX', icon: Route, map: true }, { id: 'export', name: 'Importar y exportar', icon: Download }] as const

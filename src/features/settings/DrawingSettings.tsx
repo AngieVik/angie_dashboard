@@ -84,7 +84,7 @@ export function SelectionOpacitySetting({ store, module, settings }: { store: Se
 export function CanvasColorsSetting({ store, settings }: { store: SettingsStore; settings: Snapshot }) {
   const drawing = settings.settings.drawing, disabled = blocked(settings)
   const save = (key: keyof CanvasColors, patch: Partial<CanvasColors[keyof CanvasColors]>) => { void store.updateDrawing({ ...drawing, canvas: { ...drawing.canvas, [key]: { ...drawing.canvas[key], ...patch } } }) }
-  const rows: [keyof CanvasColors, string][] = [['selection', 'Color de selección'], ['node', 'Color de nodos'], ['outline', 'Borde de nodos'], ['handle', 'Color de tiradores']]
+  const rows: [keyof CanvasColors, string][] = [['selection', 'Color de selección'], ['node', 'Color de nodos'], ['outline', 'Borde de nodos'], ['handle', 'Color de tiradores'], ['guide', 'Color de guías']]
   return <>{rows.map(([key, title]) => <Row key={key} title={title}>
     <ColorButton title={title} color={drawing.canvas[key].color ?? tokenColor(CANVAS_TOKENS[key])} disabled={disabled} apply={color => save(key, { color })} />
     <OpacityButton title={'Opacidad: ' + title.toLowerCase()} min={GRID_OPACITY_MIN} value={drawing.canvas[key].opacity} disabled={disabled} onChange={opacity => save(key, { opacity })} />

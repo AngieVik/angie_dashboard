@@ -1,10 +1,10 @@
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useOutsideDismiss } from '@/hooks/useOutsideDismiss'
-import { Check, Download, Flag, Group, MapPin, MapPinOff, Pin, Route, Shapes, SquarePi, type LucideIcon } from 'lucide-react'
+import { Check, Download, Flag, Group, Info, MapPin, MapPinOff, Pin, Route, Shapes, SquarePi, type LucideIcon } from 'lucide-react'
 
 // Each group's icon, the same as its button in the bar (shown instead of the title when the column is narrow).
-const panelIcons: Record<Panel, LucideIcon> = { resources: Pin, groups: Group, geometry: Shapes, export: Download, src: SquarePi, markers: Flag, gpx: Route }
+const panelIcons: Record<Panel, LucideIcon> = { resources: Pin, groups: Group, geometry: Shapes, info: Info, export: Download, src: SquarePi, markers: Flag, gpx: Route }
 import { CheckboxView } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
 import { TitleClose } from '@/components/ui/title-close'
@@ -38,8 +38,10 @@ interface Props {
   close: (panel: Panel) => void
   /** Name of the selected compound figure, shown after «Edición». */
   editTitle?: string | null
-  /** «Objetos y formas»: notes, labels, Cuadro, Circunferencia, Regla and the figure's measures. */
+  /** «Objetos y formas»: notes, labels and the drawing tools. */
   geometry?: ReactNode
+  /** «Información» (15-12): the figure's measures and data, or the Lápiz regla's measurer. */
+  info?: ReactNode
   /** «Importar y exportar»: Insertar imagen and (Pizarra) the export options. */
   exporting?: ReactNode
   /** Narrowest column in unzoomed px; the plan needs room for its SRC fields. */
@@ -75,18 +77,19 @@ export function DrawingPanel({ srcSection, markersSection, gpxSection, ...p }: P
   // A placed pin keeps the same action: placing it again relocates it.
   const placeLabel = p.placing ? 'Cancelar colocación' : single && p.placed.has(single) ? 'Reubicar pin' : 'Colocar pin'
   // A narrow column shows the group's icon instead of its title, without the X (the bar's button opens and closes it).
-  // «Objetos y formas» has no X: it is always in the open column.
   const heading = (title: string, panel: Panel) => {
     const Icon = panelIcons[panel]
     return <div className={styles.heading}><span className={styles.headingIcon} role="img" aria-label={title} title={title}><Icon aria-hidden="true" /></span>
-      <strong>{title}</strong>{panel !== 'geometry' && <TitleClose label={'Cerrar ' + title} onClose={() => p.close(panel)} />}</div>
+      <strong>{title}</strong><TitleClose label={'Cerrar ' + title} onClose={() => p.close(panel)} /></div>
   }
   return <>
     <ReportSelectionResize container={p.container} value={p.width} onChange={p.setWidth} controls={id} disabled={p.blocked} label="Cambiar ancho de la columna" keep={p.minimum ?? panelMinimum} pixels />
     {/* Fixed width in unzoomed px: resizing the window only changes the canvas. */}
     <aside ref={aside} className={styles.panel} id={id} aria-label="Panel de dibujo" inert={p.blocked} style={{ flex: `0 1 calc(${p.width}px * var(--module-zoom, 1))` }}>
-      {/* Edición and «Objetos y formas» in one group, always first (Angie, 14-12). */}
-      <section aria-label="Objetos y formas">{heading(p.editTitle ? 'Objetos y formas · ' + p.editTitle : 'Objetos y formas', 'geometry')}{p.editor}{p.geometry}</section>
+      {/* Edición and «Objetos y formas» in one group, first (Angie, 14-12); since 15-12 it closes like the others. */}
+      {p.panels.includes('geometry') && <section aria-label="Objetos y formas">{heading(p.editTitle ? 'Objetos y formas · ' + p.editTitle : 'Objetos y formas', 'geometry')}{p.editor}{p.geometry}</section>}
+      {/* Información (Angie, 15-12): only data, right after it. */}
+      {p.panels.includes('info') && <section aria-label="Información">{heading('Información', 'info')}{p.info}</section>}
       {p.panels.includes('groups') && <section aria-label="Grupos">{heading('Grupos', 'groups')}
         <GroupTree groups={p.groups} members={p.members} hidden={p.layers.hidden} opacities={p.layers.opacities} locked={p.locked} selection={p.selection} choose={p.choose}
           save={p.saveLayers} preview={p.previewLayers} lock={p.lock} blocked={p.blocked} />

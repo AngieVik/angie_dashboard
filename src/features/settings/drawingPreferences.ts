@@ -26,10 +26,12 @@ export const BOARD_SCALE_MIN = 1, BOARD_SCALE_MAX = 10000000
 /** Colours of the canvas marks shared by Pizarra and Plano: selection, nodes, their outline and the curve handles (null: the
  *  theme's colour), each with its opacity in percent. */
 export interface CanvasColor { color: string | null; opacity: number }
-export interface CanvasColors { selection: CanvasColor; node: CanvasColor; outline: CanvasColor; handle: CanvasColor }
-export const CANVAS_COLOR_KEYS = ['selection', 'node', 'outline', 'handle'] as const
+export interface CanvasColors { selection: CanvasColor; node: CanvasColor; outline: CanvasColor; handle: CanvasColor
+  /** Datos geométricos (15-12): the soft lines of the chosen figure's data. */
+  guide: CanvasColor }
+export const CANVAS_COLOR_KEYS = ['selection', 'node', 'outline', 'handle', 'guide'] as const
 export function defaultCanvasColors(): CanvasColors {
-  return { selection: { color: null, opacity: 100 }, node: { color: null, opacity: 100 }, outline: { color: null, opacity: 100 }, handle: { color: null, opacity: 100 } }
+  return { selection: { color: null, opacity: 100 }, node: { color: null, opacity: 100 }, outline: { color: null, opacity: 100 }, handle: { color: null, opacity: 100 }, guide: { color: null, opacity: 70 } }
 }
 export interface DrawingPreferences { selectionOpacity: { board: number; plan: number }; boardBackground: string | null; boardGrid: BoardGrid; boardScale: number; boardUnit: GridUnit; planBearing: BearingNorth
   pins: Record<PinSurface, PinPreferences>; canvas: CanvasColors }

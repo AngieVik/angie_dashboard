@@ -23,11 +23,14 @@ import type { DocumentCommand } from '../../domain/document/documentCommand'
 import { PlanDrawing } from './PlanDrawing'
 import { PlanPins } from './PlanPins'
 import { createDraftStore } from '../drawing/draftStore'
+import { createGuideStore } from '../drawing/guideStore'
+import { figureData } from '../drawing/figureData'
 import { createPointStore } from '../drawing/penPoints'
 import { ExportTools, ImportExportTools, DrawingToolbar, type DrawingTool, type ExportOptions } from '../drawing/DrawingToolbar'
 import { boardSvg, canPickLocation, canvasMeasure, chooseSaveTarget, exportName, pictureToPng, pinIcons, saveExport, type SaveTarget } from '../board/boardExport'
 import { planPicture } from './planExport'
 import { ObjectTools } from '../drawing/ObjectTools'
+import { InfoTools } from '../drawing/InfoTools'
 import { PinLookActions, PinNameField } from '../elements/PinEditor'
 import { DrawingPanel } from '../drawing/DrawingPanel'
 import type { Layers } from '../drawing/GroupTree'
@@ -88,7 +91,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
   // An opacity slider of Grupos shows its change before it is saved.
   const [layerDraft, setLayerDraft] = useState<Layers | null>(null)
   // The figure being drawn, measured live in Edición.
-  const [draftStore] = useState(createDraftStore), [pointStore] = useState(createPointStore)
+  const [draftStore] = useState(createDraftStore), [pointStore] = useState(createPointStore), [guideStore] = useState(createGuideStore)
   const savedPlan: NonNullable<typeof document.plan> = document.plan ?? EMPTY_PLAN
   const plan = useMemo(() => { const drafted = shapeDraft ? { ...savedPlan, shapes: shapeDraft } : savedPlan; return layerDraft ? { ...drafted, ...layerDraft } : drafted }, [shapeDraft, savedPlan, layerDraft])
   const visiblePins = useMemo(() => stacked(plan.pins.filter(pin => groupVisible(plan, pin.elementId)), plan.stack, pin => pin.elementId), [plan])
@@ -195,7 +198,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
   const settings = useSettings().settings, selectionOpacity = settings.drawing.selectionOpacity.plan
   // Regla: distance on the sphere and bearing from geographic north, or from magnetic north (WMM) when Configuración says so.
   const magnetic = settings.drawing.planBearing === 'magnetic'
-  const ruler: Ruler = { units: settings.formats.units, magnetic, area: geographicArea,
+  const ruler: Ruler = { units: settings.formats.units, magnetic, area: geographicArea, place: p => p.y.toFixed(6) + ', ' + p.x.toFixed(6),
     length: (a, b) => geographicDistance({ latitude: a.y, longitude: a.x }, { latitude: b.y, longitude: b.x }),
     bearing: (a, b) => geographicBearing(a, b) - (magnetic ? magneticDeclination(a.y, a.x, decimalYear(new Date())) : 0) }
   // Exportar (Angie, 14-12): the drawing over the map as the view shows it now, without the map (its tiles cannot go into a file yet).
@@ -241,7 +244,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
         limits={pinLimits}
         onAnchor={(id, pinAnchor, point) => apply(document => applyDocumentCommands(document, [
           doc => updatePlanPin(doc, id, { pinAnchor }), doc => placePlanPin(doc, id, point)]))} />
-      <PlanShapes emptyItems={client => mapItems.current?.(client) ?? []} rulerSlot={tools.panels.length > 0 ? rulerSlot : null} onDraft={draftStore.set} pointStore={pointStore} previewInk={setInkPreview} saved={savedPlan} previewShapes={setShapeDraft} saveInk={change} objects={plan} suspended={blocked} mode={mode} actions={canvas}
+      <PlanShapes emptyItems={client => mapItems.current?.(client) ?? []} rulerSlot={tools.panels.includes('info') ? rulerSlot : null} onDraft={draftStore.set} pointStore={pointStore} guideStore={guideStore} previewInk={setInkPreview} saved={savedPlan} previewShapes={setShapeDraft} saveInk={change} objects={plan} suspended={blocked} mode={mode} actions={canvas}
         imageMode={imageMode} imageActions={imageActions} saveImages={images => change({ images })} selectImage={id => { selectObject(id); activate('select') }}
         color={color} width={width} opacity={opacity} fixed={tools.fixed} selected={tools.selected} select={selectObject}
         selection={selection} selectMany={chooseMany} pins={pinOutlines} previewPins={previewPins} moveSelection={moveSelection} rotateSelection={rotateSelection} onGhost={setGhost} faded={ghost}
@@ -283,9 +286,12 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
           previewPin={patch => { if (!blockedRef.current && placed.has(pin.id)) store.applyDocumentCommand(d => updatePlanPin(d, pin.id, patch)) }} /> }}
       pinLook={<PinLookActions pin={selected} disabled={blocked} updatePin={patch => !!selected && apply(d => updatePlanPin(d, selected.id, patch))}
         previewPin={patch => { if (selected && !blockedRef.current) store.applyDocumentCommand(d => updatePlanPin(d, selected.id, patch)) }} />}
-      geometry={<ObjectTools mode={mode} onMode={chooseTool} blocked={blocked} rulerSlot={setRulerSlot} shapes={plan.shapes ?? []} selected={tools.selected}
+      geometry={<ObjectTools mode={mode} onMode={chooseTool} blocked={blocked} shapes={plan.shapes ?? []} selected={tools.selected}
         draftStore={draftStore} measure={s => { const p = canvas.current?.projection(); return p ? describeFigure(s, p, ruler) : null }}
         addLabel={label => change({ labels: [...plan.labels ?? [], label] })} onAddNote={() => activate(mode === 'note' ? 'select' : 'note')} />}
+      info={<InfoTools mode={mode} rulerSlot={setRulerSlot} shapes={plan.shapes ?? []} selected={tools.selected} draftStore={draftStore}
+        measure={s => { const p = canvas.current?.projection(); return p ? describeFigure(s, p, ruler) : null }}
+        data={s => { const p = canvas.current?.projection(); return p ? figureData(s, p, ruler) : null }} guides={guideStore} />}
       exporting={<ImportExportTools blocked={blocked} onImage={file => imageActions.current?.insert(file)}
         exporting={<ExportTools blocked={blocked} canExportSelection={chosenIds.length > 0} backgrounds={['none']}
           pickTarget={canPickLocation() ? format => chooseSaveTarget(exportName(exportTitle, format)).catch(error => {

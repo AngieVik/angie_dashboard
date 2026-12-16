@@ -142,6 +142,17 @@
   /* The last cell takes the free width, so «Área» stays right after the total. */
   .measureTable .measureRest { width: 100%; }
   .measureSides { max-height: calc(3 * 15px); overflow-y: auto; white-space: normal; overflow-wrap: anywhere; }
+  /* Datos geométricos (15-12), in «Información»: as tall as its rows. */
+  .figureData { min-width: 0; line-height: 15px; }
+  .figureDataHint { margin: 0; color: var(--color-text-secondary); }
+  .dataTitle th { padding-top: 2px; color: var(--color-text); font-weight: 600; width: auto; }
+  .dataEye { display: inline-flex; float: right; width: 15px; height: 15px; padding: 0; border: 0; background: none; color: var(--color-text-secondary); cursor: pointer; }
+  .dataEye[aria-pressed="true"] { color: var(--color-text); }
+  .dataEye svg { width: 13px; height: 13px; }
+  .figureData tr[data-guide]:hover, .figureData tr[data-active] { background: var(--color-selected); color: var(--color-selected-text); }
+  /* The soft lines on the canvas (Configuración › Color de guías). */
+  .figureGuide { fill: none; stroke: var(--color-canvas-guide); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+  .figureGuide[data-box] { stroke-dasharray: 4 3; }
   .objectEditor textarea { width: 100%; min-height: 4em; resize: vertical; color: var(--color-text); background: var(--color-field); border: 1px solid var(--color-field-border); border-radius: var(--radius-field); font: inherit; }
   .label[data-selected="true"] { text-decoration: underline; stroke: var(--color-selection-border); }
   .image[data-selected="true"], :global(.board-pin[data-selected="true"][data-grouped="true"]), :global(.plan-pin-content[data-selected="true"][data-group="true"]),
