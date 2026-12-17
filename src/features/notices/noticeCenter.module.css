@@ -1,0 +1,28 @@
+@layer components {
+  /* Sirena: icono de 15 px; la luz azul puede salir de él sin pasar del botón de 25 px. */
+  .siren { position: relative; display: grid; flex: none; place-items: center; width: var(--icon-size-base); height: var(--icon-size-base); }
+  .siren > svg { width: var(--icon-size-base); height: var(--icon-size-base); }
+  .siren[data-unread] > svg { color: var(--color-text); }
+  .siren[data-active] > svg { color: var(--color-siren-light); animation: siren-light 1.6s ease-in-out infinite; filter: drop-shadow(0 0 1px var(--color-siren-glow)) drop-shadow(0 0 1px var(--color-siren-glow)); }
+  @keyframes siren-light {
+    0%, 100% { filter: drop-shadow(0 0 1px var(--color-siren-glow)) drop-shadow(0 0 1px var(--color-siren-glow)); }
+    50% { filter: drop-shadow(0 0 2px var(--color-siren-light)) drop-shadow(0 0 4px var(--color-siren-glow)); }
+  }
+  /* Movimiento reducido (Configuración › Accesibilidad): luz encendida fija, sin parpadeo. */
+  :root[data-reduced-motion="true"] .siren[data-active] > svg { animation: none; filter: drop-shadow(0 0 2px var(--color-siren-light)) drop-shadow(0 0 4px var(--color-siren-glow)); }
+
+  /* Elementos del centro y del Registro. */
+  .items { display: flex; flex-direction: column; gap: var(--section-gap); margin: 0; padding: 0; list-style: none; }
+  .item { display: flex; flex-direction: column; gap: var(--control-gap); padding: 2px; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--surface-inset); }
+  .item p { margin: 0; color: var(--color-text-secondary); overflow-wrap: anywhere; white-space: pre-line; }
+  .item[data-fresh] p { color: var(--color-text); }
+  .itemHead { display: flex; align-items: center; gap: var(--section-gap); min-height: 20px; color: var(--color-text-secondary); font-size: var(--font-size-technical); font-variant-numeric: tabular-nums; }
+  .item[data-fresh] .itemHead time { color: var(--color-text); font-weight: 600; }
+  .meta { color: var(--color-text-secondary); font-size: var(--font-size-technical); }
+}
+
+@layer overrides {
+  .dismiss[data-slot="button"] { width: 20px; height: 20px; margin-left: auto; padding: 0; border-color: transparent; background: transparent; color: var(--color-text-secondary); }
+  .dismiss[data-slot="button"]:hover { color: var(--color-text); }
+  .dismiss > svg { width: var(--icon-size-base); height: var(--icon-size-base); }
+}

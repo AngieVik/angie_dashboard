@@ -7,7 +7,7 @@ import { serializeDocument } from '../../domain/document/serializeDocument'
 import { checkDocumentBudget } from '../../domain/input/inputBudgets'
 import type { DocumentCommand } from '../../domain/document/documentCommand'
 import type { AngieDocument, DocumentModuleId, MapGpxReference, UIBoardData } from '../../domain/document/types'
-import { createBrowserFilePlatform, isFileCancellation, loadVisibleDocument, suggestFilename, writeTextFile } from '../../platform/files/fileAccess'
+import { FileChangedError, createBrowserFilePlatform, isFileCancellation, loadVisibleDocument, suggestFilename, writeTextFile } from '../../platform/files/fileAccess'
 import type { FilePlatform } from '../../platform/files/fileAccess'
 import type { DocumentFile, SaveFileHandle } from '../../platform/files/fileHandleTypes'
 import { RecoveryConflictError, UIBoardRecoveryRepository } from '../../storage/uiBoardRecovery'
@@ -23,6 +23,16 @@ import { DEFAULT_REPORT_PAGE } from './reportPageOptions'
 import type { ReportPageOptions } from './reportPageOptions'
 import type { TimerRecord } from '../clock/timerTypes'
 import { measureWork } from '../../platform/workMetrics'
+import { createDashboardFile, nextDefaultDashboardName } from '../../platform/files/workFolder'
+import type { WorkDirectoryHandle } from '../../platform/files/workFolder'
+import { getWorkFolderStore } from '../../storage/workFolderStore'
+import type { WorkFolderStore } from '../../storage/workFolderStore'
+import { confirmedOthers, getDashboardSessions } from './dashboardLock'
+import type { DashboardSessions, OtherSession } from './dashboardLock'
+import { sessionLabel } from '../../platform/files/workFolder'
+import { notify } from '@/components/ui/sonner'
+import { NOTIFICACIONES } from '../notices/notificaciones'
+import type { WorkFileHandle } from '../../platform/files/workFolder'
 
 export interface DocumentSnapshot {
   document: AngieDocument
@@ -42,10 +52,12 @@ export interface DocumentSnapshot {
   fileSavedAt: string | null
   downloadStartedAt: string | null
   fileMessage: string | null
+  /** Texto ampliado del aviso de archivo, para el panel de incidencias; `fileMessage` es el aviso corto. */
+  fileDetail: string | null
   fileName: string | null
 }
 interface GeneratedReport { report: ReturnType<typeof createDocumentReport> }
-interface StoreContext { platform: FilePlatform; now?: () => Date }
+interface StoreContext { platform: FilePlatform; now?: () => Date; workFolder?: Pick<WorkFolderStore, 'supported' | 'ensure' | 'pickAndAdopt' | 'getSnapshot'>; sessions?: Pick<DashboardSessions, 'open' | 'close' | 'onChange' | 'whoSaved' | 'saved'> }
 
 const RECOVERY_DELAY_MS = 1000
 const RECOVERY_MAX_WAIT_MS = 5000
@@ -55,7 +67,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
     document: createEmptyDocument(), documentGeneration: 0, active: false, ready: false, openModules: [],
     autosaveUnavailable: false, localStorageMessage: null, autosaveSaving: false, localSavedAt: null, storageConflict: false,
     replacing: false, fileBusy: false, documentReading: false, fileDirty: false, fileSavedAt: null,
-    downloadStartedAt: null, fileMessage: null, fileName: null,
+    downloadStartedAt: null, fileMessage: null, fileDetail: null, fileName: null,
   }
   let data: UIBoardData | null = null
   let dataText = ''
@@ -72,7 +84,35 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
   // Pending quick-note text belongs to this session, never to the portable data.
   const quickNoteDrafts = new Map<string, string>()
   const now = () => (context.now?.() ?? new Date()).toISOString()
-
+  /** Carpeta de trabajo si el navegador la admite; si no, se guarda en archivo suelto como siempre. */
+  const workFolder = context.workFolder?.supported() ? context.workFolder : null
+  /** Si no se pudo preparar la carpeta, su motivo (si el usuario canceló, ninguno). */
+  function workFolderFailure() {
+    const notice = workFolder?.getSnapshot().message
+    if (notice?.alert) update({ fileMessage: notice.text })
+  }
+  /** Registro de sesión del dashboard abierto (C3). Los archivos sueltos, fuera de la carpeta, no llevan registro. */
+  function openSession(handle: SaveFileHandle | undefined) {
+    void context.sessions?.open(workFolder && handle ? handle as unknown as WorkFileHandle : null)
+  }
+  /** Control de escritura, aparte del de concurrencia: una vez el archivo cambió fuera, Guardar queda bloqueado
+   * hasta Guardar como, Cambiar nombre (copia independiente) o volver a abrirlo. Que otra sesión se cierre no lo levanta. */
+  let writeBlock: { fileMessage: string; fileDetail: string } | null = null
+  const CONCURRENT = NOTIFICACIONES.sessionConcurrent.text
+  context.sessions?.onChange((others: OtherSession[]) => {
+    if (!state.active || writeBlock) return
+    const [first] = confirmedOthers(others)
+    if (first) update({ fileMessage: CONCURRENT, fileDetail: concurrentSessionText(state.document.document.title, first) })
+    else if (state.fileMessage === CONCURRENT) update({ fileMessage: null })
+  })
+  async function blockNotice(target: SaveFileHandle, error: FileChangedError) {
+    const writer = error.current ? await context.sessions?.whoSaved(target as unknown as WorkFileHandle, error.current) : null
+    const tail = ' La sesión actual ya no admite escritura sobre el archivo original. Guarda una copia con otro nombre.'
+    if (writer?.savedAt) return { fileMessage: NOTIFICACIONES.writeBlockedConcurrent.text as string,
+      fileDetail: `El archivo ha sido guardado desde la sesión ${sessionLabel(writer.session)} a las ${clockTime(writer.savedAt)}.` + tail }
+    return { fileMessage: NOTIFICACIONES.writeBlockedExternal.text as string,
+      fileDetail: `El archivo ha sido modificado externamente${error.modified ? ' a las ' + clockTime(error.modified) : ''}.` + tail }
+  }
   function update(patch: Partial<DocumentSnapshot>) {
     if (patch.document) {
       if (patch.document.board.quickNotes !== state.document.board.quickNotes || patch.document.plan?.quickNotes !== state.document.plan?.quickNotes) {
@@ -84,6 +124,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
       const previousImage = state.document.board.backgroundImage?.resourceId
       if (previousImage && previousImage !== patch.document.board.backgroundImage?.resourceId) releaseImage(previousImage)
     }
+    if ('fileMessage' in patch && !('fileDetail' in patch)) patch = { ...patch, fileDetail: null }
     state = { ...state, ...patch }
     listeners.forEach(listener => listener())
   }
@@ -151,7 +192,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
     releaseGpxOriginals(previousGpx)
     quickNoteDrafts.clear()
     data = canonical; dataText = text; revision++
-    fileHandle = access?.fileHandle; fileFingerprint = access?.fileFingerprint ?? null
+    fileHandle = access?.fileHandle; fileFingerprint = access?.fileFingerprint ?? null; writeBlock = null
     update({ document, openModules: [...canonical.openModules], documentGeneration: state.documentGeneration + 1,
       ready: true, active: true, replacing: false, fileBusy: false, documentReading: false,
       fileDirty: access?.fileDirty ?? true, fileSavedAt: access?.fileSavedAt ?? null, fileName: access?.fileName ?? null,
@@ -161,7 +202,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
     update({ ready: false, fileBusy: true })
     try {
       const saved = await repository.load()
-      if (saved) activate(saved.data, saved)
+      if (saved) { activate(saved.data, saved); openSession(saved.fileHandle) }
       else update({ ready: true, autosaveUnavailable: false, localStorageMessage: null })
     } catch (error) {
       update({ ready: true, autosaveUnavailable: true, localStorageMessage: message(error) })
@@ -203,16 +244,24 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
       return !result.changed || commitDocument(result.document)
     })
   }
-  async function saveDocument(saveAs = false): Promise<boolean> {
+  /** `copy`: Cambiar nombre con la escritura bloqueada; guarda una copia independiente en la carpeta de trabajo actual. */
+  async function saveDocument(saveAs = false, copy = false): Promise<boolean> {
     if (!state.active || state.fileBusy || state.replacing || !data) return false
+    if (!saveAs && !copy && fileHandle && writeBlock) { update(writeBlock); return false }
     cancelDocumentRead()
     const generation = state.documentGeneration, capturedRevision = revision, text = dataText
     update({ fileBusy: true, fileMessage: null })
+    const previousName = state.fileName ?? data.document.title
     try {
-      const filename = suggestFilename(data.document.title)
+      const title = data.document.title, filename = suggestFilename(title)
       // Picker or permission request starts directly inside the user's gesture.
       let target: SaveFileHandle
-      if (saveAs || !fileHandle) {
+      if (workFolder && (saveAs || copy || !fileHandle)) {
+        // Sin archivo aún, Guardar como (N2) o copia por cambio de nombre: dashboards/<nombre>/<nombre>.uiboard.json.
+        const root: WorkDirectoryHandle | null = saveAs ? await workFolder.pickAndAdopt() : await workFolder.ensure()
+        if (!root) { workFolderFailure(); return false }
+        target = (await createDashboardFile(root, title)).file
+      } else if (saveAs || copy || !fileHandle) {
         if (!context.platform.pickSave) {
           context.platform.download(text, filename)
           update({ downloadStartedAt: now(), fileMessage: 'Descarga iniciada' })
@@ -228,13 +277,22 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
       const sameFile = target === fileHandle || Boolean(fileHandle && target.isSameEntry && await target.isSameEntry(fileHandle))
       const fingerprint = await writeTextFile(target, text, sameFile ? fileFingerprint : null)
       if (generation !== state.documentGeneration) return false
+      const newFile = fileHandle !== target
+      if (newFile) { openSession(target); writeBlock = null }
       fileHandle = target; fileFingerprint = fingerprint
-      update({ fileSavedAt: now(), fileName: target.name ?? filename, fileDirty: capturedRevision !== revision, downloadStartedAt: null, fileMessage: 'Guardado' })
+      if (workFolder) void context.sessions?.saved(fingerprint)
+      const name = target.name ?? filename, time = clockTime(new Date())
+      update({ fileSavedAt: now(), fileName: name, fileDirty: capturedRevision !== revision, downloadStartedAt: null, fileMessage: 'Guardado' })
+      if (saveAs || copy) notify('documentSavedAs', { original: previousName, nuevo: name, hora: time })
+      else notify('documentSaved', { nombre: name, hora: time })
       scheduleRecovery()
       await flushLocalSave()
       return true // The file and the local copy have independent outcomes.
     } catch (error) {
-      if (generation === state.documentGeneration && !isFileCancellation(error)) update({ fileMessage: message(error) })
+      if (generation === state.documentGeneration && !isFileCancellation(error)) {
+        if (error instanceof FileChangedError && fileHandle) { writeBlock = await blockNotice(fileHandle, error); update(writeBlock) }
+        else update({ fileMessage: message(error) })
+      }
       return false
     } finally { if (generation === state.documentGeneration) update({ fileBusy: false }) }
   }
@@ -251,10 +309,15 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
       if (text === null) quickNoteDrafts.delete(id)
       else if (state.document.board.quickNotes.some(note => note.id === id) || state.document.plan?.quickNotes?.some(note => note.id === id)) quickNoteDrafts.set(id, text)
     },
+    /** Cambia el título. Con la escritura bloqueada, además guarda una copia independiente con el nombre nuevo. */
     async setTitle(title: string) {
       const error = documentNameError(title)
       if (error) { update({ fileMessage: error }); return false }
-      return applyDocumentCommand(document => renameDocument(document, title.trim()))
+      const previous = state.document.document.title, next = title.trim()
+      if (!applyDocumentCommand(document => renameDocument(document, next))) return false
+      if (writeBlock && fileHandle) return saveDocument(false, true)
+      if (previous !== next) notify('documentRenamed', { anterior: previous, nuevo: next, hora: clockTime(new Date()) })
+      return true
     },
     setOpenModules(ids: DocumentModuleId[], generation = state.documentGeneration) {
       if (!state.ready || !state.active || state.replacing || generation !== state.documentGeneration) return
@@ -269,14 +332,36 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
       update({ openModules: next.openModules, document: { ...state.document, document: next.document }, fileDirty: true })
       scheduleRecovery()
     },
+    /** Sin nombre = `dashboard_N` (N1). Con carpeta de trabajo, se crea y se guarda dentro al momento. */
     async newDocument(title: string) {
       if (!state.ready || state.fileBusy || state.replacing) return false
-      const error = documentNameError(title)
+      const requested = title.trim()
+      const error = requested ? documentNameError(requested) : null
       if (error) { update({ fileMessage: error }); return false }
-      cancelDocumentRead(); update({ replacing: true, fileBusy: true })
+      // El permiso o el selector de carpeta van primero, dentro del clic.
+      const root = workFolder ? await workFolder.ensure() : null
+      if (workFolder && !root) { workFolderFailure(); if (!state.fileMessage) update({ fileMessage: 'Elige la carpeta de trabajo para crear el UIBoard.' }); return false }
+      cancelDocumentRead(); update({ replacing: true, fileBusy: true, fileMessage: null })
       try {
+        const name = requested || (root ? await nextDefaultDashboardName(root) : 'dashboard_1')
         await settleRecovery()
-        activate(captureUIBoard(createEmptyDocument(title.trim()), []))
+        activate(captureUIBoard(createEmptyDocument(name), []))
+        openSession(undefined)
+        if (root) {
+          const generation = state.documentGeneration, capturedRevision = revision, text = dataText
+          try {
+            const { file } = await createDashboardFile(root, name)
+            const fingerprint = await writeTextFile(file, text)
+            if (generation === state.documentGeneration) {
+              fileHandle = file; fileFingerprint = fingerprint
+              openSession(file)
+              update({ fileSavedAt: now(), fileName: file.name, fileDirty: capturedRevision !== revision, fileMessage: 'Guardado' })
+            }
+          } catch (error) {
+            // El UIBoard queda abierto y en la copia de recuperación; Guardar lo vuelve a intentar.
+            if (generation === state.documentGeneration) update({ fileMessage: message(error) })
+          }
+        }
         scheduleRecovery(); await flushLocalSave()
         return true
       } catch (error) { update({ fileMessage: message(error) }); scheduleRecovery(); return false }
@@ -304,6 +389,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
         await settleRecovery()
         activate(loaded.data, { data: loaded.data, savedAt: '', fileHandle: handle,
           fileFingerprint: handle ? loaded.fingerprint : null, fileName: handle?.name ?? source.name ?? null, fileSavedAt: null, fileDirty: false })
+        openSession(handle)
         scheduleRecovery(); await flushLocalSave()
         return true
       } catch (error) {
@@ -330,6 +416,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
       cancelDocumentRead(); update({ replacing: true, fileBusy: true })
       try {
         await settleRecovery(); await repository.clear()
+        void context.sessions?.close()
         resetNavigation(); resetMapViews(); releaseImages(); releaseGpxOriginals(state.document.map?.gpx.map(item => item.fingerprint) ?? [])
         quickNoteDrafts.clear()
         data = null; dataText = ''; fileHandle = undefined; fileFingerprint = null; revision++
@@ -396,10 +483,17 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
   }
 }
 
+function clockTime(value: string | number | Date) { return new Date(value).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) }
+/** Texto ampliado de «Sesión concurrente» (también en el aviso al abrir). «Última actividad» solo si no está Activa. */
+export function concurrentSessionText(title: string, other: OtherSession) {
+  return `Este UIBoard «${title}» también está abierto en otra sesión desde las ${clockTime(other.record.openedAt)}.\n\n`
+    + `Identificador de sesión: ${sessionLabel(other.record.session)}\nEstado: ${other.state}`
+    + (other.state === 'Activa' ? '' : `\nÚltima actividad: ${clockTime(other.record.lastInteraction)}`)
+}
 function message(error: unknown) { return error instanceof Error ? error.message : 'No se pudo completar la operación.' }
 export type DocumentStore = ReturnType<typeof createDocumentStore>
 let browserStore: DocumentStore | undefined
 export function getDocumentStore(): DocumentStore {
-  return browserStore ??= createDocumentStore(new UIBoardRecoveryRepository(), { platform: createBrowserFilePlatform() })
+  return browserStore ??= createDocumentStore(new UIBoardRecoveryRepository(), { platform: createBrowserFilePlatform(), workFolder: getWorkFolderStore(), sessions: getDashboardSessions() })
 }
 export function useDocumentStore(store: DocumentStore = getDocumentStore()) { return useSyncExternalStore(store.subscribe, store.getSnapshot) }

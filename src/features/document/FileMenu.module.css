@@ -1,7 +1,6 @@
 @layer components {
   .saveDetails { display: flex; flex-direction: column; gap: 3px; max-width: 280px; padding: 2px; overflow-wrap: anywhere; color: var(--color-text-secondary); font-size: var(--font-size-technical); }
   .noticeSlot { display: flex; flex: 0 0 var(--control-height-base); align-items: center; width: var(--control-height-base); }
-  .noticeSlot[data-empty="true"] { visibility: hidden; }
   .noticeHeader { display: flex; flex: none; align-items: center; gap: var(--section-gap); padding: 2px; border-bottom: 1px solid var(--color-border); background: var(--surface-toolbar); }
   .noticeHeader h2 { flex: 1; min-width: 0; margin: 0; font-size: var(--control-font-size-base); font-weight: 650; }
   .noticeHeader > svg, .noticeCard h3 > svg { flex: none; width: var(--icon-size-base); height: var(--icon-size-base); color: var(--color-text-secondary); }
@@ -13,10 +12,23 @@
   .noticePanel h3, .noticePanel p { margin: 0; }
   .noticePanel h3 { display: flex; align-items: flex-start; gap: var(--section-gap); font-size: var(--font-size-title); font-weight: 650; }
   .noticePanel p { color: var(--color-text-secondary); }
+  .dashboardList { display: flex; flex-direction: column; gap: 1px; min-width: 280px; max-height: 320px; overflow: auto; overscroll-behavior: contain; scrollbar-width: var(--module-scrollbar-width); scrollbar-color: var(--module-scrollbar-color); }
+  .preLine { white-space: pre-line; }
+  /* Abrir UIBoard (Angie, 17-12): una fila de 20px por dashboard, líneas de 15px; nombre y detalle en la misma fila. */
+  .dashboardList > button { justify-content: flex-start; height: 20px; min-height: 20px; line-height: 15px; }
+  .dashboardItem { display: flex; align-items: center; gap: var(--section-gap); min-width: 0; overflow: hidden; white-space: nowrap; }
+  .dashboardItem > span { flex: none; }
+  .dashboardItem small { min-width: 0; overflow: hidden; color: var(--color-text-secondary); font-size: var(--font-size-technical); text-overflow: ellipsis; }
+  .centerSection { display: flex; flex: none; flex-direction: column; gap: var(--section-gap); }
+  .centerSectionHeader { display: flex; align-items: center; gap: var(--control-gap); min-height: var(--control-height-base); }
+  .centerSectionHeader h3 { display: flex; flex: 1; align-items: center; gap: var(--section-gap); min-width: 0; margin: 0; font-size: var(--control-font-size-base); font-weight: 650; }
+  .noticeCount { color: var(--color-text-secondary); font-weight: 400; font-variant-numeric: tabular-nums; }
+  .centerEmpty { padding: 0 2px; }
   .noticeActions { display: flex; flex-wrap: wrap; gap: var(--control-gap); padding-top: var(--section-gap); border-top: 1px solid var(--color-border); }
 }
 
 @layer overrides {
   .noticePanel { display: flex; flex-direction: column; gap: 0; width: min(384px, calc(100vw - 16px)); max-height: min(560px, var(--radix-popover-content-available-height, 560px)); padding: 0; overflow: hidden; overflow-wrap: anywhere; background: var(--color-module); }
+  .dashboardList [data-slot="button"] { --button-label-height: auto; flex: none; justify-content: flex-start; height: auto; min-height: var(--control-height-base); white-space: normal; text-align: left; }
   .noticeActions [data-slot="button"] { --button-label-height: auto; max-width: 100%; height: auto; min-height: var(--control-height-base); white-space: normal; text-align: left; }
 }

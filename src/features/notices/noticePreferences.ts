@@ -1,4 +1,5 @@
 import { INPUT_BUDGETS } from '@/domain/input/inputBudgets'
+import { NOTIFICACIONES } from './notificaciones'
 
 export const NOTICE_LEVELS = ['message', 'success', 'info', 'warning', 'error', 'loading'] as const
 export type NoticeLevel = typeof NOTICE_LEVELS[number]
@@ -8,63 +9,15 @@ export const NOTICE_DURATION_MIN = 1
 export const NOTICE_DURATION_MAX = 120
 const NOTICE_TEXT_LIMIT = 500
 
-// Dynamic diagnostics keep their original detail unless the user replaces the template.
-export const NOTICE_CATALOG = {
-  validation: { level: 'error', label: 'Validación de datos', text: '{detalle}' },
-  inputBudget: { level: 'error', label: 'Límite de texto', text: '{detalle}' },
-  formValidation: { level: 'error', label: 'Validación de formularios', text: '{detalle}' },
-  calendar: { level: 'error', label: 'Calendario · Error', text: '{detalle}' },
-  timerStorage: { level: 'error', label: 'Reloj · Almacenamiento', text: '{detalle}' },
-  timerAudio: { level: 'error', label: 'Reloj · Sonido', text: '{detalle}' },
-  arrangement: { level: 'error', label: 'Vista · Distribución', text: '{detalle}' },
-  viewRestoreError: { level: 'error', label: 'Vista · Error al recuperar', text: '{detalle}' },
-  viewRestored: { level: 'success', label: 'Vista recuperada', text: 'Vista recuperada.' },
-  cleanup: { level: 'error', label: 'Limpieza · Error', text: '{detalle}' },
-  clipboardRead: { level: 'error', label: 'Coordenadas · Lectura del portapapeles', text: 'No se pudo leer el portapapeles.' },
-  coordinateUnavailable: { level: 'error', label: 'Coordenadas · Conversión no disponible', text: '{detalle}' },
-  clipboardPaste: { level: 'error', label: 'Coordenadas · Pegado', text: 'No se pudo pegar. Pega las coordenadas manualmente.' },
-  copied: { level: 'success', label: 'Coordenadas copiadas', text: 'Copiado.' },
-  copyError: { level: 'error', label: 'Coordenadas · Error al copiar', text: 'No se pudo copiar.' },
-  boardImage: { level: 'error', label: 'Pizarra · Imagen de fondo', text: '{detalle}' },
-  boardEdit: { level: 'error', label: 'Pizarra · Edición', text: '{detalle}' },
-  boardPoints: { level: 'error', label: 'Pizarra · Límite de puntos', text: '{detalle}' },
-  planEdit: { level: 'error', label: 'Plano operativo · Edición', text: '{detalle}' },
-  planInput: { level: 'error', label: 'Plano operativo · Validación', text: '{detalle}' },
-  planCopy: { level: 'error', label: 'Plano operativo · Copiar coordenadas', text: 'No se pudieron copiar las coordenadas.' },
-  settingsError: { level: 'error', label: 'Configuración · Error', text: '{detalle}' },
-  settingsSaved: { level: 'success', label: 'Configuración guardada', text: 'Configuración guardada.' },
-  locationSearch: { level: 'error', label: 'Ubicación · Búsqueda', text: '{detalle}' },
-  documentLocal: { level: 'error', label: 'Documento · Recuperación local', text: 'Recuperación del dispositivo no disponible.' },
-  documentOperation: { level: 'error', label: 'Documento · Operación fallida', text: 'No se pudo completar la operación.' },
-  storagePermission: { level: 'warning', label: 'Almacenamiento · Permiso', text: 'En Chrome o Edge puedes instalar Angie o añadirla a favoritos y volver a solicitarlo. Esto puede favorecer la concesión, pero no la garantiza.' },
-  storageEstimateError: { level: 'error', label: 'Almacenamiento · Error al estimar espacio', text: '{detalle}' },
-  storageEstimated: { level: 'success', label: 'Almacenamiento · Espacio actualizado', text: 'Estimación de espacio actualizada.' },
-  mapSearch: { level: 'error', label: 'Mapa · Error de búsqueda', text: '{detalle}' },
-  mapSearchEmpty: { level: 'message', label: 'Mapa · Búsqueda sin resultados', text: 'No se encontraron lugares.' },
-  mapSave: { level: 'error', label: 'Mapa · Guardado', text: '{detalle}' },
-  gpxPicker: { level: 'error', label: 'Mapa · Selector GPX', text: 'No se pudo abrir el selector GPX. Vuelve a seleccionar el archivo.' },
-  gpxLoad: { level: 'error', label: 'Mapa · Carga GPX', text: 'No se pudieron cargar algunos archivos GPX.' },
-  gpxPoint: { level: 'error', label: 'Mapa · Selección de punto GPX', text: '{detalle}' },
-  mapCopy: { level: 'error', label: 'Mapa · Copiar coordenada', text: 'No se pudo copiar la coordenada.' },
-  reportPreview: { level: 'error', label: 'Informes · Vista previa', text: '{detalle}' },
-  reportGenerate: { level: 'error', label: 'Informes · Generación', text: '{detalle}' },
-  reportSave: { level: 'error', label: 'Informes · Guardado', text: 'No se pudo guardar el informe.' },
-  reportPrint: { level: 'error', label: 'Informes · Impresión', text: 'No se pudo abrir la impresión.' },
-  centerLocal: { level: 'warning', label: 'Centro de avisos · Recuperación local', text: '{detalle}' },
-  centerFile: { level: 'warning', label: 'Centro de avisos · Archivo', text: '{detalle}' },
-  centerClock: { level: 'warning', label: 'Centro de avisos · Reloj', text: '{detalle}' },
-  centerBoard: { level: 'warning', label: 'Centro de avisos · Pizarra', text: '{detalle}' },
-  centerMap: { level: 'warning', label: 'Centro de avisos · Mapa', text: '{detalle}' },
-  centerPlan: { level: 'warning', label: 'Centro de avisos · Plano operativo', text: '{detalle}' },
-  centerReports: { level: 'warning', label: 'Centro de avisos · Informes', text: '{detalle}' },
-} as const
+// El catálogo vive en notificaciones.ts; aquí quedan las preferencias.
+export const NOTICE_CATALOG = NOTIFICACIONES
 export type NoticeId = keyof typeof NOTICE_CATALOG
 interface NoticeOverride { enabled: boolean; text: string; levels?: NoticeLevel[] }
 export interface NoticePreferences { duration: number; levels: NoticeLevel[]; messages: Record<string, NoticeOverride> }
 export function defaultNoticePreferences(): NoticePreferences { return { duration: NOTICE_DURATION_DEFAULT, levels: [...NOTICE_LEVELS], messages: {} } }
 
 export function validateNoticePreferences(value: unknown): NoticePreferences {
-  const invalid = () => new Error('La configuración de avisos no es válida.')
+  const invalid = () => new Error('La configuración de notificaciones no es válida.')
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== 3
     || !('duration' in value) || typeof value.duration !== 'number' || !Number.isInteger(value.duration) || value.duration < NOTICE_DURATION_MIN || value.duration > NOTICE_DURATION_MAX
     || !('levels' in value) || !Array.isArray(value.levels) || value.levels.length > NOTICE_LEVELS.length || new Set(value.levels).size !== value.levels.length

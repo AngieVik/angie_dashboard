@@ -62,7 +62,8 @@ import { planeArea, type Ruler } from '../drawing/measure'
 import { describeFigure } from '../drawing/figureMeasure'
 import { useModuleZoom } from '../../layout/ModuleZoomContext'
 import { hasNavigation, readNavigation, writeNavigation } from '../../layout/navigationStorage'
-import { toast } from '@/components/ui/sonner'
+import { notify, toast } from '@/components/ui/sonner'
+import { motivo, textoNotificacion } from '@/features/notices/notificaciones'
 import styles from './board.module.css'
 import { Textarea } from '@/components/ui/textarea'
 import noteStyles from './QuickNote.module.css'
@@ -111,7 +112,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
   useEffect(() => {
     if (imageSession.error && shownRevision.current !== imageSession.noticeRevision) {
       shownRevision.current = imageSession.noticeRevision
-      toast.error(imageSession.error, { notice: 'boardImage', id: noticeId })
+      notify('boardImage', { detalle: imageSession.error }, { id: noticeId })
     }
   }, [imageSession.error, imageSession.noticeRevision, noticeId])
   useEffect(() => () => { dismissImageError(); toast.dismiss(noticeId) }, [dismissImageError, noticeId])
@@ -239,16 +240,16 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
     if (store.getSnapshot().documentGeneration !== documentGeneration) return false
     try {
       if (!recordDrawingEdit(store, 'board', command)) {
-        toast.error(store.getSnapshot().fileMessage ?? 'No se pudo modificar la Pizarra.', { notice: 'boardEdit' }); return false
+        notify('boardEdit', { detalle: store.getSnapshot().fileMessage ?? textoNotificacion('boardEditFailed') }); return false
       }
       return true
-    } catch (error) { toast.error(error instanceof Error ? error.message : 'No se pudo modificar la Pizarra.', { notice: 'boardEdit' }); return false }
+    } catch (error) { notify('boardEdit', { detalle: motivo(error, 'boardEditFailed') }); return false }
   }, [store, documentGeneration])
   const dispatch = useCallback((action: BoardAction) => {
     if (store.getSnapshot().documentGeneration !== documentGeneration) return false
     const board = store.getSnapshot().document.board
     if (action.type === 'point' && (interaction.current.draft?.points.length ?? 0) >= INPUT_BUDGETS.strokePoints) {
-      toast.error(budgetIssue(`board.strokes[${board.strokes.length}].points`, INPUT_BUDGETS.strokePoints, 'puntos').message, { notice: 'boardPoints' })
+      notify('boardPoints', { detalle: budgetIssue(`board.strokes[${board.strokes.length}].points`, INPUT_BUDGETS.strokePoints, 'puntos').message })
       action = { type: 'cancel' }
     }
     const next = boardReducer({ ...interaction.current, board }, action)
@@ -351,7 +352,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
     pointer.current = null
     dispatch({ type: 'cancel' })
     try { replayDrawingEdit(store, 'board', direction) }
-    catch (error) { toast.error(error instanceof Error ? error.message : 'No se pudo restaurar la edición.', { notice: 'boardEdit' }) }
+    catch (error) { notify('boardEdit', { detalle: motivo(error, 'editRestoreFailed') }) }
   }
   useEffect(() => {
     function cancelDrawing(event: KeyboardEvent) {
@@ -465,11 +466,11 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
           note: { start: tokenColor('--color-quick-note-start'), end: tokenColor('--color-quick-note-end'), edge: tokenColor('--color-quick-note-edge'), text: tokenColor('--color-quick-note-text') } },
         fonts: { family, label: parseFloat(root.getPropertyValue('--control-font-size')) || 13, note: noteText ? parseFloat(getComputedStyle(noteText).fontSize) || 13 : 13 },
         measure: canvasMeasure(), icons: await pinIcons(elements) })
-      if (!picture) { toast.error(onlySelection ? 'La selección no tiene nada que exportar.' : 'La Pizarra no tiene nada que exportar.', { notice: 'boardEdit' }); return }
+      if (!picture) { notify('boardEdit', { detalle: textoNotificacion(onlySelection ? 'exportSelectionEmpty' : 'boardExportEmpty') }); return }
       const name = exportName(document.document.title, format)
       const blob = format === 'svg' ? new Blob([picture.svg], { type: 'image/svg+xml' }) : await pictureToPng(picture, family)
       await saveExport(blob, name, target)
-    } catch (error) { console.error('Exportar Pizarra', error); toast.error('No se pudo exportar la Pizarra.', { notice: 'boardEdit' }) }
+    } catch (error) { console.error('Exportar Pizarra', error); notify('boardEdit', { detalle: textoNotificacion('boardExportFailed') }) }
   }
   // Odd widths sit on half pixels so 1 px lines stay sharp.
   const crisp = (value: number, width: number) => Math.round(value) + (width % 2 ? .5 : 0)
@@ -551,7 +552,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
           {gridAxes.visible && grid.axisX !== null && grid.axisY !== null && <span data-axis="origin" style={{ left: grid.axisX, top: grid.axisY }}>0.0</span>}
         </div>}
         <DrawingImages images={board.images ?? []} actions={imageActions} projection={projection} mode={imageMode} enabled={!blocked && state.mode === 'select'}
-          selected={tools.selected} select={id => { selectDrawing(id); activate('select') }} save={images => change({ images })} warn={message => toast.error(message, { notice: 'boardImage' })} />
+          selected={tools.selected} select={id => { selectDrawing(id); activate('select') }} save={images => change({ images })} warn={message => notify('boardImage', { detalle: message })} />
         <Stage ref={stage => { stages.current[1] = stage }} className={drawingStyles.boardInk} width={size.width} height={size.height} listening={false}>
           <Layer listening={false} x={view.offsetX} y={view.offsetY} scaleX={view.scale} scaleY={view.scale}>{strokes.filter(stroke => groupVisible(board, stroke.id)).map(stroke => <Stroke key={stroke.id} stroke={stroke} scale={view.scale} ghost={ghost.includes(stroke.id)} shown={objectOpacity(board, stroke.id)} />)}</Layer>
         </Stage>
@@ -565,7 +566,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
           color={color} width={width} opacity={opacity} fixed={tools.fixed} objects={board} projection={projection} ink={ink} selection={selection} selectMany={selectDrawings} pins={pinOutlines} previewPins={setMoving} moveSelection={moveSelection} rotateSelection={rotateSelection} onGhost={setGhost}
           ownerVisible={id => placed.get(id) !== false}
           anchorAt={p => pins.findLast(e => e.pinVisible && groupVisible(board, e.id) && distance(projection.screen(e.position!), projection.screen(p)) < 12)?.id ?? inkAt(ink, projection, p)}
-          selected={tools.selected} select={selectDrawing} change={change} pick={pick} pickBox={pickBox} ruler={ruler} flip={flipChosen} remove={removeSelection} arrange={arrange} lock={lock} clipboard={clipboard} openEdit={() => tools.show('geometry')} gridSnap={pullToGrid} gridGap={gridGap} onLabel={id => { tools.show('geometry'); setNewLabel(id); chooseTool('select') }} warn={message => toast.error(message, { notice: 'boardPoints' })} />
+          selected={tools.selected} select={selectDrawing} change={change} pick={pick} pickBox={pickBox} ruler={ruler} flip={flipChosen} remove={removeSelection} arrange={arrange} lock={lock} clipboard={clipboard} openEdit={() => tools.show('geometry')} gridSnap={pullToGrid} gridGap={gridGap} onLabel={id => { tools.show('geometry'); setNewLabel(id); chooseTool('select') }} warn={message => notify('boardPoints', { detalle: message })} />
         {image && imageLayout && state.mode === 'image' && !blocked && !imageSession.busy && <div className="board-image-editor"
           aria-label="Mover imagen de fondo" data-image-action="move"
           style={{ left: view.offsetX + imageLayout.x * view.scale, top: view.offsetY + imageLayout.y * view.scale,
@@ -629,7 +630,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
         measure={s => describeFigure(s, projection, ruler)} data={s => figureData(s, projection, ruler)} guides={guideStore} />}
       exporting={<ImportExportTools blocked={blocked} onImage={file => imageActions.current?.insert(file)}
         exporting={<ExportTools blocked={blocked} canExportSelection={chosenIds.length > 0} pickTarget={canPickLocation() ? format => chooseSaveTarget(exportName(document.document.title, format)).catch(error => {
-            console.error('Guardar en', error); toast.error('No se pudo elegir dónde guardar.', { notice: 'boardEdit' }); return null }) : undefined}
+            console.error('Guardar en', error); notify('boardEdit', { detalle: textoNotificacion('saveTargetFailed') }); return null }) : undefined}
           onExport={(options, target) => { void exportBoard(options, target) }} />} />}
       src={null} />}
     </div>

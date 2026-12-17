@@ -15,6 +15,7 @@ import { useNotebookReorder } from './useNotebookReorder'
 import { addNotebookBlock, editNotebookNote, deleteNotebookBlock, reorderNotebookBlock, addChecklistItem, editChecklistItem, setChecklistItemChecked, deleteChecklistItem } from './notebookCommands'
 import styles from './notebook.module.css'
 import toolbarStyles from '@/layout/moduleToolbar.module.css'
+import { useConfirmDialog } from '../dialogs/useConfirmDialog'
 
 type Selection = { blockId: string; itemId?: string }
 
@@ -30,6 +31,7 @@ function NotebookContent({ store }: { store: DocumentStore }) {
   const list = useRef<HTMLOListElement>(null)
   const noteControl = useRef<HTMLButtonElement>(null)
   const [selection, setSelection] = useState<Selection | null>(null)
+  const [deleteDialog, confirmDelete] = useConfirmDialog()
   const pendingFocus = useRef<Selection | null>(null)
   const selected = document.notebook.find(block => block.id === selection?.blockId)
   const checklist = selected?.type === 'checklist' ? selected : undefined
@@ -73,7 +75,12 @@ function NotebookContent({ store }: { store: DocumentStore }) {
     })) focus(target)
   }
   // Toolbar and context menu (a press, also the right one, first selects the block and row under it).
+  // Angie (17-12): borrar en el Cuaderno no se puede deshacer; bloque (nota o checklist) y fila se confirman antes.
   function removeBlock() {
+    if (!selected || blockedRef.current) return
+    confirmDelete('notebookBlockDelete', deleteBlock, { bloque: selected.type === 'checklist' ? 'el checklist' : 'la nota' })
+  }
+  function deleteBlock() {
     if (!selected || blockedRef.current) return
     const index = document.notebook.indexOf(selected)
     const next = document.notebook[index + 1] ?? document.notebook[index - 1]
@@ -89,6 +96,10 @@ function NotebookContent({ store }: { store: DocumentStore }) {
     })) focus({ blockId: checklist.id, itemId })
   }
   function removeRow() {
+    if (!checklist || !item || blockedRef.current) return
+    confirmDelete('notebookRowDelete', deleteRow, { fila: item.text.trim() ? `«${item.text.trim()}»` : 'vacía' })
+  }
+  function deleteRow() {
     if (!checklist || !item || blockedRef.current) return
     const index = checklist.items.indexOf(item)
     const next = checklist.items[index + 1] ?? checklist.items[index - 1]
@@ -137,5 +148,6 @@ function NotebookContent({ store }: { store: DocumentStore }) {
         </ContextMenuContent>
       </ContextMenu>)}
     </ol>
+    {deleteDialog}
   </div>
 }

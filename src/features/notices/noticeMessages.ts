@@ -3,24 +3,6 @@
 import type { NoticeLevel } from './noticePreferences'
 export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLevel[] }[] = [
   {
-    "text": "Actualmente hay cambios sin guardar.",
-    "levels": [
-      "message"
-    ]
-  },
-  {
-    "text": "Autoguardado de temporizadores no disponible.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "Autoguardado no disponible",
-    "levels": [
-      "warning"
-    ]
-  },
-  {
     "text": "Autoriza el acceso al archivo o utiliza Guardar como.",
     "levels": [
       "error"
@@ -75,12 +57,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "Configuración guardada.",
-    "levels": [
-      "success"
-    ]
-  },
-  {
     "text": "Consulta no disponible",
     "levels": [
       "error"
@@ -96,12 +72,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     "text": "Coordinación de temporizadores no disponible",
     "levels": [
       "error"
-    ]
-  },
-  {
-    "text": "Copiado.",
-    "levels": [
-      "success"
     ]
   },
   {
@@ -123,7 +93,7 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "El archivo ha cambiado fuera de Angie. Ábrelo de nuevo o guarda con otro nombre.",
+    "text": "El archivo angie_dashboard.json no es una marca de carpeta de trabajo.",
     "levels": [
       "error"
     ]
@@ -249,6 +219,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "El identificador de la carpeta de trabajo no es válido.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "El mapa aún no está listo.",
     "levels": [
       "error"
@@ -273,12 +249,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "El Plano no tiene nada que exportar.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
     "text": "El punto de coordenadas debe estar dentro del pin.",
     "levels": [
       "error"
@@ -294,12 +264,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     "text": "El registro de temporizadores ya no está disponible. Reintenta la carga.",
     "levels": [
       "error"
-    ]
-  },
-  {
-    "text": "El registro guardado de temporizadores está dañado. Las alarmas automáticas están bloqueadas hasta recuperar el almacén.",
-    "levels": [
-      "warning"
     ]
   },
   {
@@ -363,12 +327,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "En Chrome o Edge puedes instalar Angie o añadirla a favoritos y volver a solicitarlo. Esto puede favorecer la concesión, pero no la garantiza.",
-    "levels": [
-      "warning"
-    ]
-  },
-  {
     "text": "Escribe el nombre del estado personalizado.",
     "levels": [
       "error"
@@ -399,6 +357,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "Esta carpeta de trabajo se creó con una versión más nueva de Angie. Actualiza la app antes de usarla.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "Esta cartografía admite latitudes entre −85,05° y 85,05°.",
     "levels": [
       "error"
@@ -411,6 +375,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "Este navegador no permite elegir carpetas.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "Este navegador no permite solicitar almacenamiento persistente en este contexto.",
     "levels": [
       "error"
@@ -418,18 +388,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "Este UTM: debe estar entre 100000 y 900000 m.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "Estimación de espacio actualizada.",
-    "levels": [
-      "success"
-    ]
-  },
-  {
-    "text": "Estimación de espacio no disponible.",
     "levels": [
       "error"
     ]
@@ -507,12 +465,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "La configuración de avisos no es válida.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
     "text": "La configuración de coordenadas no es válida.",
     "levels": [
       "error"
@@ -520,6 +472,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "La configuración de formatos no es válida.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "La configuración de notificaciones no es válida.",
     "levels": [
       "error"
     ]
@@ -573,6 +531,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "La fecha de la carpeta de trabajo no es válida.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "La fecha final debe ser igual o posterior a la inicial.",
     "levels": [
       "error"
@@ -591,13 +555,25 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "La opacidad debe estar entre el 10 y el 100 %.",
+    "text": "La marca de la carpeta de trabajo es demasiado grande.",
     "levels": [
       "error"
     ]
   },
   {
-    "text": "La Pizarra no tiene nada que exportar.",
+    "text": "La marca de la carpeta de trabajo no es un JSON válido.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "La marca de la carpeta de trabajo no es válida.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "La opacidad debe estar entre el 10 y el 100 %.",
     "levels": [
       "error"
     ]
@@ -621,12 +597,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "La selección no tiene nada que exportar.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
     "text": "La ubicación predeterminada no es válida.",
     "levels": [
       "error"
@@ -634,6 +604,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "La ubicación queda fuera de los límites del mapa.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "La versión de la marca de la carpeta de trabajo no es válida.",
     "levels": [
       "error"
     ]
@@ -657,19 +633,7 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "Los cambios de esta sesión no tienen una copia local confirmada.",
-    "levels": [
-      "warning"
-    ]
-  },
-  {
     "text": "Los módulos de la vista inicial no son válidos.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "Los temporizadores han cambiado en otra pestaña.",
     "levels": [
       "error"
     ]
@@ -681,9 +645,9 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "No se encontraron lugares.",
+    "text": "No se encuentra la carpeta de trabajo: puede haberse movido, renombrado o borrado. Elígela de nuevo.",
     "levels": [
-      "message"
+      "error"
     ]
   },
   {
@@ -699,19 +663,7 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "No se pudieron cargar algunos archivos GPX.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
     "text": "No se pudieron comprobar las dimensiones de la imagen. Se conserva el fondo anterior.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se pudieron copiar las coordenadas.",
     "levels": [
       "error"
     ]
@@ -729,31 +681,13 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "No se pudo abrir el selector GPX. Vuelve a seleccionar el archivo.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
     "text": "No se pudo abrir el UIBoard.",
     "levels": [
       "error"
     ]
   },
   {
-    "text": "No se pudo abrir la impresión.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
     "text": "No se pudo acceder a la agenda.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se pudo actualizar el plano.",
     "levels": [
       "error"
     ]
@@ -837,25 +771,7 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "No se pudo copiar la coordenada.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se pudo copiar.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
     "text": "No se pudo decodificar o procesar la imagen. Se conserva el fondo anterior.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se pudo elegir dónde guardar.",
     "levels": [
       "error"
     ]
@@ -867,31 +783,7 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "No se pudo exportar el Plano.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se pudo exportar la Pizarra.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se pudo generar el informe.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
     "text": "No se pudo guardar el evento.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se pudo guardar el informe.",
     "levels": [
       "error"
     ]
@@ -921,21 +813,15 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "No se pudo leer el portapapeles.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
     "text": "No se pudo leer el UIBoard.",
     "levels": [
       "error"
     ]
   },
   {
-    "text": "No se pudo leer la recuperación de este dispositivo.",
+    "text": "No se pudo leer la lista de dashboards.",
     "levels": [
-      "warning"
+      "error"
     ]
   },
   {
@@ -969,18 +855,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "No se pudo modificar la Pizarra.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se pudo pegar. Pega las coordenadas manualmente.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
     "text": "No se pudo preparar la imagen.",
     "levels": [
       "error"
@@ -988,12 +862,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "No se pudo preparar la paginación.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se pudo preparar la vista previa del informe.",
     "levels": [
       "error"
     ]
@@ -1023,12 +891,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "No se pudo recuperar la vista.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
     "text": "No se pudo reproducir la alarma",
     "levels": [
       "error"
@@ -1036,12 +898,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "No se pudo resolver una zona horaria compatible. Selecciónala manualmente.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se pudo restaurar la edición.",
     "levels": [
       "error"
     ]
@@ -1119,18 +975,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "Otra pestaña cambió la copia local. Esta sesión no puede sobrescribirla. Usa Guardar como para conservar tus cambios en un archivo.",
-    "levels": [
-      "warning"
-    ]
-  },
-  {
-    "text": "Otra pestaña ha cambiado los temporizadores. Recargar sustituirá los cambios locales pendientes.",
-    "levels": [
-      "warning"
-    ]
-  },
-  {
     "text": "png",
     "levels": [
       "error"
@@ -1138,12 +982,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "Punto de coordenadas no reconocido.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "Recuperación del dispositivo no disponible.",
     "levels": [
       "error"
     ]
@@ -1242,12 +1080,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     "text": "Vista previa no disponible.",
     "levels": [
       "error"
-    ]
-  },
-  {
-    "text": "Vista recuperada.",
-    "levels": [
-      "success"
     ]
   },
   {

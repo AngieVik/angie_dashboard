@@ -15,7 +15,8 @@ export function noticeOptions(preferences: NoticePreferences, history: readonly 
   }
   NOTICE_MESSAGES.forEach(message => add(message.text, message.levels))
   for (const [id, definition] of Object.entries(NOTICE_CATALOG)) {
-    if (definition.text !== '{detalle}') add(definition.text, [definition.level], id as NoticeId)
+    // Las plantillas con huecos ({detalle}, {nombre}…) entran con su texto real cuando aparecen.
+    if (!/\{\w+\}/.test(definition.text)) add(definition.text, [definition.level], id as NoticeId)
   }
   for (const [original, saved] of Object.entries(preferences.messages)) {
     if (!Object.hasOwn(NOTICE_CATALOG, original)) add(original, saved.levels ?? (list.has(original) ? [] : ['error']))

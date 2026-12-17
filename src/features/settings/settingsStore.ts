@@ -12,7 +12,7 @@ import type { SettingsNumberDrafts, SettingsNumberKey } from './settingsNumberDr
 function createSettingsStore(repository: SettingsStorage, editing?: () => boolean) {
   let state = { settings: emptySettings(), numberDrafts: {} as SettingsNumberDrafts, revision: null as number | null, ready: false, loading: false, saving: false, error: null as string | null }
   const listeners = new Set<() => void>()
-  // While Configuración is open, the app shows its unsaved values (except Avisos); Save keeps them, closing without saving drops them.
+  // While Configuración is open, the app shows its unsaved values (except Notificaciones); Save keeps them, closing without saving drops them.
   let preview: AppSettings | null = null, shown = state
   function refresh() {
     shown = preview ? { ...state, settings: { ...preview, notices: state.settings.notices, noticesAlwaysVisible: state.settings.noticesAlwaysVisible } } : state
@@ -128,7 +128,8 @@ export function createSettingsDraft(source: SettingsStore) {
       if (!committing) return revision ?? 0
       if (!await source.save(settings, baseRevision)) throw new Error(source.getSnapshot().error ?? 'No se pudo guardar la configuración.')
       baseRevision = source.getSnapshot().revision
-      savedSettings = source.getSnapshot().settings
+      // Lo guardado, no lo que se ve: con la vista previa activa, el snapshot lleva la ubicación anterior y vaciaba el campo de Ubicación.
+      savedSettings = validateSettings(settings)
       return baseRevision ?? 0
     },
   }, () => !committing)

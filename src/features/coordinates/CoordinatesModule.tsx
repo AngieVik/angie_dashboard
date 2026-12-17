@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 
-import { toast } from '@/components/ui/sonner'
+import { notify, toast } from '@/components/ui/sonner'
 import { ClipboardPaste, Copy, Trash } from 'lucide-react'
 import { RadarButton } from './RadarButton'
 import type { RadarControl } from './RadarButton'
@@ -24,6 +24,7 @@ import type { CoordinateRow } from '../settings/coordinatePreferences'
 import { lookupMunicipality } from './municipality'
 import { convergenceText, declinationMonth, declinationText, lookupElevation, mtnFields, useMtnSheets, useRemoteValue, utmZone, type MtnField } from './coordinateReference'
 import { formatElevation } from '@/platform/formatting'
+import { useConfirmDialog } from '../dialogs/useConfirmDialog'
 
 // Licence credit after a value, only the text its licence asks for: IGN «<product> CC-BY 4.0 ign.es», producer linked (same window, like the map credits).
 // A credit without licence text (public-domain WMM2025) links its own name, followed by the month it applies to.
@@ -37,6 +38,7 @@ const WMM_LINK = { href: 'https://www.ncei.noaa.gov/products/world-magnetic-mode
 
 export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputChange, radar }: { generation?: number; selectedCoordinate?: GeographicCoordinate; onInputChange?: (input: string, point: GeographicCoordinate | null) => void; radar: RadarControl }) {
   const id = useId(), revision = useRef(0)
+  const [clearDialog, confirmClear] = useConfirmDialog()
   const noticeId = id + '-clipboard'
   const { blocked, blockedRef } = useViewportInteraction()
   const selectedInput = selectedCoordinate ? `${selectedCoordinate.latitude.toFixed(6)}, ${selectedCoordinate.longitude.toFixed(6)}` : ''
@@ -111,7 +113,7 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
       } catch {
         if (!cancelled) {
           unavailable = true
-          if (current === revision.current) toast.error('No se pudo leer el portapapeles.', { notice: 'clipboardRead', id: noticeId })
+          if (current === revision.current) notify('clipboardRead', {}, { id: noticeId })
         }
       } finally { reading = false }
     }
@@ -161,7 +163,7 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
     if (!parsed.ok) { setError(input.length > MAX_COORDINATE_INPUT_LENGTH ? parsed.error : 'No se reconoce la latitud y longitud'); return }
     setInput(parsed.normalizedInput)
     const unavailable = (['DD', 'DMS', 'DMM', 'UTM'] as const).map(format => convertCoordinate(parsed.coordinate, format)).find(result => !result.ok)
-    if (unavailable && !unavailable.ok) toast.error(unavailable.error, { notice: 'coordinateUnavailable', id: noticeId })
+    if (unavailable && !unavailable.ok) notify('coordinateUnavailable', { detalle: unavailable.error }, { id: noticeId })
   }
   function clear() {
     if (blockedRef.current) return
@@ -176,7 +178,7 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
       if (blockedRef.current || current !== revision.current) return
       setInput(value)
     } catch {
-      if (!blockedRef.current && current === revision.current) toast.error('No se pudo pegar. Pega las coordenadas manualmente.', { notice: 'clipboardPaste', id: noticeId })
+      if (!blockedRef.current && current === revision.current) notify('clipboardPaste', {}, { id: noticeId })
     }
   }
   async function copyRow(value: string | null, url?: string) {
@@ -184,9 +186,9 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
     const current = ++revision.current
     const copied = await copyText(value)
     if (current !== revision.current) return
-    if (copied) toast.success('Copiado.', { notice: 'copied', id: noticeId, description: value,
+    if (copied) notify('copied', {}, { id: noticeId, description: value,
       action: url ? { label: 'Abrir', onClick: () => window.open(url, '_blank', 'noopener,noreferrer') } : undefined })
-    else toast.error('No se pudo copiar.', { notice: 'copyError', id: noticeId })
+    else notify('copyError', {}, { id: noticeId })
   }
   const sheets = useMtnSheets(result?.coordinate ?? null)
   const mtn = mtnFields(sheets)
@@ -244,7 +246,7 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
       <RadarButton appearance="default" active={automatic} onToggle={toggleAutomatic} disabled={blocked} />
       <Button aria-label="Copiar coordenadas" title="Copiar" disabled={blocked || !input} onClick={() => { void copyRow(input) }}><Copy aria-hidden="true" /></Button>
       <Button aria-label="Pegar coordenadas" disabled={blocked} onClick={() => { void paste() }}><ClipboardPaste aria-hidden="true" /></Button>
-      <Button aria-label="Borrar coordenadas" disabled={blocked} onClick={clear}><Trash aria-hidden="true" /></Button>
+      <Button aria-label="Borrar coordenadas" disabled={blocked} onClick={() => confirmClear('coordinatesClear', clear)}><Trash aria-hidden="true" /></Button>
     </form>
     <dl ref={resultsRef} className="coordinates-results">
       {shown.map(row => {
@@ -293,5 +295,6 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
         </ContextMenu>
       })}
     </dl>
+    {clearDialog}
   </div>
 }

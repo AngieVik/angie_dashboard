@@ -1,30 +1,30 @@
 import { useSyncExternalStore } from 'react'
 import { useSettings } from '../settings/useSettings'
-import { formatInstant } from '@/platform/formatting'
-import { AlertDialog, AlertDialogContent, AlertDialogTitle } from '@/components/ui/alert-dialog'
+import { AlertDialog, AlertDialogCancel, AlertDialogFooter } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { DIALOGOS } from './notificaciones'
+import { DialogIcon } from '../dialogs/ConfirmDialog'
+import { FileDialogContent } from '../document/FileDialog'
 import { noticeHistoryStore } from './noticeHistoryStore'
-import { NOTICE_LEVEL_LABELS } from './noticePreferences'
+import { NoticeHistoryList } from './NoticeItems'
 import styles from './noticeHistory.module.css'
 
-
+/** Registro (Configuración › Notificaciones): historial de la sesión, con las notificaciones descartadas y las incidencias resueltas. */
 export function NoticeHistoryDialog({ onClose, onCloseFocus }: { onClose: () => void; onCloseFocus: () => void }) {
-  const entries = useSyncExternalStore(noticeHistoryStore.subscribe, noticeHistoryStore.getSnapshot)
+  const center = useSyncExternalStore(noticeHistoryStore.subscribe, noticeHistoryStore.getSnapshot)
   const { settings } = useSettings()
+  const { titulo, texto, tipo } = DIALOGOS.noticeHistory
   return <AlertDialog open onOpenChange={open => { if (!open) onClose() }}>
-    <AlertDialogContent className={styles.dialog} overlayClassName={styles.overlay} aria-describedby={undefined}
-      onEscapeKeyDown={event => { event.preventDefault(); onClose() }}
+    <FileDialogContent title={titulo} icon={DialogIcon(tipo)} onClose={onClose} width={360} height={420} className={styles.dialog}
       onCloseAutoFocus={event => { event.preventDefault(); onCloseFocus() }}>
-      <AlertDialogTitle>Registro de avisos</AlertDialogTitle>
-      <div className={styles.entries}>
-        {entries.length === 0 ? <p>No hay avisos en esta sesión.</p> : <ol>
-          {entries.map(entry => <li key={entry.id}>
-            <div><time dateTime={new Date(entry.at).toISOString()}>{formatInstant(entry.at, settings.formats)}</time><span>{NOTICE_LEVEL_LABELS[entry.level]}</span></div>
-            <p>{entry.message}</p>
-          </li>)}
-        </ol>}
+      <div className={styles.base}>
+        <div className={styles.entries}>
+          <NoticeHistoryList center={center} formats={settings.formats} empty={texto} />
+        </div>
+        <AlertDialogFooter className={styles.footer}>
+          <AlertDialogCancel asChild><Button>Cancelar</Button></AlertDialogCancel>
+        </AlertDialogFooter>
       </div>
-      <Button onClick={onClose}>Cerrar</Button>
-    </AlertDialogContent>
+    </FileDialogContent>
   </AlertDialog>
 }

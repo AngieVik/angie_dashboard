@@ -1,5 +1,6 @@
 import { lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { toast, Toaster } from '@/components/ui/sonner'
+import { notify, toast, Toaster } from '@/components/ui/sonner'
+import { motivo, textoNotificacion } from '@/features/notices/notificaciones'
 import { useSettings } from '@/features/settings/useSettings'
 import { validateDesktopViewState } from '@/features/settings/savedDesktopViews'
 import type { DesktopViewState } from '@/features/settings/savedDesktopViews'
@@ -66,7 +67,7 @@ export function App() {
   const calendar = getCalendarStore()
   const calendarError = useSyncExternalStore(calendar.subscribe, () => calendar.getSnapshot().error)
   useEffect(() => {
-    if (calendarError) toast.error(calendarError, { notice: 'calendar', id: 'calendar-notice' })
+    if (calendarError) notify('calendar', { detalle: calendarError }, { id: 'calendar-notice' })
     else toast.dismiss('calendar-notice')
   }, [calendarError])
   useEffect(() => { void calendar.initialize(); return calendar.connect() }, [calendar])
@@ -80,8 +81,8 @@ export function App() {
     const storageAdded = timerProblem && !clockNotified.current.storage
     const audioAdded = audioProblem && !clockNotified.current.audio
     clockNotified.current = { storage: Boolean(timerProblem), audio: Boolean(audioProblem) }
-    if (storageAdded) toast.error(timerProblem === 'conflict' ? 'Los temporizadores han cambiado en otra pestaña.' : 'Autoguardado de temporizadores no disponible.', { notice: 'timerStorage', id: 'clock-notice' })
-    else if (audioAdded && audioProblem) toast.error(audioProblem, { notice: 'timerAudio', id: 'clock-notice' })
+    if (storageAdded) notify('timerStorage', { detalle: textoNotificacion(timerProblem === 'conflict' ? 'timerConflict' : 'timerAutosave') }, { id: 'clock-notice' })
+    else if (audioAdded && audioProblem) notify('timerAudio', { detalle: audioProblem }, { id: 'clock-notice' })
     if (!timerProblem && !audioProblem) toast.dismiss('clock-notice')
   }, [timerProblem, audioProblem])
   useEffect(() => () => { toast.dismiss('clock-notice') }, [])
@@ -188,7 +189,7 @@ export function App() {
   const highlightSequence = useRef(0)
   const [locationHighlight, setLocationHighlight] = useState<{ id: ModuleId; sequence: number; generation: number } | null>(null)
   const setModulesError = (message: string | null) => {
-    if (message) toast.error(message, { notice: 'arrangement', id: 'module-arrangement' })
+    if (message) notify('arrangement', { detalle: message }, { id: 'module-arrangement' })
     else toast.dismiss('module-arrangement')
   }
   const moduleActions = useRef<Partial<Record<ModuleId, ModuleActions>>>({})
@@ -425,7 +426,7 @@ export function App() {
       setViewport(previous => ({ ...previous, measured: true, state: clamp(desktop.viewport, previous.size, extent) }))
       return true
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'No se pudo recuperar la vista.', { notice: 'viewRestoreError' })
+      notify('viewRestoreError', { detalle: motivo(error, 'viewRestoreFailed') })
       return false
     }
   }

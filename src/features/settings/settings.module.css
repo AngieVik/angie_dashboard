@@ -1,8 +1,12 @@
 @layer components {
   .dialog [data-slot="file-dialog-body"] { height: 100%; min-height: 0; }
-  .base { display: grid; grid-template-columns: clamp(8rem, 32%, 13rem) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: var(--section-gap); height: 100%; min-height: 0; min-width: 0; }
+  .base { display: grid; grid-template-columns: var(--settings-sidebar-width, 176px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: var(--section-gap); height: 100%; min-height: 0; min-width: 0; }
   .sidebarSlot { position: relative; min-height: 0; min-width: 0; }
+  .sidebarSheet { position: absolute; inset: 0; }
+  /* Separador común de la app en el borde derecho del menú (línea de 1px + zona de agarre de 6px). */
+  .sidebarSlot > :global(.settings-sidebar-resize) { position: absolute; top: 0; right: 0; bottom: 0; }
   .sections { display: flex; flex-direction: column; }
+  .sectionSeparator { flex: none; margin: 2px 0; }
   .sections button { justify-content: flex-start; height: auto; min-height: var(--control-height); text-align: left; white-space: normal; }
   .sections button [data-slot="button-label"] { height: auto; overflow-wrap: anywhere; }
   .sections button[aria-current="page"] { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); font-weight: var(--font-weight-selected); }
@@ -12,8 +16,6 @@
   .general fieldset, .settingsGroup { align-self: stretch; min-width: 0; margin: 0; padding: 2px; border: 1px solid var(--color-border); border-radius: var(--radius-control); }
   .general legend, .settingsGroup legend { padding-inline: 2px; }
   .general label { display: flex; align-items: center; gap: var(--control-gap); margin-block: var(--control-gap); }
-  .general .noticeOptions label { margin: 0; }
-  .general .historyButton { display: flex; width: fit-content; margin-top: var(--section-gap); }
   .noticeDuration input { flex: none; width: calc(3ch + var(--icon-size) + var(--field-padding-base) * 2 + 2px); }
   .noticeLevels { display: flex; flex-wrap: wrap; gap: var(--control-gap) var(--section-gap); }
   .general .noticeLevels label, .general .noticeMessage { margin: 0; }
@@ -69,8 +71,6 @@
   .form label { display: flex; flex-direction: column; gap: var(--control-gap); min-width: 0; color: var(--color-text-secondary); }
   .form input { flex: none; width: 30ch; max-width: 100%; margin-bottom: 0; }
   .footer { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 1px; padding-top: 2px; border-top: 1px solid var(--color-border); }
-  .exitActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--section-gap); align-self: stretch; }
-  .unsavedNotice[data-sonner-toast] { flex-direction: column; align-items: stretch; padding: 2px; }
   .results { display: flex; flex-direction: column; gap: var(--control-gap); max-height: 140px; overflow: auto; }
   .result { justify-content: flex-start; height: auto; text-align: left; }
   .result span { min-width: 0; overflow-wrap: anywhere; }
@@ -83,5 +83,5 @@
   .noticeDuration [data-slot="input"] { margin-bottom: 0; }
   .magnetDistance [data-slot="input"] { margin-bottom: 0; }
   .form [data-slot="input"] { width: 30ch; margin-bottom: 0; }
-  .sidebar[data-side="left"] { position: absolute; inset: 0; width: 100%; max-height: 100%; padding: 0; gap: 0; box-shadow: none; animation: none; }
+  .sidebar[data-side="left"] { position: absolute; inset: 0; width: 100%; max-height: 100%; padding: 0; gap: 0; border: 0; border-inline-end: 1px solid var(--color-border); background: transparent; box-shadow: none; animation: none; }
 }

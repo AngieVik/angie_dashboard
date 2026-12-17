@@ -1,7 +1,7 @@
 // shadcn/ui Radix composition, with shared dialog presentation and actions.
 import type { ComponentProps } from 'react'
 import { useEffect, useId } from 'react'
-import { toast } from '@/components/ui/sonner'
+import { notify, toast } from '@/components/ui/sonner'
 import { AlertDialog as AlertDialogPrimitive } from 'radix-ui'
 import { WindowResize } from '@/layout/WindowResize'
 import styles from './alert-dialog.module.css'
@@ -46,6 +46,6 @@ export function AlertDialogForm({ className = '', onInvalidCapture, ...props }: 
     if (event.defaultPrevented) return
     event.preventDefault()
     const field = event.target
-    if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement) toast.error(field.validationMessage, { notice: 'formValidation', id: noticeId })
+    if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement) notify('formValidation', { detalle: field.validationMessage }, { id: noticeId })
   }} />
 }

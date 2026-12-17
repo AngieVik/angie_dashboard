@@ -24,6 +24,17 @@ export function suggestFilename(title: string): string {
   return `${base}.uiboard.json`
 }
 
+/** El archivo cambió desde que se abrió o guardó en esta sesión: no se escribe encima. */
+export class FileChangedError extends Error {
+  readonly modified: number | null
+  /** Huella del contenido que hay ahora en el archivo (para saber qué sesión lo guardó). */
+  readonly current: string | null
+  constructor(modified: number | null, current: string | null) {
+    super('El archivo ha cambiado fuera de Angie. Ábrelo de nuevo o guarda con otro nombre.')
+    this.name = 'FileChangedError'; this.modified = modified; this.current = current
+  }
+}
+
 export function isFileCancellation(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError'
 }
@@ -39,8 +50,9 @@ export async function writeTextFile(handle: SaveFileHandle, text: string, expect
     if (expectedFingerprint) {
       const current = await handle.getFile?.()
       if (current) checkFileBytes(current.size, 'json')
-      if (!current || await textFingerprint(await current.text()) !== expectedFingerprint) {
-        throw new Error('El archivo ha cambiado fuera de Angie. Ábrelo de nuevo o guarda con otro nombre.')
+      const currentFingerprint = current ? await textFingerprint(await current.text()) : null
+      if (currentFingerprint !== expectedFingerprint) {
+        throw new FileChangedError(current && 'lastModified' in current && typeof current.lastModified === 'number' ? current.lastModified : null, currentFingerprint)
       }
     }
     const fingerprint = await textFingerprint(text)

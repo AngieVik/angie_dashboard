@@ -6,7 +6,7 @@ import { addDays, addMonths, format, isSameDay, parseISO, startOfWeek } from 'da
 import { es } from 'date-fns/locale'
 import { MonthCaption } from 'react-day-picker'
 import type { DayButtonProps } from 'react-day-picker'
-import { Check, ChevronLeft, ChevronRight, NotepadText, PenLine, Plus, RefreshCw, Trash, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, NotepadText, PenLine, RefreshCw, Trash, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Calendar, CalendarDayButton } from '@/components/ui/calendar'
@@ -180,7 +180,7 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
         <ContextMenuContent aria-label="Día">{menuDay && <ContextMenuItem onSelect={() => newEventOn(menuDay)}>Nuevo evento</ContextMenuItem>}</ContextMenuContent>
       </ContextMenu>
       <section ref={agendaRef} className={styles.agenda} aria-label="Agenda del día" hidden={!showEvents}>
-        <header className={styles.agendaHeader}><h3>{dayLabel(selected)}</h3><Button disabled={disabled || Boolean(error)} aria-label="Nuevo evento" onClick={() => edit()}><Plus aria-hidden="true" /></Button></header>
+        <header className={styles.agendaHeader}><h3>{dayLabel(selected)}</h3></header>
         <MoonPhase day={selectedKey} />
         {editing ? <form className={styles.form} aria-label={editing.original ? 'Editar evento' : 'Nuevo evento'} onSubmit={event => { event.preventDefault(); void save() }}
           onKeyDown={event => { if (event.key === 'Escape' && !busy) { event.preventDefault(); event.stopPropagation(); setEditing(null) } }}>
@@ -195,7 +195,6 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
           </div>
           <div className={styles.actions}><Button type="submit" disabled={disabled || Boolean(error)}><Check aria-hidden="true" />Guardar</Button><Button disabled={busy || blocked} onClick={() => setEditing(null)}><X aria-hidden="true" />Cancelar</Button></div>
         </form> : <>
-          {!daily.length && <p className={styles.empty}>Sin eventos</p>}
           <ol className={styles.events}>{daily.map(event => <ContextMenu key={event.id}><ContextMenuTrigger asChild disabled={disabled || Boolean(error)}><li className={styles.event} style={{ borderLeftColor: event.color }} onKeyDown={key => listKeyDown(key, {
             remove: () => { if (!disabled && !error) setDeleting(event.id) },
             escape: () => { if (deleting !== event.id) return false; setDeleting(null); return true },
@@ -213,6 +212,8 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
               <ContextMenuItem onSelect={() => setDeleting(event.id)}>Eliminar</ContextMenuItem>
             </ContextMenuContent>
           </ContextMenu>)}</ol>
+          {/* Angie (17-12): sin botón +; «Nuevo evento» queda siempre al final de la agenda del día. */}
+          <Button appearance="integrated" className={styles.newEvent} disabled={disabled || Boolean(error)} onClick={() => edit()}>Nuevo evento</Button>
         </>}
       </section>
     </div>

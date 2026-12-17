@@ -6,7 +6,8 @@ import { ListFilter, Printer, RefreshCw, Save } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { ReportSelectionResize } from './ReportSelectionResize'
-import { toast } from '@/components/ui/sonner'
+import { notify, toast } from '@/components/ui/sonner'
+import { motivo } from '@/features/notices/notificaciones'
 import { REPORT_SECTIONS, defaultReportSelection } from './reportSections'
 import type { ReportSection, ReportSelection } from './reportSections'
 import type { DocumentStore } from './documentStore'
@@ -109,7 +110,7 @@ export function ReportsModule({ store, getTimerRecords, onNoticesChange }: { sto
       if (frame.current !== node || node.contentDocument !== doc) return
       previewDocument.current = null
       setPreviewReady(false)
-      if (isCurrent()) toast.error(error instanceof Error ? error.message : 'No se pudo preparar la vista previa del informe.', { notice: 'reportPreview', id: noticeId })
+      if (isCurrent()) notify('reportPreview', { detalle: motivo(error, 'reportPreviewFailed') }, { id: noticeId })
     }
   }
   const any = Object.values(selection).some(fields => fields && fields.length)
@@ -128,7 +129,7 @@ export function ReportsModule({ store, getTimerRecords, onNoticesChange }: { sto
       setPreviewReady(false); setPreview(generated); setSaveError(null)
       setPreviewSettings({ selection, pageOptions })
     } catch (error) {
-      if (isCurrent()) toast.error(error instanceof Error ? error.message : 'No se pudo generar el informe.', { notice: 'reportGenerate', id: noticeId })
+      if (isCurrent()) notify('reportGenerate', { detalle: motivo(error, 'reportGenerateFailed') }, { id: noticeId })
     }
     finally { generationRequest.current = false; setGenerating(false) }
   }, [any, store, isCurrent, selection, pageOptions, getTimerRecords, noticeId])
@@ -149,7 +150,7 @@ export function ReportsModule({ store, getTimerRecords, onNoticesChange }: { sto
       await store.saveGeneratedReport(preview.report)
       if (isCurrent()) setSaveError(null)
     } catch (error) {
-      if (isCurrent()) { setSaveError(error instanceof Error ? error.message : 'No se pudo guardar el informe.'); toast.error('No se pudo guardar el informe.', { notice: 'reportSave', id: noticeId }) }
+      if (isCurrent()) { setSaveError(motivo(error, 'reportSave')); notify('reportSave', {}, { id: noticeId }) }
     }
     finally { saveRequest.current = false; setSaving(false) }
   }, [preview, previewCurrent, store, isCurrent, noticeId])
@@ -167,7 +168,7 @@ export function ReportsModule({ store, getTimerRecords, onNoticesChange }: { sto
           const target = frame.current?.contentWindow
           if (!target) throw new Error('Vista previa no disponible.')
           target.print()
-        } catch { toast.error('No se pudo abrir la impresión.', { notice: 'reportPrint', id: noticeId }) }
+        } catch { notify('reportPrint', {}, { id: noticeId }) }
       }}><Printer aria-hidden="true" /></Button>
       <div className={styles.pageControls} role="group" aria-label="Página y vista previa">
         <span>A4 –</span>

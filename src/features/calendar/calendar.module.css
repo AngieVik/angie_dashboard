@@ -36,10 +36,10 @@
   .agenda { grid-area: agenda; display: flex; flex-direction: column; align-self: start; justify-self: start; gap: var(--space-1); width: max-content; height: max-content; min-width: max-content; }
   .agenda > * { flex-shrink: 0; }
   .agenda[hidden] { display: none; }
-  .agendaHeader { display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--space-1); }
+  .agendaHeader { display: flex; flex: none; align-items: center; min-height: var(--control-height); justify-content: space-between; gap: var(--space-1); }
   .agendaHeader h3 { flex: none; min-width: max-content; margin: 0; white-space: nowrap; text-transform: none; font-weight: 500; }
   .agendaHeader h3::first-letter, .weekDay > span:first-child::first-letter { text-transform: uppercase; }
-  .empty { margin: 4px 0; color: var(--color-text-secondary); }
+  .newEvent { flex: none; justify-content: flex-start; align-self: stretch; margin-top: var(--space-1); color: var(--color-text-secondary); }
   .events { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
   .event { display: flex; flex: none; align-items: center; gap: var(--control-gap); min-width: 0; border-left: 3px solid; padding: calc(var(--field-padding-base) * var(--module-zoom, 1)); background: var(--color-field); }
   .eventText { display: flex; flex: 1; flex-direction: column; min-width: max-content; gap: var(--control-gap); }

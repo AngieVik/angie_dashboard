@@ -1,4 +1,5 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import type { CSSProperties } from 'react'
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { touchPointer } from '@/platform/touchInput'
 import { MapPin, RefreshCw, Search, Settings } from 'lucide-react'
 import { AlertDialogForm } from '@/components/ui/alert-dialog'
@@ -7,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { InputGroup } from '@/components/ui/input-group'
 import { Select } from '@/components/ui/select'
+import { Separator } from '@/components/ui/separator'
 import { Sheet, SheetBody, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { MODULE_REGISTRY } from '@/layout/moduleRegistry'
 import { GeneralSettings } from './GeneralSettings'
@@ -23,7 +25,7 @@ import { SavedViewsSettings } from './SavedViewsSettings'
 import type { DesktopViewsController } from './savedDesktopViews'
 import { SETTINGS_MODULE_IDS } from './settingsModuleOrder'
 import { timeZoneOptions } from '@/platform/timeZones'
-import { toast } from '@/components/ui/sonner'
+import { notify, toast } from '@/components/ui/sonner'
 import { useValidationNotice } from '@/hooks/useValidationNotice'
 import { FileDialogContent } from '../document/FileDialog'
 import { StoragePermissionsPanel } from '../document/PermissionsDialog'
@@ -34,20 +36,23 @@ import { createLocationDraft, parseLocationDraft } from './locationDraft'
 import type { LocationDraft } from './locationDraft'
 import { applySettingsNumberDrafts } from './settingsNumberDrafts'
 import { settingsEqual } from './settingsEquality'
-import { SettingsExitActions } from './SettingsExitActions'
+import { SettingsUnsavedDialog } from './SettingsExitActions'
+import { SettingsSidebarResize } from './SettingsSidebarResize'
+import { useConfirmDialog } from '../dialogs/useConfirmDialog'
 import styles from './settings.module.css'
 
+// Orden de Angie (17-12) en tres bloques separados por una línea: generales, comportamiento y módulos.
 const settingsSections = [
   { id: 'general', label: 'General' },
-  { id: 'notices', label: 'Avisos' },
-  ...SETTINGS_MODULE_IDS
-    .map(id => ({ id, label: MODULE_REGISTRY[id].name })),
-  { id: 'zoom', label: 'Zoom' },
-  { id: 'views', label: 'Vistas' },
-  { id: 'magnet', label: 'Iman' },
-  { id: 'accessibility', label: 'Accesibilidad' },
-  { id: 'location', label: 'Ubicación' },
   { id: 'storage', label: 'Almacenamiento y permisos' },
+  { id: 'location', label: 'Ubicación' },
+  { id: 'accessibility', label: 'Accesibilidad' },
+  { id: 'views', label: 'Vistas' },
+  { id: 'notices', label: 'Notificaciones', separatorBefore: true },
+  { id: 'magnet', label: 'Iman' },
+  { id: 'zoom', label: 'Zoom' },
+  ...SETTINGS_MODULE_IDS
+    .map((id, index) => ({ id, label: MODULE_REGISTRY[id].name, separatorBefore: index === 0 })),
 ] as const
 export type SettingsSection = typeof settingsSections[number]['id']
 const placeKinds: Record<string, string> = { city: 'Ciudad', town: 'Localidad', village: 'Localidad', hamlet: 'Núcleo de población', municipality: 'Municipio', province: 'Provincia', state: 'Región', country: 'País', suburb: 'Barrio' }
@@ -60,7 +65,12 @@ export function SettingsDialog({ initialSection = 'general', onClose, onCloseFoc
   const [section, setSection] = useState(initialSection)
   const [sheetContainer, setSheetContainer] = useState<HTMLDivElement | null>(null)
   const panelId = useId()
-  const exitNoticeId = useId()
+  const [unsaved, setUnsaved] = useState(false)
+  // Ancho del menú lateral; se puede cambiar con el separador durante la sesión de Configuración.
+  const [sidebarWidth, setSidebarWidth] = useState(176)
+  const base = useRef<HTMLDivElement>(null)
+  const sidebarId = useId()
+  const [confirmDialog, confirm] = useConfirmDialog()
   const savedSettings = draft.getSavedSettings()
   const [locationEdit, setLocationEdit] = useState(() => ({ baseline: savedSettings, value: createLocationDraft(savedSettings.location) }))
   if (locationEdit.baseline !== savedSettings) setLocationEdit({ baseline: savedSettings, value: createLocationDraft(savedSettings.location) })
@@ -76,15 +86,17 @@ export function SettingsDialog({ initialSection = 'general', onClose, onCloseFoc
   const exitActions = useRef({ save: () => {}, close: () => {} })
   const noticeId = useId()
   useEffect(() => { void store.reload() }, [store])
-  // Every change shows at once in the app (Avisos excepted); closing without saving goes back to the saved values.
+  // Every change shows at once in the app (Notificaciones excepted); closing without saving goes back to the saved values.
   useEffect(() => {
     if (!snapshot.ready) return
-    try { source.setPreview(applySettingsNumberDrafts(snapshot.settings, snapshot.numberDrafts)) } catch { source.setPreview(snapshot.settings) }
-  }, [source, snapshot.ready, snapshot.settings, snapshot.numberDrafts])
+    let previewLocation = snapshot.settings.location
+    try { previewLocation = parseLocationDraft(location) } catch { /* coordenadas a medio escribir: se mantiene la anterior */ }
+    try { source.setPreview({ ...applySettingsNumberDrafts(snapshot.settings, snapshot.numberDrafts), location: previewLocation }) } catch { source.setPreview({ ...snapshot.settings, location: previewLocation }) }
+  }, [source, snapshot.ready, snapshot.settings, snapshot.numberDrafts, location])
   useEffect(() => () => source.setPreview(null), [source])
-  useEffect(() => { if (snapshot.error && !snapshot.loading && !snapshot.saving) toast.error(snapshot.error, { notice: 'settingsError', id: noticeId }) }, [snapshot.error, snapshot.loading, snapshot.saving, noticeId])
-  useEffect(() => () => { toast.dismiss(noticeId); toast.dismiss(exitNoticeId) }, [noticeId, exitNoticeId])
-  useEffect(() => { if (snapshot.ready && !dirty) toast.dismiss(exitNoticeId) }, [snapshot.ready, dirty, exitNoticeId])
+  useEffect(() => { if (snapshot.error && !snapshot.loading && !snapshot.saving) notify('settingsError', { detalle: snapshot.error }, { id: noticeId }) }, [snapshot.error, snapshot.loading, snapshot.saving, noticeId])
+  useEffect(() => () => { toast.dismiss(noticeId) }, [noticeId])
+  if (unsaved && snapshot.ready && !dirty) setUnsaved(false)
   useLayoutEffect(() => { exitActions.current = { save: () => { void save(true) }, close: discardAndClose } })
   function changeLocation(patch: Partial<LocationDraft>) {
     setLocationEdit(current => ({ ...current, value: { ...current.value, ...patch } }))
@@ -93,19 +105,18 @@ export function SettingsDialog({ initialSection = 'general', onClose, onCloseFoc
     if (store.resetToDefaults()) {
       setLocationEdit({ baseline: draft.getSavedSettings(), value: createLocationDraft(null) })
       locationNotice(null)
-      toast.dismiss(exitNoticeId)
+      setUnsaved(false)
     }
   }
   function discardAndClose() {
     if (store.getSnapshot().saving) return
-    toast.dismiss(exitNoticeId)
+    setUnsaved(false)
     onClose()
   }
   function close() {
     if (store.getSnapshot().saving) return
     if (!hasChanges()) { discardAndClose(); return }
-    toast.message('Actualmente hay cambios sin guardar.', { id: exitNoticeId, requiredAction: true, className: styles.unsavedNotice,
-      action: <SettingsExitActions store={store} onSave={() => exitActions.current.save()} onClose={() => exitActions.current.close()} /> })
+    setUnsaved(true)
   }
   async function save(closeAfter = false) {
     const current = store.getSnapshot()
@@ -114,16 +125,19 @@ export function SettingsDialog({ initialSection = 'general', onClose, onCloseFoc
       const settings = applySettingsNumberDrafts({ ...current.settings, location: parseLocationDraft(location) }, current.numberDrafts)
       locationNotice(null)
       if (!await draft.commit(settings)) return
-      toast.dismiss(exitNoticeId)
-      toast.success('Configuración guardada.', { notice: 'settingsSaved' })
+      setUnsaved(false)
+      notify('settingsSaved')
       if (closeAfter) onClose()
     } catch (error) { locationNotice(error instanceof Error ? error.message : 'No se pudo guardar la ubicación.') }
   }
   return <Dialog.Root open modal={false} onOpenChange={open => { if (!open) close() }}>
-    <FileDialogContent title="Configuración" icon={Settings} onClose={close} modal={false} dismissOnOutside={false} width={744} height={520} className={styles.dialog}
+    <FileDialogContent title="Configuración" icon={Settings} onClose={close} modal={false} dismissOnOutside={false} allEdges width={744} height={520} className={styles.dialog}
       onCloseAutoFocus={event => { event.preventDefault(); onCloseFocus() }}>
-      <div className={styles.base}>
-        <div ref={setSheetContainer} className={styles.sidebarSlot} />
+      <div ref={base} className={styles.base} style={{ '--settings-sidebar-width': sidebarWidth + 'px' } as CSSProperties}>
+        <div className={styles.sidebarSlot}>
+          <div ref={setSheetContainer} id={sidebarId} className={styles.sidebarSheet} />
+          <SettingsSidebarResize width={sidebarWidth} onChange={setSidebarWidth} container={base} controls={sidebarId} />
+        </div>
         {sheetContainer && <Sheet open modal={false}>
           <SheetContent container={sheetContainer} side="left" showCloseButton={false} className={styles.sidebar}
             aria-describedby={undefined} onOpenAutoFocus={event => event.preventDefault()} onCloseAutoFocus={event => event.preventDefault()}
@@ -131,8 +145,11 @@ export function SettingsDialog({ initialSection = 'general', onClose, onCloseFoc
             <SheetTitle className="visually-hidden">Secciones de configuración</SheetTitle>
             <SheetBody>
               <nav className={styles.sections} aria-label="Secciones de configuración">
-                {settingsSections.map(item => <Button key={item.id} appearance="integrated" disabled={snapshot.saving}
-                  aria-current={section === item.id ? 'page' : undefined} aria-controls={panelId} onClick={() => setSection(item.id)}>{item.label}</Button>)}
+                {settingsSections.map(item => <Fragment key={item.id}>
+                  {'separatorBefore' in item && item.separatorBefore && <Separator className={styles.sectionSeparator} />}
+                  <Button appearance="integrated" disabled={snapshot.saving}
+                    aria-current={section === item.id ? 'page' : undefined} aria-controls={panelId} onClick={() => setSection(item.id)}>{item.label}</Button>
+                </Fragment>)}
               </nav>
             </SheetBody>
           </SheetContent>
@@ -153,7 +170,7 @@ export function SettingsDialog({ initialSection = 'general', onClose, onCloseFoc
             {snapshot.error && <Button disabled={snapshot.loading || snapshot.saving} onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" />Recargar configuración</Button>}
           </section>}
           {section === 'general' && <section className={styles.panel} aria-label="General">
-            <GeneralSettings store={store} onReset={resetDefaults} />
+            <GeneralSettings store={store} onReset={() => confirm('settingsReset', resetDefaults)} />
             {snapshot.error && <Button disabled={snapshot.loading || snapshot.saving} onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" />Recargar configuración</Button>}
           </section>}
           {SETTINGS_MODULE_IDS.filter(id => id === section).map(id => <section key={id} className={styles.panel} aria-label={MODULE_REGISTRY[id].name}>
@@ -174,7 +191,7 @@ export function SettingsDialog({ initialSection = 'general', onClose, onCloseFoc
             <MagnetSettings store={store} />
             {snapshot.error && <Button disabled={snapshot.loading || snapshot.saving} onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" />Recargar configuración</Button>}
           </section>}
-          {section === 'notices' && <section className={styles.panel} aria-label="Avisos">
+          {section === 'notices' && <section className={styles.panel} aria-label="Notificaciones">
             <NoticeSettings store={store} />
             {snapshot.error && <Button disabled={snapshot.loading || snapshot.saving} onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" />Recargar configuración</Button>}
           </section>}
@@ -192,12 +209,14 @@ export function SettingsDialog({ initialSection = 'general', onClose, onCloseFoc
         </div>
         <footer className={styles.footer}>
           {/* Aplicar saves and stays; Guardar saves and closes; Cerrar closes (it warns about unsaved changes). */}
-          <Button disabled={!snapshot.ready || snapshot.loading || snapshot.saving || !dirty} onClick={() => { void save() }}>{snapshot.saving ? 'Guardando…' : 'Aplicar'}</Button>
+          <Button disabled={!snapshot.ready || snapshot.loading || snapshot.saving || !dirty} onClick={() => { void save() }}>Aplicar</Button>
           <Button disabled={!snapshot.ready || snapshot.loading || snapshot.saving} onClick={() => { if (dirty) void save(true); else discardAndClose() }}>Guardar</Button>
           <Button disabled={snapshot.saving} onClick={close}>Cerrar</Button>
         </footer>
       </div>
     </FileDialogContent>
+    {unsaved && <SettingsUnsavedDialog store={store} onSave={() => exitActions.current.save()} onDiscard={() => exitActions.current.close()} onCancel={() => setUnsaved(false)} />}
+    {confirmDialog}
   </Dialog.Root>
 }
 
@@ -206,7 +225,7 @@ function LocationSettings({ value, onChange, disabled, onSave }: { value: Locati
   const zones = useMemo(() => timeZoneOptions(zone), [zone])
   const search = useMapSearch('app-settings')
   const searchNotice = useId()
-  useEffect(() => { if (search.state.status === 'error') toast.error(search.state.message, { notice: 'locationSearch', id: searchNotice }) }, [search.state, searchNotice])
+  useEffect(() => { if (search.state.status === 'error') notify('locationSearch', { detalle: search.state.message }, { id: searchNotice }) }, [search.state, searchNotice])
   useEffect(() => () => { toast.dismiss(searchNotice) }, [searchNotice])
   return <div className={styles.location}>
     <form className={styles.search} aria-label="Buscar localidad" onSubmit={event => { event.preventDefault(); if (!disabled && query.trim()) void search.search(query.trim()) }}>

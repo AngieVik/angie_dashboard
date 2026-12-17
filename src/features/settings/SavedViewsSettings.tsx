@@ -3,7 +3,7 @@ import { AlertDialogForm } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
-import { toast } from '@/components/ui/sonner'
+import { notify } from '@/components/ui/sonner'
 import { SAVED_DESKTOP_VIEWS_LIMIT, SAVED_VIEW_NAME_LIMIT } from './savedDesktopViews'
 import type { DesktopViewsController } from './savedDesktopViews'
 import type { SettingsStore } from './settingsStore'
@@ -34,7 +34,7 @@ export function SavedViewsSettings({ store, desktopViews }: { store: SettingsSto
       <label>Vista guardada<Select aria-label="Vista guardada" value={selected?.id ?? ''} disabled={disabled}
         onValueChange={setSelectedId} options={views.map(view => ({ value: view.id, label: view.name }))} /></label>
       <div className={styles.savedViewActions}><Button disabled={disabled || !desktopViews?.canRestore || !selected} onClick={() => {
-        if (selected && desktopViews?.restore(selected.desktop)) toast.success('Vista recuperada.', { notice: 'viewRestored' })
+        if (selected && desktopViews?.restore(selected.desktop)) notify('viewRestored')
       }}>Cargar</Button>
       <Button disabled={disabled || !selected} onClick={() => {
         if (!selected) return

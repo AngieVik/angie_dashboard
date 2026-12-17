@@ -10,7 +10,8 @@ import { decimalYear, magneticDeclination } from '../coordinates/magneticDeclina
 import { Copy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
-import { toast } from '@/components/ui/sonner'
+import { notify, toast } from '@/components/ui/sonner'
+import { motivo, textoNotificacion } from '@/features/notices/notificaciones'
 import type { AngieDocument, DrawingShape, GeographicPosition, PlanPin, PlanStroke, Position } from '../../domain/document/types'
 import { useViewportInteraction } from '../../layout/ViewportContext'
 import { copyText } from '../../platform/clipboard'
@@ -135,15 +136,15 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
     if (blockedRef.current || !snapshot.ready || snapshot.replacing || snapshot.documentGeneration !== documentGeneration) return false
     try {
       const accepted = recordDrawingEdit(store, 'plan', update)
-      if (!accepted) toast.error(store.getSnapshot().fileMessage ?? 'No se pudo actualizar el plano.', { notice: 'planEdit', id: noticeId })
+      if (!accepted) notify('planEdit', { detalle: store.getSnapshot().fileMessage ?? textoNotificacion('planEditFailed') }, { id: noticeId })
       return accepted
     }
-    catch (failure) { toast.error(failure instanceof Error ? failure.message : 'No se pudo actualizar el plano.', { notice: 'planEdit', id: noticeId }); return false }
+    catch (failure) { notify('planEdit', { detalle: motivo(failure, 'planEditFailed') }, { id: noticeId }); return false }
   }
   function replay(direction: 'undo' | 'redo') {
     if (blockedRef.current) return
     try { replayDrawingEdit(store, 'plan', direction) }
-    catch (error) { toast.error(error instanceof Error ? error.message : 'No se pudo restaurar la edición.', { notice: 'planEdit', id: noticeId }) }
+    catch (error) { notify('planEdit', { detalle: motivo(error, 'editRestoreFailed') }, { id: noticeId }) }
   }
   function activate(next: DrawingTool | 'note') {
     if (blockedRef.current) return
@@ -217,10 +218,10 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
           note: { start: tokenColor('--color-quick-note-start'), end: tokenColor('--color-quick-note-end'), edge: tokenColor('--color-quick-note-edge'), text: tokenColor('--color-quick-note-text') } },
         fonts: { family, label: parseFloat(root.getPropertyValue('--control-font-size')) || 13, note: 13 },
         measure: canvasMeasure(), icons: await pinIcons(flat.elements) })
-      if (!picture) { toast.error(onlySelection ? 'La selección no tiene nada que exportar.' : 'El Plano no tiene nada que exportar.', { notice: 'planEdit', id: noticeId }); return }
+      if (!picture) { notify('planEdit', { detalle: textoNotificacion(onlySelection ? 'exportSelectionEmpty' : 'planExportEmpty') }, { id: noticeId }); return }
       const name = exportName(exportTitle, format)
       await saveExport(format === 'svg' ? new Blob([picture.svg], { type: 'image/svg+xml' }) : await pictureToPng(picture, family), name, target)
-    } catch (error) { console.error('Exportar Plano', error); toast.error('No se pudo exportar el Plano.', { notice: 'planEdit', id: noticeId }) }
+    } catch (error) { console.error('Exportar Plano', error); notify('planEdit', { detalle: textoNotificacion('planExportFailed') }, { id: noticeId }) }
   }
   return <div className={`plan-module ${styles.base}`} data-mode={mode} onKeyDown={selectionKeys} style={{ '--selection-opacity': selectionOpacity / 100, ...canvasColorVars(settings.drawing.canvas) } as CSSProperties}>
     <DrawingToolbar module="plan" mode={mode} fixed={shownFixed} onFixed={chooseUnit} panels={tools.panels} toggle={tools.toggle} toggleColumn={tools.toggleColumn} onMode={chooseTool} replay={replay}
@@ -250,14 +251,14 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
         selection={selection} selectMany={chooseMany} pins={pinOutlines} previewPins={previewPins} moveSelection={moveSelection} rotateSelection={rotateSelection} onGhost={setGhost} faded={ghost}
         pick={mode === 'note' ? (_, at) => { notes.current?.add(at); setMode('select') } : undefined}
         pickBox={mode === 'note' ? (_a, _b, a, b) => { notes.current?.add({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y) }, { width: Math.abs(b.x - a.x), height: Math.abs(b.y - a.y) }); setMode('select') } : undefined}
-        change={change} ruler={ruler} flip={flipChosen} remove={removeSelection} arrange={arrange} lock={lock} clipboard={clipboard} openEdit={() => tools.show('geometry')} onLabel={id => { tools.show('geometry'); setNewLabel(id); chooseTool('select') }} warn={message => toast.error(message, { notice: 'planInput', id: noticeId })} />
+        change={change} ruler={ruler} flip={flipChosen} remove={removeSelection} arrange={arrange} lock={lock} clipboard={clipboard} openEdit={() => tools.show('geometry')} onLabel={id => { tools.show('geometry'); setNewLabel(id); chooseTool('select') }} warn={message => notify('planInput', { detalle: message }, { id: noticeId })} />
       <PlanNotes notes={stacked((plan.quickNotes ?? []).filter(note => groupVisible(plan, note.id)), plan.stack, note => note.id)} opacity={id => objectOpacity(plan, id)} locked={plan.locked} enabled={!blocked && mode === 'select'} store={store} generation={documentGeneration} actions={notes}
         selected={tools.selected} select={selectObject} activate={() => activate('select')} save={update => apply(d => {
           const current = d.plan ?? EMPTY_PLAN
           return commandResult(d, { ...d, plan: { ...current, quickNotes: update(d.plan?.quickNotes ?? []) } })
         })} />
       <PlanDrawing navigationKey={navigationKey} mode={mode} color={color} width={width} opacity={opacity} fixed={tools.fixed} strokes={visibleStrokes} faded={ghost} placeId={selected?.id ?? null}
-        onReject={message => toast.error(message, { notice: 'planInput', id: noticeId })}
+        onReject={message => notify('planInput', { detalle: message }, { id: noticeId })}
         onStroke={stroke => apply(document => addPlanStroke(document, stroke))}
         onPlace={(id, point) => { if (apply(document => placePlanPin(document, id, point, newPin))) { setMode('select'); onCoordinateSelect?.(point) } }} />
     </>} />
@@ -295,7 +296,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
       exporting={<ImportExportTools blocked={blocked} onImage={file => imageActions.current?.insert(file)}
         exporting={<ExportTools blocked={blocked} canExportSelection={chosenIds.length > 0} backgrounds={['none']}
           pickTarget={canPickLocation() ? format => chooseSaveTarget(exportName(exportTitle, format)).catch(error => {
-            console.error('Guardar en', error); toast.error('No se pudo elegir dónde guardar.', { notice: 'planEdit', id: noticeId }); return null }) : undefined}
+            console.error('Guardar en', error); notify('planEdit', { detalle: textoNotificacion('saveTargetFailed') }, { id: noticeId }); return null }) : undefined}
           onExport={(options, target) => { void exportPlan(options, target) }} />} />}
       src={null} srcSection={setSrcPanel} markersSection={setMarkersPanel} gpxSection={setGpxPanel} />}
     </div>
@@ -307,7 +308,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
         if (!pin || blockedRef.current) return
         const copied = await copyText(`${pin.latitude.toFixed(6)}, ${pin.longitude.toFixed(6)}`)
         if (!mounted.current || store.getSnapshot().documentGeneration !== documentGeneration) return
-        if (!copied) toast.error('No se pudieron copiar las coordenadas.', { notice: 'planCopy', id: noticeId })
+        if (!copied) notify('planCopy', {}, { id: noticeId })
       }}><Copy aria-hidden="true" /></Button>
     </div>}
   </div>

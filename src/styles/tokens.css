@@ -137,6 +137,9 @@
   /* Alarmas, errores, avisos, hoy en el Calendario y localizar: blanco, peso 600 y su icono, sin color. */
   --color-warning: var(--palette-gray-96);
   --font-weight-warning: 600;
+  /* Excepción a la paleta gris, decidida por Angie (17-12): luz azul de la sirena del centro de notificaciones con incidencias activas. */
+  --color-siren-light: #3D8BFF;
+  --color-siren-glow: rgb(61 139 255 / 55%);
   --color-status-available: var(--palette-status-green);
   --color-status-activated: var(--palette-status-yellow);
   --color-status-approaching: var(--palette-status-blue);
@@ -229,6 +232,8 @@
   --module-scrollbar-width: thin;
   --module-scrollbar-color: var(--color-field-border) var(--color-module);
   --scrollbar-handle-clearance: 10px;
+  /* Botones de los cuadros de diálogo: ancho mínimo fijo. */
+  --dialog-button-width: 80px;
   /* One scrollbar for the whole app: 8px to grab on a transparent track, a 4px stroke that grows to 6px and lightens on hover or drag. */
   --scrollbar-size: 8px;
   --scrollbar-thumb-inset: 2px;

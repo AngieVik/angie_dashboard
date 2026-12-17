@@ -16,7 +16,8 @@ import { InputGroup } from '@/components/ui/input-group'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Slider } from '@/components/ui/slider'
-import { toast } from '@/components/ui/sonner'
+import { notify, toast } from '@/components/ui/sonner'
+import { motivo } from '@/features/notices/notificaciones'
 import { createPortal } from 'react-dom'
 import { mapThemes } from './mapOverlays'
 import { ActiveOverlay, MapOverlaysPanel } from './MapOverlaysPanel'
@@ -151,8 +152,8 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
   const overlays = mapThemes(currentDocument.map?.overlays)
   const [overlaysOpen, setOverlaysOpen] = useState(false)
   const overlayFailure = useCallback((name: string, kind?: 'points' | 'backup') => kind === 'backup'
-    ? toast.warning(`Sin conexión con el servicio de ${name}: se muestra la última copia descargada`, { notice: 'mapSave', id: navigationKey + name })
-    : toast.error((kind === 'points' ? 'No se pudieron descargar los puntos de ' : 'No se pudieron cargar las teselas de ') + name + (kind === 'points' ? ' y no hay copia guardada' : ''), { notice: 'mapSave', id: navigationKey + name }), [navigationKey])
+    ? notify('mapServiceOffline', { nombre: name }, { id: navigationKey + name })
+    : notify(kind === 'points' ? 'mapPointsFailed' : 'mapTilesFailed', { nombre: name }, { id: navigationKey + name }), [navigationKey])
   const references = currentDocument.map?.gpx ?? EMPTY_REFERENCES
   const markers = currentDocument.map?.markers ?? EMPTY_MARKERS
   const { files, onFilesChange, loadGpx, admitGpx, withGpxAdmission, getGpxGeometry } = useGpxFiles(store, documentGeneration, references)
@@ -262,8 +263,8 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
   const selectionRevision = useRef(0)
   const { state: searchState, search: searchPlaces, reset: resetSearch } = useMapSearch(navigationKey)
   useEffect(() => {
-    if (searchState.status === 'error') toast.error(searchState.message, { notice: 'mapSearch', id: noticeId })
-    else if (searchState.status === 'empty') toast('No se encontraron lugares.', { notice: 'mapSearchEmpty', id: noticeId })
+    if (searchState.status === 'error') notify('mapSearch', { detalle: searchState.message }, { id: noticeId })
+    else if (searchState.status === 'empty') notify('mapSearchEmpty', {}, { id: noticeId })
   }, [searchState, noticeId])
   useEffect(() => () => { selectionRevision.current++; toast.dismiss(noticeId) }, [noticeId])
 
@@ -275,7 +276,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
       setError(null)
       return true
     } catch (failure) {
-      toast.error(failure instanceof Error ? failure.message : 'No se pudieron guardar los cambios del mapa.', { notice: 'mapSave', id: noticeId })
+      notify('mapSave', { detalle: motivo(failure, 'mapSaveFailed') }, { id: noticeId })
       return false
     }
   }
@@ -375,7 +376,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
       if (isCurrent()) {
         if (!(failure instanceof DOMException && failure.name === 'AbortError')) {
           setUseFileInput(true)
-          toast.error('No se pudo abrir el selector GPX. Vuelve a seleccionar el archivo.', { notice: 'gpxPicker', id: noticeId })
+          notify('gpxPicker', {}, { id: noticeId })
         }
         setBusy(false); request.current.reading = false
       }
@@ -427,7 +428,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
         fitGpxFiles(mapRef.current, added.filter(file => file.visible))
       }
       setImportErrors(errors)
-      if (errors.length) toast.error('No se pudieron cargar algunos archivos GPX.', { notice: 'gpxLoad', id: noticeId })
+      if (errors.length) notify('gpxLoad', {}, { id: noticeId })
       setBusy(false); request.current.reading = false
     } finally {
       if (isCurrent()) { request.current.reading = false; request.current.controller = undefined; setBusy(false) }
@@ -526,7 +527,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
         if (formatted.ok) setInput(formatted.text)
         else { currentFormat.current = 'DD'; setFormat('DD'); setInput(`${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}`) }
       }).catch((failure: unknown) => {
-        if (isCurrent()) toast.error(failure instanceof Error ? failure.message : 'No se pudo seleccionar el punto GPX.', { notice: 'gpxPoint', id: noticeId })
+        if (isCurrent()) notify('gpxPoint', { detalle: motivo(failure, 'gpxPointFailed') }, { id: noticeId })
       }).finally(() => { if (gpxSelection.current === controller) gpxSelection.current = null })
     })
     map.on('movestart zoomstart', cancelGpxSelection)
@@ -766,16 +767,16 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     const result = await copyText(input.trim())
     if (current !== selectionRevision.current) return
     if (store.getSnapshot().documentGeneration !== documentGeneration) return
-    if (!result) { toast.error('No se pudo copiar la coordenada.', { notice: 'mapCopy', id: noticeId }); return }
-    toast.success('Copiado.', { notice: 'copied', description: input.trim(), id: noticeId })
+    if (!result) { notify('mapCopy', {}, { id: noticeId }); return }
+    notify('copied', {}, { description: input.trim(), id: noticeId })
   }
   // Right click (or long press): what can be done at that point of the map, or with the marker under it.
   const [mapMenu, setMapMenu] = useState<{ x: number; y: number; items: MapMenuItem[] } | null>(null)
   async function copyPoint(point: GeographicCoordinate) {
     const formatted = convertCoordinate({ ...point, format: 'DD' }, format)
     const text = formatted.ok ? formatted.text : `${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}`
-    if (!(await copyText(text))) { toast.error('No se pudo copiar la coordenada.', { notice: 'mapCopy', id: noticeId }); return }
-    toast.success('Copiado.', { notice: 'copied', description: text, id: noticeId })
+    if (!(await copyText(text))) { notify('mapCopy', {}, { id: noticeId }); return }
+    notify('copied', {}, { description: text, id: noticeId })
   }
   function menuItemsAt(client: ClientPoint, target: Element): MapMenuItem[] {
     const map = mapRef.current

@@ -19,7 +19,7 @@ export function AccessibilitySettings({ store }: { store: SettingsStore }) {
       options={[{ value: 'normal', label: 'Normal' }, { value: 'high', label: 'Alto' }]}
       onValueChange={value => { if (!disabled && (value === 'normal' || value === 'high')) void store.updateAccessibility({ highContrast: value === 'high' }) }} /></label>
     <label>Movimiento<Select sizeToOptions aria-label="Movimiento" disabled={disabled} value={preferences.motion}
-      options={[{ value: 'system', label: 'Según el sistema' }, { value: 'reduce', label: 'Reducido' }]}
-      onValueChange={value => { if (!disabled && (value === 'system' || value === 'reduce')) void store.updateAccessibility({ motion: value }) }} /></label>
+      options={[{ value: 'system', label: 'Según el sistema' }, { value: 'reduce', label: 'Reducido' }, { value: 'none', label: 'No reducido' }]}
+      onValueChange={value => { if (!disabled && (value === 'system' || value === 'reduce' || value === 'none')) void store.updateAccessibility({ motion: value }) }} /></label>
   </div>
 }

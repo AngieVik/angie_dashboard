@@ -1,0 +1,7 @@
+@layer components {
+  /* Una frase o dos: el cuadro se ajusta al texto sin pasar de unas 46 letras por línea. */
+  .text { max-width: 46ch; white-space: normal; }
+  .footer { gap: 1px; }
+  /* Advertencia: el verbo en blanco y semibold, como los avisos de la app. */
+  .warningAction { color: var(--color-warning); font-weight: 600; }
+}

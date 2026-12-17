@@ -93,9 +93,8 @@
     display: none;
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .base {
-      transition: none;
-    }
+  /* Movimiento reducido según Configuración › Accesibilidad (que ya tiene en cuenta el sistema). */
+  :root[data-reduced-motion="true"] .base {
+    transition: none;
   }
 }

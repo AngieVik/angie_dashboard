@@ -19,6 +19,7 @@ import { getTimelineEntryLabel, isTimelineEntryDeleted, isTimelineEntryCorrected
 import { useViewportInteraction } from '../../layout/ViewportContext'
 import { useModuleZoom } from '../../layout/ModuleZoomContext'
 import { useContentSpace } from '../../layout/ModuleSizeContext'
+import { useConfirmDialog } from '../dialogs/useConfirmDialog'
 import { addManualTimelineEntry, deleteTimelineEntry, reviseTimelineText, formatTimelineTime } from './timelineCommands'
 import styles from './timeline.module.css'
 import toolbarStyles from '@/layout/moduleToolbar.module.css'
@@ -34,6 +35,7 @@ function TimelineContent({ store }: { store: DocumentStore }) {
   const { scale } = useModuleZoom()
   const { blocked, blockedRef } = useViewportInteraction()
   const formId = useId()
+  const [deleteDialog, confirmDelete] = useConfirmDialog()
   const [text, setText] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [selectionMode, setSelectionMode] = useState(false)
@@ -99,9 +101,14 @@ function TimelineContent({ store }: { store: DocumentStore }) {
     }
     catch (error) { setErrorField(field); setError(error instanceof Error ? error.message : 'No se pudo modificar la entrada.'); return false }
   }
+  // Angie (17-12): el borrado del Registro no se puede deshacer; se confirma antes.
   function removeEntries(targets: TimelineEntry[]) {
     if (blockedRef.current || !targets.length) return
     cancelHold()
+    confirmDelete('timelineDelete', () => deleteEntries(targets), { cantidad: targets.length === 1 ? '1 entrada' : `${targets.length} entradas` })
+  }
+  function deleteEntries(targets: TimelineEntry[]) {
+    if (blockedRef.current || !targets.length) return
     const ids = targets.map(entry => entry.id)
     const now = new Date().toISOString()
     if (attempt(() => store.applyDocumentCommand(document => applyDocumentCommands(document, ids.map(id => document => deleteTimelineEntry(document, id, now)))))) {
@@ -233,5 +240,6 @@ function TimelineContent({ store }: { store: DocumentStore }) {
         }} />
       </div>)}
     </form>}
+    {deleteDialog}
   </div>
 }

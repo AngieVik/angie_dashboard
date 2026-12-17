@@ -1,23 +1,29 @@
-import { useEffect, useRef, useState } from 'react'
-import { CircleAlert, ClipboardPen, ClipboardList, ClipboardCheck, ClipboardPlus, ClipboardX, Settings } from 'lucide-react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { ClipboardPen, ClipboardList, ClipboardCheck, ClipboardPlus, ClipboardX, Settings } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverTrigger } from '@/components/ui/popover'
-import { toast } from '@/components/ui/sonner'
+import { notify, toast } from '@/components/ui/sonner'
 import { useSettings } from '../settings/useSettings'
 import { noticeHistoryStore } from '../notices/noticeHistoryStore'
 import { noticeEnabled, noticeText } from '../notices/noticePreferences'
 import type { NoticeId } from '../notices/noticePreferences'
-import type { NoticeHistoryEntry } from '../notices/noticeHistoryStore'
-import { localStorageNoticeMessages, timerStorageNoticeMessage } from './documentNoticeMessages'
+import type { IncidenceInput } from '../notices/noticeHistoryStore'
+import { NoticeCenterIcon } from '../notices/NoticeCenterIcon'
+import { gpxPendingNoticeMessage, localStorageNoticeMessages, timerStorageNoticeMessage } from './documentNoticeMessages'
 import type { DesktopViewsController } from '../settings/savedDesktopViews'
 import { useValidationNotice } from '@/hooks/useValidationNotice'
 import { MenubarMenu, MenubarContent, MenubarGroup, MenubarItem, MenubarSeparator, MenubarTrigger } from '@/components/ui/menubar'
-import { getDocumentStore, useDocumentStore } from './documentStore'
+import { concurrentSessionText, getDocumentStore, useDocumentStore } from './documentStore'
 import type { DocumentStore, DocumentSnapshot } from './documentStore'
 import type { Naming } from './FileMenuDialogs'
 import type { ReportsNotice } from './ReportsModule'
 import type { MapNotice } from '../map/MapModule'
-import { formatTimelineTime } from '../timeline/timelineCommands'
+import { formatTimelineDate, formatTimelineTime } from '../timeline/timelineCommands'
+import { listDashboards } from '@/platform/files/workFolder'
+import type { DashboardEntry } from '@/platform/files/workFolder'
+import { getWorkFolderStore } from '@/storage/workFolderStore'
+import { getDashboardSessions } from './dashboardLock'
+import type { OtherSession } from './dashboardLock'
 import type { SettingsSection } from '../settings/SettingsDialog'
 import type { FormatPreferences } from '../settings/formatPreferences'
 import { documentNameError } from '../../domain/document/documentName'
@@ -50,27 +56,30 @@ export function FileMenu({ store = getDocumentStore(), desktopViews }: { store?:
   const [closing, setClosing] = useState(false)
   const [configuration, setConfiguration] = useState<SettingsSection | null>(null)
   const [pending, setPending] = useState<(() => Promise<unknown>) | null>(null)
+  const [dashboards, setDashboards] = useState<{ items: DashboardEntry[] | null; error: string | null } | null>(null)
+  const [inUse, setInUse] = useState<{ entry: DashboardEntry; other: OtherSession } | null>(null)
   const [dialogError, setDialogError] = useValidationNotice(null, 0, null)
-  const nameError = documentNameError(name)
+  // Un UIBoard nuevo puede quedar sin nombre: se llamará dashboard_N.
+  const nameError = naming === 'new' && !name.trim() ? null : documentNameError(name)
 
   useEffect(() => {
     const save = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
         event.preventDefault()
-        if (active && !fileBusy && !naming && !pending && !configuration && !closing) {
+        if (active && !fileBusy && !naming && !pending && !configuration && !closing && !dashboards && !inUse) {
           void store.saveDocument()
         }
       }
     }
     window.addEventListener('keydown', save)
     return () => window.removeEventListener('keydown', save)
-  }, [active, fileBusy, naming, pending, configuration, closing, store])
+  }, [active, fileBusy, naming, pending, configuration, closing, dashboards, inUse, store])
 
   function closeConfiguration() {
     setConfiguration(null)
   }
   function cancelFileDialogs() {
-    setNaming(null); setPending(null); setClosing(false); setDialogError(null)
+    setNaming(null); setPending(null); setClosing(false); setDashboards(null); setInUse(null); setDialogError(null)
   }
   async function transition(action: () => Promise<unknown>, onPending?: () => void) {
     setDialogError(null)
@@ -104,8 +113,34 @@ export function FileMenu({ store = getDocumentStore(), desktopViews }: { store?:
       else await action()
     } finally { namingSubmission.current = false; setNamingBusy(false) }
   }
+  /** Con carpeta de trabajo: lista de sus dashboards. Sin soporte de carpetas: selector de archivo como siempre. */
   async function selectFile() {
     store.cancelDocumentRead()
+    const folders = getWorkFolderStore()
+    if (!folders.supported()) { await pickLooseFile(); return }
+    const root = await folders.ensure()
+    if (!root) {
+      const notice = folders.getSnapshot().message
+      if (notice?.alert) setDashboards({ items: [], error: notice.text })
+      return
+    }
+    setDashboards({ items: null, error: null })
+    try {
+      const items = await listDashboards(root)
+      setDashboards(current => current && { items, error: null })
+    } catch { setDashboards(current => current && { items: [], error: 'No se pudo leer la lista de dashboards.' }) }
+  }
+  async function openDashboard(entry: DashboardEntry, force = false) {
+    setDashboards(null); setInUse(null)
+    // Aviso de «en uso» (C3): otra ventana lo tiene abierto; se puede abrir igualmente.
+    const [other] = force ? [] : await getDashboardSessions().inspect(entry.file)
+    if (other) { setInUse({ entry, other }); return }
+    try {
+      const file = await entry.file.getFile()
+      await transition(() => store.loadDocument(file, entry.file))
+    } catch { setDashboards({ items: [], error: `No se pudo abrir «${entry.folder}».` }) }
+  }
+  async function pickLooseFile() {
     if (!store.hasOpenPicker()) { input.current?.click(); return }
     const selected = await store.pickDocument()
     if (selected) await transition(() => store.loadDocument(selected.file, selected.handle))
@@ -114,7 +149,7 @@ export function FileMenu({ store = getDocumentStore(), desktopViews }: { store?:
   return <>
     <MenubarMenu>
       <MenubarTrigger asChild><Button ref={trigger} aria-busy={snapshot.documentReading}>Archivo</Button></MenubarTrigger>
-      <MenubarContent align="start" onCloseAutoFocus={event => { if (naming || configuration || pending || closing) event.preventDefault() }}>
+      <MenubarContent align="start" onCloseAutoFocus={event => { if (naming || configuration || pending || closing || dashboards || inUse) event.preventDefault() }}>
         <MenubarGroup>
           <MenubarItem disabled={!ready || fileBusy} onSelect={() => showNaming('new')} icon={<ClipboardPen aria-hidden="true" />}>Nuevo UIBoard</MenubarItem>
           <MenubarItem disabled={!ready || fileBusy} onSelect={() => { void selectFile() }} icon={<ClipboardList aria-hidden="true" />}>Abrir UIBoard</MenubarItem>
@@ -134,7 +169,7 @@ export function FileMenu({ store = getDocumentStore(), desktopViews }: { store?:
     </MenubarMenu>
     {configuration && <LazySurface load={loadSettingsDialog} name="Configuración" onClose={closeConfiguration} onCloseFocus={() => trigger.current?.focus()}
       componentProps={{ initialSection: configuration, onClose: closeConfiguration, onCloseFocus: () => trigger.current?.focus(), desktopViews }} />}
-    {(naming || pending || closing) && <LazySurface load={loadFileMenuDialogs} name="Archivo" onClose={cancelFileDialogs} onCloseFocus={() => trigger.current?.focus()}
+    {(naming || pending || closing || dashboards || inUse) && <LazySurface load={loadFileMenuDialogs} name="Archivo" onClose={cancelFileDialogs} onCloseFocus={() => trigger.current?.focus()}
       componentProps={{ snapshot, nameInput,
       naming: naming ? { mode: naming, value: name, busy: namingBusy, nameError, error: dialogError,
         onChange: value => { setName(value); setDialogError(null) }, onSubmit: () => { void acceptName() },
@@ -144,6 +179,13 @@ export function FileMenu({ store = getDocumentStore(), desktopViews }: { store?:
           if (saved && pending && !store.getSnapshot().fileDirty) { const action = pending; setPending(null); await action() }
           else setDialogError(saved ? 'Hay nuevos cambios pendientes. Guarda de nuevo antes de continuar.' : store.getSnapshot().fileMessage)
         }) }, onContinue: () => { const action = pending; setPending(null); void action() } } : null,
+      dashboards: dashboards ? { error: dashboards.error, onClose: () => setDashboards(null),
+        items: dashboards.items?.map(entry => ({ key: entry.folder, title: entry.title ?? entry.folder,
+          detail: (entry.title && entry.title !== entry.folder ? entry.folder + ' · ' : '') + formatTimelineDate(new Date(entry.modified).toISOString(), settings.formats),
+          onOpen: () => { void openDashboard(entry) } })) ?? null,
+        onOther: () => { setDashboards(null); void pickLooseFile() } } : null,
+      inUse: inUse ? { text: concurrentSessionText(inUse.entry.title ?? inUse.entry.folder, inUse.other), onClose: () => setInUse(null),
+        onConfirm: () => { void openDashboard(inUse.entry, true) } } : null,
       closing: closing ? { title: document.document.title, onClose: () => setClosing(false),
         onConfirm: () => { setClosing(false); void transition(() => store.closeDocument()) } } : null,
       onCloseFocus: () => trigger.current?.focus() }} />}
@@ -171,7 +213,9 @@ export function DocumentNotices({ store = getDocumentStore(), reports = null, ma
   const fileMessage = snapshot.fileMessage
   const localProblem = snapshot.autosaveUnavailable || snapshot.storageConflict
   const fileProblem = Boolean(fileMessage && !['Guardado', 'Descarga iniciada'].includes(fileMessage))
-  const issueKey = [localProblem && 'local', fileProblem && 'file'].filter(Boolean).join(',')
+  // El aviso emergente dice el motivo real; un motivo nuevo vuelve a avisar.
+  const issueKey = JSON.stringify([localProblem ? 'local:' + (localStorageNoticeMessages(snapshot)[0] ?? 'Recuperación del dispositivo no disponible.') : null,
+    fileProblem ? 'file:' + fileMessage : null].filter(Boolean))
   const notified = useRef(new Set<string>())
   const mapEntries = Object.entries(maps) as ['map' | 'plan', MapNotice][]
   const visibleStatus = {
@@ -187,49 +231,42 @@ export function DocumentNotices({ store = getDocumentStore(), reports = null, ma
     const noticeId = id === 'map' ? 'centerMap' : 'centerPlan'
     const cartography = notice.cartography.filter(message => noticeEnabled(settings.notices, noticeId, 'warning', message))
     const errors = notice.errors.filter(message => noticeEnabled(settings.notices, noticeId, 'warning', message))
-    const missing = notice.missing.filter(file => noticeEnabled(settings.notices, noticeId, 'warning', `GPX pendiente: ${file.name}`))
+    const missing = notice.missing.filter(file => noticeEnabled(settings.notices, noticeId, 'warning', gpxPendingNoticeMessage(file.name)))
     return cartography.length || errors.length || missing.length ? [[id, { ...notice, cartography, errors, missing }] as const] : []
   }))
   const hasNotices = Boolean(visibleStatus.localProblem || visibleStatus.fileProblem || visibleReports || Object.keys(visibleMaps).length || visibleBoard || visibleClock)
-  const menuVisible = hasNotices || settings.noticesAlwaysVisible
-  const historySources = useRef<string[]>([])
-  const historyItem = (source: string, notice: NoticeId, original: string) => ({ source, notice, original, message: noticeText(settings.notices, notice, original) })
-  const historyKey = JSON.stringify([
-    ...(localProblem ? localStorageNoticeMessages(snapshot).map((message, index) => historyItem(`center:local:${index}`, 'centerLocal', message)) : []),
-    ...(fileProblem ? [historyItem('center:file', 'centerFile', fileMessage ?? '')] : []),
-    ...(reports ? [historyItem('center:reports', 'centerReports', reports.message)] : []),
-    ...(board ? [historyItem('center:board', 'centerBoard', board.message)] : []),
-    ...(clock?.audio ? [historyItem('center:audio', 'centerClock', clock.audio)] : []),
-    ...(clock?.storage ? [historyItem('center:timers', 'centerClock', timerStorageNoticeMessage(clock.storage))] : []),
-    ...mapEntries.flatMap(([source, notice]) => [...notice.cartography, ...notice.errors, ...notice.missing.map(file => `GPX pendiente: ${file.name}`)]
-      .map((message, index) => historyItem(`center:${source}:${index}`, source === 'map' ? 'centerMap' : 'centerPlan', message))),
+  const center = useSyncExternalStore(noticeHistoryStore.subscribe, noticeHistoryStore.getSnapshot)
+  const unread = center.notifications.some(entry => entry.state === 'unread')
+  // Angie (17-12): sin «Menú de avisos»; la sirena se ve siempre.
+  // El centro anota todas las incidencias (también las ocultas en Configuración); el icono y «Incidencias activas» solo las visibles.
+  const incidence = (key: string, title: string, notice: NoticeId, original: string, detail?: string): IncidenceInput =>
+    ({ key, title, notice, original, message: noticeText(settings.notices, notice, original), ...(detail && detail !== original ? { detail } : {}) })
+  const incidenceKey = JSON.stringify([
+    ...(localProblem ? localStorageNoticeMessages(snapshot).map((message, index) => incidence(`local:${index}`, 'Recuperación local', 'centerLocal', message)) : []),
+    ...(fileProblem ? [incidence('file', 'Archivo', 'centerFile', fileMessage ?? '', snapshot.fileDetail ?? undefined)] : []),
+    ...(reports ? [incidence('reports', 'Informes', 'centerReports', reports.message)] : []),
+    ...(board ? [incidence('board', 'Pizarra · Imagen de fondo', 'centerBoard', board.message)] : []),
+    ...(clock?.audio ? [incidence('audio', 'Reloj', 'centerClock', clock.audio)] : []),
+    ...(clock?.storage ? [incidence('timers', 'Reloj', 'centerClock', timerStorageNoticeMessage(clock.storage))] : []),
+    ...mapEntries.flatMap(([source, notice]) => [...notice.cartography, ...notice.errors, ...notice.missing.map(file => gpxPendingNoticeMessage(file.name))]
+      .map((message, index) => incidence(`${source}:${index}`, source === 'map' ? 'Mapa' : 'Plano operativo', source === 'map' ? 'centerMap' : 'centerPlan', message))),
   ])
+  useEffect(() => { noticeHistoryStore.syncIncidences(JSON.parse(incidenceKey) as IncidenceInput[]) }, [incidenceKey])
   useEffect(() => {
-    const notices = JSON.parse(historyKey) as (Pick<NoticeHistoryEntry, 'message' | 'original' | 'notice'> & { source: string })[]
-    const sources = notices.map(notice => notice.source)
-    historySources.current.filter(source => !sources.includes(source)).forEach(source => noticeHistoryStore.release(source))
-    notices.forEach(notice => noticeHistoryStore.record(notice.message, 'warning', notice.source, notice.original, notice.notice))
-    historySources.current = sources
-  }, [historyKey])
-  useEffect(() => () => { historySources.current.forEach(source => noticeHistoryStore.release(source)) }, [])
-  useEffect(() => {
-    const current = issueKey ? issueKey.split(',') : []
+    const current = JSON.parse(issueKey) as string[]
     const added = current.find(key => !notified.current.has(key))
     notified.current = new Set(current)
-    if (added) toast.error(added === 'local' ? 'Recuperación del dispositivo no disponible.' : 'No se pudo completar la operación.', { notice: added === 'local' ? 'documentLocal' : 'documentOperation', id: 'document-notice' })
+    if (added) notify(added.startsWith('local:') ? 'documentLocal' : 'documentOperation', { detalle: added.slice(added.indexOf(':') + 1) }, { id: 'document-notice', record: false })
   }, [issueKey])
-  if (!menuVisible && open) setOpen(false)
   useEffect(() => () => { toast.dismiss('document-notice') }, [])
-  return <>
-    <div className={styles.noticeSlot} data-empty={!menuVisible} aria-hidden={!menuVisible}>
-      <Popover open={open && menuVisible} onOpenChange={setOpen}>
-        <PopoverTrigger asChild><Button ref={trigger} className={controlStyles.base} disabled={!menuVisible}
-          aria-label={hasNotices ? 'Incidencias pendientes' : 'Avisos'}>
-          <CircleAlert aria-hidden="true" />
-        </Button></PopoverTrigger>
-        {open && menuVisible && <LazySurface load={loadDocumentNoticeDetails} name="Mensajes" presentation="popover" onClose={() => setOpen(false)}
-          componentProps={{ store, snapshot, reports: visibleReports, maps: visibleMaps, board: visibleBoard, clock: visibleClock, status: visibleStatus, onClose: () => setOpen(false) }} />}
-      </Popover>
-    </div>
-  </>
+  const label = 'Notificaciones' + (unread ? ', sin leer' : '') + (hasNotices ? ', incidencias activas' : '')
+  return <div className={styles.noticeSlot}>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild><Button ref={trigger} className={controlStyles.base} aria-label={label} title="Notificaciones">
+        <NoticeCenterIcon unread={unread} active={hasNotices} />
+      </Button></PopoverTrigger>
+      {open && <LazySurface load={loadDocumentNoticeDetails} name="Notificaciones" presentation="popover" onClose={() => setOpen(false)}
+        componentProps={{ store, snapshot, reports: visibleReports, maps: visibleMaps, board: visibleBoard, clock: visibleClock, status: visibleStatus, hasNotices, onClose: () => setOpen(false) }} />}
+    </Popover>
+  </div>
 }

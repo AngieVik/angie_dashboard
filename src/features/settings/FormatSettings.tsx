@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import { useSyncExternalStore } from 'react'
 import { Select } from '@/components/ui/select'
 import { DATE_FORMATS, TIME_FORMATS, UNIT_SYSTEMS } from './formatPreferences'
@@ -10,6 +11,8 @@ export function FormatSettings({ store }: { store: SettingsStore }) {
   const formats = snapshot.settings.formats
   return <div className={styles.formatOptions}>
     <label>Fecha<Select sizeToOptions aria-label="Formato de fecha" disabled={disabled} value={formats.date}
+      // Mayúsculas más anchas que la cifra de `ch`: un poco más de sitio para que se lea entero (Angie, 17-12).
+      style={{ '--select-option-width': '13ch' } as CSSProperties}
       options={[{ value: 'dmy', label: 'DD/MM/AAAA' }, { value: 'mdy', label: 'MM/DD/AAAA' }, { value: 'ymd', label: 'AAAA-MM-DD' }]}
       onValueChange={value => { const date = DATE_FORMATS.find(format => format === value); if (!disabled && date) void store.updateFormats({ date }) }} /></label>
     <label>Hora<Select sizeToOptions aria-label="Formato de hora" disabled={disabled} value={formats.time}

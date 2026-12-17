@@ -11,7 +11,7 @@ const systemReducedMotion = () => window.matchMedia(motionQuery).matches
 
 export function useReducedMotion(motion: MotionPreference) {
   const system = useSyncExternalStore(subscribeMotion, systemReducedMotion, () => false)
-  return motion === 'reduce' || system
+  return motion === 'reduce' || (motion === 'system' && system)
 }
 
 export function useAccessibilityPreferences(preferences: AccessibilityPreferences) {

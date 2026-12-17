@@ -1,2 +1,2 @@
 export { Toaster } from './sonner'
-export { toast } from './toast'
+export { notify, toast } from './toast'

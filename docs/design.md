@@ -34,7 +34,7 @@ Guía común para que toda la interfaz sea homogénea. Recoge medidas, colores y
 
 ## Colores
 
-Regla: **nada de rojo ni de colores llamativos en la interfaz**. Solo negro y gris: `--palette-gray-04`, `-08`, `-12`, `-16`, `-20`, `-55`, `-60`, `-84` y `-96`, superficies lisas, sin degradados. Las alarmas, errores, avisos, «hoy» del Calendario y localizar se distinguen con `--color-warning` (blanco), `--font-weight-warning` y su icono, sin color. Quedan fuera porque son datos, no interfaz: estados operativos, rutas GPX, banderas, leyenda del mapa, Nota rápida, Informes y colores de dibujo.
+Regla: **nada de rojo ni de colores llamativos en la interfaz**. Solo negro y gris: `--palette-gray-04`, `-08`, `-12`, `-16`, `-20`, `-55`, `-60`, `-84` y `-96`, superficies lisas, sin degradados. Las alarmas, errores, notificaciones, «hoy» del Calendario y localizar se distinguen con `--color-warning` (blanco), `--font-weight-warning` y su icono, sin color. Excepción de interfaz: la luz azul de la sirena del centro de notificaciones. Quedan fuera porque son datos, no interfaz: estados operativos, rutas GPX, banderas, leyenda del mapa, Nota rápida, Informes y colores de dibujo.
 
 Alarma de temporizador: cifra en `--color-warning` y peso de aviso, campana junto al nombre, y sobre el Reloj la misma capa y brillo del destacado (`--color-highlight-layer`, `--shadow-highlight-inner`, `--shadow-highlight-outer`) parpadeando hasta que se pulsa en cualquier punto del Reloj.
 
@@ -86,6 +86,14 @@ Una regla para todos los controles:
 - Sin barra inferior, salvo Mapa y Plano.
 - Dos tiradores: abajo a la izquierda y abajo a la derecha. Los diálogos solo tienen el derecho.
 
+**Cuadros de diálogo (17-12)**
+
+- Todos como ventana: barra de título con icono y X; se mueven y se redimensionan con el tirador derecho.
+- Botones abajo a la derecha, 1 px entre ellos, ancho mínimo `--dialog-button-width`: la acción primero y Cancelar al final. Nunca «Sí/No».
+- Advertencia: icono de alerta en la barra y verbo en `--color-warning` con peso 600; el foco empieza en Cancelar.
+- Listas dentro de un cuadro (Abrir UIBoard, vista previa de Limpieza): filas de 20 px con líneas de 15 px; lo que no cabe se corta con «…» y se ve entero en el tooltip.
+- Textos en el catálogo `DIALOGOS` de `notificaciones.ts`.
+
 **Menús de la cabecera**
 
 - Contenedores sin aspecto de botón: icono en caja de 25×25 y texto en caja de 25 px de alto, 1 px entre ellos y entre filas, 2 px de margen interior del menú. Sin «…» en los nombres.
@@ -119,7 +127,8 @@ Una regla para todos los controles:
 **Paneles flotantes**
 
 - Popovers compactos, sin texto superfluo.
-- Los avisos (Sonner) aparecen abajo a la derecha.
+- Las notificaciones emergentes (Sonner) aparecen abajo a la derecha: superficie lisa sin borde de color, icono y X sin caja (25 px de zona, icono de 15 px); texto en peso normal, y en Error y Advertencia `--color-warning` con `--font-weight-warning`.
+- Centro de notificaciones: sirena (`Siren`) en la cabecera (siempre o solo con avisos, según Configuración), más clara con notificaciones sin leer y sin número. Con incidencias activas se enciende con luz azul (`--color-siren-light`, `--color-siren-glow`), que puede salir del icono de 15 px sin pasar del botón de 25 px; con movimiento reducido, sin parpadeo. Es la única excepción a la paleta gris (Angie, 17-12).
 
 ## Accesibilidad
 

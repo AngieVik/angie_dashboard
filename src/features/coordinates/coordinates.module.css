@@ -33,9 +33,7 @@
   :where(.base) :global(.coordinates-results) [role="button"]:not([aria-disabled="true"]):hover { background: var(--color-row-hover); color: var(--color-row-hover-text); font-weight: var(--font-weight-row-hover); box-shadow: inset 0 0 0 1px var(--color-row-hover-border); }
   :where(.base) :global(.coordinates-results) [role="button"]:not([aria-disabled="true"]):active { background: var(--color-module-header); }
   :where(.base) :global(.coordinates-results) [aria-disabled="true"] { cursor: default; }
-  @media (prefers-reduced-motion: reduce) {
-    :where(.base) :global(.coordinates-results) [role="button"] { transition: none; }
-  }
+  :global(:root[data-reduced-motion="true"]) :where(.base) :global(.coordinates-results) [role="button"] { transition: none; }
 }
 
 @layer overrides {

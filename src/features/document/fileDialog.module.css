@@ -11,6 +11,8 @@
   .surface[data-modal="false"] .workspace { pointer-events: none; }
   .surface[data-modal="false"] .workspace [data-module] { pointer-events: auto; }
   .workspace { position: fixed; }
-  .body [data-slot="alert-dialog-footer"] { margin-top: 8px; }
+  .body [data-slot="alert-dialog-footer"] { margin-top: 8px; justify-content: flex-end; gap: 1px; }
+  /* Botones de los cuadros a tamaño fijo, a la derecha (Angie, 17-12): no cambian de ancho con el texto. */
+  .body [data-slot="alert-dialog-footer"] > button { flex: none; min-width: var(--dialog-button-width); }
   .workspace :global(.module-frame):hover { border-color: var(--color-hover-border); }
 }

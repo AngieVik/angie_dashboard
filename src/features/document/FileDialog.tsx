@@ -37,8 +37,10 @@ function constrain(box: Box, bounds: Size): Box {
   return { width, height, x: Math.max(0, Math.min(box.x, bounds.width - width)), y: Math.max(0, Math.min(box.y, bounds.height - height)) }
 }
 
-export function FileDialogContent({ title, icon, onClose, width = 460, height = 180, fitToContent = false, dismissOnOutside = true, modal = true, children, onOpenAutoFocus, className = '', ...props }:
-  Omit<ComponentProps<typeof Primitive.Content>, 'title'> & { title: string; icon?: LucideIcon; onClose: () => void; width?: number; height?: number; fitToContent?: boolean; dismissOnOutside?: boolean; modal?: boolean }) {
+export function FileDialogContent({ title, icon, onClose, width = 460, height = 180, fitToContent = false, dismissOnOutside = true, modal = true, allEdges = false, children, onOpenAutoFocus, className = '', ...props }:
+  Omit<ComponentProps<typeof Primitive.Content>, 'title'> & { title: string; icon?: LucideIcon; onClose: () => void; width?: number; height?: number; fitToContent?: boolean; dismissOnOutside?: boolean; modal?: boolean
+    /** Tiradores en las cuatro esquinas y los cuatro lados, como las ventanas de los módulos (Configuración); si no, solo abajo a la derecha. */
+    allEdges?: boolean }) {
   const Portal = modal ? Primitive.Portal : DialogPrimitive.Portal
   const Content = modal ? Primitive.Content : DialogPrimitive.Content
   const Title = modal ? AlertDialogTitle : DialogPrimitive.Title
@@ -94,13 +96,15 @@ export function FileDialogContent({ title, icon, onClose, width = 460, height = 
       }}>
       <Title className="visually-hidden">{title}</Title>
       <OverlayPortalContext value={portalContainer}>
-        <FileDialogFrame title={title} icon={icon} onClose={onClose} bounds={area.workspace} initial={{ width, height }} fitToContent={fitToContent}>{children}</FileDialogFrame>
+        <FileDialogFrame title={title} icon={icon} onClose={onClose} bounds={area.workspace} initial={{ width, height }} fitToContent={fitToContent} allEdges={allEdges}>{children}</FileDialogFrame>
       </OverlayPortalContext>
     </Content>
   </Portal>
 }
 
-function FileDialogFrame({ title, icon, onClose, bounds, initial, fitToContent, children }: { title: string; icon?: LucideIcon; onClose: () => void; bounds: Area; initial: Size; fitToContent: boolean; children: ComponentProps<typeof ModuleFrame>['children'] }) {
+const ALL_EDGES = ['sw', 'se', 'nw', 'ne', 'w', 'e', 'n', 's'] as const
+
+function FileDialogFrame({ title, icon, onClose, bounds, initial, fitToContent, allEdges, children }: { title: string; icon?: LucideIcon; onClose: () => void; bounds: Area; initial: Size; fitToContent: boolean; allEdges: boolean; children: ComponentProps<typeof ModuleFrame>['children'] }) {
   const [box, setBox] = useState(() => constrain({ ...initial, x: (bounds.width - initial.width) / 2, y: (bounds.height - initial.height) / 2 }, bounds))
   const shown = constrain(box, bounds)
   const [active, setActive] = useState(false)
@@ -141,11 +145,13 @@ function FileDialogFrame({ title, icon, onClose, bounds, initial, fitToContent, 
   const resize: EventCallback = (_layout, _old, item, _placeholder, _event, node) => {
     if (!item || !node || blockedRef.current) return
     const container = node.closest<HTMLElement>('[data-module]')
+    container?.style.setProperty('--module-resize-x', item.x + 'px'); container?.style.setProperty('--module-resize-y', item.y + 'px')
     container?.style.setProperty('--module-resize-width', item.w + 'px'); container?.style.setProperty('--module-resize-height', item.h + 'px')
   }
   const commit: EventCallback = (layout, _old, item, _placeholder, _event, node) => {
     node?.style.removeProperty('--module-drag-x'); node?.style.removeProperty('--module-drag-y')
     const container = node?.closest<HTMLElement>('[data-module]')
+    container?.style.removeProperty('--module-resize-x'); container?.style.removeProperty('--module-resize-y')
     container?.style.removeProperty('--module-resize-width'); container?.style.removeProperty('--module-resize-height')
     if (!item || blockedRef.current) return
     const finalItem = layout.find(candidate => candidate.i === item.i)
@@ -155,11 +161,11 @@ function FileDialogFrame({ title, icon, onClose, bounds, initial, fitToContent, 
     style={{ left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height }} {...handlers}>
     <ViewportContext value={{ blocked, blockedRef, moduleNavigationsRef }}>
       <GridLayout width={bounds.width} style={{ height: bounds.height }} autoSize={false}
-        layout={[{ i: 'file', x: shown.x, y: shown.y, w: shown.width, h: shown.height, minW: 27, minH: 27, maxW: bounds.width - shown.x, maxH: bounds.height - shown.y }]}
+        layout={[{ i: 'file', x: shown.x, y: shown.y, w: shown.width, h: shown.height, minW: 27, minH: 27, maxW: allEdges ? bounds.width : bounds.width - shown.x, maxH: allEdges ? bounds.height : bounds.height - shown.y }]}
         gridConfig={{ cols: bounds.width, rowHeight: 1, maxRows: bounds.height, margin: [0, 0], containerPadding: [0, 0] }}
         compactor={noCompactor} constraints={[contentMinimum, minMaxSize]}
         dragConfig={{ enabled: !blocked, bounded: true, handle: '.module-header', cancel: 'button:not(.module-icon),input,textarea,select' }}
-        resizeConfig={{ enabled: !blocked && shown.height > 29, handles: ['se'], handleComponent: (axis, ref) => <span ref={ref} className={'react-resizable-handle react-resizable-handle-' + axis}><HandleBottomRight aria-hidden="true" /></span> }}
+        resizeConfig={{ enabled: !blocked && shown.height > 29, handles: allEdges ? ALL_EDGES : ['se'], handleComponent: (axis, ref) => <span ref={ref} className={'react-resizable-handle react-resizable-handle-' + axis}>{(axis === 'se' || axis === 'sw') && <HandleBottomRight aria-hidden="true" />}</span> }}
         onDragStart={(...args) => { dragged.current = true; move(...args) }} onDrag={move} onDragStop={commit}
         onResizeStart={resize} onResize={resize} onResizeStop={commit}>
         <div key="file" data-module="file" style={{ '--module-x': shown.x + 'px', '--module-y': shown.y + 'px' } as CSSProperties}

@@ -18,7 +18,7 @@
   @keyframes leave { from { transform: translate(0, 0); opacity: 1; } to { transform: translate(var(--sheet-x), var(--sheet-y)); opacity: 0; } }
   @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
   @keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
-  @media (prefers-reduced-motion: reduce) { .content, .overlay { animation: none; } }
+  :root[data-reduced-motion="true"] :is(.content, .overlay) { animation: none; }
 }
 
 /* Keep Sheet scrollbars visible over the module frame's unlayered scrollbar reset. */

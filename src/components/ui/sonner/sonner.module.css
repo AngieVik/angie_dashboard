@@ -1,12 +1,13 @@
 @layer components {
+  /* Superficie lisa: sin borde de color ni cajas en el icono y la X. El tipo se distingue por el icono; Error y Advertencia, además, en blanco y semibold. */
   .toast {
+    position: relative;
     display: flex;
     align-items: flex-start;
     gap: var(--section-gap);
     width: min(344px, calc(100vw - 24px));
-    padding: 2px 29px 2px 2px;
+    padding: 2px calc(var(--control-height-base) + 2px) 2px 2px;
     border: 1px solid var(--color-frame-border);
-    border-left: 3px solid var(--color-text-secondary);
     border-radius: var(--radius-control);
     background: var(--color-module);
     color: var(--color-text);
@@ -17,13 +18,16 @@
     line-height: 1.4;
     overflow-wrap: anywhere;
   }
-  .content { display: flex; flex: 1; flex-direction: column; gap: var(--control-gap); min-width: 0; }
-  .title { font-weight: 550; }
+  .content { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: var(--control-gap); min-width: 0; min-height: var(--control-height-base); }
+  .title { font-weight: 400; }
   .description { color: var(--color-text-secondary); font-size: inherit; }
-  .icon { display: flex; align-items: center; justify-content: center; flex: none; width: var(--control-height-base); height: var(--control-height-base); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--surface-inset); color: var(--color-text-secondary); }
+  .icon { display: flex; align-items: center; justify-content: center; flex: none; width: var(--control-height-base); height: var(--control-height-base); margin: 0; color: var(--color-text-secondary); }
   .icon > svg { width: var(--icon-size-base); height: var(--icon-size-base); }
-  .error { border-left-color: var(--color-accent); }
-  .error .icon { color: var(--color-warning); }
-  .close { position: absolute; top: 8px; right: 8px; left: auto; display: grid; place-items: center; width: var(--control-height-base); height: var(--control-height-base); padding: var(--button-padding-base); transform: none; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--surface-button); color: var(--color-text-secondary); cursor: pointer; }
-  .close:hover { background: var(--surface-button-hover); color: var(--color-text); }
+  .error .icon, .warning .icon { color: var(--color-warning); }
+  .error .title, .warning .title { color: var(--color-warning); font-weight: var(--font-weight-warning); }
+  .close { position: absolute; top: 2px; right: 2px; left: auto; display: grid; place-items: center; width: var(--control-height-base); height: var(--control-height-base); margin: 0; padding: 0; transform: none; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-text-secondary); cursor: pointer; }
+  .close > svg { width: var(--icon-size-base); height: var(--icon-size-base); }
+  /* Sonner pinta la X con sus variables (sin capa): se vacían aquí para que no tenga caja. */
+  .close { --normal-bg: transparent; --normal-bg-hover: transparent; --normal-border: transparent; --normal-border-hover: transparent; --normal-text: var(--color-text-secondary); }
+  .close:hover, .close:focus-visible { --normal-text: var(--color-text); background: transparent; color: var(--color-text); box-shadow: none; }
 }

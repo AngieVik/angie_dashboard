@@ -3,20 +3,25 @@ import { toast as sonnerToast } from 'sonner'
 import type { ExternalToast } from 'sonner'
 import { noticeHistoryStore } from '@/features/notices/noticeHistoryStore'
 import { NOTICE_LEVELS, noticeEnabled, noticeText } from '@/features/notices/noticePreferences'
+import { NOTIFICACIONES, rellenarNotificacion } from '@/features/notices/notificaciones'
 import type { NoticeId, NoticeLevel } from '@/features/notices/noticePreferences'
 import { getSettingsStore } from '@/features/settings/settingsStore'
 
-type NoticeOptions = ExternalToast & { notice?: NoticeId; requiredAction?: boolean }
+/**
+ * `detail`: texto ampliado que queda en el centro de notificaciones; el aviso emergente muestra el corto.
+ * `record: false`: no se anota en Recientes (las incidencias ya tienen su propio apartado).
+ */
+type NoticeOptions = ExternalToast & { notice?: NoticeId; requiredAction?: boolean; detail?: string; record?: boolean }
 type NoticeMethod = (message: Parameters<typeof sonnerToast>[0], options?: NoticeOptions) => string | number
 type AppToast = Omit<typeof sonnerToast, NoticeLevel> & NoticeMethod & Record<NoticeLevel, NoticeMethod>
 let hiddenSequence = 0
 
 function show(level: NoticeLevel, message: Parameters<typeof sonnerToast>[0], options: NoticeOptions = {}) {
-  const { notice, requiredAction = false, ...data } = options
+  const { notice, requiredAction = false, detail, record = true, ...data } = options
   const preferences = getSettingsStore().getSnapshot().settings.notices
   const text = !requiredAction && notice && typeof message === 'string' ? noticeText(preferences, notice, message) : message
-  // History remains available even when a popup or its level has been disabled.
-  noticeHistoryStore.record(text, level, undefined, message, notice)
+  // El centro registra también los avisos ocultos por las preferencias; «En curso» solo cuenta su resultado.
+  if (record && level !== 'loading') noticeHistoryStore.record(text, level, message, notice, detail)
   if (!requiredAction && !(notice ? noticeEnabled(preferences, notice, level, typeof message === 'string' ? message : undefined) : preferences.levels.includes(level))) {
     if (data.id !== undefined) sonnerToast.dismiss(data.id)
     return data.id ?? `hidden-notice-${++hiddenSequence}`
@@ -43,3 +48,10 @@ export const toast = new Proxy(sonnerToast, {
     return (message: Parameters<NoticeMethod>[0], options?: NoticeOptions) => show(property as NoticeLevel, message, options)
   },
 }) as AppToast
+
+/** Lanza una notificación del catálogo (`notificaciones.ts`) con sus datos: texto corto en el aviso y ampliado en el centro. */
+export function notify(id: NoticeId, datos: Readonly<Record<string, string>> = {}, options: Omit<NoticeOptions, 'notice' | 'detail'> = {}) {
+  const definition: { level: NoticeLevel; text: string; detalle?: string } = NOTIFICACIONES[id]
+  return show(definition.level, rellenarNotificacion(definition.text, datos),
+    { ...options, notice: id, ...(definition.detalle ? { detail: rellenarNotificacion(definition.detalle, datos) } : {}) })
+}
