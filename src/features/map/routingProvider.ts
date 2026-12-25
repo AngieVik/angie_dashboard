@@ -19,7 +19,6 @@ export const ROUTING_PROFILES = [
 ] as const
 export type RoutingProfile = typeof ROUTING_PROFILES[number]['id']
 export const isRoutingProfile = (value: unknown): value is RoutingProfile => ROUTING_PROFILES.some(item => item.id === value)
-export const routingProfileLabel = (id: string | undefined) => ROUTING_PROFILES.find(item => item.id === id)?.label ?? id ?? ''
 /* The credit the service asks for is ORS_CREDIT in mapAttributionText.ts, shown while a routed track is on the map. */
 export const ORS_MAX_POINTS = 50
 

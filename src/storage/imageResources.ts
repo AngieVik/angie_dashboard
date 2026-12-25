@@ -1,7 +1,5 @@
-import type { ReferencedBoardImage } from '../domain/document/types'
 import { checkFileBytes } from '../domain/input/inputBudgets'
 
-interface ImageResource { id: string; blob: Blob }
 // Originals are immutable and shared outside document revisions. Nothing here re-encodes pixels.
 const originals = new Map<string, Blob>()
 const fingerprints = new WeakMap<Blob, Promise<string>>()
@@ -24,17 +22,6 @@ export async function registerImage(blob: Blob): Promise<string> {
   const id = await pending
   if (!originals.has(id)) originals.set(id, blob)
   return id
-}
-
-function imageResource(id: string): ImageResource {
-  const blob = originals.get(id)
-  if (!blob) throw new Error('No está disponible la imagen original: ' + id)
-  return { id, blob }
-}
-
-export function boardImageFile(image: ReferencedBoardImage): File {
-  const { blob } = imageResource(image.resourceId)
-  return new File([blob], blob.type === 'image/png' ? 'fondo.png' : 'fondo.jpg', { type: blob.type })
 }
 
 /** El original en memoria, si está (para guardarlo en la carpeta del dashboard). */

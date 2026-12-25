@@ -3,7 +3,6 @@ import type { ComponentProps } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useContext } from 'react'
 import { DropdownMenu as Primitive } from 'radix-ui'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Separator } from '@/components/ui/separator'
 import { OverlayPortalContext } from '@/layout/OverlayPortalContext'
 import styles from './dropdown-menu.module.css'
@@ -23,16 +22,6 @@ export function DropdownMenuContent({ className = '', ...props }: ComponentProps
 
 export function DropdownMenuItem({ className = '', ...props }: ComponentProps<typeof Primitive.Item>) {
   return <Primitive.Item data-slot="dropdown-menu-item" className={`${styles.item} ${className}`.trim()} {...props} />
-}
-
-export function DropdownMenuCheckboxItem({ children, className = '', checked = false, onCheckedChange, ...props }: Omit<ComponentProps<typeof Primitive.CheckboxItem>, 'checked' | 'onCheckedChange'> & {
-  checked?: boolean; onCheckedChange?: (checked: boolean) => void
-}) {
-  return <Primitive.CheckboxItem data-slot="dropdown-menu-checkbox-item" className={`${styles.item} ${className}`.trim()}
-    checked={checked} onCheckedChange={next => onCheckedChange?.(next === true)} {...props}>
-    <span aria-hidden="true" className={styles.checkboxMark}><Checkbox checked={checked} readOnly tabIndex={-1} /></span>
-    {children}
-  </Primitive.CheckboxItem>
 }
 
 export function DropdownMenuRadioItem({ children, className = '', ...props }: ComponentProps<typeof Primitive.RadioItem>) {

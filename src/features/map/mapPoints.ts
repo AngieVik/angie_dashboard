@@ -50,8 +50,6 @@ const SOURCES: Record<string, PointSource> = {
   },
 }
 
-export const isPointSource = (id: string) => Object.hasOwn(SOURCES, id)
-
 /** A recent saved copy first; then the live service; when that fails, the last copy that was downloaded. */
 async function loadPoints(id: string): Promise<{ points: MapPoint[]; backup: boolean }> {
   const source = SOURCES[id]!

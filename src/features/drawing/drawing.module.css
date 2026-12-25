@@ -3,13 +3,12 @@
   :global(.plan-module) .surface { z-index: 640; }
   .label { fill: var(--color-text); stroke: var(--color-field); paint-order: stroke; stroke-width: 3px; font-size: var(--control-font-size); }
   .label[data-background] { stroke: none; }
-  .check { display: flex; align-items: center; gap: var(--space-1); }
-  .labelForm { position: absolute; z-index: 680; max-width: 100%; }
   .workspace { display: flex; flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
   .workspace > :global(.map-module) { flex: 1; min-width: 0; }
   .panel { flex: 1; min-width: 0; overflow: auto; overscroll-behavior: contain; padding: var(--control-gap); padding-inline-end: 0; border-inline-start: 1px solid var(--color-border); }
   .panel section, .panel fieldset { display: grid; min-width: 0; gap: var(--space-1); margin-bottom: var(--space-2); }
   .panel input, .panel select { min-width: 0; max-width: 100%; }
+  .panel section, .panel fieldset { max-width: calc(var(--column-content-max-base) * var(--module-zoom, 1)); }
   .row {
     display: flex;
     align-items: center;
@@ -42,7 +41,6 @@
   @media (hover: hover) {
     .row:not([aria-pressed="true"], [data-selected]):hover { border-color: var(--color-row-hover-border); background: var(--color-row-hover); color: var(--color-row-hover-text); font-weight: var(--font-weight-row-hover); }
   }
-  .actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
   /* Exportar: one line per choice, the button last. */
   .exportForm { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
   .subheading { color: var(--color-text-secondary); }
@@ -63,7 +61,6 @@
   /* Original que no está en la carpeta del dashboard (17-12): hueco gris con su aviso, sin color. */
   .imageMissing { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; border: 1px dashed var(--palette-gray-55); color: var(--color-text-secondary); font-size: var(--font-size-technical); overflow: hidden; }
   .handle { position: absolute; transform: translate(-50%, -50%); width: calc(2 * var(--space-2)); height: calc(2 * var(--space-2)); padding: 0; background: var(--color-field); border: 1px solid var(--color-selection-border); touch-action: none; cursor: pointer; }
-  .flip { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; gap: var(--control-gap); background: var(--surface-toolbar); border: 1px solid var(--color-border); border-radius: var(--radius-control); }
   .panel label, .panel form { display: grid; gap: var(--space-1); }
   .panel form.inlineForm { grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--control-gap); }
   .locate { position: absolute; width: 48px; height: 48px; border: 3px solid var(--color-warning); border-radius: 50%; pointer-events: none; z-index: 670; animation: drawing-locate 3s steps(1) forwards; }
@@ -103,7 +100,6 @@
   /* Handles of a curve: thin line and small dot in the handle colour. */
   .handleLine { stroke: var(--color-canvas-handle); stroke-width: 1px; }
   .handleDot { fill: var(--color-canvas-handle); stroke: var(--color-canvas-node-outline); stroke-width: 1px; }
-  .chosenPoint { filter: drop-shadow(0 0 1px black); }
   .selectionBox { fill: none; }
   .guideOutline { stroke: var(--color-selection-guide-outline); stroke-width: 1px; }
   .guideAxes { opacity: .5; }
@@ -127,10 +123,6 @@
   .snapLine { stroke: var(--color-selection-guide-outline); stroke-width: 1.5px; }
   .vertexHandle { fill: var(--color-selection-handle); stroke: var(--color-selection-guide); stroke-width: 2px; filter: drop-shadow(0 0 1px var(--color-selection-guide-outline)); pointer-events: none; }
   .objectEditor { display: grid; min-width: 0; gap: var(--control-gap); }
-  .measure { display: grid; gap: 1px; margin: 0; }
-  .measure > div { display: flex; justify-content: space-between; gap: var(--control-gap); min-height: 20px; align-items: center; }
-  .measure dt { color: var(--color-text-secondary); }
-  .measure dd { margin: 0; font-variant-numeric: tabular-nums; }
   /* Buttons of one kind side by side, 1px apart (as in the toolbar groups). */
   .buttonGroup { display: flex; flex-wrap: wrap; gap: 1px; }
   /* Guiones and Marcadores: two lists side by side, fixed width, showing the chosen drawing. */
@@ -229,21 +221,10 @@
   .toolbar .panelGroup [data-slot="button"] { border-color: transparent; }
   /* Between groups: 1px of air, a 1px line 3px shorter than the controls at each end, 1px of air (the toolbar gap gives the first one). */
   .toolGroup + .toolGroup { padding-inline-start: calc(var(--toolbar-gap-base) * var(--module-zoom, 1) + 1px); background: linear-gradient(var(--color-border), var(--color-border)) left center / 1px calc(100% - 6px * var(--module-zoom, 1)) no-repeat; }
-  :is(.row, .swatches button):focus-visible { outline: 2px solid var(--color-selection-border); outline-offset: -2px; }
+  .row:focus-visible { outline: 2px solid var(--color-selection-border); outline-offset: -2px; }
   .toolbar .unit { width: var(--control-height); min-width: var(--control-height); }
   .cursorIcon { color: var(--color-text); filter: drop-shadow(0 0 1px var(--color-background)) drop-shadow(0 0 1px var(--color-background)); }
   .palette { box-sizing: border-box; width: 18rem; max-width: min(calc(100vw - 1rem), var(--radix-popover-content-available-width, 100vw)); overscroll-behavior: contain; }
-  .colorPicker { gap: var(--control-gap); }
-  .colorPicker { display: grid; min-width: 0; }
-  .swatches { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--control-gap); }
-  .swatches button, .sample { min-width: 0; min-height: var(--control-height); border: 1px solid var(--color-field-border); border-radius: var(--radius-field); }
-  .swatches button { display: grid; place-content: center; }
-  .swatches svg { width: 1em; height: 1em; color: white; filter: drop-shadow(0 0 1px black) drop-shadow(0 0 1px black); }
-  .hexField, .channel { display: grid; align-items: center; gap: var(--space-2); }
-  .hexField { grid-template-columns: var(--control-height) auto minmax(0, 1fr); }
-  .hexField input { min-width: 0; }
-  .channel { grid-template-columns: 4ch minmax(0, 1fr) 4ch; }
-  .channel output { text-align: end; font-variant-numeric: tabular-nums; }
   /* Regla: the measure on the surface and its bar (total, save, clear). */
   .ruler { fill: none; }
   .rulerPoint { fill: var(--color-selection-guide); stroke: var(--color-selection-guide-outline); stroke-width: 1px; }

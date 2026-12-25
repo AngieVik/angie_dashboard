@@ -41,7 +41,6 @@
   .item[data-disabled] { opacity: .5; pointer-events: none; }
   .item > svg { flex: none; width: var(--icon-size-base); height: var(--icon-size-base); pointer-events: none; }
   .item > svg[data-open="true"] { color: var(--color-text-active); }
-  .checkboxMark { display: inline-flex; flex: none; width: var(--checkbox-size); pointer-events: none; }
   .item[data-slot="dropdown-menu-radio-item"] { min-height: 0; padding-block: var(--field-padding-base); }
   .radioMark { display: inline-flex; flex: none; width: var(--icon-size-base); color: var(--color-text); pointer-events: none; }
   .radioMark > svg { width: 100%; height: auto; }

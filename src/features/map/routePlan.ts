@@ -68,6 +68,14 @@ export function addPlanRange(plan: TrackPlan): TrackPlan {
   return bridgePlanRange(plan, from - 1, last.to - 1, last.profile === 'recta' ? 'foot-hiking' : 'recta')
 }
 
+/** Quita el rango `index`: sus tramos pasan al rango de antes (o al de después si es el primero). */
+export function removePlanRange(plan: TrackPlan, index: number): TrackPlan {
+  const ranges = planRanges(plan), range = ranges[index]
+  if (!range || ranges.length < 2) return plan
+  const neighbour = (ranges[index - 1] ?? ranges[index + 1])!
+  return bridgePlanRange(plan, range.from - 1, range.to - 1, neighbour.profile)
+}
+
 /** Puente: del punto `a` al `b` (desde 0, en cualquier orden) pasa a ser un rango con `profile`. */
 export function bridgePlanRange(plan: TrackPlan, a: number, b: number, profile: RangeProfile): TrackPlan {
   const from = Math.min(a, b), to = Math.max(a, b)

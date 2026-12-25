@@ -39,6 +39,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "claveInvalida",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "Color de anotación no válido.",
     "levels": [
       "error"
@@ -70,6 +76,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "Coordinación de temporizadores no disponible",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "cuota",
     "levels": [
       "error"
     ]
@@ -435,12 +447,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "Este GPX no tiene tracks ni rutas que invertir.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
     "text": "Este navegador no permite elegir carpetas.",
     "levels": [
       "error"
@@ -538,6 +544,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "La configuración de coordenadas no es válida.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "La configuración de enrutado no es válida.",
     "levels": [
       "error"
     ]
@@ -1125,6 +1137,30 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "servicio",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "sinClave",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "sinRed",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "sinRuta",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "Solo se admiten GPX 1.0 y 1.1.",
     "levels": [
       "error"
@@ -1132,6 +1168,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "Solo se puede modificar la configuración común. Dotación es inmutable.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "Solo se puede unir otro track creado en la app.",
     "levels": [
       "error"
     ]

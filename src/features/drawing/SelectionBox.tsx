@@ -9,7 +9,6 @@ function box(points: Position[]) {
   for (const p of points) { left = Math.min(left, p.x); right = Math.max(right, p.x); top = Math.min(top, p.y); bottom = Math.max(bottom, p.y) }
   return { left, right, top, bottom }
 }
-export type FlipAxis = 'x' | 'y'
 // Selection mark: the box around the object with its central x and y axes.
 export function SelectionBox({ points, padding }: { points: Position[]; padding: number }) {
   if (!points.length) return null

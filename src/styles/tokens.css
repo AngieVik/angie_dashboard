@@ -224,6 +224,8 @@
   /* Medidas semánticas y tipografía predeterminada. */
   --control-gap: var(--space-1);
   --section-gap: var(--space-2);
+  /* Cards and fields in the side columns (Mapa, Plano, Pizarra) grow with the column up to this width (Angie, 25-12). Multiply by --module-zoom where used. */
+  --column-content-max-base: 300px;
   /* Card lists: padding of the list and space between cards. */
   --card-list-gap: 2px;
   /* Window scrollbars: thin standard bars, or ::-webkit-scrollbar where available (track clear of the resize handles). */

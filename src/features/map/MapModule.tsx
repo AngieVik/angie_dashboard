@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { focusField, touchPointer } from '@/platform/touchInput'
-import type { ChangeEvent, PointerEvent, ReactNode } from 'react'
-import { ArrowRightLeft, Astroid, Bridge, ChartLine, Combine, Copy, PanelRightClose, PanelRightOpen, Crosshair, Download, Earth, Eye, EyeOff, FileDatabase, Flag, FolderOpen, Milestone, Minus, PencilLine, Plus, Redo, Road, Route, RouteArrowRight, ScissorsLineDashed, Search, Spline, Trash, Undo, X } from 'lucide-react'
+import type { ChangeEvent, CSSProperties, PointerEvent, ReactNode } from 'react'
+import { ArrowRightLeft, Astroid, Bridge, ChartLine, Combine, Copy, PanelRightClose, PanelRightOpen, Crosshair, Download, Earth, Eye, EyeOff, FileDatabase, FolderOpen, Flag, Hand, Milestone, Minus, PencilLine, Plus, Redo, Road, Route, RouteArrowRight, ScissorsLineDashed, Search, Spline, Trash, Undo, X } from 'lucide-react'
 import { useValidationNotice } from '@/hooks/useValidationNotice'
 import * as L from 'leaflet'
 import { useSettings } from '../settings/useSettings'
@@ -33,7 +33,7 @@ import type { CoordinateFormat, GeographicCoordinate } from '../coordinates/coor
 import { useViewportInteraction } from '../../layout/ViewportContext'
 import { useModuleZoom } from '../../layout/ModuleZoomContext'
 import { PK_INTERVALS } from './gpx'
-import type { LoadedGpx } from './gpx'
+import type { GpxPoint, LoadedGpx } from './gpx'
 import { pickGpxFiles, readGpxFile } from './gpxFileAccess'
 import { useGpxFiles } from './useGpxFiles'
 import { chooseGpxTarget, exportGpx, gpxExportName } from './gpxExport'
@@ -41,7 +41,7 @@ import { describeGpx } from './gpxInfo'
 import { createdTrackGpx, joinPlans, readPlan, reversePlan, ROUTE_PREFERENCES, withoutPlan } from './gpxPlan'
 import type { CreatedTrackInfo, PlanLeg, RoutePreference, TrackPlan } from './gpxPlan'
 import { openRouteService, ROUTING_PROFILES } from './routingProvider'
-import { addPlanRange, bridgePlanRange, pendingLegs, planRanges, routePendingLegs, setPlanRange } from './routePlan'
+import { addPlanRange, bridgePlanRange, pendingLegs, planRanges, removePlanRange, routePendingLegs, setPlanRange } from './routePlan'
 import type { RangeProfile } from './routePlan'
 import { GPX_MODEL, PLAN_MODEL, useTrackEditor } from './useTrackEditor'
 import { gpxPaths, joinGpxDocuments, reverseGpxDocument } from './gpxPointEdit'
@@ -54,7 +54,7 @@ import { FileDialogContent } from '../document/FileDialog'
 import type { GpxExportMode } from './gpxExport'
 import { releaseGpxOriginals } from '../../storage/gpxResources'
 import type { GpxReadHandle } from './gpxFileAccess'
-import { getGpxMetrics } from './gpxMetrics'
+import { geographicDistance, getGpxMetrics } from './gpxMetrics'
 import { getGpxStats } from './gpxStats'
 import { selectClosestGpx } from './gpxSelectionClient'
 import type { GpxLocation } from './gpxMetrics'
@@ -96,6 +96,27 @@ const GPX_WIDTH = 3, GPX_WIDTH_MAX = 12
 /** Crear y editar tracks (paso 7 replanteado con Angie, 25-12): el mismo editor; crear es editar un track nuevo (id null). */
 type TrackEditing = { id: string | null; kind: 'plan'; plan: TrackPlan; info: CreatedTrackInfo; infoChanged?: boolean } | { id: string; kind: 'gpx'; document: GpxDocument }
 /** Perfiles de un rango: «Puntos de ruta» (recta) y los del enrutador. */
+// Iconos de lucide en SVG para los puntos del mapa: power-outlet-type-f (de lucide lab, no viene en lucide-react) y plug (ISC).
+const ICON_SVG = (body: string) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`
+const OUTLET_SVG = ICON_SVG('<path d="M15 2.458V5a1 1 0 01-1 1h-4a1 1 0 01-1-1V2.458"/><path d="M9 21.542V19a1 1 0 011-1h4a1 1 0 011 1v2.542"/><circle cx="12" cy="12" r="10"/><circle cx="16" cy="12" r="0.5" fill="currentColor"/><circle cx="8" cy="12" r="0.5" fill="currentColor"/>')
+const PLUG_SVG = ICON_SVG('<path d="M12 22v-5"/><path d="M15 8V2"/><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z"/><path d="M9 8V2"/>')
+/** `count` puntos repartidos por distancia a lo largo de las líneas del track (para que los recorra el resaltado). */
+function pointsAlong(lines: readonly (readonly GpxPoint[])[], count: number): GpxPoint[] {
+  const path = lines.flat()
+  if (path.length < 2) return []
+  const steps = [0]
+  for (let index = 1; index < path.length; index++) steps.push(steps[index - 1]! + geographicDistance(path[index - 1]!, path[index]!))
+  const total = steps.at(-1)!, spots: GpxPoint[] = []
+  let at = 0
+  for (let n = 0; n < count; n++) {
+    const target = total * n / (count - 1)
+    while (at < path.length - 2 && steps[at + 1]! < target) at++
+    const span = steps[at + 1]! - steps[at]!, t = span ? (target - steps[at]!) / span : 0
+    const a = path[at]!, b = path[at + 1]!
+    spots.push({ latitude: a.latitude + (b.latitude - a.latitude) * t, longitude: a.longitude + (b.longitude - a.longitude) * t })
+  }
+  return spots
+}
 const RANGE_OPTIONS = (enabled: boolean) => [{ value: 'recta', label: 'Puntos de ruta' }, ...ROUTING_PROFILES.map(item => ({ value: item.id, label: item.label, disabled: !enabled }))]
 const EMPTY_REFERENCES: MapGpxReference[] = []
 const EMPTY_MARKERS: MapMarker[] = []
@@ -260,6 +281,19 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
   // Herramienta del submenú «Crear tracks»: puntos de ruta (la de entrada al crear), waypoints o Puente (punto A y punto B).
   const [trackTool, setTrackTool] = useState<'ruta' | 'waypoint' | 'puente' | null>(null)
   const [bridgeStart, setBridgeStart] = useState<number | null>(null)
+  // A› y ‹B del Puente, un momento después de marcar el segundo punto.
+  const [bridgeShown, setBridgeShown] = useState<{ a: number; b: number } | null>(null)
+  useEffect(() => {
+    if (!bridgeShown) return
+    const timer = setTimeout(() => setBridgeShown(null), 1500)
+    return () => clearTimeout(timer)
+  }, [bridgeShown])
+  const [viewOnly, setViewOnly] = useState(false)
+  // Desplazar vista suelta las demás herramientas del Mapa (Angie, 25-12): poner marcadores y las del track.
+  function toggleViewOnly() {
+    if (!viewOnly) { setPlacing(false); setTrackTool(null); setBridgeStart(null) }
+    setViewOnly(!viewOnly)
+  }
   // Datos del track (modal); saveAfter: se abrió al guardar un track sin nombre.
   const [trackData, setTrackData] = useState<{ info: CreatedTrackInfo; saveAfter: boolean } | null>(null)
   // Placing a marker: the next click on the map drops it; Esc, another tool or closing the panel cancels.
@@ -897,16 +931,29 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     if (bridgeStart === null) { setBridgeStart(index); return true }
     const from = bridgeStart
     setBridgeStart(null)
+    if (from === index) return true
+    // B before A: the roles swap (A is always the lower point).
+    setBridgeShown({ a: Math.min(from, index), b: Math.max(from, index) })
+    setTrackTool(null)
     planEditor.commit(plan => {
       const straight = plan.legs.slice(Math.min(from, index), Math.max(from, index)).every(leg => leg.mode === 'recta')
       return bridgePlanRange(plan, from, index, straight ? 'foot-hiking' : 'recta')
     })
     return true
   }
+  // Sobre los puntos: enchufe en el primero, clavija en el último, número en los de en medio; A› y ‹B del Puente encima.
+  const nodeLabel = (_path: number, index: number, count: number) => {
+    if (bridgeShown?.a === index || (bridgeStart === index && !bridgeShown)) return '<span class="map-track-stamp">A›</span>'
+    if (bridgeShown?.b === index) return '<span class="map-track-stamp">‹B</span>'
+    if (index === 0) return `<span class="map-track-end">${OUTLET_SVG}</span>`
+    if (index === count - 1) return `<span class="map-track-end">${PLUG_SVG}</span>`
+    return `<span class="map-track-number-label">${index + 1}</span>`
+  }
   const planEditor = useTrackEditor({ mapRef, areaRef: mapArea, value: editing?.kind === 'plan' ? editing.plan : null, model: PLAN_MODEL, color: editColor, exclusive: Boolean(column),
-    onSave: () => { void saveTrack() }, onCancel: () => setEditing(null), onPlace: placeOnPlan, onPick: pickOnPlan })
+    paused: viewOnly, onSave: () => { void saveTrack() }, onCancel: () => setEditing(null), onPlace: placeOnPlan, onPick: pickOnPlan,
+    placeOverLegs: trackTool === 'waypoint', nodeLabel })
   const gpxEditor = useTrackEditor({ mapRef, areaRef: mapArea, value: editing?.kind === 'gpx' ? editing.document : null, model: GPX_MODEL, color: editColor, exclusive: Boolean(column),
-    onSave: () => { void saveTrack() }, onCancel: () => setEditing(null) })
+    paused: viewOnly, onSave: () => { void saveTrack() }, onCancel: () => setEditing(null) })
   const editor = editing?.kind === 'gpx' ? gpxEditor : planEditor
   // openrouteservice's credit while one of its routes is on the map (a visible routed track, or one being made or edited).
   const routedOnMap = files.some(file => file.visible && Boolean(file.data.info?.routedLegs))
@@ -1086,6 +1133,50 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
   const defaultTrackName = 'Track ' + (Math.max(0, ...references.map(reference => Number(/^Track (\d+)(\.gpx)?$/i.exec(reference.name)?.[1] ?? 0))) + 1)
   const activeFile = references.find(file => file.id === selectedGpxId)
   const selectedFile = files.find(file => file.id === activeFile?.id)
+  // Track elegido (Angie, 25-12): se ven su inicio y su final, y al elegirlo (o al volver a encender su ojo) unos puntos lo
+  // recorren tres veces y se paran (más despacio y con más estela tras la nota de Angie: unos 9 s). Es ligero: una pasada por sus puntos y 24 marcas que se encienden por turnos.
+  const selectedVisible = Boolean(activeFile?.visible && selectedFile)
+  const [flashSeen, setFlashSeen] = useState<{ id: string | null; visible: boolean }>({ id: null, visible: false })
+  const [flashRun, setFlashRun] = useState<{ id: string; n: number } | null>(null)
+  if (flashSeen.id !== selectedGpxId || flashSeen.visible !== selectedVisible) {
+    setFlashSeen({ id: selectedGpxId, visible: selectedVisible })
+    if (selectedGpxId && selectedVisible) setFlashRun(run => ({ id: selectedGpxId, n: (run?.n ?? 0) + 1 }))
+  }
+  const flashPlayed = useRef(0)
+  useEffect(() => {
+    const map = mapRef.current, file = flashRun && currentFiles.current.find(item => item.id === flashRun.id)
+    // Each choice plays once: ending an edit does not replay it.
+    if (!map || !file || editing || flashPlayed.current === flashRun.n) return
+    flashPlayed.current = flashRun.n
+    const spots = pointsAlong(file.data.lines, 24)
+    if (spots.length < 2) return
+    const pane = map.getPane('trackFlash') ?? map.createPane('trackFlash')
+    pane.style.zIndex = '455'; pane.style.pointerEvents = 'none'
+    const renderer = L.svg({ pane: 'trackFlash' }), group = L.layerGroup().addTo(map)
+    const dots = spots.map(point => L.circleMarker([point.latitude, point.longitude], { renderer, pane: 'trackFlash', interactive: false,
+      radius: 4, color: '#ffffff', weight: 2, fillColor: '#111111', fillOpacity: 1, opacity: 0 }).addTo(group))
+    let frame = 0
+    const laps = 3, tail = 7, total = laps * dots.length + tail
+    const timer = setInterval(() => {
+      dots.forEach((dot, index) => {
+        const age = (frame % dots.length) - index
+        const lit = frame < laps * dots.length + index && age >= 0 && age < tail
+        dot.setStyle({ opacity: lit ? 1 : 0, fillOpacity: lit ? 1 - age / tail : 0 })
+      })
+      if (++frame > total) { clearInterval(timer); group.remove(); renderer.remove() }
+    }, 110)
+    return () => { clearInterval(timer); group.remove(); renderer.remove() }
+  }, [flashRun, editing, mapRef])
+  useEffect(() => {
+    const map = mapRef.current, lines = selectedFile?.data.lines.filter(line => line.length)
+    if (!map || !selectedVisible || editing || !lines?.length) return
+    const first = lines[0]![0]!, last = lines.at(-1)!.at(-1)!
+    const pane = map.getPane('trackDraftLabels') ?? map.createPane('trackDraftLabels')
+    pane.style.zIndex = '460'; pane.style.pointerEvents = 'none'
+    const group = L.layerGroup([[first, OUTLET_SVG], [last, PLUG_SVG]].map(([point, svg]) => L.marker([(point as GpxPoint).latitude, (point as GpxPoint).longitude],
+      { pane: 'trackDraftLabels', interactive: false, keyboard: false, icon: L.divIcon({ className: 'map-track-node-label', html: `<span class="map-track-end">${svg as string}</span>`, iconSize: [0, 0] }) }))).addTo(map)
+    return () => { group.remove() }
+  }, [selectedFile, selectedVisible, editing, mapRef])
   // Submenú «Crear tracks» (Angie, 25-12): bajo las tarjetas, al crear y al editar, en lugar de los datos del track.
   const editedPlan = editing?.kind === 'plan' ? planEditor.value : null
   const ranges = editedPlan ? planRanges(editedPlan) : []
@@ -1093,7 +1184,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
   const canCut = Boolean(editing && !creating && editor.canSplit)
   const toolButton = (tool: 'ruta' | 'waypoint' | 'puente', label: string, Icon: typeof Milestone) => <Button className={styles.panelTool} aria-label={label} title={label}
     aria-pressed={trackTool === tool} disabled={blocked || routingTrack || editing?.kind !== 'plan'}
-    onClick={() => { setBridgeStart(null); setTrackTool(current => current === tool ? null : tool) }}><Icon aria-hidden="true" /></Button>
+    onClick={() => { setBridgeStart(null); setViewOnly(false); setTrackTool(current => current === tool ? null : tool) }}><Icon aria-hidden="true" /></Button>
   const trackMenu = editing && <section className="map-track-menu" aria-label="Crear tracks">
     <div className={styles.panelHeading}><span>Crear tracks</span></div>
     <div className={`${styles.panelActions} map-file-actions`} role="group" aria-label="Herramientas del track">
@@ -1101,7 +1192,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
       <Button className={styles.panelTool} aria-label="Enrutar" title={!orsKey.trim() ? 'Enrutar: pon tu clave de openrouteservice en Configuración › Mapa' : routingTrack ? 'Generando…' : 'Enrutar'}
         aria-busy={routingTrack || undefined} disabled={blocked || routingTrack || !orsKey.trim() || !waitingLegs} onClick={() => { void routeEditedPlan() }}><Road aria-hidden="true" /></Button>
       {toolButton('waypoint', 'Waypoints', Astroid)}
-      {toolButton('puente', bridgeStart === null ? 'Puente: punto A y punto B' : 'Puente: elige el punto B', Bridge)}
+      {toolButton('puente', 'Puente', Bridge)}
       <Button className={styles.panelTool} aria-label="Datos" title="Datos" disabled={blocked || editing.kind !== 'plan'}
         onClick={() => { if (editing.kind === 'plan') setTrackData({ info: editing.info, saveAfter: false }) }}><FileDatabase aria-hidden="true" /></Button>
     </div>
@@ -1136,14 +1227,16 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
         return <div key={index + '-' + range.from + '-' + range.to} className="map-track-range">
           de {number(range.from, index === 0, 'Desde el punto', from => commit({ from }))}
           a {number(range.to, index === ranges.length - 1, 'Hasta el punto', to => commit({ to }))}
-          <Select aria-label="Perfil del rango" value={range.profile} options={RANGE_OPTIONS(Boolean(orsKey.trim()))} disabled={blocked || routingTrack}
+          <Select aria-label="Perfil del rango" value={range.profile} options={RANGE_OPTIONS(Boolean(orsKey.trim()))} disabled={blocked || routingTrack} sizeToOptions className="map-track-range-profile"
             onValueChange={value => commit({ profile: value as RangeProfile })} />
+          <Button className={styles.panelTool} aria-label="Eliminar rango" title="Eliminar rango" disabled={blocked || routingTrack || ranges.length < 2}
+            onClick={() => planEditor.commit(plan => removePlanRange(plan, index))}><Trash aria-hidden="true" /></Button>
         </div>
       })}
       <Button className={styles.panelTool} aria-label="Añadir rango" title="Añadir rango" disabled={blocked || routingTrack || (ranges.at(-1)!.to - ranges.at(-1)!.from) < 2}
         onClick={() => planEditor.commit(addPlanRange)}><Plus aria-hidden="true" /></Button>
-      <Select aria-label="Tipo de ruta" title="Tipo de ruta" value={editedPlan.preference ?? 'recommended'} disabled={blocked || routingTrack}
-        options={ROUTE_PREFERENCES.map(item => ({ value: item.id, label: item.label }))}
+      <Select aria-label="Tipo de ruta" title="Tipo de ruta" value={editedPlan.preference ?? 'recommended'} disabled={blocked || routingTrack} sizeToOptions
+        style={{ '--select-option-width': '13ch' } as CSSProperties} options={ROUTE_PREFERENCES.map(item => ({ value: item.id, label: item.label }))}
         onValueChange={value => planEditor.commit(plan => ({ ...plan, preference: value as RoutePreference,
           // Otro tipo de ruta: los tramos enrutados vuelven a pedirse con «Enrutar».
           legs: plan.legs.map(leg => leg.mode === 'enrutado' ? { ...leg, state: 'pendiente' as const, points: [] } : leg) }))} />
@@ -1273,6 +1366,8 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
           onClick={() => { if (editing) editor.undo(); else replayMap('undo') }}><Undo aria-hidden="true" /></Button>
         <Button disabled={blocked || (editing ? !editor.canRedo : !mapHistory.redo.length)} aria-label="Rehacer" title="Rehacer (Ctrl+Y)"
           onClick={() => { if (editing) editor.redo(); else replayMap('redo') }}><Redo aria-hidden="true" /></Button>
+        {/* Desplazar vista (Angie, 25-12): mientras está puesta, el ratón solo mueve el mapa (no pone ni mueve puntos). */}
+        <Button aria-label="Desplazar vista" title="Desplazar vista" aria-pressed={viewOnly} disabled={blocked} onClick={toggleViewOnly}><Hand aria-hidden="true" /></Button>
       </div>
       <div className={`${drawingStyles.toolGroup} ${drawingStyles.panelGroup}`} role="group" aria-label="Paneles">
         <Button disabled={blocked} aria-label="MapEngine" title="MapEngine" aria-pressed={overlaysOpen} onClick={() => setOverlaysOpen(!overlaysOpen)}><Earth aria-hidden="true" /></Button>
@@ -1327,7 +1422,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     <input ref={inputFile} type="file" accept=".gpx,application/gpx+xml" multiple hidden onChange={event => { void loadFiles(event) }} />
     <div ref={workspaceRef} className="map-workspace">
       {/* Middle button: always pans the map, with any tool and over pins, notes and drawing layers. */}
-      <div ref={mapArea} className="map-area" data-placing={placing || creating} data-editing={editing !== null}
+      <div ref={mapArea} className="map-area" data-placing={placing && !viewOnly} data-placing-track={editing?.kind === 'plan' && !viewOnly && (trackTool === 'ruta' || trackTool === 'waypoint')} data-editing={editing !== null}
         onPointerDownCapture={event => {
           const map = mapRef.current
           if (event.button !== 1 || event.pointerType !== 'mouse' || blockedRef.current || !map) return
@@ -1508,7 +1603,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
       </aside>
       </>)}
       {inColumn(hosts?.markers, <MapMarkers mapRef={mapRef} navigationKey={navigationKey} markers={markers} blocked={blocked} blockedRef={blockedRef} suppressSelection={suppressSelection}
-        menuId={markersMenuId} open={markersOpen} selectedId={selectedMarkerId} interactive={markersInteractive} placing={placing} onPlace={() => setPlacing(value => !value)} onClose={closeMarkers}
+        menuId={markersMenuId} open={markersOpen} selectedId={selectedMarkerId} interactive={markersInteractive} placing={placing} onPlace={() => { setViewOnly(false); setPlacing(value => !value) }} onClose={closeMarkers}
         onEdit={editMarker} onRemove={removeMarker} onSelect={selectMarker} onCenter={centerMarker} />)}
       </div>
     </div>

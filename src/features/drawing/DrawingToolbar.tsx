@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode, type Ref } from 'react'
-import { Angle, Circle, Shapes, Earth, SquareMousePointer, SplinePointer, Undo, Redo, Pencil, PencilRuler, Eraser, NotebookPen, ImagePlus, Pin, Group, SquarePi, Flag, Route, RulerDimensionLine, LandPlot, SquareDashed, Ruler, PanelRightClose, PanelRightOpen, Unplug, Grid3x3, Slice, Square, Triangle, Pentagon, Hexagon, Octagon, DraftingCompass, Download, FolderOpen, Info } from 'lucide-react'
+import { Angle, Circle, Hand, Shapes, Earth, SplinePointer, Undo, Redo, Pencil, PencilRuler, Eraser, NotebookPen, ImagePlus, Pin, Group, SquarePi, Flag, Route, RulerDimensionLine, LandPlot, SquareDashed, Ruler, PanelRightClose, PanelRightOpen, Unplug, Grid3x3, Slice, Square, Triangle, Pentagon, Hexagon, Octagon, DraftingCompass, Download, FolderOpen, Info } from 'lucide-react'
 import { Select } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { InputGroup } from '@/components/ui/input-group'
@@ -11,7 +11,7 @@ import styles from './drawing.module.css'
 import type { SaveTarget } from '../board/boardExport'
 
 const tools = [
-  { mode: 'pan', name: 'Desplazar vista', icon: SquareMousePointer },
+  { mode: 'pan', name: 'Desplazar vista', icon: Hand },
   { mode: 'select', name: 'Seleccionar/mover', icon: SplinePointer },
   { mode: 'pen', name: 'Lápiz', icon: Pencil },
   { mode: 'polyline', name: 'Plumín', icon: Slice },

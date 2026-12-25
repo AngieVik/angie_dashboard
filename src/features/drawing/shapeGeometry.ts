@@ -225,8 +225,6 @@ export function objectOpacity(objects: DrawingObjects, id: string) {
   for (const group of objects.groups ?? []) if (group.opacity !== undefined && group.members.includes(id)) value *= group.opacity
   return value
 }
-export type ShapeMode = 'polyline' | 'circle' | 'label'
-
 
 export const shapeNames = { line: 'Polilínea', polygon: 'Polígono', rectangle: 'Rectángulo', ellipse: 'Circunferencia u óvalo', curve: 'Curva' }
 // Names of the Grupos panel: figures and strokes numbered, labels and notes with the start of their text.

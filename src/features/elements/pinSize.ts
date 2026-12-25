@@ -8,7 +8,6 @@ export const PIN_SIZE_RANGE: Record<PinUnit, { min: number; max: number; initial
 }
 /** A pin in metres never shows smaller or larger than this on screen (px, before the module zoom). */
 export const PIN_SCREEN_LIMITS = { min: 12, max: 300 }
-export const PIN_UNIT_SYMBOL: Record<PinUnit, string> = { world: 'm', screen: 'px' }
 
 /** Widest sizes a pin may keep, whatever Configuración allows on each surface: metres 1 mm…10 km, screen 1…2000 px. */
 export const PIN_SIZE_BOUNDS: Record<PinUnit, SizeLimits> = { world: { min: .001, max: 10000 }, screen: { min: 1, max: 2000 } }

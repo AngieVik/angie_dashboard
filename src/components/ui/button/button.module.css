@@ -32,7 +32,7 @@
     box-shadow: var(--shadow-button-active);
   }
 
-  .base:disabled, .disabled {
+  .base:disabled {
     opacity: 0.5;
     cursor: default;
   }

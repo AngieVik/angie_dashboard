@@ -83,10 +83,3 @@ export function pathLongitudeBounds(points: readonly [number, number][]): [numbe
   for (const point of points) { west = Math.min(west, point[1]); east = Math.max(east, point[1]) }
   return [west, east]
 }
-
-export function pathNearLongitude(points: readonly [number, number][], reference: number): [number, number][] {
-  if (!points.length) return []
-  const [west, east] = pathLongitudeBounds(points)
-  const shift = longitudeShift(west, east, reference)
-  return points.map(([latitude, longitude]) => [latitude, longitude + shift])
-}

@@ -5,7 +5,7 @@ import type { TrackPlan } from './gpxPlan'
 import { insertPlanPoint, movePlanPoint, planGeometry, removePlanPoint, trimPlan } from './gpxPlan'
 import type { GpxDocument } from './gpxDocument'
 import { gpxPaths, insertGpxPoint, moveGpxPoint, removeGpxPoint, splitGpxDocument, trimGpxDocument } from './gpxPointEdit'
-import { draftDistance } from './useTrackDraft'
+import { geographicDistance } from './gpxMetrics'
 import { MAX_MAP_LATITUDE } from './mapNavigation'
 
 /**
@@ -67,6 +67,13 @@ export const GPX_MODEL: TrackEditModel<GpxDocument> = {
   maxVisible: 400,
 }
 
+/** Metros a lo largo de una línea. */
+export function draftDistance(points: readonly EditPoint[]) {
+  let meters = 0
+  for (let index = 1; index < points.length; index++) meters += geographicDistance(points[index - 1]!, points[index]!)
+  return meters
+}
+
 const HIT_RADIUS = 10, SEGMENT_RADIUS = 8, CLICK_SLOP = 5, HISTORY = 50
 const OUTSIDE = '.map-zoom,.map-toolbar,.map-panel-toggles,.map-search-results,.leaflet-control,.map-draft-status'
 type Node = { path: number; index: number }
@@ -94,7 +101,7 @@ const undoStep = <T,>(state: EditorState<T>): EditorState<T> => state.history.le
 const redoStep = <T,>(state: EditorState<T>): EditorState<T> => state.future.length && state.value !== null
   ? { ...state, value: state.future.at(-1)!, future: state.future.slice(0, -1), history: [...state.history, state.value], selected: null } : state
 
-export function useTrackEditor<T>({ mapRef, areaRef, value: initial, model, color, exclusive = false, onSave, onCancel, onPlace, onPick }: {
+export function useTrackEditor<T>({ mapRef, areaRef, value: initial, model, color, exclusive = false, paused = false, onSave, onCancel, onPlace, onPick, placeOverLegs = false, nodeLabel }: {
   mapRef: RefObject<L.Map | null>
   areaRef: RefObject<HTMLDivElement | null>
   /** null: sin edición. */
@@ -109,6 +116,12 @@ export function useTrackEditor<T>({ mapRef, areaRef, value: initial, model, colo
   onPlace?: (value: T, point: EditPoint) => T | null
   /** Clic en un punto; true: lo usa la herramienta (Puente) y no se elige. */
   onPick?: (path: number, index: number) => boolean
+  /** true: el clic va a `onPlace` aunque caiga sobre un tramo (Waypoints no inserta puntos). */
+  placeOverLegs?: boolean
+  /** HTML encima de un punto (icono de inicio y final, número, A› y ‹B del Puente); null: nada. */
+  nodeLabel?: (path: number, index: number, count: number) => string | null
+  /** «Desplazar vista»: el ratón mueve el mapa y no edita. */
+  paused?: boolean
 }) {
   const [state, setState] = useState<EditorState<T>>({ source: null, value: null, history: [], future: [], selected: null })
   if (state.source !== initial) setState({ source: initial, value: initial, history: [], future: [], selected: null })
@@ -116,7 +129,7 @@ export function useTrackEditor<T>({ mapRef, areaRef, value: initial, model, colo
   const active = value !== null
   const [view, setView] = useState(0)
   const [hidden, setHidden] = useState(false)
-  const layers = useRef<{ group: L.LayerGroup; lines: L.Polyline; pending: L.Polyline; marks: L.LayerGroup; nodes: L.LayerGroup; renderer: L.Renderer } | null>(null)
+  const layers = useRef<{ group: L.LayerGroup; lines: L.Polyline; pending: L.Polyline; marks: L.LayerGroup; nodes: L.LayerGroup; labels: L.LayerGroup; renderer: L.Renderer } | null>(null)
 
   useEffect(() => {
     const map = mapRef.current
@@ -129,7 +142,10 @@ export function useTrackEditor<T>({ mapRef, areaRef, value: initial, model, colo
     const pending = L.polyline([], { renderer, pane: 'trackDraft', interactive: false, weight: 3, dashArray: '2 7' }).addTo(group)
     const marks = L.layerGroup().addTo(group)
     const nodes = L.layerGroup().addTo(group)
-    layers.current = { group, lines, pending, marks, nodes, renderer }
+    const labelPane = map.getPane('trackDraftLabels') ?? map.createPane('trackDraftLabels')
+    labelPane.style.zIndex = '460'; labelPane.style.pointerEvents = 'none'
+    const labels = L.layerGroup().addTo(group)
+    layers.current = { group, lines, pending, marks, nodes, labels, renderer }
     const moved = () => setView(tick => tick + 1)
     map.on('moveend zoomend', moved)
     return () => { map.off('moveend zoomend', moved); group.remove(); layers.current = null }
@@ -145,21 +161,25 @@ export function useTrackEditor<T>({ mapRef, areaRef, value: initial, model, colo
     for (const mark of model.marks?.(value) ?? []) L.circleMarker([mark.latitude, mark.longitude], { renderer: current.renderer, pane: 'trackDraft', interactive: false,
       radius: 6, color: '#ffffff', weight: 2, fillColor: color, fillOpacity: 1 }).addTo(current.marks)
     current.nodes.clearLayers()
+    current.labels.clearLayers()
     const paths = model.paths(value), nodes = visibleNodes(map, paths, model.maxVisible)
     setHidden(nodes === null)
     for (const node of nodes ?? []) {
       const point = paths[node.path]![node.index]!, chosen = state.selected?.path === node.path && state.selected.index === node.index
       L.circleMarker([point.latitude, point.longitude], { renderer: current.renderer, pane: 'trackDraft', interactive: false,
         radius: chosen ? 7 : model.maxVisible === Infinity ? 5 : 4, color, weight: 2, fillColor: chosen ? color : '#ffffff', fillOpacity: 1 }).addTo(current.nodes)
+      const html = nodeLabel?.(node.path, node.index, paths[node.path]!.length)
+      if (html) L.marker([point.latitude, point.longitude], { pane: 'trackDraftLabels', interactive: false, keyboard: false,
+        icon: L.divIcon({ className: 'map-track-node-label', html, iconSize: [0, 0] }) }).addTo(current.labels)
     }
-  }, [value, color, state.selected, model, mapRef, view])
+  }, [value, color, state.selected, model, mapRef, view, nodeLabel])
 
-  const latest = useRef({ value, state, onSave, onCancel, onPlace, onPick })
-  useEffect(() => { latest.current = { value, state, onSave, onCancel, onPlace, onPick } })
+  const latest = useRef({ value, state, onSave, onCancel, onPlace, onPick, placeOverLegs })
+  useEffect(() => { latest.current = { value, state, onSave, onCancel, onPlace, onPick, placeOverLegs } })
 
   useEffect(() => {
     const area = areaRef.current, map = mapRef.current
-    if (!active || !area || !map) return
+    if (!active || paused || !area || !map) return
     let down: { id: number; x: number; y: number; node: Node | null; moved: boolean; before: T } | null = null
     const change = (next: T, selected: Node | null, before = latest.current.value as T) =>
       setState(current => ({ ...current, value: next, history: [...current.history, before].slice(-HISTORY), future: [], selected }))
@@ -230,7 +250,7 @@ export function useTrackEditor<T>({ mapRef, areaRef, value: initial, model, colo
         if (latest.current.onPick?.(node.path, node.index)) return
         setState(current => ({ ...current, selected: node })); return
       }
-      const leg = legAt(event)
+      const leg = latest.current.placeOverLegs ? null : legAt(event)
       const placed = leg === null ? latest.current.onPlace?.(latest.current.value as T, toPoint(event)) : null
       if (placed) { swallowNextClick(); change(placed, null) }
       else if (leg !== null) { swallowNextClick(); attempt(() => change(model.insert(latest.current.value as T, leg.path, leg.index, toPoint(event)), { path: leg.path, index: leg.index + 1 })) }
@@ -272,7 +292,7 @@ export function useTrackEditor<T>({ mapRef, areaRef, value: initial, model, colo
       area.removeEventListener('pointerup', pointerUp, true); area.removeEventListener('contextmenu', contextMenu, true)
       document.removeEventListener('keydown', key, true)
     }
-  }, [active, areaRef, mapRef, exclusive, model])
+  }, [active, paused, areaRef, mapRef, exclusive, model])
 
   const paths = value === null ? [] : model.paths(value)
   const chosen = state.selected, chosenPath = chosen ? paths[chosen.path] : undefined

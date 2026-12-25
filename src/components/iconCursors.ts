@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import { Eraser, FlagTriangleRight, Pencil, Plug, Slice, Unplug, type LucideIcon } from 'lucide-react'
+import { Eraser, FlagTriangleRight, LineDotTopVertical, Pencil, Plug, Slice, Unplug, type LucideIcon } from 'lucide-react'
 
 // Cursors drawn by Angie (public/assets/pointer_hovers, 20 × 20, hotspot in the middle; each file is named after where it goes):
 // vertical lines for a column's width and a window's sides, horizontal lines for its top and bottom, a diagonal for each pair
@@ -23,6 +23,8 @@ const fileCursors: [name: string, file: string, fallback: string][] = [
 const cursors: [name: string, icon: LucideIcon, fallback: string, hotspot?: string, line?: number][] = [
   // Placing a map marker: the hotspot is the foot of the flag pole.
   ['--cursor-place-marker', FlagTriangleRight, 'crosshair', '9 24'],
+  // Placing track points (Angie, 25-12): line-dot-top-vertical, the hotspot at the foot of the line.
+  ['--cursor-place-track-point', LineDotTopVertical, 'crosshair', '14 23'],
 ]
 // Drawing tools (Angie, 12-12): the tool's small icon at the top right of the pointer. Plumín and Conexión keep the usual
 // arrow (Conexión: plugged in where a click joins, unplugged where it separates or cuts; Angie, 24-12); the Goma and the Lápiz have none (they draw their own circle at the pointer).

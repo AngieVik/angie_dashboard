@@ -1,8 +1,6 @@
 import type { DrawingShape, Position } from '@/domain/document/types'
 import { curvePath, flattenCurve, isOpen } from './curveGeometry'
 
-/** Trazo of a figure: continuous (no field), dashed or dotted. */
-export type ShapeDash = NonNullable<DrawingShape['dash']>
 /** Markers of an open line: none (no field), at its first point, at its last one or at both. */
 export type ShapeArrows = NonNullable<DrawingShape['arrows']>
 /** Shape of the markers (no field: a filled arrow). */

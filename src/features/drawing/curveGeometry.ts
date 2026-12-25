@@ -5,7 +5,6 @@ import type { DrawingShape, Position } from '@/domain/document/types'
  * P0, out0, in1, P1, out1, in2, P2… An open curve has 3n − 2 points; a closed one 3n (it ends with out(n−1), in0).
  * Anchors are the points at multiples of 3; they are the ones joined to other figures.
  */
-export const isCurve = (s: Pick<DrawingShape, 'kind'>) => s.kind === 'curve'
 export const curveClosed = (points: readonly unknown[]) => points.length >= 6 && points.length % 3 === 0
 export const isAnchor = (index: number) => index % 3 === 0
 /** Lines and open curves have ends (arrow heads, no fill); every other figure is closed. */
