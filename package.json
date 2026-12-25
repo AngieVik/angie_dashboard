@@ -7,6 +7,8 @@
   "scripts": {
     "predev": "node scripts/collect-notice-messages.mjs",
     "dev": "vite",
+    "predev:tablet": "node scripts/collect-notice-messages.mjs",
+    "dev:tablet": "node scripts/dev-tablet.mjs",
     "start": "node server/server.mjs",
     "diagnose": "node scripts/diagnose.mjs",
     "test:audit": "node --test tests/audit.test.mjs",
@@ -17,7 +19,8 @@
     "notices:catalog": "node scripts/collect-notice-messages.mjs",
     "prebuild": "node scripts/collect-notice-messages.mjs",
     "build": "tsc --noEmit && vite build",
-    "test:geometry": "node --experimental-strip-types --no-warnings --import ./tests/support/register.mjs --test \"tests/geometry/*.test.mjs\""
+    "test:geometry": "node --experimental-strip-types --no-warnings --import ./tests/support/register.mjs --test \"tests/geometry/*.test.mjs\"",
+    "test:gpx": "node --experimental-transform-types --no-warnings --import ./tests/support/register.mjs --test \"tests/gpx/*.test.mjs\""
   },
   "dependencies": {
     "@date-fns/tz": "^1.5.0",

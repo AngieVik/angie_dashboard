@@ -4,8 +4,10 @@ import { ellipseRing, groupVisible, outlinePoints, screenPoints, type Projection
 import { isOpen } from './curveGeometry'
 
 export interface Box { left: number; top: number; right: number; bottom: number }
-/** Gap, in screen pixels, at which a label still touches a figure or stroke. */
-export const labelMargin = 8
+/** Gap, in screen pixels, at which a loose label sticks to a figure or stroke. */
+const touchMargin = 8
+/** How far, in screen pixels, a stuck label can go from its owner (Angie, 25-12: room to place it). */
+export const labelMargin = 40
 
 // The line of a figure, closed when the figure is, in screen pixels.
 function outline(shape: DrawingShape, projection: Projection): Position[] {
@@ -40,11 +42,11 @@ export function touchedOwner(box: Box, objects: DrawingObjects, ink: InkPath[], 
   let best: { id: string; point: Position; distance: number } | null = null
   for (const { id, line } of lines(objects, ink, projection)) {
     const hit = nearest(line, box)
-    if (hit && hit.distance <= labelMargin && (!best || hit.distance < best.distance)) best = { id, ...hit }
+    if (hit && hit.distance <= touchMargin && (!best || hit.distance < best.distance)) best = { id, ...hit }
   }
   return best
 }
-/** How far the box must move to keep touching its owner, and where it touches. Null when the owner has no line here. */
+/** How far the box must move to stay by its owner, and where it touches. Null when the owner has no line here. */
 export function keepTouching(owner: string, box: Box, objects: DrawingObjects, ink: InkPath[], projection: Projection) {
   const line = lines(objects, ink, projection).find(item => item.id === owner)?.line
   const hit = line && nearest(line, box)

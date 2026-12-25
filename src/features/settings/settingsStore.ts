@@ -97,6 +97,9 @@ function createSettingsStore(repository: SettingsStorage, editing?: () => boolea
     async updateOperations(operations: AppSettings['operations']) {
       return this.save({ ...state.settings, operations }, state.revision)
     },
+    async updateRouting(routing: AppSettings['routing']) {
+      return this.save({ ...state.settings, routing }, state.revision)
+    },
     async updateDrawing(drawing: AppSettings['drawing']) {
       return this.save({ ...state.settings, drawing }, state.revision)
     },

@@ -80,9 +80,16 @@ export interface DrawingShape {
 // size is in screen pixels; colours are the user's HEX choice. Without them the label uses the theme.
 // measure (14-12): the text follows its owner's measure: 'figure' = total, or perimeter and area; a number = that side's length
 // (and the label sits on the side). Without it (nor `angle`) the text is the user's.
-export interface DrawingLabel { id: string; text: string; point: Position; owner?: string; size?: number; color?: string; background?: string; backgroundOpacity?: number; measure?: 'figure' | number
+/** Etiquetas (Angie, 24-12): 'area' S =, 'perimeter' P = (closed figures), 'length' L = (open ones); 'figure' is the former
+ * Perímetro / Área label (and the Lápiz regla's total). */
+export type LabelMeasure = 'figure' | 'area' | 'perimeter' | 'length' | number
+export interface DrawingLabel { id: string; text: string; point: Position; owner?: string; size?: number; color?: string; background?: string; backgroundOpacity?: number; measure?: LabelMeasure
   /** 15-12: the label shows the angle at this vertex of its owner (the one under 180°) and sits inside it. */
-  angle?: number }
+  angle?: number
+  /** 24-12: the outer side of that angle (360° minus it), on the other side of its vertex. */
+  angleOuter?: boolean
+  /** 25-12: how far, in screen px, the user moved a side's or an angle's label from its place. */
+  shift?: Position }
 // opacity: 0–1 for the whole group (Grupos panel); without it, opaque.
 export interface DrawingGroup { id: string; name: string; visible: boolean; members: string[]; opacity?: number }
 /** Own name of a drawn object (figure, stroke, label or quick note), set in «Objetos y formas» (Angie, 15-12). */
@@ -90,7 +97,8 @@ export interface DrawingName { id: string; name: string }
 /** Opacity (0–1) of one object chosen in the Grupos panel. */
 export interface DrawingOpacity { id: string; opacity: number }
 export interface DrawingImage {
-  id: string; source: { name: string }; corners: [Position, Position]; rotation: number; flipX: boolean; flipY: boolean
+  /** `resourceId`: huella del original (sha256:…); con ella la imagen se guarda en la carpeta del dashboard. */
+  id: string; source: { name: string; resourceId?: string }; corners: [Position, Position]; rotation: number; flipX: boolean; flipY: boolean
   crop: { left: number; top: number; right: number; bottom: number }
 }
 export interface DrawingObjects {
@@ -178,6 +186,9 @@ export interface MapGpxReference {
   color: string
   kilometers: boolean
   kilometerInterval: 0.1 | 0.5 | 1 | 5 | 10
+  /** Line width in px (3 when absent) and its opacity (1 when absent), 24-12. */
+  width?: number
+  opacity?: number
 }
 export interface MapOverlay {
   id: string; name: string; type: 'WMS' | 'XYZ' | 'WMTS' | 'GRID' | 'POINTS'; url: string
@@ -210,10 +221,15 @@ export type UIBoardElement = {
 } & ({ isUnit: true; operational: UnitOperational } | { isUnit: false; operational: null })
 /** Notes saved before their place was kept have only their text and are laid out again. */
 export type UIBoardQuickNote = Pick<QuickNote, 'id' | 'title' | 'text'> & Partial<Pick<QuickNote, 'scale' | 'position' | 'width' | 'height'>>
-/** Drawn objects of the Pizarra or the Plano. Images are not kept (they are files of the session). */
-export interface UIBoardDrawing<Stroke> { strokes?: Stroke[]; shapes?: DrawingShape[]; labels?: DrawingLabel[]; groups?: DrawingGroup[]; locked?: string[]; hidden?: string[]; opacities?: DrawingOpacity[]; names?: DrawingName[]; stack?: string[] }
+/** Drawn objects of the Pizarra or the Plano. Images keep only their reference; the original is a file of the dashboard (17-12). */
+/** Imagen insertada, tal como se guarda: el original vive en `imagenes/` del dashboard. */
+export interface UIBoardImage {
+  id: string; name: string; resourceId: string; corners: [Position, Position]; rotation: number; flipX: boolean; flipY: boolean
+  crop: { left: number; top: number; right: number; bottom: number }
+}
+export interface UIBoardDrawing<Stroke> { images?: UIBoardImage[]; strokes?: Stroke[]; shapes?: DrawingShape[]; labels?: DrawingLabel[]; groups?: DrawingGroup[]; locked?: string[]; hidden?: string[]; opacities?: DrawingOpacity[]; names?: DrawingName[]; stack?: string[] }
 
-/** The only file and recovery contract: drawings, pins, quick notes and markers, never images, GPX or other resources. */
+/** The only file and recovery contract: drawings, pins, quick notes, markers and references to images and GPX (their originals live in the dashboard folder, 17-12). */
 export interface UIBoardData {
   format: 'angie-uiboard'
   document: AngieDocument['document']
@@ -222,9 +238,9 @@ export interface UIBoardData {
   timeline: TimelineEntry[]
   quickNotes: UIBoardQuickNote[]
   planQuickNotes?: UIBoardQuickNote[]
-  board?: UIBoardDrawing<BoardStroke>
+  board?: UIBoardDrawing<BoardStroke> & { backgroundImage?: ReferencedBoardImage }
   plan?: UIBoardDrawing<PlanStroke> & { pins?: PlanPin[] }
-  map?: { markers: MapMarker[] }
+  map?: { markers: MapMarker[]; gpx?: MapGpxReference[] }
   openModules: DocumentModuleId[]
 }
 

@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { formatArea, formatLengths, geographicArea, measureOutline, planeArea } from '../../src/features/drawing/measure.ts'
-import { describeFigure, liveLabel } from '../../src/features/drawing/figureMeasure.ts'
+import { describeFigure, liveLabel, syncRulerLabels } from '../../src/features/drawing/figureMeasure.ts'
 import { near, projection, shape } from './helpers.mjs'
 
 const plane = { length: (a, b) => Math.hypot(b.x - a.x, b.y - a.y), area: planeArea, units: 'metric' }
@@ -48,9 +48,17 @@ describe('área, perímetro y distancia', () => {
     const ruler = { ...plane, format: m => m + ' m', formatArea: m => m + ' m²' }
     const square = shape({ id: 'f', kind: 'polygon', points: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 3 }, { x: 0, y: 3 }] })
     const side = liveLabel({ id: 'a', text: 'viejo', point: { x: 0, y: 0 }, owner: 'f', measure: 3 }, [square], projection(), ruler)
-    assert.equal(side.text, '3 m'); assert.deepEqual(side.point, { x: 0, y: 1.5 })
+    // With its prefix (24-12): l = for a side, ∠ = for an angle, S =, P = and L = for the whole figure.
+    assert.equal(side.text, 'l = 3 m'); assert.deepEqual(side.point, { x: 0, y: 1.5 })
+    const moved = liveLabel({ id: 'a', text: 'viejo', point: { x: 0, y: 0 }, owner: 'f', measure: 3, shift: { x: 12, y: -8 } }, [square], projection(), ruler)
+    const from = projection().screen(side.point), to = projection().screen(moved.point)
+    assert.deepEqual([Math.round(to.x - from.x), Math.round(to.y - from.y)], [12, -8])
     assert.equal(liveLabel({ id: 'b', text: 'viejo', point: { x: 0, y: 0 }, owner: 'f', measure: 4 }, [square], projection(), ruler), null)
     assert.equal(liveLabel({ id: 'c', text: 'x', point: { x: 0, y: 0 }, owner: 'f', measure: 'figure' }, [square], projection(), ruler).text, 'Área 12 m² · Perímetro 14 m')
+    const kind = measure => liveLabel({ id: 'k', text: '', point: { x: 0, y: 0 }, owner: 'f', measure }, [square], projection(), ruler)
+    assert.equal(kind('area').text, 'S = 12 m²'); assert.equal(kind('perimeter').text, 'P = 14 m')
+    // Longitud is for open figures: a closed one does not show it.
+    assert.equal(kind('length'), null)
     const free = { id: 'd', text: 'mío', point: { x: 0, y: 0 }, owner: 'f' }
     assert.equal(liveLabel(free, [square], projection(), ruler), free)
   })
@@ -68,7 +76,23 @@ describe('ángulos de los vértices (15-12)', () => {
   test('la etiqueta de ángulo sigue a su vértice', () => {
     const triangle = shape({ kind: 'polygon', points: [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 0, y: 40 }] })
     const shown = liveLabel({ id: 'l', text: '', point: { x: 0, y: 0 }, owner: triangle.id, angle: 0 }, [triangle], projection(), plane)
-    assert.equal(shown.text, '90°')
+    assert.equal(shown.text, '∠ = 90°')
     assert.ok(shown.point.x > 0 && shown.point.y > 0)
   })
+})
+
+test('syncRulerLabels: una medida nueva, un punto más, un punto menos y cerrada', () => {
+  const p = projection(), ruler = { ...plane, format: m => m + ' m', formatArea: m => m + ' m²' }
+  const one = shape({ ruler: true, points: [{ x: 0, y: 0 }, { x: 3, y: 0 }] })
+  const first = syncRulerLabels([one], [], [], p, ruler)
+  assert.deepEqual(first.map(l => [l.measure, l.text]), [[0, 'l = 3 m']])
+  const two = { ...one, points: [...one.points, { x: 3, y: 4 }] }, second = syncRulerLabels([two], [one], first, p, ruler)
+  assert.deepEqual(second.map(l => l.measure), [0, 1, 'figure'])
+  // El total sigue al último punto; al cerrar pasa al centro con área y perímetro.
+  const moved = { ...two, points: [...one.points, { x: 3, y: 8 }] }, third = syncRulerLabels([moved], [two], second, p, ruler)
+  assert.deepEqual(third.at(-1).point, { x: 3, y: 8 })
+  const closed = syncRulerLabels([{ ...two, kind: 'polygon' }], [two], second, p, ruler)
+  assert.deepEqual(closed.map(l => l.measure), [0, 1, 'figure', 2])
+  assert.deepEqual(syncRulerLabels([one], [two], second, p, ruler).map(l => l.measure), [0])
+  assert.equal(syncRulerLabels([two], [two], second, p, ruler), null)
 })

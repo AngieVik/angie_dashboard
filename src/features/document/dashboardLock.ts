@@ -1,6 +1,7 @@
 import { SESSION_BEAT_MS, dashboardFolderOf, readSessions, sessionConfirmed, sessionState, writeSession } from '../../platform/files/workFolder'
 import type { SessionRecord, SessionState, WorkDirectoryHandle, WorkFileHandle } from '../../platform/files/workFolder'
 import { getWorkFolderStore } from '../../storage/workFolderStore'
+import { pruneDashboard } from '../../platform/files/workFolderCleanup'
 
 export interface OtherSession { record: SessionRecord; state: SessionState }
 interface SessionContext {
@@ -71,6 +72,8 @@ export function createDashboardSessions(context: SessionContext) {
       visible: true, focused: true, closedAt: null, savedAt: null, savedFingerprint: null }
     await signal()
     timer = setInterval(() => { void enqueue(signal) }, SESSION_BEAT_MS)
+    // Limpieza automática al abrir: registros ya inútiles de otras sesiones y restos antiguos.
+    try { await pruneDashboard(target, session, now()) } catch { /* Solo es limpieza. */ }
   }
 
   return {
@@ -80,6 +83,11 @@ export function createDashboardSessions(context: SessionContext) {
     /** Otras sesiones no cerradas de ese dashboard (antes de abrirlo). */
     async inspect(file: WorkFileHandle): Promise<OtherSession[]> {
       try { await ready; const target = await folderOf(file); return target ? await othersIn(target) : [] } catch { return [] }
+    },
+    /** Si esta pestaña tiene abierto ese dashboard (no se puede mover a la papelera). */
+    async holds(file: WorkFileHandle): Promise<boolean> {
+      await ready
+      try { const target = await folderOf(file); return Boolean(folder && target && await folder.isSameEntry?.(target)) } catch { return false }
     },
     /** La sesión que dejó el archivo con esa huella, si fue alguna sesión de Angie. */
     async whoSaved(file: WorkFileHandle, fingerprint: string): Promise<SessionRecord | null> {

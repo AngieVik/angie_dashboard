@@ -43,7 +43,7 @@ export class GpxLayers {
     for (const file of visible) {
       const bounds = file.data.bounds
       const shift = bounds ? longitudeShift(bounds[0][1], bounds[1][1], this.map.getCenter().lng) : 0
-      const key = `${file.color}/${shift}`
+      const key = `${file.color}/${file.width ?? 3}/${file.opacity ?? 1}/${shift}`
       const previous = this.geometry.get(file.id)
       if (!previous || previous.key !== key || previous.data !== file.data) {
         this.remove(this.geometry, file.id)
@@ -64,13 +64,13 @@ export class GpxLayers {
     }
   }
   private *drawGeometry(task: LayerTask, file: LoadedGpx): Generator<void> {
-    const color = file.color
+    const color = file.color, weight = file.width ?? 3, opacity = file.opacity ?? 1
     let dots = 0, offset = 0
     for (const line of file.data.lines) {
       let previous = line[0]?.longitude ?? 0
       if (line.length === 1) {
         const point = line[0]!
-        task.group.addLayer(L.circleMarker([point.latitude, (file.data.displayLongitudes?.[offset] ?? point.longitude) + task.shift], { radius: 4, color, interactive: false }))
+        task.group.addLayer(L.circleMarker([point.latitude, (file.data.displayLongitudes?.[offset] ?? point.longitude) + task.shift], { radius: 4, color, opacity, interactive: false }))
         if (++dots % 16 === 0) yield
       } else for (let start = 0; start < line.length - 1; start += 255) {
         const points: L.LatLngTuple[] = []
@@ -80,13 +80,13 @@ export class GpxLayers {
         }
         // Neighboring chunks share their boundary point; distinct GPX segments
         // never connect. This affects only the visual layer, never calculations.
-        task.group.addLayer(L.polyline(points, { color, weight: 3, interactive: false }))
+        task.group.addLayer(L.polyline(points, { color, weight, opacity, interactive: false }))
         yield
       }
       offset += line.length
     }
     for (const point of file.data.waypoints) {
-      const marker = L.circleMarker([point.latitude, (file.data.displayLongitudes?.[offset++] ?? point.longitude) + task.shift], { radius: 5, color, weight: 2, fillColor: color, fillOpacity: 1 })
+      const marker = L.circleMarker([point.latitude, (file.data.displayLongitudes?.[offset++] ?? point.longitude) + task.shift], { radius: 5, color, weight: 2, opacity, fillColor: color, fillOpacity: opacity })
       if (point.name) { const label = document.createElement('span'); label.textContent = point.name; marker.bindTooltip(label) }
       task.group.addLayer(marker)
       if (++dots % 16 === 0) yield

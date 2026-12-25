@@ -24,11 +24,15 @@ interface FileMenuDialogsProps {
     items: { key: string; title: string; detail: string; onOpen: () => void }[] | null
     error: string | null; onOther: () => void; onClose: () => void
   } | null
+  backups: {
+    items: { key: string; title: string; detail: string; onOpen: () => void }[] | null
+    error: string | null; onClose: () => void
+  } | null
   inUse: { text: string; onClose: () => void; onConfirm: () => void } | null
   onCloseFocus: () => void
 }
 
-export function FileMenuDialogs({ snapshot, nameInput, naming, pending, closing, dashboards, inUse, onCloseFocus }: FileMenuDialogsProps) {
+export function FileMenuDialogs({ snapshot, nameInput, naming, pending, closing, dashboards, backups, inUse, onCloseFocus }: FileMenuDialogsProps) {
   const { fileBusy } = snapshot
   return <>
     {naming && <AlertDialog open onOpenChange={open => { if (!open) naming.onClose() }}>
@@ -68,6 +72,22 @@ export function FileMenuDialogs({ snapshot, nameInput, naming, pending, closing,
           </div>}
         <AlertDialogFooter>
           <Button disabled={fileBusy} onClick={dashboards.onOther}>{DIALOGOS.fileOpen.accion}</Button>
+          <AlertDialogCancel asChild><Button disabled={fileBusy}>Cancelar</Button></AlertDialogCancel>
+        </AlertDialogFooter>
+      </FileDialogContent>
+    </AlertDialog>}
+    {backups && <AlertDialog open onOpenChange={open => { if (!open) backups.onClose() }}>
+      <FileDialogContent fitToContent title={DIALOGOS.fileBackups.titulo} icon={ClipboardList} onClose={backups.onClose}
+        onCloseAutoFocus={event => { event.preventDefault(); onCloseFocus() }}>
+        {backups.error && <p role="alert">{backups.error}</p>}
+        {!backups.items ? <p role="status">Leyendo las copias de seguridad…</p>
+          : !backups.error && !backups.items.length ? <p role="status">No hay copias de seguridad en la carpeta de trabajo.</p>
+          : <div className={styles.dashboardList} role="group" aria-label="Copias de seguridad">
+            {backups.items.map(item => <Button key={item.key} disabled={fileBusy} onClick={item.onOpen}>
+              <span className={styles.dashboardItem} title={`${item.title} · ${item.detail}`}><span>{item.title}</span><small>{item.detail}</small></span>
+            </Button>)}
+          </div>}
+        <AlertDialogFooter>
           <AlertDialogCancel asChild><Button disabled={fileBusy}>Cancelar</Button></AlertDialogCancel>
         </AlertDialogFooter>
       </FileDialogContent>

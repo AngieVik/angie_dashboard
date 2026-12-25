@@ -62,10 +62,10 @@ function usePinLook(pin: DocumentElement | undefined, updatePin: (patch: Element
 }
 
 /** A pin's name as one field (Angie, 15-12): the name, then the letter size, the name's eye and the contrast inside it, on its
- * right. At the top of «Objetos y formas» for the selected pin and of each card of Pines. `information`: also its Información
- * (Plano operativo). `fixedLook`: the letter size and the eye are this surface's look, which a pin not placed on it lacks. */
-export function PinNameField({ pin, information = false, disabled = false, fixedLook = false, updatePin, previewPin }: {
-  pin: DocumentElement; information?: boolean; disabled?: boolean; fixedLook?: boolean
+ * right, on each card of Pines («Objetos y formas» only has the name, and the Información is changed in Elementos and
+ * Dotaciones: Angie, 24-12). `fixedLook`: the letter size and the eye are this surface's look, which a pin not placed on it lacks. */
+export function PinNameField({ pin, disabled = false, fixedLook = false, updatePin, previewPin }: {
+  pin: DocumentElement; disabled?: boolean; fixedLook?: boolean
   updatePin: (patch: ElementPatch) => boolean; previewPin: LookPreview
 }) {
   const { look, preview, commit } = usePinLook(pin, updatePin, previewPin)
@@ -77,12 +77,12 @@ export function PinNameField({ pin, information = false, disabled = false, fixed
     if (!done) return
     fieldsRef.current = {}; setFields({})
     const name = next.name?.trim()
-    const changes: ElementPatch = { ...(next.nameColor ? { nameColor: next.nameColor } : {}), ...(next.information !== undefined ? { information: next.information } : {}),
+    const changes: ElementPatch = { ...(next.nameColor ? { nameColor: next.nameColor } : {}),
       ...(name && name !== pin.name ? { name } : {}) }
     if (Object.keys(changes).length) updatePin(changes)
   }
   const eye = pin.nameHidden ? 'Mostrar nombre' : 'Ocultar nombre'
-  return <PinFields inline disabled={disabled} onChange={changeFields} values={{ name: pin.name, nameColor: pin.nameColor ?? 'dark', ...(information ? { information: pin.information ?? '' } : {}), ...fields }}
+  return <PinFields inline disabled={disabled} onChange={changeFields} values={{ name: pin.name, nameColor: pin.nameColor ?? 'dark', ...fields }}
     nameActions={<>
       <SliderButton integrated disabled={disabled || fixedLook} title="Tamaño de letra" icon={ALargeSmall} min={PIN_NAME_SIZE.min} max={PIN_NAME_SIZE.max} value={look.nameFontSize} text={look.nameFontSize + ' px'}
         onChange={nameFontSize => preview({ nameFontSize })} onCommit={commit} />

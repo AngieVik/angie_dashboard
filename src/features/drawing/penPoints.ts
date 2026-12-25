@@ -94,6 +94,17 @@ export function shapedFigure(s: DrawingShape, anchorsChosen: readonly number[], 
   for (const k of anchorsChosen) if (k >= 0 && k < anchors.length) anchors = shapedAnchors(anchors, closed, k, type)
   return fromAnchors(s, anchors, closed)
 }
+/** Plumín, Alt + click on a node: the order its types follow. */
+const typeCycle: PointType[] = ['out', 'in', 'smooth', 'free', 'corner']
+/** The figure with anchor `k` turned into its next type (at an end of an open figure, the next one that end can have). */
+export function nextPointType(s: DrawingShape, k: number): DrawingShape {
+  const from = typeCycle.indexOf(pointType(anchorsOf(s).anchors, k))
+  for (let i = 1; i < typeCycle.length; i++) {
+    const type = typeCycle[(from + i) % typeCycle.length]!, next = shapedFigure(s, [k], type)
+    if (pointType(anchorsOf(next).anchors, k) === type) return next
+  }
+  return s
+}
 
 /** A handle of a curve moves alone unless it mirrors the other handle of its anchor (a smooth point). */
 export function mirrored(points: readonly Position[], index: number, other: number | null) {

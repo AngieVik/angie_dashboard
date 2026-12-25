@@ -19,17 +19,19 @@ function StyleIcon({ color, width, opacity }: { color: string; width: number; op
 }
 
 /** «Estilo» (10-12): colour, opacity and width of the drawing tools in one button and one panel. */
-export function DrawingControls({ color, width, opacity, blocked, onColor, onWidth, onOpacity }: {
+export function DrawingControls({ color, width, opacity, blocked, onColor, onWidth, onOpacity, label = 'Estilo', widthMax = DRAWING_WIDTH_MAX, className }: {
   color: string; width: number; opacity: number; blocked: boolean
   onColor: (color: string) => void; onWidth: (width: number) => void; onOpacity: (opacity: number) => void
+  /** The same panel for a GPX track (24-12): its own name, a narrower width range and the panel's button look. */
+  label?: string; widthMax?: number; className?: string
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   return <Popover open={open && !blocked} onOpenChange={setOpen}>
-    <PopoverTrigger asChild><Button ref={trigger} disabled={blocked} aria-label="Estilo" title="Estilo"><StyleIcon color={color} width={width} opacity={opacity} /></Button></PopoverTrigger>
-    <PopoverContent hideWhenDetached side="bottom" aria-label="Estilo" className={styles.palette} onCloseAutoFocus={event => { event.preventDefault(); trigger.current?.focus() }}>
+    <PopoverTrigger asChild><Button ref={trigger} className={className} disabled={blocked} aria-label={label} title={label}><StyleIcon color={color} width={width} opacity={opacity} /></Button></PopoverTrigger>
+    <PopoverContent hideWhenDetached side="bottom" aria-label={label} className={styles.palette} onCloseAutoFocus={event => { event.preventDefault(); trigger.current?.focus() }}>
       <div className={labelStyles.base}><span>Grosor</span><output>{width}</output></div>
-      <Slider label="Grosor" value={width} min={1} max={DRAWING_WIDTH_MAX} step={1} disabled={blocked} onValueChange={onWidth} />
+      <Slider label="Grosor" value={width} min={1} max={widthMax} step={1} disabled={blocked} onValueChange={onWidth} />
       <DrawingColorPicker key={color} value={color} disabled={blocked} apply={onColor} opacity={opacity} applyOpacity={onOpacity} />
     </PopoverContent>
   </Popover>

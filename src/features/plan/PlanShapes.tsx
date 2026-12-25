@@ -22,7 +22,8 @@ import type { AngieDocument, DrawingImage, DrawingObjects, DrawingShape, PlanStr
 
 function projectMap(map: L.Map): Projection {
   return {
-    screen: p => map.latLngToContainerPoint([p.y, unwrapLongitude(p.x, map.getCenter().lng)]),
+    // Without Leaflet's rounding to whole pixels: a point taken by a magnet keeps the exact place of the other one at any zoom.
+    screen: p => { const q = map.layerPointToContainerPoint(map.project([p.y, unwrapLongitude(p.x, map.getCenter().lng)]).subtract(map.getPixelOrigin())); return { x: q.x, y: q.y } },
     world: p => { const ll = map.containerPointToLatLng([p.x, p.y]).wrap(); return { x: ll.lng, y: Math.max(-MAX_MAP_LATITUDE, Math.min(MAX_MAP_LATITUDE, ll.lat)) } },
     pixelsPerUnit: p => {
       const at = map.project([p.y, p.x]), other = map.unproject(at.add([1, 0]))
@@ -42,7 +43,7 @@ export function PlanShapes(props: Omit<ShapeSurfaceProps, 'projection' | 'native
   objects: NonNullable<AngieDocument['plan']>; actions: Ref<PlanSurfaceActions>; imageActions: Ref<ImageActions>; imageMode: ImageMode
   /** The plan as saved (without previews) and where the figures of a preview go (Conexión pulling a piece off). */
   saved?: DrawingObjects; previewShapes?: (shapes: DrawingShape[] | null) => void
-  previewInk: (strokes: PlanStroke[] | null) => void; saveInk: (patch: Partial<NonNullable<AngieDocument['plan']>>) => boolean
+  previewInk: (strokes: PlanStroke[] | null) => void; saveInk: (patch: Partial<NonNullable<AngieDocument['plan']>>, gone?: string[]) => boolean
   saveImages: (images: DrawingImage[]) => boolean; selectImage: (id: string) => void
   /** Figures being moved, turned or edited, drawn faded under their new version. */
   faded: string[]
@@ -50,7 +51,7 @@ export function PlanShapes(props: Omit<ShapeSurfaceProps, 'projection' | 'native
   const { scale: zoom } = useModuleZoom()
   const { mapRef } = useMapSurface()
   const [located, setLocated] = useState<{ p: Position; time: number } | null>(null)
-  const [imageHost, setImageHost] = useState<HTMLDivElement | null>(null)
+  const [imageHost, setImageHost] = useState<HTMLDivElement | null>(null), [controlsHost, setControlsHost] = useState<HTMLDivElement | null>(null)
   const [ready, setReady] = useState<L.Map | null>(null)
   useImperativeHandle(props.actions, () => ({
     projection: () => ready ? projectMap(ready) : undefined,
@@ -97,8 +98,16 @@ export function PlanShapes(props: Omit<ShapeSurfaceProps, 'projection' | 'native
       L.DomUtil.setPosition(host, map!.containerPointToLayerPoint([0, 0]))
       setProjection(projectMap(map!))
     }
-    setImageHost(host); sync(); map.on('move zoom resize', sync)
-    return () => { map.off('move zoom resize', sync); host.remove() }
+    // The moving parts of the images go over the map's canvas (figures and tracks), under its markers (24-12).
+    const top = map.getPane('operational-image-controls') ?? map.createPane('operational-image-controls')
+    top.style.zIndex = '450'
+    const controls = L.DomUtil.create('div', '', top)
+    controls.style.position = 'absolute'
+    controls.style.pointerEvents = 'none'
+    L.DomEvent.disableClickPropagation(controls)
+    const syncHosts = () => { sync(); controls.style.width = host.style.width; controls.style.height = host.style.height; L.DomUtil.setPosition(controls, map!.containerPointToLayerPoint([0, 0])) }
+    setImageHost(host); setControlsHost(controls); syncHosts(); map.on('move zoom resize', syncHosts)
+    return () => { map.off('move zoom resize', syncHosts); host.remove(); controls.remove() }
   }, [mapRef])
   const { shapes, groups, labels, pins, strokes, locked } = props.objects, { faded } = props
   const { select, mode, suspended, selected } = props
@@ -228,14 +237,15 @@ export function PlanShapes(props: Omit<ShapeSurfaceProps, 'projection' | 'native
   if (!ready || !projection) return null
   const placeInk = (stroke: PlanStroke, points: Position[]) => fromPlanInk(stroke, placePoints(planInk(stroke), points, projection))
   return <>
-    {imageHost && createPortal(<DrawingImages images={props.objects.images ?? []} actions={props.imageActions} projection={projection} mode={props.imageMode} enabled={!suspended && props.mode === 'select'}
+    {imageHost && createPortal(<DrawingImages images={props.objects.images ?? []} layers={props.objects} controlsHost={controlsHost} actions={props.imageActions} projection={projection} mode={props.imageMode} enabled={!suspended && props.mode === 'select'}
       selected={props.selected} select={props.selectImage} save={props.saveImages} warn={props.warn} />, imageHost)}
     {!suspended && (props.mode === 'select' || props.mode === 'eraser' || props.mode === 'unplug') && <InkSurface key={'ink-' + props.mode} mode={props.mode} eraserWidth={props.width} pointStore={props.pointStore} unplug={(client, apply) => unplugAt.current?.(client, apply) ?? null} paths={unlockedOf(locked, ink)}
       objects={withoutLocked(props.objects)} projection={projection} selected={props.selected} select={props.select} selection={props.selection} selectMany={props.selectMany} rotate={props.rotateSelection} onGhost={props.onGhost}
       // Conexión (Angie, 14-12): the piece being pulled off a figure shows while it is dragged (figures from the saved plan).
       preview={changes => { props.previewInk(replaceInk(props.objects.strokes, changes, placeInk)); if (props.mode === 'unplug') props.previewShapes?.(inkReferences(props.saved ?? props.objects, changes, projection).shapes ?? null) }}
       clear={() => { props.previewInk(null); if (props.mode === 'unplug') props.previewShapes?.(null) }}
-      commit={(changes, delta) => { props.saveInk({ strokes: replaceInk(props.objects.strokes, changes, placeInk), ...inkReferences(props.saved ?? props.objects, changes, projection, delta) }); if (props.mode === 'unplug') { props.previewInk(null); props.previewShapes?.(null) } }} />}
+      removeSelection={() => props.remove?.()} pins={props.pins}
+      commit={(changes, delta, gone) => { props.saveInk({ strokes: replaceInk(props.objects.strokes, changes, placeInk), ...inkReferences(props.saved ?? props.objects, changes, projection, delta) }, gone); if (props.mode === 'unplug') { props.previewInk(null); props.previewShapes?.(null) } }} />}
     <ShapeSurface key={'shape-' + props.mode} {...props} onUnplug={setUnplugAt} projection={projection} native ink={ink} anchorAt={point => {
       const p = projection.screen(point)
       return props.objects.pins.findLast(pin => { const q = projection.screen({ x: pin.longitude, y: pin.latitude })

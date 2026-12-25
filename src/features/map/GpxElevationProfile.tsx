@@ -1,55 +1,99 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { Minus, Plus } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useModuleZoom } from '../../layout/ModuleZoomContext'
 import { measureWork } from '../../platform/workMetrics'
-import type { LoadedGpx } from './gpx'
+import type { GpxPoint, LoadedGpx } from './gpx'
 import type { GpxLocation } from './gpxMetrics'
 import { getGpxProfile, nearestProfileSample } from './gpxProfile'
-import type { GpxProfileSample } from './gpxProfile'
+import { getGpxStats } from './gpxStats'
+import type { GpxTimeQuality } from './gpxStats'
+import type { GpxProfile, GpxProfileSample } from './gpxProfile'
 import { buildGpxProfilePaths } from './gpxProfilePaths'
 import { useSettings } from '../settings/useSettings'
-import { distanceInUnits, elevationInUnits, formatDistance, formatElevation } from '@/platform/formatting'
+import { distanceInUnits, elevationInUnits, formatDistance, formatElevation, formatInstant } from '@/platform/formatting'
 import styles from './GpxElevationProfile.module.css'
 
-export function GpxElevationProfile({ file, selected, disabled, controlsHost, onSelect }: {
+type ProfileTab = 'distancia' | 'altitud' | 'tiempos' | 'waypoints'
+const TABS: { id: ProfileTab; label: string }[] = [{ id: 'distancia', label: 'Distancia' }, { id: 'altitud', label: 'Altitud GPX' }, { id: 'tiempos', label: 'Tiempos' }, { id: 'waypoints', label: 'Waypoints' }]
+const MIN_HEIGHT = 80, MAX_HEIGHT = 480
+// Kept while the app is open: the profile remounts for every track.
+let chartHeight = 150
+let openTab: ProfileTab | null = 'distancia'
+
+/**
+ * Perfil GPX (24-12): se abre y se cierra con su botón del panel GPX y sigue abierto al elegir otro track.
+ * Datos en pestañas plegables (Distancia, Altitud GPX, Tiempos, Waypoints); la barra de arriba cambia la altura del gráfico.
+ */
+export function GpxElevationProfile({ file, selected, disabled, open, onClose, onSelect, onCopy }: {
   file: LoadedGpx
   selected?: GpxLocation
   disabled: boolean
-  controlsHost: HTMLDivElement | null
+  open: boolean
+  onClose: () => void
   onSelect: (sample: GpxProfileSample) => void
+  /** Copies a point's coordinates in the app's format (the «Coords.» of a waypoint card). */
+  onCopy: (point: GpxPoint) => void
 }) {
-  const [open, setOpen] = useState(false)
-  const panelId = useId()
-  const trigger = useRef<HTMLButtonElement>(null)
-  return <>
-    {controlsHost && createPortal(<Button ref={trigger} className={`map-profile-toggle ${styles.trigger}`} aria-expanded={open} aria-controls={panelId} disabled={disabled}
-      onClick={() => setOpen(value => !value)}>{open ? <Minus aria-hidden="true" /> : <Plus aria-hidden="true" />}Perfil GPX</Button>, controlsHost)}
-    {controlsHost && open && <section id={panelId} className={`map-profile ${styles.base}`} aria-label={'Perfil GPX de ' + file.name}>
-      <div className="map-profile-body" onKeyDown={event => {
-        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); trigger.current?.focus() }
-      }}><ProfileContent file={file} selected={selected} disabled={disabled} onSelect={onSelect} /></div>
-    </section>}
-  </>
+  return open ? <section className={`map-profile ${styles.base}`} aria-label={'Perfil GPX de ' + file.name}
+    onKeyDown={event => {
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose() }
+    }}><ProfileContent file={file} selected={selected} disabled={disabled} onSelect={onSelect} onCopy={onCopy} /></section> : null
 }
 
-function ProfileContent({ file, selected, disabled, onSelect }: {
+const TIME_LABELS: Record<GpxTimeQuality, string> = { sinHoras: 'sin horas', reales: '', inventadas: 'horas inventadas', desordenadas: 'horas desordenadas', incoherentes: 'horas incompletas' }
+function durationText(seconds: number) {
+  const minutes = Math.round(seconds / 60), hours = Math.floor(minutes / 60)
+  return hours ? `${hours} h ${String(minutes % 60).padStart(2, '0')} min` : `${minutes} min`
+}
+function speedText(metersPerSecond: number, units: 'metric' | 'imperial') {
+  const value = units === 'metric' ? metersPerSecond * 3.6 : metersPerSecond * 2.236936
+  return `${value.toLocaleString('es-ES', { maximumFractionDigits: 1 })} ${units === 'metric' ? 'km/h' : 'mph'}`
+}
+
+/** Waypoints placed on the track: nearest profile sample and how far from it they are (flat approximation, enough for metres). */
+const NEAR_TRACK = 250
+interface PlacedWaypoint { point: GpxPoint; sample: GpxProfileSample; offsetMeters: number }
+function placeWaypoints(profile: GpxProfile, waypoints: GpxPoint[]): PlacedWaypoint[] {
+  if (!profile.samples.length) return []
+  return waypoints.map(point => {
+    const cos = Math.cos(point.latitude * Math.PI / 180)
+    let best = 0, bestDistance = Infinity
+    profile.samples.forEach((sample, index) => {
+      const dx = (sample.point.longitude - point.longitude) * cos, dy = sample.point.latitude - point.latitude
+      const distance = dx * dx + dy * dy
+      if (distance < bestDistance) { bestDistance = distance; best = index }
+    })
+    return { point, sample: profile.samples[best]!, offsetMeters: Math.sqrt(bestDistance) * 111_195 }
+  }).sort((a, b) => a.sample.distanceMeters - b.sample.distanceMeters)
+}
+const coordinateText = (point: GpxPoint) => `${point.latitude.toFixed(5)}, ${point.longitude.toFixed(5)}`
+
+function ProfileContent({ file, selected, disabled, onSelect, onCopy }: {
   file: LoadedGpx
   selected?: GpxLocation
   disabled: boolean
   onSelect: (sample: GpxProfileSample) => void
+  onCopy: (point: GpxPoint) => void
 }) {
   const { scale } = useModuleZoom()
   const { settings } = useSettings()
-  const units = settings.formats.units
+  const formats = settings.formats, units = formats.units
   const positionLabel = units === 'metric' ? 'PK' : 'Distancia'
   const elevationText = (value: number | undefined) => value === undefined ? 'Sin datos' : formatElevation(value, units)
   const distanceText = (value: number) => formatDistance(value, units)
   const profile = useMemo(() => measureWork('gpx.profile-read', () => getGpxProfile(file.data), { points: file.data.pointCount }), [file.data])
+  const stats = useMemo(() => measureWork('gpx.stats', () => getGpxStats(file.data), { points: file.data.pointCount }), [file.data])
+  const waypoints = useMemo(() => placeWaypoints(profile, file.data.waypoints), [profile, file.data.waypoints])
+  const time = stats.time
   const chart = useRef<SVGSVGElement>(null)
-  const tap = useRef<{ id: number; x: number; y: number } | null>(null)
+  const drag = useRef<{ id: number; frame: number; x: number } | null>(null)
   const [size, setSize] = useState({ width: 600, height: 150 })
+  const [height, setHeight] = useState(chartHeight)
+  const [tab, setTab] = useState(openTab)
+  const tabsId = useId()
+  useEffect(() => { chartHeight = height }, [height])
+  useEffect(() => { openTab = tab }, [tab])
   useEffect(() => {
     const node = chart.current
     if (!node) return
@@ -60,13 +104,14 @@ function ProfileContent({ file, selected, disabled, onSelect }: {
     observer.observe(node)
     return () => observer.disconnect()
   }, [])
+  useEffect(() => () => { if (drag.current) cancelAnimationFrame(drag.current.frame) }, [])
 
   const left = 55 * scale, right = size.width - 16 * scale, top = 23 * scale, bottom = size.height - 32 * scale
-  const width = Math.max(1, right - left), height = Math.max(1, bottom - top)
+  const width = Math.max(1, right - left), plotHeight = Math.max(1, bottom - top)
   const minimum = profile.minimum ?? 0, maximum = profile.maximum ?? 1
   const low = minimum === maximum ? minimum - 1 : minimum, high = minimum === maximum ? maximum + 1 : maximum
   const x = (distance: number) => left + (profile.totalMeters ? distance / profile.totalMeters : .5) * width
-  const y = (elevation: number) => bottom - (elevation - low) / (high - low) * height
+  const y = (elevation: number) => bottom - (elevation - low) / (high - low) * plotHeight
   const selectedIndex = useMemo(() => measureWork('gpx.profile-selected', () => {
     if (selected?.distanceMeters === undefined) return -1
     const exact = profile.samples.findIndex(sample => sample.point === selected.point)
@@ -74,84 +119,163 @@ function ProfileContent({ file, selected, disabled, onSelect }: {
   }, { samples: profile.samples.length, hasSelection: selected?.distanceMeters !== undefined }), [profile, selected])
   const sample = selectedIndex >= 0 ? profile.samples[selectedIndex] : undefined
   const paths = useMemo(() => measureWork('gpx.profile-paths', () =>
-    buildGpxProfilePaths(profile, { left, top, bottom, width, height, low, high }),
-  { samples: profile.samples.length, segments: profile.segments.length, gaps: profile.gaps.length, cuts: profile.cuts.length, width, height }),
-  [profile, left, top, bottom, width, height, low, high])
+    buildGpxProfilePaths(profile, { left, top, bottom, width, height: plotHeight, low, high }),
+  { samples: profile.samples.length, segments: profile.segments.length, gaps: profile.gaps.length, cuts: profile.cuts.length, width, height: plotHeight }),
+  [profile, left, top, bottom, width, plotHeight, low, high])
   const patternId = useId()
   const valueText = sample ? `${positionLabel} ${distanceText(sample.distanceMeters)} · Altitud GPX ${elevationText(sample.point.elevation)} · Segmento ${sample.segmentIndex + 1}` : 'Sin posición seleccionada'
   const xTicks = profile.totalMeters > 0 ? [0, profile.totalMeters / 2, profile.totalMeters] : [0]
   const yTicks = profile.minimum !== undefined ? [low, (low + high) / 2, high] : []
+  const realTimes = time.quality === 'reales'
+  const pointTime = realTimes && sample?.point.time ? formatInstant(sample.point.time, formats) : undefined
+
+  /** Sample under a pointer position; while dragging only the distance counts, so the marker follows the track. */
+  function sampleAt(clientX: number, clientY: number | undefined, node: SVGSVGElement) {
+    const bounds = node.getBoundingClientRect()
+    if (!bounds.width || !bounds.height || !profile.samples.length) return undefined
+    const positionX = Math.max(left, Math.min(right, (clientX - bounds.left) / bounds.width * size.width))
+    const distance = (positionX - left) / width * profile.totalMeters
+    const elevation = clientY === undefined ? undefined : high - ((clientY - bounds.top) / bounds.height * size.height - top) / plotHeight * (high - low)
+    return profile.samples[measureWork('gpx.profile-nearest', () => nearestProfileSample(profile, distance, elevation), { samples: profile.samples.length })]
+  }
+  function resize(event: ReactPointerEvent<HTMLDivElement>) {
+    if (disabled || !event.isPrimary || event.button !== 0) return
+    event.preventDefault()
+    const node = event.currentTarget, startY = event.clientY, start = height
+    node.setPointerCapture(event.pointerId)
+    const move = (next: PointerEvent) => setHeight(Math.round(Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, start + (startY - next.clientY) / scale))))
+    const end = () => { node.removeEventListener('pointermove', move); node.removeEventListener('lostpointercapture', end) }
+    node.addEventListener('pointermove', move); node.addEventListener('lostpointercapture', end)
+  }
+  const cell = (label: string, value: string | undefined, title?: string) =>
+    <div className="map-profile-cell" title={title}><dt>{label}</dt><dd>{value ?? '—'}</dd></div>
+  const notes = (items: (string | false | undefined | null)[], title?: string) => {
+    const text = items.filter(Boolean)
+    return text.length ? <span className="map-profile-notes" title={title}>{text.join(' · ')}</span> : null
+  }
+  const startSample = profile.samples[0], endSample = profile.samples.at(-1)
+  const nearWaypoints = waypoints.filter(item => item.offsetMeters <= NEAR_TRACK)
+  // One line per card (Angie, 24-12): |Inicio PK 0 km Coords.|; «Coords.» shows them on hover and copies them.
+  const waypointCard = (key: string, title: string, point: GpxPoint, target: GpxProfileSample, offsetMeters = 0) =>
+    <span key={key} className="map-profile-waypoint-card" data-selected={sample === target || undefined}>
+      <button type="button" disabled={disabled} aria-pressed={sample === target} title={`Ir a ${title}` + (offsetMeters > NEAR_TRACK ? ` (a ${distanceText(offsetMeters)} del track)` : '')}
+        onClick={() => onSelect(target)}><strong>{title}</strong> <span>{positionLabel} {distanceText(target.distanceMeters)}</span></button>
+      <button type="button" className="map-profile-coordinates" title={coordinateText(point) + ' · Clic: copiar'} aria-label={`Copiar coordenadas de ${title}: ${coordinateText(point)}`}
+        onClick={() => onCopy(point)}>Coords.</button>
+    </span>
+  const panels: Record<ProfileTab, () => ReactNode> = {
+    distancia: () => <><dl className="map-profile-cells">
+      {cell('Total', distanceText(profile.totalMeters))}
+      {cell(positionLabel, sample && distanceText(sample.distanceMeters))}
+      {cell('Restan', sample && distanceText(Math.max(0, profile.totalMeters - sample.distanceMeters)))}
+      {cell('Segmento', sample ? `${sample.segmentIndex + 1} de ${profile.segments.length}` : String(profile.segments.length))}
+      {cell('Puntos', profile.samples.length.toLocaleString('es-ES'))}
+    </dl>{notes([!sample && 'Sin posición seleccionada', sample?.point.name && `Punto ${sample.point.name}`, profile.cuts.length > 0 && `${profile.segments.length} segmentos · cortes discontinuos`])}</>,
+    altitud: () => <><dl className="map-profile-cells">
+      {cell('Altitud', sample && elevationText(sample.point.elevation))}
+      {cell('Mínima', elevationText(profile.minimum))}
+      {cell('Máxima', elevationText(profile.maximum))}
+      {cell('D+', elevationText(stats.ascent))}
+      {cell('D−', elevationText(stats.descent))}
+    </dl>{notes([profile.minimum === undefined && 'Sin alturas GPX', profile.missingPoints > 0 && `Tramos sin altura · ${profile.ascent === undefined ? 'sin datos de desnivel' : 'desniveles parciales'}`])}</>,
+    tiempos: () => <><dl className="map-profile-cells">
+      {cell('GPX', pointTime)}
+      {cell('Tiempo', realTimes ? durationText(time.totalSeconds!) : undefined)}
+      {cell('En movimiento', realTimes ? durationText(time.movingSeconds!) : undefined)}
+      {cell('Vel. media', realTimes && time.movingSpeed !== undefined ? speedText(time.movingSpeed, units) : undefined)}
+    </dl>{notes([time.reason && `Sin tiempos · ${TIME_LABELS[time.quality]}`], time.reason)}</>,
+    waypoints: () => <>
+      <div className="map-profile-waypoints" role="group" aria-label="Inicio, waypoints y final del track">
+        {startSample && waypointCard('inicio', 'Inicio', startSample.point, startSample)}
+        {waypoints.map((item, index) => waypointCard('w' + index, item.point.name || `Waypoint ${index + 1}`, item.point, item.sample, item.offsetMeters))}
+        {endSample && endSample !== startSample && waypointCard('final', 'Final', endSample.point, endSample)}
+      </div>
+      {notes([waypoints.length ? `${waypoints.length} ${waypoints.length === 1 ? 'waypoint' : 'waypoints'}` : 'Sin waypoints',
+        waypoints.length > nearWaypoints.length && `${waypoints.length - nearWaypoints.length} a más de ${distanceText(NEAR_TRACK)} del track (no salen en el perfil)`])}
+    </>,
+  }
   return <>
-    <dl className="map-profile-summary">
-      <div><dt>Total</dt><dd>{distanceText(profile.totalMeters)}</dd></div>
-      <div><dt>Mínima</dt><dd>{elevationText(profile.minimum)}</dd></div>
-      <div><dt>Máxima</dt><dd>{elevationText(profile.maximum)}</dd></div>
-      <div><dt>D+</dt><dd>{elevationText(profile.ascent)}</dd></div>
-      <div><dt>D−</dt><dd>{elevationText(profile.descent)}</dd></div>
-    </dl>
-    {(profile.missingPoints > 0 || profile.cuts.length > 0) && <p className="map-profile-legend">
-      {profile.missingPoints > 0 && <span className="map-profile-missing">Tramos sin altura · {profile.ascent === undefined ? 'Sin datos de desnivel' : 'Desniveles parciales'}</span>}
-      {profile.cuts.length > 0 && <span>{profile.segments.length} segmentos · cortes discontinuos</span>}
-    </p>}
-    <svg ref={chart} className="map-profile-chart" viewBox={`0 0 ${size.width} ${size.height}`} preserveAspectRatio="none" role="slider" tabIndex={disabled ? -1 : 0}
-      aria-label="Posición en el perfil GPX" aria-orientation="horizontal" aria-disabled={disabled}
-      aria-valuemin={0} aria-valuemax={Math.max(0, profile.samples.length - 1)} aria-valuenow={Math.max(0, selectedIndex)} aria-valuetext={valueText}
+    <div className="map-profile-resize" role="separator" aria-orientation="horizontal" aria-label="Cambiar altura del perfil GPX" tabIndex={disabled ? -1 : 0}
+      aria-valuemin={MIN_HEIGHT} aria-valuemax={MAX_HEIGHT} aria-valuenow={height} onPointerDown={resize}
       onKeyDown={event => {
-        if (disabled || !profile.samples.length) return
-        const index = Math.max(0, selectedIndex), page = Math.max(1, Math.floor(profile.samples.length / 10))
-        const next = event.key === 'Home' ? 0 : event.key === 'End' ? profile.samples.length - 1 :
-          ['ArrowRight', 'ArrowUp'].includes(event.key) ? index + 1 : ['ArrowLeft', 'ArrowDown'].includes(event.key) ? index - 1 :
-            event.key === 'PageUp' ? index + page : event.key === 'PageDown' ? index - page : null
-        if (next === null) return
-        event.preventDefault(); event.stopPropagation()
-        onSelect(profile.samples[Math.max(0, Math.min(profile.samples.length - 1, next))]!)
-      }}
-      onPointerDown={event => {
-        tap.current = !disabled && event.isPrimary && event.button === 0 ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null
-        if (tap.current) event.currentTarget.setPointerCapture(event.pointerId)
-      }}
-      onPointerMove={event => {
-        if (tap.current && Math.hypot(event.clientX - tap.current.x, event.clientY - tap.current.y) > 5) tap.current = null
-      }}
-      onPointerCancel={() => { tap.current = null }} onLostPointerCapture={() => { tap.current = null }}
-      onPointerUp={event => {
-        const current = tap.current
-        tap.current = null
-        if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
-        if (!current || current.id !== event.pointerId || disabled || !profile.samples.length) return
-        if (Math.hypot(event.clientX - current.x, event.clientY - current.y) > 5) return
-        const bounds = event.currentTarget.getBoundingClientRect()
-        if (!bounds.width || !bounds.height) return
-        const positionX = (event.clientX - bounds.left) / bounds.width * size.width
-        const positionY = (event.clientY - bounds.top) / bounds.height * size.height
-        if (positionX < left || positionX > right || positionY < top || positionY > bottom) return
-        const distance = (positionX - left) / width * profile.totalMeters
-        const elevation = high - (positionY - top) / height * (high - low)
-        const index = measureWork('gpx.profile-nearest', () => nearestProfileSample(profile, distance, elevation), { samples: profile.samples.length })
-        onSelect(profile.samples[index]!)
-      }}>
-      <defs><pattern id={patternId} width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 6L6 0" className="map-profile-hatching" /></pattern></defs>
-      <path d={paths.gaps} fill={`url(#${patternId})`} />
-      {yTicks.map((tick, index) => <g key={index}>
-        <path d={`M${left} ${y(tick)}H${right}`} className="map-profile-gridline" />
-        <text x={left - 5 * scale} y={y(tick)} textAnchor="end" dominantBaseline="middle">{elevationInUnits(tick, units).toLocaleString('es-ES', { maximumFractionDigits: 1 })}</text>
-      </g>)}
-      <path d={`M${left} ${top}V${bottom}H${right}`} className="map-profile-axis" />
-      <text x={left} y={13 * scale}>Altitud GPX ({units === 'metric' ? 'm' : 'ft'})</text>
-      {xTicks.map((tick, index) => <text key={index} x={x(tick)} y={bottom + 14 * scale} textAnchor="middle">{distanceInUnits(tick, units).toLocaleString('es-ES', { maximumFractionDigits: 2 })}</text>)}
-      <text x={left + width / 2} y={size.height - 3 * scale} textAnchor="middle">Distancia ({units === 'metric' ? 'km' : 'mi'})</text>
-      <path d={paths.cuts} className="map-profile-cut" />
-      <path d={paths.trace} className="map-profile-trace" stroke={file.color} />
-      {profile.minimum === undefined && <text x={left + width / 2} y={top + height / 2} textAnchor="middle">Sin alturas GPX</text>}
-      {sample && <g className="map-profile-selection">
-        <path d={`M${x(sample.distanceMeters)} ${top}V${bottom}`} />
-        {sample.point.elevation !== undefined && <circle cx={x(sample.distanceMeters)} cy={y(sample.point.elevation)} r={3 * scale} />}
-      </g>}
-    </svg>
-    <p className="map-profile-position" role="status">{sample ? <>
-      <span>{positionLabel} <strong>{distanceText(sample.distanceMeters)}</strong></span>
-      <span>Altitud GPX <strong>{elevationText(sample.point.elevation)}</strong></span>
-      <span>Segmento {sample.segmentIndex + 1}</span>
-    </> : 'Sin posición seleccionada'}</p>
+        const step = event.key === 'ArrowUp' ? 10 : event.key === 'ArrowDown' ? -10 : 0
+        if (!step || disabled) return
+        event.preventDefault(); setHeight(value => Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, value + step)))
+      }} />
+    <div className="map-profile-body">
+      <svg ref={chart} className="map-profile-chart" style={{ height: `calc(${height}px * var(--module-zoom, 1))` }} viewBox={`0 0 ${size.width} ${size.height}`} preserveAspectRatio="none" role="slider" tabIndex={disabled ? -1 : 0}
+        aria-label="Posición en el perfil GPX" aria-orientation="horizontal" aria-disabled={disabled}
+        aria-valuemin={0} aria-valuemax={Math.max(0, profile.samples.length - 1)} aria-valuenow={Math.max(0, selectedIndex)} aria-valuetext={valueText}
+        onKeyDown={event => {
+          if (disabled || !profile.samples.length) return
+          const index = Math.max(0, selectedIndex), page = Math.max(1, Math.floor(profile.samples.length / 10))
+          const next = event.key === 'Home' ? 0 : event.key === 'End' ? profile.samples.length - 1 :
+            ['ArrowRight', 'ArrowUp'].includes(event.key) ? index + 1 : ['ArrowLeft', 'ArrowDown'].includes(event.key) ? index - 1 :
+              event.key === 'PageUp' ? index + page : event.key === 'PageDown' ? index - page : null
+          if (next === null) return
+          event.preventDefault(); event.stopPropagation()
+          onSelect(profile.samples[Math.max(0, Math.min(profile.samples.length - 1, next))]!)
+        }}
+        onPointerDown={event => {
+          if (disabled || !event.isPrimary || event.button !== 0) return
+          const target = sampleAt(event.clientX, event.clientY, event.currentTarget)
+          if (!target) return
+          // No text selection or native drag; focus by hand so the arrow keys keep working after a click.
+          event.preventDefault(); event.currentTarget.focus({ preventScroll: true })
+          event.currentTarget.setPointerCapture(event.pointerId)
+          drag.current = { id: event.pointerId, frame: 0, x: event.clientX }
+          onSelect(target)
+        }}
+        onPointerMove={event => {
+          const current = drag.current
+          if (!current || current.id !== event.pointerId) return
+          current.x = event.clientX
+          if (current.frame) return
+          const node = event.currentTarget
+          // One selection per frame: the marker on the map follows without flooding the module with updates.
+          current.frame = requestAnimationFrame(() => {
+            if (drag.current !== current) return
+            current.frame = 0
+            const target = sampleAt(current.x, undefined, node)
+            if (target) onSelect(target)
+          })
+        }}
+        onPointerUp={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId) }}
+        onLostPointerCapture={() => { if (drag.current) cancelAnimationFrame(drag.current.frame); drag.current = null }}>
+        <defs><pattern id={patternId} width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 6L6 0" className="map-profile-hatching" /></pattern></defs>
+        <path d={paths.gaps} fill={`url(#${patternId})`} />
+        {yTicks.map((tick, index) => <g key={index}>
+          <path d={`M${left} ${y(tick)}H${right}`} className="map-profile-gridline" />
+          <text x={left - 5 * scale} y={y(tick)} textAnchor="end" dominantBaseline="middle">{elevationInUnits(tick, units).toLocaleString('es-ES', { maximumFractionDigits: 1 })}</text>
+        </g>)}
+        <path d={`M${left} ${top}V${bottom}H${right}`} className="map-profile-axis" />
+        <text x={left} y={13 * scale}>Altitud GPX ({units === 'metric' ? 'm' : 'ft'})</text>
+        {xTicks.map((tick, index) => <text key={index} x={x(tick)} y={bottom + 14 * scale} textAnchor="middle">{distanceInUnits(tick, units).toLocaleString('es-ES', { maximumFractionDigits: 2 })}</text>)}
+        <text x={left + width / 2} y={size.height - 3 * scale} textAnchor="middle">Distancia ({units === 'metric' ? 'km' : 'mi'})</text>
+        <path d={paths.cuts} className="map-profile-cut" />
+        <path d={paths.trace} className="map-profile-trace" stroke={file.color} />
+        {profile.minimum === undefined && <text x={left + width / 2} y={top + plotHeight / 2} textAnchor="middle">Sin alturas GPX</text>}
+        {nearWaypoints.map((item, index) => {
+          const elevation = item.sample.point.elevation ?? item.point.elevation
+          const cx = x(item.sample.distanceMeters), cy = elevation === undefined ? bottom : y(elevation), r = 3.5 * scale
+          return <path key={index} className="map-profile-waypoint" d={`M${cx} ${cy - r}L${cx + r} ${cy}L${cx} ${cy + r}L${cx - r} ${cy}Z`}>
+            <title>{item.point.name || 'Waypoint'}</title>
+          </path>
+        })}
+        {sample && <g className="map-profile-selection">
+          <path d={`M${x(sample.distanceMeters)} ${top}V${bottom}`} />
+          {sample.point.elevation !== undefined && <circle cx={x(sample.distanceMeters)} cy={y(sample.point.elevation)} r={3 * scale} />}
+        </g>}
+      </svg>
+      {/* Tabs under the chart (Angie, 24-12). */}
+      <div className="map-profile-tabs" role="tablist" aria-label="Datos del perfil GPX">
+        {TABS.map(item => <button key={item.id} type="button" role="tab" id={`${tabsId}-${item.id}`} aria-selected={tab === item.id} aria-expanded={tab === item.id}
+          aria-controls={tab === item.id ? `${tabsId}-panel` : undefined} onClick={() => setTab(value => value === item.id ? null : item.id)}>
+          <span>{item.label}</span>{tab === item.id ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+        </button>)}
+      </div>
+      {/* Each tab is one row of the same height (its notes at the end, scrolling sideways if they do not fit): the chart does not jump. */}
+      {tab && <div className="map-profile-panel" role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${tab}`}>{panels[tab]()}</div>}
+    </div>
   </>
 }

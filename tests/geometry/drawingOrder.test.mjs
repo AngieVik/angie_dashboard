@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { reorder, restack, stacked, withLock } from '../../src/features/drawing/drawingOrder.ts'
+import { besideInList, besideInStack, reorder, restack, stacked, withLock } from '../../src/features/drawing/drawingOrder.ts'
 
 const list = ['a', 'b', 'c', 'd'].map(id => ({ id }))
 const ids = items => items.map(item => item.id).join('')
@@ -40,4 +40,12 @@ test('restack moves pins among pins and notes among notes', () => {
   assert.deepEqual(restack(undefined, [pins, notes], new Set(['p1']), 'front'), ['p2', 'p3', 'p1', 'n1', 'n2'])
   assert.deepEqual(restack(['p2', 'p3', 'p1'], [pins, notes], new Set(['n2']), 'back'), ['p2', 'p3', 'p1', 'n2', 'n1'])
   assert.equal(restack(undefined, [pins, notes], new Set(['x']), 'up'), undefined)
+})
+
+test('besideInList y besideInStack: justo encima o debajo de otro de su clase', () => {
+  assert.equal(ids(besideInList(list, 'a', 'c', true)), 'bcad')
+  assert.equal(ids(besideInList(list, 'd', 'b', false)), 'adbc')
+  assert.equal(besideInList(list, 'a', 'x', true), null)
+  assert.deepEqual(besideInStack(undefined, [['p1', 'p2', 'p3'], ['n1']], 'p1', 'p3', true), ['p2', 'p3', 'p1', 'n1'])
+  assert.equal(besideInStack(undefined, [['p1'], ['n1']], 'p1', 'n1', true), null)
 })

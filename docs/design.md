@@ -26,7 +26,7 @@ Guía común para que toda la interfaz sea homogénea. Recoge medidas, colores y
 | Tarjeta de lista (Elementos, Dotaciones, Información) | `--pin-card-width` × `--pin-card-height` (226 × 40), borde incluido                                                                            |
 | Lista de tarjetas                                     | padding y separación `--card-list-gap`                                                                                                         |
 | Miniatura de pin                                      | 80 × 40 px                                                                                                                                     |
-| Tirador de ventana                                    | icono 10 × 10 px a 1 px de la esquina, 50 % de opacidad; zona de agarre 4 px (también táctil)                                                  |
+| Tirador de ventana                                    | icono 10 × 10 px a 1 px de la esquina, 50 % de opacidad; zona de agarre 4 px; táctil, 20 px                                                    |
 | Barra de desplazamiento (única en la app)             | agarre `--scrollbar-size`; trazo 4 px que pasa a 6 px al pasar o arrastrar; pista transparente; extremos libres `--scrollbar-handle-clearance` |
 | Separación entre controles / grupos                   | `--control-gap` / `--section-gap`                                                                                                              |
 | Padding                                               | 1 px filas, campos y avisos del mapa; 2 px contenedores (popover, desplegables, diálogos, hojas, avisos, grupos con borde, editores, paneles); 0 px Registro, Operativo y barras de título. Fuera: Nota rápida, Informes impresos, marcas del mapa |
@@ -111,7 +111,7 @@ Una regla para todos los controles:
 - Tarjetas de tamaño fijo, alineadas arriba, sin separadores.
 - El seleccionado usa el estilo único de seleccionado, sin franja lateral.
 - Selección múltiple: mantener pulsada una fila saca las casillas a la DERECHA de cada fila (Elementos, Dotaciones, Registro, Pines, Marcadores; en temas a la izquierda de Leyenda). Pulsar fuera del módulo anula la selección múltiple.
-- El nombre va en una línea, de hasta 10 caracteres.
+- El nombre va en una línea, de hasta 20 caracteres (el TXT dibujado como pin, 10).
 
 **Filas de información**
 
@@ -136,7 +136,7 @@ Una regla para todos los controles:
 - En alto contraste: superficies planas, bordes reforzados y foco gris claro (`--color-selection-border`).
 - Con movimiento reducido no hay animaciones; el destacado y la alarma se ven fijos, sin parpadeo.
 - Todo icono sin texto lleva tooltip con su función y nada más (sin consejos ni atajos ni nombre del módulo). `Button` lo pone solo a partir de `aria-label`. Botones de la barra de título: «Recoger»/«Restaurar», «Plegar»/«Desplegar», «Cerrar».
-- PC y tablet son la misma interfaz: mismos tamaños y mismas zonas de toque y de agarre con ratón, dedo o lápiz. Sin reglas `pointer: coarse` / `any-pointer: coarse` ni radios distintos para táctil.
+- PC y tablet son la misma interfaz: mismos tamaños y mismas zonas de toque y de agarre con ratón, dedo o lápiz. Sin reglas `pointer: coarse` / `any-pointer: coarse` ni radios distintos para táctil. Única excepción: el agarre para redimensionar ventanas, más ancho en táctil (20 px).
 - Entradas comunes: clic derecho = pulsación larga (menú contextual común `components/ui/context-menu`; en las listas, «Seleccionar varias»); Mayús/Ctrl+clic suma o quita en listas; Supr = el botón de borrar de esa lista (con su aviso, si lo tiene; nunca dentro de un campo de texto); Intro = confirmar o iniciar; Esc retrocede un paso: cancela lo que está en marcha, luego cierra, luego deselecciona (`hooks/listKeys.ts`); doble clic en la barra de título = Ajustar al contenido.
 - Menú contextual: solo atajos a acciones que ya existen; muestra solo las opciones que se pueden usar en ese momento (las demás no salen, no van en gris); en campos de texto queda el menú del navegador (salvo la duración de los temporizadores, que abre el de su fila); donde no hay acciones útiles no hay menú. Barra de título: Plegar/Desplegar, Recoger/Restaurar, Ajustar al contenido, Cerrar. Escritorio vacío: Ordenar módulos, Recoger todos en barras. Mapa y Plano en vacío: Copiar coordenadas (formato del buscador), Agregar marcador; sobre un marcador: Quitar marcador. Pizarra y Plano: el menú de vacío (Pegar aquí, Desbloquear todo) sale con cualquier herramienta y se cierra con un clic fuera; la barra de herramientas no tiene menú. En las listas, el menú actúa sobre la fila pulsada o, si está marcada en la selección múltiple, sobre todas las marcadas (Elementos y Dotaciones: Duplicar, Borrar, Seleccionar varias). Coordenadas: Abrir enlace (Plus Code, Maps, OsmAnd), Seleccionar todo y Copiar (si hay texto elegido); el clic en un valor ya lo copia. Doble clic en el lienzo no abre Edición (Editar está en el menú).
 

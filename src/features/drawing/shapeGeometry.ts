@@ -237,7 +237,9 @@ export function drawingMembers(objects: DrawingObjects & { strokes: { id: string
   return kindMembers(objects).map(member => ({ id: member.id, name: own.get(member.id) ?? member.name }))
 }
 function kindMembers(objects: DrawingObjects & { strokes: { id: string; tool?: string }[]; quickNotes?: { id: string; title: string; text: string }[] }) {
-  return [...(objects.shapes ?? []).map((s, i) => ({ id: s.id, name: shapeNames[s.kind] + ' ' + (i + 1) })),
+  // Images first: they are drawn under everything else of the surface (24-12: they are in Grupos too).
+  return [...(objects.images ?? []).map((image, i) => ({ id: image.id, name: excerpt(image.source.name) ? 'Imagen «' + excerpt(image.source.name) + '»' : 'Imagen ' + (i + 1) })),
+    ...(objects.shapes ?? []).map((s, i) => ({ id: s.id, name: shapeNames[s.kind] + ' ' + (i + 1) })),
     ...objects.strokes.filter(s => s.tool !== 'eraser').map((s, i) => ({ id: s.id, name: 'Trazo ' + (i + 1) })),
     ...(objects.labels ?? []).map((l, i) => ({ id: l.id, name: excerpt(l.text) ? 'Etiqueta «' + excerpt(l.text) + '»' : 'Etiqueta ' + (i + 1) })),
     ...(objects.quickNotes ?? []).map((n, i) => { const text = excerpt(n.title || n.text); return { id: n.id, name: text ? 'Nota «' + text + '»' : 'Nota ' + (i + 1) } })]

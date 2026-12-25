@@ -6,13 +6,19 @@ import type { DrawingTool } from './DrawingToolbar'
 import { flipped, flippedShape, isFixed, mirror, offset, selectionCenter, setAnchored, translated, turn, turned, turnedShape, withUnit,
   type Placed, type Projection } from './shapeGeometry'
 import type { useDrawingTools } from './useDrawingTools'
-import { isLocked, reorder, restack, withLock, type OrderMove } from './drawingOrder'
+import { isLocked, besideInList, besideInStack, reorder, restack, withLock, type OrderMove } from './drawingOrder'
 import { combine, separate } from './shapeLinks'
+import { anchorIndex, anchorsOf, type PointStore } from './penPoints'
+import { withoutVertices } from './vertexErase'
+import { flippedImage, imageOutline, movedImage, turnedImage } from './imageFrame'
+import type { DrawingImage } from '@/domain/document/types'
 import { groupVisible } from './shapeGeometry'
 import { copyObjects, drawingClipboard, nextPaste, pasteObjects, setDrawingClipboard, type DrawingClip } from './drawingClipboard'
 
 /** A pin shown on the surface: where it is (in the surface's coordinates) and whether its size is in screen px. */
 export interface SelectionPin { id: string; at: Position; fixed: boolean }
+/** How a pin's icon stands: mirrored left to right and then turned, in degrees clockwise. */
+export interface PinTurn { rotation: number; flipX: boolean }
 type Stroke = { id: string; color?: string | null; width: number; strokeOpacity?: number }
 type Objects<S extends Stroke> = DrawingObjects & { strokes: S[] }
 
@@ -36,6 +42,8 @@ export interface DrawingSelectionSurface<S extends Stroke> {
   /** The app's selected element: a single selected pin. */
   selectedId: string | null
   onSelect: (id: string | null) => void
+  /** Plumín's chosen nodes. */
+  pointStore: PointStore
   /** Anything else the surface deselects with the selection (the Pizarra's quick note). */
   clearOther?: () => void
   pins: SelectionPin[]
@@ -44,6 +52,8 @@ export interface DrawingSelectionSurface<S extends Stroke> {
   pinOutlines: (projection: Projection) => { id: string; at: Position; points: Position[] }[]
   retirePin: (id: string) => DocumentCommand
   placePin: (id: string, at: Position) => DocumentCommand
+  /** Turn and mirror of a pin's icon. */
+  pinLook: (id: string, change: (look: PinTurn) => PinTurn) => DocumentCommand
   pinUnit: (id: string, fixed: boolean, projection: Projection) => DocumentCommand
   color: string; width: number; opacity: number; setColor: (color: string) => void; setWidth: (width: number) => void; setOpacity: (opacity: number) => void
   canReplay: (direction: 'undo' | 'redo') => boolean
@@ -97,14 +107,27 @@ export function useDrawingSelection<S extends Stroke>(surface: DrawingSelectionS
     if (next.length !== now.length || next.some(key => !now.includes(key))) { lastSelection.current = next; chooseMany(next) }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the selection changes
   }, [selectionKey, mode])
-  // Supr removes the selected figures and strokes and retires the selected pins; the eraser button asks first. Esc deselects.
+  // Supr, Eliminar and a click of the Goma on what is chosen take away what is marked (Angie, 24-12): of a figure with some nodes
+  // chosen, only those; the other figures and strokes whole; the pins are retired. Esc deselects.
   function removeSelection() {
     if (surface.blocked()) return
-    const drawn = new Set(selection.filter(id => !elementIds.has(id)))
-    if (surface.apply(d => applyDocumentCommands(d, [surface.patch(removeDrawingObjects(objects, drawn)), ...selectedPins.map(pin => surface.retirePin(pin.id))]))) deselect()
+    const kept = new Map<string, DrawingShape>()
+    if (mode !== 'select') for (const shape of objects.shapes ?? []) {
+      const gone = selection.includes(shape.id) ? surface.pointStore.get().filter(q => q.id === shape.id) : []
+      const left = gone.length && gone.length < anchorsOf(shape).anchors.length ? withoutVertices(shape, gone.map(q => anchorIndex(shape, q.anchor))) : null
+      if (left) kept.set(shape.id, left)
+    }
+    const drawn = new Set(selection.filter(id => !elementIds.has(id) && !kept.has(id))), rest = removeDrawingObjects(objects, drawn)
+    if (surface.apply(d => applyDocumentCommands(d, [surface.patch({ ...rest, shapes: rest.shapes?.map(s => kept.get(s.id) ?? s) }), ...selectedPins.map(pin => surface.retirePin(pin.id))]))) { surface.pointStore.set([]); deselect() }
   }
-  // Tools keep the selection; the Goma no longer offers to delete it (Supr does).
-  function chooseTool(next: DrawingTool) { surface.activate(next) }
+  // Goma: what it takes from figures and strokes (`patch`) and the labels, images and pins (`ids`), in one undo step.
+  function eraseObjects(patch: Partial<Objects<S>>, ids: string[]) {
+    if (surface.blocked()) return false
+    const rest = removeDrawingObjects({ ...objects, ...patch }, new Set(ids.filter(id => !elementIds.has(id))))
+    return surface.apply(d => applyDocumentCommands(d, [surface.patch(rest as Partial<Objects<S>>), ...ids.filter(id => elementIds.has(id)).map(id => surface.retirePin(id))]))
+  }
+  // Every tool keeps the selection, the Goma too (Angie, 24-12, evening: choosing it no longer deletes anything).
+  const chooseTool = surface.activate
   // Ctrl+Z undoes and Ctrl+Y or Ctrl+Mayús+Z redoes, except while typing.
   function selectionKeys(event: KeyboardEvent) {
     if ((event.target as Element).closest('input,textarea,[contenteditable="true"]')) return
@@ -220,11 +243,14 @@ export function useDrawingSelection<S extends Stroke>(surface: DrawingSelectionS
   }
 
   // Figures, strokes and their labels change in one step with the selected pins; each pin goes where its screen point
-  // goes (the icon keeps its own turn), and labels stuck to a changed object follow it.
+  // goes and, chosen on its own, its icon turns or flips too (`pin`; in a group icons keep their own turn), and labels stuck to a changed object follow it.
   function transformSelection(change: {
     shape: (s: DrawingShape, projection: Projection) => DrawingShape
     ink: <T extends Placed>(ink: T, projection: Projection) => T
     point: (p: Position) => Position
+    pin?: (look: PinTurn) => PinTurn
+    /** Images move, turn and flip with the rest (24-12). */
+    image: (image: DrawingImage, projection: Projection) => DrawingImage
   }) {
     const projection = surface.projection()
     if (!projection || surface.blocked()) return
@@ -232,29 +258,34 @@ export function useDrawingSelection<S extends Stroke>(surface: DrawingSelectionS
     surface.apply(d => applyDocumentCommands(d, [surface.patch({
       shapes: objects.shapes?.map(s => ids.has(s.id) ? change.shape(s, projection) : s),
       strokes: objects.strokes.map(s => ids.has(s.id) ? surface.withInk(s, change.ink(surface.ink(s), projection)) : s),
+      ...(objects.images?.some(image => ids.has(image.id)) ? { images: objects.images.map(image => ids.has(image.id) ? change.image(image, projection) : image) } : {}),
       labels: objects.labels?.map(l => l.owner && ids.has(l.owner) ? { ...l, point: projection.world(change.point(projection.screen(l.point))) } : l),
-    }), ...selectedPins.map(pin => surface.placePin(pin.id, projection.world(change.point(projection.screen(pin.at)))))]))
+    }), ...selectedPins.map(pin => surface.placePin(pin.id, projection.world(change.point(projection.screen(pin.at))))),
+      ...(change.pin && selection.length === 1 && selectedPins[0] ? [surface.pinLook(selectedPins[0].id, change.pin)] : [])]))
   }
   function moveSelection(delta: Position) {
     transformSelection({ shape: (s, projection) => translated(s, delta, projection), ink: (s, projection) => translated(s, delta, projection),
-      point: p => offset(p, delta.x, delta.y) })
+      point: p => offset(p, delta.x, delta.y), image: (image, projection) => movedImage(image, delta, projection) })
   }
   // Mirrors the selection across the x axis (upside down) or the y axis (sideways) of its box.
   function flipSelection(axis: 'x' | 'y', center: Position) {
     transformSelection({ shape: (s, projection) => flippedShape(s, center, axis, projection), ink: (s, projection) => flipped(s, center, axis, projection),
-      point: p => mirror(p, center, axis) })
+      point: p => mirror(p, center, axis), pin: look => ({ flipX: !look.flipX, rotation: (axis === 'x' ? 180 : 0) - look.rotation }),
+      image: (image, projection) => flippedImage(image, center, axis, projection) })
   }
   // Free rotation around a screen point; labels stuck to a turned object go round with it.
   function rotateSelection(center: Position, deg: number) {
     transformSelection({ shape: (s, projection) => turnedShape(s, center, deg, projection), ink: (s, projection) => turned(s, center, deg, projection),
-      point: p => turn(p, center, deg) })
+      point: p => turn(p, center, deg), pin: look => ({ ...look, rotation: look.rotation + deg }),
+      image: (image, projection) => turnedImage(image, center, deg, projection) })
   }
   // Edición's flip buttons mirror the selection across the axes of its mark.
   function flipChosen(axis: 'x' | 'y') {
     const projection = surface.projection(), ids = new Set(selection)
     if (!projection) return
     const c = selectionCenter(objects.shapes?.filter(s => ids.has(s.id)) ?? [], objects.strokes.filter(s => ids.has(s.id)).map(surface.ink),
-      surface.pinOutlines(projection).filter(pin => ids.has(pin.id)).map(pin => pin.points), projection)
+      [...surface.pinOutlines(projection).filter(pin => ids.has(pin.id)).map(pin => pin.points),
+        ...(objects.images ?? []).filter(image => ids.has(image.id)).map(image => imageOutline(image, projection))], projection)
     if (c) flipSelection(axis, c)
   }
   // Edición's 90° turns (Orientación): the selection turns round the centre of its mark; negative = to the left.
@@ -262,7 +293,8 @@ export function useDrawingSelection<S extends Stroke>(surface: DrawingSelectionS
     const projection = surface.projection(), ids = new Set(selection)
     if (!projection) return
     const c = selectionCenter(objects.shapes?.filter(s => ids.has(s.id)) ?? [], objects.strokes.filter(s => ids.has(s.id)).map(surface.ink),
-      surface.pinOutlines(projection).filter(pin => ids.has(pin.id)).map(pin => pin.points), projection)
+      [...surface.pinOutlines(projection).filter(pin => ids.has(pin.id)).map(pin => pin.points),
+        ...(objects.images ?? []).filter(image => ids.has(image.id)).map(image => imageOutline(image, projection))], projection)
     if (c) rotateSelection(c, deg)
   }
 
@@ -270,9 +302,20 @@ export function useDrawingSelection<S extends Stroke>(surface: DrawingSelectionS
   function arrange(ids: string[], move: OrderMove) {
     if (surface.blocked()) return
     const set = new Set(ids), shapes = objects.shapes && reorder(objects.shapes, set, move), strokes = reorder(objects.strokes, set, move),
-      labels = objects.labels && reorder(objects.labels, set, move), stack = restack(objects.stack, [surface.pins.map(pin => pin.id), surface.notes()], set, move)
-    if (shapes !== objects.shapes || strokes !== objects.strokes || labels !== objects.labels || stack)
-      surface.apply(surface.patch({ shapes, strokes, labels, ...(stack ? { stack } : {}) }))
+      labels = objects.labels && reorder(objects.labels, set, move), images = objects.images && reorder(objects.images, set, move),
+      stack = restack(objects.stack, [surface.pins.map(pin => pin.id), surface.notes()], set, move)
+    if (shapes !== objects.shapes || strokes !== objects.strokes || labels !== objects.labels || images !== objects.images || stack)
+      surface.apply(surface.patch({ shapes, strokes, labels, ...(images !== objects.images ? { images } : {}), ...(stack ? { stack } : {}) }))
+  }
+  // Grupos: a card dragged just over or under another one of its kind (figures, strokes, labels, pins or notes; each kind is
+  // drawn in its own layer). `test` only says whether it can go there.
+  function arrangeBeside(id: string, target: string, over: boolean, test = false) {
+    if (surface.blocked() || id === target) return false
+    const shapes = objects.shapes && besideInList(objects.shapes, id, target, over), strokes = besideInList(objects.strokes, id, target, over),
+      labels = objects.labels && besideInList(objects.labels, id, target, over), images = objects.images && besideInList(objects.images, id, target, over),
+      stack = besideInStack(objects.stack, [surface.pins.map(pin => pin.id), surface.notes()], id, target, over)
+    if (!shapes && !strokes && !labels && !images && !stack) return false
+    return test || surface.apply(surface.patch({ ...(shapes ? { shapes } : {}), ...(strokes ? { strokes } : {}), ...(labels ? { labels } : {}), ...(images ? { images } : {}), ...(stack ? { stack } : {}) } as Partial<Objects<S>>))
   }
   // Locking leaves the objects in Edición (to unlock them from the same button); on the canvas they take no pointer and the
   // canvas keys (Supr, arrows…) leave them alone, since `selection` never holds locked objects.
@@ -281,6 +324,6 @@ export function useDrawingSelection<S extends Stroke>(surface: DrawingSelectionS
     surface.apply(surface.patch({ locked: withLock(objects.locked, ids, on) }))
   }
 
-  return { selection, selectedPins, deselect, arrange, lock, clipboard, chooseMany, choosePin, removeSelection, chooseTool, selectionKeys,
+  return { selection, selectedPins, deselect, arrange, arrangeBeside, lock, clipboard, chooseMany, choosePin, removeSelection, eraseObjects, chooseTool, selectionKeys,
     shownFixed, shownColor, shownWidth, shownOpacity, restyle, chooseUnit, moveSelection, flipSelection, rotateSelection, flipChosen, turnChosen }
 }

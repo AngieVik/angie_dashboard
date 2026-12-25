@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
 import type { DocumentElement, PinAnchor, PinNameColor, PinShape, Position } from '../../domain/document/types'
 import { getPinBox } from './iconCatalog'
-import { limitPinText } from './pinText'
+import { limitPinText, PIN_NAME_LENGTH } from './pinText'
 
 export const PIN_NAME_SIZE = { min: 8, max: 72 } as const
 
@@ -70,9 +70,9 @@ export function getRotatedPinBox(visual: PinShape) {
   return { width: box.width * cos + box.height * sin, height: box.width * sin + box.height * cos }
 }
 
-/** Names have one line of up to 10 characters (lists, pins and the editor field). */
+/** Names have one line of up to 20 characters (lists, pins and the editor field). */
 export function pinListName(name: string) {
-  return limitPinText(name.replace(/[\r\n]+/g, ' '))
+  return limitPinText(name.replace(/[\r\n]+/g, ' '), PIN_NAME_LENGTH)
 }
 
 export function pinNameLines(name: string) {
@@ -90,7 +90,7 @@ export function getPinNameLayout(element: PinNameElement, measuredWidth?: number
   const box = getRotatedPinBox(element.visual), fontSize = (element.nameFontSize ?? 16) * unit
   const padding = { block: unit, inline: 4 * unit }
   const height = fontSize * 1.25 * pinNameLines(element.name ?? '').length + 2 * padding.block
-  const width = measuredWidth ?? fontSize * 12
+  const width = measuredWidth ?? fontSize * 16
   const offset = element.nameOffset ? { x: element.nameOffset.x * element.visual.scale, y: element.nameOffset.y * element.visual.scale }
     : { x: 0, y: box.height / 2 + 2 * unit + height / 2 }
   return { width, height, offset, fontSize, padding }

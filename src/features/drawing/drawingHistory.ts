@@ -1,19 +1,37 @@
-import type { AngieDocument, DocumentElement } from '@/domain/document/types'
+import type { AngieDocument, DocumentElement, MapDocument } from '@/domain/document/types'
 import { commandResult, type DocumentCommand } from '@/domain/document/documentCommand'
 import type { DocumentStore } from '../document/documentStore'
+import { setGpxRetention } from '../../storage/gpxResources'
 
-type Module = 'board' | 'plan'
+/** 'map': the Mapa module (24-12). The Plano records its map changes (GPX, markers) in its own history, under `map`. */
+type Module = 'board' | 'plan' | 'map'
 type Change = { key: string; before: unknown; after: unknown }
-interface Entry { fields: Change[]; elements: { id: string; fields: Change[] }[] }
+interface Entry { fields: Change[]; elements: { id: string; fields: Change[] }[]; map: Change[] }
 interface History { undo: Entry[]; redo: Entry[] }
 const capacity = 100
-const sessions = new WeakMap<DocumentStore, { generation: number; board: History; plan: History }>()
+const sessions = new WeakMap<DocumentStore, { generation: number; board: History; plan: History; map: History }>()
+
+const stores = new Set<DocumentStore>()
+// GPX that an undo or redo can bring back keep their original in memory (until the history forgets them or the UIBoard changes).
+setGpxRetention(function* () {
+  for (const store of stores) {
+    const session = sessions.get(store)
+    if (!session || session.generation !== store.getSnapshot().documentGeneration) continue
+    for (const history of [session.map, session.plan]) for (const entry of [...history.undo, ...history.redo]) for (const change of entry.map) {
+      if (change.key !== 'gpx') continue
+      for (const value of [change.before, change.after]) if (Array.isArray(value)) for (const item of value as { fingerprint?: unknown }[]) {
+        if (typeof item?.fingerprint === 'string') yield item.fingerprint
+      }
+    }
+  }
+})
 
 export function drawingHistory(store: DocumentStore, module: Module) {
+  stores.add(store)
   const generation = store.getSnapshot().documentGeneration
   let session = sessions.get(store)
   if (session?.generation !== generation) {
-    session = { generation, board: { undo: [], redo: [] }, plan: { undo: [], redo: [] } }
+    session = { generation, board: { undo: [], redo: [] }, plan: { undo: [], redo: [] }, map: { undo: [], redo: [] } }
     sessions.set(store, session)
   }
   return session[module]
@@ -26,6 +44,7 @@ export function resetDrawingHistory(store: DocumentStore, module: Module) {
 }
 
 const emptyPlan = { pins: [], strokes: [] }
+const emptyMap: MapDocument = { markers: [], gpx: [] }
 function fields(before: object, after: object): Change[] {
   return [...new Set([...Object.keys(before), ...Object.keys(after)])].flatMap(key => {
     const a: unknown = Reflect.get(before, key), b: unknown = Reflect.get(after, key)
@@ -39,7 +58,8 @@ export function recordDrawingEdit(store: DocumentStore, module: Module, command:
   if (!accepted) return false
   const after = store.getSnapshot().document
   if (before === after) return true
-  const entry: Entry = { fields: fields(before[module] ?? emptyPlan, after[module] ?? emptyPlan), elements: [] }
+  const entry: Entry = { fields: module === 'map' ? [] : fields(before[module] ?? emptyPlan, after[module] ?? emptyPlan), elements: [],
+    map: before.map === after.map ? [] : fields(before.map ?? emptyMap, after.map ?? emptyMap) }
   if (before.elements !== after.elements) {
     const originals = new Map(before.elements.map(item => [item.id, item]))
     for (const item of after.elements) {
@@ -47,7 +67,7 @@ export function recordDrawingEdit(store: DocumentStore, module: Module, command:
       if (old && old !== item) entry.elements.push({ id: item.id, fields: fields(old, item) })
     }
   }
-  if (entry.fields.length || entry.elements.length) {
+  if (entry.fields.length || entry.elements.length || entry.map.length) {
     const history = drawingHistory(store, module)
     history.undo.push(entry)
     if (history.undo.length > capacity) history.undo.shift()
@@ -82,8 +102,9 @@ export function replayDrawingEdit(store: DocumentStore, module: Module, directio
       elements = elements.map(item => restore<DocumentElement>(item, changes.get(item.id) ?? [], undo))
     }
     const next: AngieDocument = { ...document, elements }
+    if (entry.map.length) next.map = restore(document.map ?? emptyMap, entry.map, undo)
     if (module === 'board') next.board = restore(document.board, entry.fields, undo)
-    else {
+    else if (module === 'plan') {
       next.plan = restore(document.plan ?? emptyPlan, entry.fields, undo)
       if (next.plan.pins.some(pin => !elements.some(element => element.id === pin.elementId))) throw new Error('El recurso ya no existe.')
     }

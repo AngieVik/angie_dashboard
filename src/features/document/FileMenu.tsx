@@ -19,8 +19,13 @@ import type { Naming } from './FileMenuDialogs'
 import type { ReportsNotice } from './ReportsModule'
 import type { MapNotice } from '../map/MapModule'
 import { formatTimelineDate, formatTimelineTime } from '../timeline/timelineCommands'
-import { listDashboards } from '@/platform/files/workFolder'
-import type { DashboardEntry } from '@/platform/files/workFolder'
+import { createDashboardFile, listDashboards } from '@/platform/files/workFolder'
+import type { DashboardEntry, WorkDirectoryHandle } from '@/platform/files/workFolder'
+import { listBackups } from '@/platform/files/workFolderBackups'
+import { copyResources, referencedResources } from '@/platform/files/dashboardResources'
+import type { BackupEntry } from '@/platform/files/workFolderBackups'
+import { writeTextFile } from '@/platform/files/fileAccess'
+import type { DocumentFile, SaveFileHandle } from '@/platform/files/fileHandleTypes'
 import { getWorkFolderStore } from '@/storage/workFolderStore'
 import { getDashboardSessions } from './dashboardLock'
 import type { OtherSession } from './dashboardLock'
@@ -35,6 +40,8 @@ const loadFileMenuDialogs = () => import('./FileMenuDialogs').then(module => ({ 
 const loadDocumentNoticeDetails = () => import('./DocumentNoticeDetails').then(module => ({ default: module.DocumentNoticeDetails }))
 const loadSettingsDialog = () => import('../settings/SettingsDialog').then(module => ({ default: module.SettingsDialog }))
 
+/** Fecha de una copia de seguridad con el formato de la app. */
+function formatBackupDate(date: Date, formats: FormatPreferences) { return formatTimelineDate(date.toISOString(), formats) }
 function saveLabels(snapshot: DocumentSnapshot, formats: FormatPreferences) {
   const local = snapshot.storageConflict ? 'Dispositivo: copia modificada en otra pestaña' : snapshot.autosaveSaving ? 'Guardando en este dispositivo…' : snapshot.autosaveUnavailable ? 'Recuperación del dispositivo no disponible' :
     snapshot.localSavedAt ? 'Dispositivo: guardado ' + formatTimelineTime(snapshot.localSavedAt, formats) : 'Dispositivo: pendiente de guardar'
@@ -58,6 +65,7 @@ export function FileMenu({ store = getDocumentStore(), desktopViews }: { store?:
   const [pending, setPending] = useState<(() => Promise<unknown>) | null>(null)
   const [dashboards, setDashboards] = useState<{ items: DashboardEntry[] | null; error: string | null } | null>(null)
   const [inUse, setInUse] = useState<{ entry: DashboardEntry; other: OtherSession } | null>(null)
+  const [backups, setBackups] = useState<{ root: WorkDirectoryHandle | null; items: BackupEntry[] | null; error: string | null } | null>(null)
   const [dialogError, setDialogError] = useValidationNotice(null, 0, null)
   // Un UIBoard nuevo puede quedar sin nombre: se llamará dashboard_N.
   const nameError = naming === 'new' && !name.trim() ? null : documentNameError(name)
@@ -66,20 +74,20 @@ export function FileMenu({ store = getDocumentStore(), desktopViews }: { store?:
     const save = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
         event.preventDefault()
-        if (active && !fileBusy && !naming && !pending && !configuration && !closing && !dashboards && !inUse) {
+        if (active && !fileBusy && !naming && !pending && !configuration && !closing && !dashboards && !inUse && !backups) {
           void store.saveDocument()
         }
       }
     }
     window.addEventListener('keydown', save)
     return () => window.removeEventListener('keydown', save)
-  }, [active, fileBusy, naming, pending, configuration, closing, dashboards, inUse, store])
+  }, [active, fileBusy, naming, pending, configuration, closing, dashboards, inUse, backups, store])
 
   function closeConfiguration() {
     setConfiguration(null)
   }
   function cancelFileDialogs() {
-    setNaming(null); setPending(null); setClosing(false); setDashboards(null); setInUse(null); setDialogError(null)
+    setNaming(null); setPending(null); setClosing(false); setDashboards(null); setInUse(null); setBackups(null); setDialogError(null)
   }
   async function transition(action: () => Promise<unknown>, onPending?: () => void) {
     setDialogError(null)
@@ -140,6 +148,43 @@ export function FileMenu({ store = getDocumentStore(), desktopViews }: { store?:
       await transition(() => store.loadDocument(file, entry.file))
     } catch { setDashboards({ items: [], error: `No se pudo abrir «${entry.folder}».` }) }
   }
+  /** C4: lista de copias de seguridad de la carpeta de trabajo. */
+  async function selectBackup() {
+    store.cancelDocumentRead()
+    const folders = getWorkFolderStore()
+    const root = await folders.ensure()
+    if (!root) {
+      const notice = folders.getSnapshot().message
+      if (notice?.alert) setBackups({ root: null, items: [], error: notice.text })
+      return
+    }
+    setBackups({ root, items: null, error: null })
+    try {
+      const items = await listBackups(root)
+      setBackups(current => current && { root, items, error: null })
+    } catch { setBackups(current => current && { root, items: [], error: 'No se pudo leer la lista de copias de seguridad.' }) }
+  }
+  /** Una copia se abre como dashboard nuevo (<nombre>_recuperado): nunca sustituye al original. */
+  async function openBackup(entry: BackupEntry, root: WorkDirectoryHandle) {
+    setBackups(null)
+    await transition(async () => {
+      try {
+        const text = await (await entry.file.getFile()).text()
+        const { name, file } = await createDashboardFile(root, `${entry.dashboard}_recuperado`)
+        const handle = file as unknown as SaveFileHandle
+        await writeTextFile(handle, text)
+        // Sus imágenes y tracks vienen del dashboard original, si sigue en la carpeta.
+        try {
+          const dashboards = await root.getDirectoryHandle('dashboards')
+          await copyResources(await dashboards.getDirectoryHandle(entry.dashboard), await dashboards.getDirectoryHandle(name), referencedResources(JSON.parse(text)))
+        } catch { /* Lo que falte se verá como «no disponible». */ }
+        const opened = await store.loadDocument(await file.getFile() as DocumentFile, handle)
+        if (opened) notify('backupRestored', { nombre: `«${entry.dashboard}»`, fecha: formatBackupDate(entry.date, settings.formats),
+          destino: `«${name}»`, hora: new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) })
+        return opened
+      } catch { notify('backupError', { detalle: `No se pudo recuperar la copia de «${entry.dashboard}».` }); return false }
+    })
+  }
   async function pickLooseFile() {
     if (!store.hasOpenPicker()) { input.current?.click(); return }
     const selected = await store.pickDocument()
@@ -149,10 +194,11 @@ export function FileMenu({ store = getDocumentStore(), desktopViews }: { store?:
   return <>
     <MenubarMenu>
       <MenubarTrigger asChild><Button ref={trigger} aria-busy={snapshot.documentReading}>Archivo</Button></MenubarTrigger>
-      <MenubarContent align="start" onCloseAutoFocus={event => { if (naming || configuration || pending || closing || dashboards || inUse) event.preventDefault() }}>
+      <MenubarContent align="start" onCloseAutoFocus={event => { if (naming || configuration || pending || closing || dashboards || inUse || backups) event.preventDefault() }}>
         <MenubarGroup>
           <MenubarItem disabled={!ready || fileBusy} onSelect={() => showNaming('new')} icon={<ClipboardPen aria-hidden="true" />}>Nuevo UIBoard</MenubarItem>
           <MenubarItem disabled={!ready || fileBusy} onSelect={() => { void selectFile() }} icon={<ClipboardList aria-hidden="true" />}>Abrir UIBoard</MenubarItem>
+          <MenubarItem disabled={!ready || fileBusy || !getWorkFolderStore().supported()} onSelect={() => { void selectBackup() }} icon={<ClipboardList aria-hidden="true" />}>Abrir copia de seguridad</MenubarItem>
           {snapshot.documentReading && <>
             <div role="status" className={styles.saveDetails}>Abriendo UIBoard…</div>
             <MenubarItem onSelect={() => store.cancelDocumentRead()} icon={<ClipboardX aria-hidden="true" />}>Cancelar apertura</MenubarItem>
@@ -169,7 +215,7 @@ export function FileMenu({ store = getDocumentStore(), desktopViews }: { store?:
     </MenubarMenu>
     {configuration && <LazySurface load={loadSettingsDialog} name="Configuración" onClose={closeConfiguration} onCloseFocus={() => trigger.current?.focus()}
       componentProps={{ initialSection: configuration, onClose: closeConfiguration, onCloseFocus: () => trigger.current?.focus(), desktopViews }} />}
-    {(naming || pending || closing || dashboards || inUse) && <LazySurface load={loadFileMenuDialogs} name="Archivo" onClose={cancelFileDialogs} onCloseFocus={() => trigger.current?.focus()}
+    {(naming || pending || closing || dashboards || inUse || backups) && <LazySurface load={loadFileMenuDialogs} name="Archivo" onClose={cancelFileDialogs} onCloseFocus={() => trigger.current?.focus()}
       componentProps={{ snapshot, nameInput,
       naming: naming ? { mode: naming, value: name, busy: namingBusy, nameError, error: dialogError,
         onChange: value => { setName(value); setDialogError(null) }, onSubmit: () => { void acceptName() },
@@ -184,6 +230,10 @@ export function FileMenu({ store = getDocumentStore(), desktopViews }: { store?:
           detail: (entry.title && entry.title !== entry.folder ? entry.folder + ' · ' : '') + formatTimelineDate(new Date(entry.modified).toISOString(), settings.formats),
           onOpen: () => { void openDashboard(entry) } })) ?? null,
         onOther: () => { setDashboards(null); void pickLooseFile() } } : null,
+      backups: backups ? { error: backups.error, onClose: () => setBackups(null),
+        items: backups.items?.map(entry => ({ key: entry.dashboard + '/' + entry.name, title: entry.dashboard,
+          detail: formatBackupDate(entry.date, settings.formats),
+          onOpen: () => { if (backups.root) void openBackup(entry, backups.root) } })) ?? null } : null,
       inUse: inUse ? { text: concurrentSessionText(inUse.entry.title ?? inUse.entry.folder, inUse.other), onClose: () => setInUse(null),
         onConfirm: () => { void openDashboard(inUse.entry, true) } } : null,
       closing: closing ? { title: document.document.title, onClose: () => setClosing(false),

@@ -12,6 +12,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } 
 import { Calendar, CalendarDayButton } from '@/components/ui/calendar'
 import { Input } from '@/components/ui/input'
 import { useValidationNotice } from '@/hooks/useValidationNotice'
+import { useConfirmDialog } from '../dialogs/useConfirmDialog'
 import { useViewportInteraction } from '@/layout/ViewportContext'
 import { ModuleSizeContext } from '@/layout/ModuleSizeContext'
 import { ModuleZoomContext } from '@/layout/ModuleZoomContext'
@@ -53,7 +54,7 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
   const [view, setView] = useState<'month' | 'week'>('month')
   const [showEvents, setShowEvents] = useState(false)
   const [editing, setEditing] = useState<{ original: CalendarEvent | null; input: CalendarEventInput } | null>(null)
-  const [deleting, setDeleting] = useState<string | null>(null)
+  const [deleteDialog, confirmDelete] = useConfirmDialog()
   const [, notice] = useValidationNotice()
   const disabled = blocked || !ready || busy
   const selectedKey = dateKey(selected), daily = eventsOnDate(events, selectedKey)
@@ -82,7 +83,7 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
     const observer = new ResizeObserver(synchronize)
     observer.observe(calendar)
     return () => observer.disconnect()
-  }, [requestSpace, events, selectedDate, month, view, showEvents, editorOpen, deleting, blocked, scale])
+  }, [requestSpace, events, selectedDate, month, view, showEvents, editorOpen, blocked, scale])
   function toggleEvents(open: boolean) {
     const calendar = calendarRef.current, layout = layoutRef.current, dates = datesRef.current
     if (blockedRef.current || !calendar || !layout || !dates) return
@@ -98,15 +99,18 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
       height: height + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) }
     setShowEvents(open)
   }
-  function choose(date: Date) { if (!blockedRef.current) { store.selectDate(dateKey(date)); setMonth(date); setDeleting(null) } }
+  function choose(date: Date) { if (!blockedRef.current) { store.selectDate(dateKey(date)); setMonth(date) } }
   function navigate(direction: number) {
     if (view === 'week') choose(addDays(selected, direction * 7))
     else { const next = addMonths(month, direction); setMonth(next); store.selectDate(dateKey(next)) }
   }
   // `day`: Nuevo evento from the context menu of a day (otherwise the selected day).
   function edit(event?: CalendarEvent, day = selectedKey) {
-    setDeleting(null)
     setEditing({ original: event ?? null, input: event ? { ...event } : { title: '', startDate: day, endDate: day, time: null, color: tokenColor('--color-default-event') } })
+  }
+  function removeEvent(event: CalendarEvent) {
+    if (disabled || error || blockedRef.current) return
+    confirmDelete('calendarEventDelete', () => { if (!blockedRef.current) void store.remove(event.id) }, { evento: event.title })
   }
   // Context menu of a day (month or week): Nuevo evento on that day, showing the agenda if it is hidden.
   const [menuDay, setMenuDay] = useState<string | null>(null)
@@ -126,6 +130,8 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
       if (await store.save(event)) { choose(parseISO(event.startDate)); setEditing(null); notice(null) }
     } catch (error) { notice(error instanceof Error ? error.message : 'No se pudo guardar el evento.') }
   }
+  const when = (event: CalendarEvent) => [event.time && formatClockTime(event.time, settings.formats.time),
+    event.endDate !== event.startDate && `${formatDateKey(event.startDate, settings.formats.date)}–${formatDateKey(event.endDate, settings.formats.date)}`].filter(Boolean).join(' · ')
   const week = Array.from({ length: 7 }, (_, index) => addDays(startOfWeek(selected, { weekStartsOn: 1 }), index))
   return <div ref={calendarRef} className={styles.base} data-slot="calendar-module">
     <div ref={layoutRef} className={styles.layout} data-slot="calendar-layout" data-minimum-scroll-content data-events-open={showEvents}>
@@ -195,21 +201,19 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
           </div>
           <div className={styles.actions}><Button type="submit" disabled={disabled || Boolean(error)}><Check aria-hidden="true" />Guardar</Button><Button disabled={busy || blocked} onClick={() => setEditing(null)}><X aria-hidden="true" />Cancelar</Button></div>
         </form> : <>
-          <ol className={styles.events}>{daily.map(event => <ContextMenu key={event.id}><ContextMenuTrigger asChild disabled={disabled || Boolean(error)}><li className={styles.event} style={{ borderLeftColor: event.color }} onKeyDown={key => listKeyDown(key, {
-            remove: () => { if (!disabled && !error) setDeleting(event.id) },
-            escape: () => { if (deleting !== event.id) return false; setDeleting(null); return true },
-          })}>
+          <ol className={styles.events}>{daily.map(event => <ContextMenu key={event.id}><ContextMenuTrigger asChild disabled={disabled || Boolean(error)}><li className={styles.event} style={{ borderLeftColor: event.color }} onKeyDown={key => listKeyDown(key, { remove: () => removeEvent(event) })}>
             <div className={styles.eventText}><span className={styles.eventTitle}>{event.title}</span>
-              <span className={styles.eventTime}>{event.time ? formatClockTime(event.time, settings.formats.time) : 'Sin hora'}{event.endDate !== event.startDate && ` · ${formatDateKey(event.startDate, settings.formats.date)}–${formatDateKey(event.endDate, settings.formats.date)}`}</span>
+              {/* Only what the event has (Angie, 24-12: no «Sin hora»). */}
+              {when(event) && <span className={styles.eventTime}>{when(event)}</span>}
             </div>
-            {deleting === event.id ? <div className={styles.actions}><Button disabled={disabled || Boolean(error)} aria-label={'Confirmar eliminación de ' + event.title} onClick={() => { if (!blockedRef.current) void store.remove(event.id).then(removed => { if (removed) setDeleting(null) }) }}><Check aria-hidden="true" /></Button><Button disabled={disabled} aria-label="Cancelar eliminación" onClick={() => setDeleting(null)}><X aria-hidden="true" /></Button></div> : <div className={styles.actions}>
+            <div className={styles.actions}>
               <Button disabled={disabled || Boolean(error)} aria-label={'Editar ' + event.title} onClick={() => edit(event)}><PenLine aria-hidden="true" /></Button>
-              <Button disabled={disabled || Boolean(error)} aria-label={'Eliminar ' + event.title} onClick={() => setDeleting(event.id)}><Trash aria-hidden="true" /></Button>
-            </div>}
+              <Button disabled={disabled || Boolean(error)} aria-label={'Eliminar ' + event.title} onClick={() => removeEvent(event)}><Trash aria-hidden="true" /></Button>
+            </div>
           </li></ContextMenuTrigger>
             <ContextMenuContent aria-label={event.title}>
               <ContextMenuItem onSelect={() => edit(event)}>Editar</ContextMenuItem>
-              <ContextMenuItem onSelect={() => setDeleting(event.id)}>Eliminar</ContextMenuItem>
+              <ContextMenuItem onSelect={() => removeEvent(event)}>Eliminar</ContextMenuItem>
             </ContextMenuContent>
           </ContextMenu>)}</ol>
           {/* Angie (17-12): sin botón +; «Nuevo evento» queda siempre al final de la agenda del día. */}
@@ -217,5 +221,6 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
         </>}
       </section>
     </div>
+    {deleteDialog}
   </div>
 }

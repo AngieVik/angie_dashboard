@@ -12,10 +12,10 @@ import type { FilePlatform } from '../../platform/files/fileAccess'
 import type { DocumentFile, SaveFileHandle } from '../../platform/files/fileHandleTypes'
 import { RecoveryConflictError, UIBoardRecoveryRepository } from '../../storage/uiBoardRecovery'
 import type { RecoverySnapshot, UIBoardRecovery } from '../../storage/uiBoardRecovery'
-import { gpxResource, releaseGpxOriginals } from '../../storage/gpxResources'
+import { gpxResource, releaseGpxOriginals, releaseRemovedGpx, retainGpx } from '../../storage/gpxResources'
 import { resetNavigation } from '../../layout/navigationStorage'
 import { resetMapViews } from '../map/mapNavigation'
-import { releaseImage, releaseImages } from '../../storage/imageResources'
+import { imageBlob, releaseImage, releaseImages, setImageLoader } from '../../storage/imageResources'
 import { renameDocument } from './documentEdits'
 import type { createDocumentReport } from './documentReport'
 import type { ReportSelection } from './reportSections'
@@ -23,13 +23,15 @@ import { DEFAULT_REPORT_PAGE } from './reportPageOptions'
 import type { ReportPageOptions } from './reportPageOptions'
 import type { TimerRecord } from '../clock/timerTypes'
 import { measureWork } from '../../platform/workMetrics'
-import { createDashboardFile, nextDefaultDashboardName } from '../../platform/files/workFolder'
+import { createDashboardFile, dashboardFolderOf, nextDefaultDashboardName } from '../../platform/files/workFolder'
+import { readImage, readTrack, referencedResources, storeImage, storeTrack } from '../../platform/files/dashboardResources'
 import type { WorkDirectoryHandle } from '../../platform/files/workFolder'
 import { getWorkFolderStore } from '../../storage/workFolderStore'
 import type { WorkFolderStore } from '../../storage/workFolderStore'
 import { confirmedOthers, getDashboardSessions } from './dashboardLock'
 import type { DashboardSessions, OtherSession } from './dashboardLock'
 import { sessionLabel } from '../../platform/files/workFolder'
+import { backupBeforeSave } from '../../platform/files/workFolderBackups'
 import { notify } from '@/components/ui/sonner'
 import { NOTIFICACIONES } from '../notices/notificaciones'
 import type { WorkFileHandle } from '../../platform/files/workFolder'
@@ -57,7 +59,7 @@ export interface DocumentSnapshot {
   fileName: string | null
 }
 interface GeneratedReport { report: ReturnType<typeof createDocumentReport> }
-interface StoreContext { platform: FilePlatform; now?: () => Date; workFolder?: Pick<WorkFolderStore, 'supported' | 'ensure' | 'pickAndAdopt' | 'getSnapshot'>; sessions?: Pick<DashboardSessions, 'open' | 'close' | 'onChange' | 'whoSaved' | 'saved'> }
+interface StoreContext { platform: FilePlatform; now?: () => Date; workFolder?: Pick<WorkFolderStore, 'supported' | 'ensure' | 'pickAndAdopt' | 'getSnapshot' | 'readyFolder'>; sessions?: Pick<DashboardSessions, 'open' | 'close' | 'onChange' | 'whoSaved' | 'saved'> }
 
 const RECOVERY_DELAY_MS = 1000
 const RECOVERY_MAX_WAIT_MS = 5000
@@ -86,6 +88,13 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
   const now = () => (context.now?.() ?? new Date()).toISOString()
   /** Carpeta de trabajo si el navegador la admite; si no, se guarda en archivo suelto como siempre. */
   const workFolder = context.workFolder?.supported() ? context.workFolder : null
+  /** C5: sin soporte de carpetas (Firefox, Safari, iPad) se guarda como siempre; se avisa una vez por sesión. */
+  let unsupportedNoticeShown = false
+  function noticeUnsupportedFolder() {
+    if (!context.workFolder || workFolder || unsupportedNoticeShown) return
+    unsupportedNoticeShown = true
+    notify('workFolderUnsupported')
+  }
   /** Si no se pudo preparar la carpeta, su motivo (si el usuario canceló, ninguno). */
   function workFolderFailure() {
     const notice = workFolder?.getSnapshot().message
@@ -95,6 +104,41 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
   function openSession(handle: SaveFileHandle | undefined) {
     void context.sessions?.open(workFolder && handle ? handle as unknown as WorkFileHandle : null)
   }
+  /** Imágenes y tracks en la carpeta del dashboard (17-12): se guardan al importarlos y se leen de ahí al reabrir. */
+  let resourceFolder: { file: SaveFileHandle; folder: WorkDirectoryHandle } | null = null
+  /** Carpeta del dashboard anterior tras Guardar como: de ahí se copian los originales que no están en memoria. */
+  let previousResourceFolder: WorkDirectoryHandle | null = null
+  const storedResources = new Set<string>()
+  let resourceQueue = Promise.resolve(), resourceNoticeGeneration = -1
+  async function dashboardFolder(): Promise<WorkDirectoryHandle | null> {
+    const root = workFolder?.readyFolder() as WorkDirectoryHandle | null | undefined, file = fileHandle
+    if (!root || !file) return null
+    if (resourceFolder?.file === file) return resourceFolder.folder
+    const folder = await dashboardFolderOf(root, file as unknown as WorkFileHandle).catch(() => null)
+    if (!folder || file !== fileHandle) return null
+    if (resourceFolder) previousResourceFolder = resourceFolder.folder
+    resourceFolder = { file, folder }; storedResources.clear()
+    return folder
+  }
+  function forgetResourceFolders() { resourceFolder = null; previousResourceFolder = null; storedResources.clear() }
+  function syncResources() {
+    const generation = state.documentGeneration
+    resourceQueue = resourceQueue.then(async () => {
+      if (!data || generation !== state.documentGeneration) return
+      const folder = await dashboardFolder()
+      if (!folder || !data) return
+      const used = referencedResources(data), previous = previousResourceFolder
+      let failed = false
+      const store = async (key: string, blob: () => Promise<Blob | null | undefined>, write: (blob: Blob) => Promise<boolean>) => {
+        if (storedResources.has(key)) return
+        try { const found = await blob(); if (found) { await write(found); storedResources.add(key) } } catch { failed = true }
+      }
+      for (const [id, name] of used.images) await store('i:' + id, async () => imageBlob(id) ?? (previous ? readImage(previous, id) : null), blob => storeImage(folder, id, blob, name))
+      for (const [id, name] of used.tracks) await store('t:' + id, async () => gpxResource(id)?.blob ?? (previous ? readTrack(previous, id) : null), blob => storeTrack(folder, id, blob, name))
+      if (failed && resourceNoticeGeneration !== generation) { resourceNoticeGeneration = generation; notify('resourceStoreFailed') }
+    }).catch(() => { /* Se reintenta en el siguiente cambio. */ })
+  }
+  setImageLoader(async id => { const folder = await dashboardFolder(); return folder ? readImage(folder, id) : null })
   /** Control de escritura, aparte del de concurrencia: una vez el archivo cambió fuera, Guardar queda bloqueado
    * hasta Guardar como, Cambiar nombre (copia independiente) o volver a abrirlo. Que otra sesión se cierre no lo levanta. */
   let writeBlock: { fileMessage: string; fileDetail: string } | null = null
@@ -120,7 +164,8 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
         for (const id of quickNoteDrafts.keys()) if (!notes.has(id)) quickNoteDrafts.delete(id)
       }
       const next = new Set(patch.document.map?.gpx.map(item => item.fingerprint) ?? [])
-      releaseGpxOriginals((state.document.map?.gpx ?? []).filter(item => !next.has(item.fingerprint)).map(item => item.fingerprint))
+      releaseRemovedGpx((state.document.map?.gpx ?? []).filter(item => !next.has(item.fingerprint)).map(item => item.fingerprint),
+        () => new Set(state.document.map?.gpx.map(item => item.fingerprint) ?? []))
       const previousImage = state.document.board.backgroundImage?.resourceId
       if (previousImage && previousImage !== patch.document.board.backgroundImage?.resourceId) releaseImage(previousImage)
     }
@@ -193,6 +238,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
     quickNoteDrafts.clear()
     data = canonical; dataText = text; revision++
     fileHandle = access?.fileHandle; fileFingerprint = access?.fileFingerprint ?? null; writeBlock = null
+    forgetResourceFolders()
     update({ document, openModules: [...canonical.openModules], documentGeneration: state.documentGeneration + 1,
       ready: true, active: true, replacing: false, fileBusy: false, documentReading: false,
       fileDirty: access?.fileDirty ?? true, fileSavedAt: access?.fileSavedAt ?? null, fileName: access?.fileName ?? null,
@@ -210,9 +256,10 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
   }
   // Only the lists the UIBoard keeps: other changes (images, GPX, view) skip the capture.
   function sameDrawingLists(left: AngieDocument, right: AngieDocument) {
-    const keys = ['strokes', 'shapes', 'labels', 'groups', 'locked', 'hidden', 'opacities', 'names', 'stack'] as const
+    const keys = ['images', 'strokes', 'shapes', 'labels', 'groups', 'locked', 'hidden', 'opacities', 'names', 'stack'] as const
     return keys.every(key => left.board[key] === right.board[key] && left.plan?.[key] === right.plan?.[key])
-      && left.plan?.pins === right.plan?.pins && left.map?.markers === right.map?.markers
+      && left.board.backgroundImage === right.board.backgroundImage
+      && left.plan?.pins === right.plan?.pins && left.map?.markers === right.map?.markers && left.map?.gpx === right.map?.gpx
   }
   function commitDocument(document: AngieDocument) {
     const budget = measureWork('document.budget', () => checkDocumentBudget(document))
@@ -235,6 +282,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
     cancelDocumentRead()
     update({ document: candidate, fileDirty: true, fileMessage: null })
     scheduleRecovery()
+    syncResources()
     return true
   }
   function applyDocumentCommand(command: DocumentCommand) {
@@ -248,6 +296,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
   async function saveDocument(saveAs = false, copy = false): Promise<boolean> {
     if (!state.active || state.fileBusy || state.replacing || !data) return false
     if (!saveAs && !copy && fileHandle && writeBlock) { update(writeBlock); return false }
+    noticeUnsupportedFolder()
     cancelDocumentRead()
     const generation = state.documentGeneration, capturedRevision = revision, text = dataText
     update({ fileBusy: true, fileMessage: null })
@@ -272,15 +321,24 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
         target = fileHandle
         const permission = target.requestPermission ? await target.requestPermission({ mode: 'readwrite' }) : await target.queryPermission({ mode: 'readwrite' })
         if (permission !== 'granted') throw new Error('Autoriza el acceso al archivo o utiliza Guardar como.')
+        // C4: copia de la versión anterior antes de sobrescribirla. Si falla, se avisa y el guardado sigue.
+        const root = workFolder?.readyFolder()
+        if (root) {
+          try { await backupBeforeSave(root as WorkDirectoryHandle, target as unknown as WorkFileHandle, new Date()) }
+          catch { notify('backupFailed', { nombre: target.name ?? filename, hora: clockTime(new Date()) }) }
+        }
       }
       if (generation !== state.documentGeneration) return false
       const sameFile = target === fileHandle || Boolean(fileHandle && target.isSameEntry && await target.isSameEntry(fileHandle))
       const fingerprint = await writeTextFile(target, text, sameFile ? fileFingerprint : null)
       if (generation !== state.documentGeneration) return false
       const newFile = fileHandle !== target
+      // Guardar como: se anota la carpeta actual para copiar de ella los originales al dashboard nuevo.
+      if (newFile) await dashboardFolder()
       if (newFile) { openSession(target); writeBlock = null }
       fileHandle = target; fileFingerprint = fingerprint
       if (workFolder) void context.sessions?.saved(fingerprint)
+      syncResources()
       const name = target.name ?? filename, time = clockTime(new Date())
       update({ fileSavedAt: now(), fileName: name, fileDirty: capturedRevision !== revision, downloadStartedAt: null, fileMessage: 'Guardado' })
       if (saveAs || copy) notify('documentSavedAs', { original: previousName, nuevo: name, hora: time })
@@ -335,6 +393,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
     /** Sin nombre = `dashboard_N` (N1). Con carpeta de trabajo, se crea y se guarda dentro al momento. */
     async newDocument(title: string) {
       if (!state.ready || state.fileBusy || state.replacing) return false
+      noticeUnsupportedFolder()
       const requested = title.trim()
       const error = requested ? documentNameError(requested) : null
       if (error) { update({ fileMessage: error }); return false }
@@ -436,9 +495,15 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
     async readGpx(reference: MapGpxReference) {
       const generation = state.documentGeneration
       try {
-        const resource = gpxResource(reference.fingerprint)
-        if (!resource || generation !== state.documentGeneration) return null
-        return new File([resource.blob], reference.name, { type: 'application/gpx+xml' })
+        let blob = gpxResource(reference.fingerprint)?.blob
+        if (!blob) {
+          // Al reabrir, el original está en tracks/ del dashboard.
+          const folder = await dashboardFolder()
+          blob = (folder ? await readTrack(folder, reference.fingerprint) : null) ?? undefined
+          if (blob && generation === state.documentGeneration) { try { retainGpx({ fingerprint: reference.fingerprint, blob }) } catch { /* Solo memoria: el archivo sigue en la carpeta. */ } }
+        }
+        if (!blob || generation !== state.documentGeneration) return null
+        return new File([blob], reference.name, { type: 'application/gpx+xml' })
       } catch { return null }
     },
     async generateReport(selection?: ReportSelection, timerRecords?: readonly TimerRecord[] | null, pageOptions: ReportPageOptions = DEFAULT_REPORT_PAGE): Promise<GeneratedReport | null> {

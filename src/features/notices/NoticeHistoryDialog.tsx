@@ -22,7 +22,7 @@ export function NoticeHistoryDialog({ onClose, onCloseFocus }: { onClose: () => 
           <NoticeHistoryList center={center} formats={settings.formats} empty={texto} />
         </div>
         <AlertDialogFooter className={styles.footer}>
-          <AlertDialogCancel asChild><Button>Cancelar</Button></AlertDialogCancel>
+          <AlertDialogCancel asChild><Button>Cerrar</Button></AlertDialogCancel>
         </AlertDialogFooter>
       </div>
     </FileDialogContent>

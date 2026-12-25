@@ -37,5 +37,30 @@ export function boardImageFile(image: ReferencedBoardImage): File {
   return new File([blob], blob.type === 'image/png' ? 'fondo.png' : 'fondo.jpg', { type: blob.type })
 }
 
+/** El original en memoria, si está (para guardarlo en la carpeta del dashboard). */
+export function imageBlob(id: string): Blob | undefined { return originals.get(id) }
+
+/** Quién trae un original que no está en memoria (la carpeta del dashboard abierto). */
+let loader: ((id: string) => Promise<Blob | null>) | null = null
+export function setImageLoader(next: typeof loader) { loader = next }
+const loading = new Map<string, Promise<Blob | null>>()
+/** El original de una imagen: de memoria o, si no, de la carpeta. `null` si no está disponible o no coincide su huella. */
+export function loadImageBlob(id: string): Promise<Blob | null> {
+  const known = originals.get(id)
+  if (known) return Promise.resolve(known)
+  let pending = loading.get(id)
+  if (!pending) {
+    pending = (async () => {
+      try {
+        const blob = await loader?.(id)
+        if (!blob || await registerImage(blob) !== id) return null
+        return originals.get(id) ?? null
+      } catch { return null } finally { loading.delete(id) }
+    })()
+    loading.set(id, pending)
+  }
+  return pending
+}
+
 export function releaseImages() { originals.clear() }
 export function releaseImage(id: string) { originals.delete(id) }

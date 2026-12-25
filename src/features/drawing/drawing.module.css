@@ -58,7 +58,10 @@
   .images { position: absolute; inset: 0; pointer-events: none; }
   :global(.plan-module) .images { z-index: 630; }
   .image { position: absolute; touch-action: none; }
+  .imageFrame { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; touch-action: none; }
   .imagePixels, .imagePixels div, .imagePixels img { width: 100%; height: 100%; display: block; pointer-events: none; }
+  /* Original que no está en la carpeta del dashboard (17-12): hueco gris con su aviso, sin color. */
+  .imageMissing { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; border: 1px dashed var(--palette-gray-55); color: var(--color-text-secondary); font-size: var(--font-size-technical); overflow: hidden; }
   .handle { position: absolute; transform: translate(-50%, -50%); width: calc(2 * var(--space-2)); height: calc(2 * var(--space-2)); padding: 0; background: var(--color-field); border: 1px solid var(--color-selection-border); touch-action: none; cursor: pointer; }
   .flip { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; gap: var(--control-gap); background: var(--surface-toolbar); border: 1px solid var(--color-border); border-radius: var(--radius-control); }
   .panel label, .panel form { display: grid; gap: var(--space-1); }
@@ -77,8 +80,7 @@
   /* System cursors: open hand on what is moved, nodes too (Angie, 13-12: only the open hand on figures), closed hand while held
      (turn arcs: Angie's turning arrows; frame handles: her resize cursors, SelectionBox). */
   :is(.shapeHit, .ink [data-ink], .groupMember, .image, .label[data-drawing-label], :global(.leaflet-tooltip.drawing-label)) { cursor: grab; }
-  /* Circunferencia: the lines are not a target (only its points are); Etiqueta: what the label sticks to shows the hand. */
-  .surface[data-tool="circle"] .shapeHit { cursor: inherit; }
+  /* Etiqueta: what the label sticks to shows the hand. */
   .surface[data-tool="label"] .shapeHit { cursor: pointer; }
   .vertexTarget { cursor: grab; }
   :global(.plan-module) .ink { z-index: 635; }
@@ -91,11 +93,13 @@
   .anchorDot { filter: drop-shadow(0 0 1px black); pointer-events: none; }
   /* Nodes: white with a dark ring; chosen nodes (and those of a selected figure) red. */
   /* Nodes (nodeMarks.tsx): node colour with its outline, chosen ones in the selection colour; their size follows the line. */
-  .node { fill: var(--color-canvas-node); stroke: var(--color-canvas-node-outline); pointer-events: none; }
-  .node[data-chosen] { fill: var(--color-canvas-selected); }
+  .node { fill: var(--color-canvas-node); stroke: var(--color-canvas-node-outline); opacity: .8; pointer-events: none; }
+  .node[data-chosen] { fill: var(--color-canvas-selected); opacity: 1; }
   /* A figure selected whole and the segments between chosen nodes: dashes in the selection colour over the stroke (width and
      dashes set by selectionStroke). */
   .selectedLine, .chosenSegment { fill: none; stroke: var(--color-canvas-selected); stroke-linecap: butt; stroke-linejoin: round; pointer-events: none; }
+  /* The line whose loose node would be taken where several nodes lie apart (Conexión, Plumín). */
+  .endGuide { fill: none; stroke: var(--color-canvas-handle); stroke-width: 2px; stroke-linecap: round; pointer-events: none; }
   /* Handles of a curve: thin line and small dot in the handle colour. */
   .handleLine { stroke: var(--color-canvas-handle); stroke-width: 1px; }
   .handleDot { fill: var(--color-canvas-handle); stroke: var(--color-canvas-node-outline); stroke-width: 1px; }
@@ -119,8 +123,8 @@
   .turnArcLine { stroke: var(--color-selection-guide-outline); stroke-width: 2px; stroke-linecap: round; }
   .turnArcHit { stroke: transparent; stroke-width: 8px; pointer-events: stroke; }
   .snapRing { fill: none; }
-  .snapOutline { stroke: var(--color-selection-guide); stroke-width: 5px; }
-  .snapLine { stroke: var(--color-selection-guide-outline); stroke-width: 2.5px; }
+  .snapOutline { stroke: var(--color-selection-guide); stroke-width: 3px; }
+  .snapLine { stroke: var(--color-selection-guide-outline); stroke-width: 1.5px; }
   .vertexHandle { fill: var(--color-selection-handle); stroke: var(--color-selection-guide); stroke-width: 2px; filter: drop-shadow(0 0 1px var(--color-selection-guide-outline)); pointer-events: none; }
   .objectEditor { display: grid; min-width: 0; gap: var(--control-gap); }
   .measure { display: grid; gap: 1px; margin: 0; }
@@ -155,7 +159,7 @@
   .figureGuide[data-box] { stroke-dasharray: 4 3; }
   .objectEditor textarea { width: 100%; min-height: 4em; resize: vertical; color: var(--color-text); background: var(--color-field); border: 1px solid var(--color-field-border); border-radius: var(--radius-field); font: inherit; }
   .label[data-selected="true"] { text-decoration: underline; stroke: var(--color-selection-border); }
-  .image[data-selected="true"], :global(.board-pin[data-selected="true"][data-grouped="true"]), :global(.plan-pin-content[data-selected="true"][data-group="true"]),
+  .image[data-selected="true"]:not([data-framed]), :global(.board-pin[data-selected="true"][data-grouped="true"]), :global(.plan-pin-content[data-selected="true"][data-group="true"]),
   :global(.quick-note[data-selected="true"]), :global([data-drawing-label][data-selected="true"]) {
     outline: 2px dashed var(--color-selection-border); outline-offset: 2px;
   }
@@ -184,15 +188,22 @@
   /* Grupos (14-12): tree of folders; each card is one fixed-height row, its icons keep their place. */
   /* Fixed height with its own scroll bar; the corner handle changes the height (Angie, 14-12). */
   /* Its own box (Angie, 14-12): darker than the column, sunk in by a light inset relief, vertical scroll bar always in view. */
-  .layerTree { display: flex; flex-direction: column; gap: 0; min-width: 0; height: calc(160px * var(--module-zoom, 1)); min-height: calc(50px * var(--module-zoom, 1));
+  .layerTree { display: flex; flex-direction: column; gap: 0; width: calc(222px * var(--module-zoom, 1)); height: calc(160px * var(--module-zoom, 1)); min-height: calc(50px * var(--module-zoom, 1));
     overflow-x: hidden; overflow-y: scroll; resize: vertical; padding: 1px; background: var(--color-background); border: 1px solid var(--color-border);
     border-radius: var(--radius-field); box-shadow: var(--shadow-button-active); }
+  /* Fixed width (Angie, 24-12): only its height changes. */
   .layerTree > * { flex: none; }
   /* Rows of 20px with a 15px text line and no space between them (Angie, 14-12). */
   .layerRow { position: relative; display: flex; align-items: center; gap: 1px; min-width: 0; height: 20px; line-height: 15px; border: 1px solid transparent; border-radius: var(--radius-field); }
   .layerRow > :global(button[data-slot="button"]):first-child { width: 18px; height: 18px; min-width: 0; padding: 0; }
   .layerRow:not([data-folder]) { padding-inline-start: 18px; }
   .layerRow[data-selected] { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); }
+  /* A card being dragged and the line where it goes. */
+  .layerRow[data-dragged] { opacity: .5; }
+  .layerRow[data-drop]::after { content: ''; position: absolute; inset-inline: 0; height: 2px; background: var(--color-selection-border); pointer-events: none; }
+  .layerRow[data-drop="over"]::after { top: -1px; }
+  .layerRow[data-drop="under"]::after { bottom: -1px; }
+  .layerRow[data-card][data-selected] { touch-action: none; }
   .layerName { flex: 1; min-width: 0; padding: 0 2px; border: 0; background: none; color: inherit; font: inherit; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
   .layerName:focus-visible { outline: 2px solid var(--color-selection-border); outline-offset: -2px; }
   .layerRow > :global(input) { flex: 1; min-width: 0; }
@@ -214,6 +225,8 @@
   .toolbar .toolGroup { display: flex; flex: none; align-items: center; gap: inherit; }
   /* Column toggles (Pines, Edición, Grupos and the map panels) sit at the right end of the bar. */
   .toolbar .panelGroup { margin-inline-start: auto; }
+  /* Without border: only lit while its group is open (Angie, 24-12). */
+  .toolbar .panelGroup [data-slot="button"] { border-color: transparent; }
   /* Between groups: 1px of air, a 1px line 3px shorter than the controls at each end, 1px of air (the toolbar gap gives the first one). */
   .toolGroup + .toolGroup { padding-inline-start: calc(var(--toolbar-gap-base) * var(--module-zoom, 1) + 1px); background: linear-gradient(var(--color-border), var(--color-border)) left center / 1px calc(100% - 6px * var(--module-zoom, 1)) no-repeat; }
   :is(.row, .swatches button):focus-visible { outline: 2px solid var(--color-selection-border); outline-offset: -2px; }
@@ -237,18 +250,12 @@
   /* Plumín with Ctrl: faint guides (rays every 15°, the previous side's line, a circle of its length). */
   .rulerText { fill: var(--color-text-active); stroke: var(--color-background); stroke-width: 3px; paint-order: stroke; font: 600 12px var(--font-interface); text-anchor: middle; }
   .rulerText[data-total] { text-anchor: start; }
-  .rulerActions { position: absolute; z-index: 680; bottom: var(--space-2); left: var(--space-2); display: flex; align-items: center; gap: var(--control-gap); max-width: calc(100% - 2 * var(--space-2)); padding: 2px; background: var(--surface-toolbar); border: 1px solid var(--color-border); border-radius: var(--radius-control); }
-  /* Regla in «Objetos y formas»: in the place (and size) of the figure's measures, its buttons under them. */
-  .rulerMeter { display: grid; gap: var(--control-gap); min-width: 0; }
-  /* Title of the chosen object (15-12): one field as a pin's name, with its three buttons inside on the right. */
-  .objectTitle { min-width: 0; }
-  .objectTitle > .titleSample { align-self: center; width: calc(var(--field-height) - 2px); min-width: calc(var(--field-height) - 2px); height: calc(var(--field-height) - 2px); min-height: 0; padding: 0; color: var(--color-text-secondary); font-size: var(--control-font-size); font-weight: 700; line-height: 1; }
+  /* Fixed widths (Angie, 24-12), whatever the column's: the name of the chosen object and the one of each pin (with a narrower
+     picture, both fit in the 240px column). What does not fit in a narrower column is hidden, like the rest of it. */
+  .panel .objectTitle { flex: none; width: calc(180px * var(--module-zoom, 1)); max-width: none; }
+  .pinName { width: calc(152px * var(--module-zoom, 1)); }
+  .pinPick { --pin-thumbnail-width-base: 50px; }
   .panel .idleEditor { display: grid; gap: var(--control-gap); margin: 0; padding: 0; border: 0; border-radius: 0; min-width: 0; }
-  .rulerChosen { stroke: var(--color-selection-guide); stroke-width: 3px; }
-  .rulerPoint[data-chosen] { stroke-width: 2px; }
-  .rulerActions .measure { margin: 0; }
-  .rulerActions > .figureMeasures { width: calc(240px * var(--module-zoom, 1)); }
-  .rulerActions output { padding: 0 var(--space-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 }
 
 /* Plano labels are Leaflet tooltips: same look as the Pizarra ones. Overrides, like the rest of the Leaflet tweaks. */

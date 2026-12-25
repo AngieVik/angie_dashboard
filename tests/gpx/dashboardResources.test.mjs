@@ -1,0 +1,54 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { Buffer } from 'node:buffer'
+import { copyResources, readImage, readTrack, referencedResources, removeUnusedResources, storeImage, storeTrack } from '../../src/platform/files/dashboardResources.ts'
+
+const { Blob, File, TextEncoder, crypto } = globalThis
+
+// Carpetas y archivos en memoria con lo mínimo de File System Access.
+function folder(name, entries = {}) {
+  const map = new Map(Object.entries(entries)), missing = () => { throw Object.assign(new Error('no está'), { name: 'NotFoundError' }) }
+  return { kind: 'directory', name, map,
+    async getDirectoryHandle(key, { create } = {}) { if (!map.has(key)) { if (!create) missing(); map.set(key, folder(key)) } return map.get(key) },
+    async getFileHandle(key, { create } = {}) { if (!map.has(key)) { if (!create) missing(); map.set(key, file(key, '')) } return map.get(key) },
+    async *values() { yield* [...map.values()] }, async removeEntry(key) { map.delete(key) } }
+}
+function file(name, text) {
+  let content = new File([text], name, { lastModified: 1 })
+  return { kind: 'file', name, async getFile() { return content },
+    async createWritable() { let data; return { async write(value) { data = value }, async close() { content = new File([data], name, { lastModified: 2 }) }, async abort() {} } } }
+}
+const hash = async text => Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))).toString('hex')
+const png = text => new File([text], 'x.png', { type: 'image/png' })
+const names = (dashboard, key) => [...dashboard.map.get(key)?.map.keys() ?? []].sort()
+
+test('los originales conservan su nombre, sin sobrescribir ni repetir', async () => {
+  const d = folder('d'), a = 'sha256:' + await hash('uno'), b = 'sha256:' + await hash('dos')
+  assert.equal(await storeImage(d, a, png('uno'), 'Foto meta.png'), true)
+  assert.equal(await storeImage(d, a, png('uno'), 'otra.png'), false)
+  assert.equal(await storeImage(d, b, png('dos'), 'Foto meta.png'), true)
+  assert.deepEqual(names(d, 'imagenes'), ['Foto meta.png', 'Foto meta_2.png'])
+  assert.equal(await (await readImage(d, b)).text(), 'dos')
+  assert.equal(await (await readImage(d, a)).text(), 'uno')
+  await storeTrack(d, await hash('gpx'), new Blob(['gpx']), 'salida/10K?.gpx')
+  assert.deepEqual(names(d, 'tracks'), ['salida10K.gpx'])
+})
+test('un original guardado antes con la huella por nombre se encuentra y no se duplica', async () => {
+  const h = await hash('uno'), d = folder('d', { imagenes: folder('imagenes', { [h + '.png']: file(h + '.png', 'uno') }) })
+  assert.equal((await readImage(d, 'sha256:' + h)).name, h + '.png')
+  assert.equal(await storeImage(d, 'sha256:' + h, png('uno'), 'foto.png'), false)
+})
+test('Guardar como copia con el nombre del UIBoard; el fondo, con el del archivo', async () => {
+  const from = folder('a'), to = folder('b'), a = await hash('uno'), b = await hash('dos'), t = await hash('gpx')
+  await storeImage(from, 'sha256:' + a, png('uno'), 'foto.png'); await storeImage(from, 'sha256:' + b, png('dos'), 'plano.png'); await storeTrack(from, t, new Blob(['gpx']), 'ruta.gpx')
+  await copyResources(from, to, referencedResources({ board: { backgroundImage: { resourceId: 'sha256:' + b }, images: [{ resourceId: 'sha256:' + a, name: 'foto.png' }] }, map: { gpx: [{ fingerprint: t, name: 'ruta.gpx' }] } }))
+  assert.deepEqual(names(to, 'imagenes'), ['foto.png', 'plano.png']); assert.deepEqual(names(to, 'tracks'), ['ruta.gpx'])
+  assert.equal(await (await readTrack(to, t)).text(), 'gpx')
+})
+test('Quitar archivos sin usar respeta los usados y los que no son de la app', async () => {
+  const a = await hash('uno'), d = folder('d', { 'd.uiboard.json': file('d.uiboard.json', JSON.stringify({ board: { images: [{ resourceId: 'sha256:' + a, name: 'foto.png' }] } })) })
+  await storeImage(d, 'sha256:' + a, png('uno'), 'foto.png'); await storeImage(d, 'sha256:' + await hash('dos'), png('dos'), 'vieja.png')
+  d.map.get('imagenes').map.set('notas.txt', file('notas.txt', 'mío'))
+  assert.equal(await removeUnusedResources(folder('raiz', { dashboards: folder('dashboards', { d }) })), 1)
+  assert.deepEqual(names(d, 'imagenes'), ['foto.png', 'notas.txt'])
+})

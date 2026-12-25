@@ -14,6 +14,7 @@ export interface PackedGpx {
   displayLongitudes?: Float64Array<ArrayBuffer>
   gaps: Float64Array<ArrayBuffer>
   cuts: Float64Array<ArrayBuffer>
+  info?: GpxData['info']
   summary: Pick<GpxProfile, 'totalMeters' | 'minimum' | 'maximum' | 'ascent' | 'descent' | 'missingPoints'>
 }
 
@@ -38,7 +39,7 @@ export function packGpx(data: GpxData): PackedGpx {
   const gaps = new Float64Array(profile.gaps.length * 3)
   profile.gaps.forEach((gap, i) => { gaps[i * 3] = gap.from; gaps[i * 3 + 1] = gap.to; gaps[i * 3 + 2] = gap.segmentIndex })
   const { totalMeters, minimum, maximum, ascent, descent, missingPoints } = profile
-  return { points, offsets, distances, metadata, bounds: data.bounds, displayLongitudes: data.displayLongitudes, gaps, cuts: new Float64Array(profile.cuts),
+  return { points, offsets, distances, metadata, bounds: data.bounds, displayLongitudes: data.displayLongitudes, gaps, cuts: new Float64Array(profile.cuts), info: data.info,
     summary: { totalMeters, missingPoints, ...(minimum === undefined ? {} : { minimum }), ...(maximum === undefined ? {} : { maximum }),
       ...(ascent === undefined ? {} : { ascent }), ...(descent === undefined ? {} : { descent }) } }
 }
@@ -49,7 +50,8 @@ export function gpxTransferables(packed: PackedGpx): ArrayBuffer[] {
 }
 
 export async function unpackGpx(packed: PackedGpx, signal?: AbortSignal): Promise<GpxData> {
-  const data: GpxData = { lines: [], waypoints: [], pointCount: packed.points.length / 3, bounds: packed.bounds, displayLongitudes: packed.displayLongitudes }
+  const data: GpxData = { lines: [], waypoints: [], pointCount: packed.points.length / 3, bounds: packed.bounds, displayLongitudes: packed.displayLongitudes,
+    ...(packed.info ? { info: packed.info } : {}) }
   const metrics = { distances: [] as number[][], totalMeters: packed.summary.totalMeters }
   const profile: GpxProfile = { ...packed.summary, segments: [], samples: [], gaps: [], cuts: [] }
   let index = 0, meta = 0, work = 0

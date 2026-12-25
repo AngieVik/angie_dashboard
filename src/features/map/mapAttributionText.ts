@@ -17,6 +17,8 @@ export const MITECO_CREDIT = link('https://www.miteco.gob.es/', 'MITECO')
 // Courtesy credits (their sites state no terms; the OpenStreetMap credit is the required one).
 export const TRAILS_CREDIT = link('https://waymarkedtrails.org/', 'Waymarked Trails')
 export const OPENAEDMAP_CREDIT = link('https://openaedmap.org/', 'OpenAEDMap')
+// openrouteservice asks for «© openrouteservice.org by HeiGIT» wherever its routes are shown (the OpenStreetMap credit is already there).
+export const ORS_CREDIT = '© ' + link('https://openrouteservice.org/', 'openrouteservice.org') + ' by HeiGIT'
 
 export const credits = (...items: string[]) => items.join(CREDIT_SEPARATOR)
 

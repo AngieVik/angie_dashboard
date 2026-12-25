@@ -213,6 +213,18 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "El GPX no tiene tracks ni rutas a los que unir.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "El GPX original no está disponible. Vuelve a seleccionarlo.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "El GPX ya no está disponible en memoria. Vuelve a seleccionarlo.",
     "levels": [
       "error"
@@ -249,7 +261,25 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "El plan no tiene un tramo entre cada dos puntos.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "El plan tiene un punto fuera de rango.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "El punto de coordenadas debe estar dentro del pin.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "El punto no existe.",
     "levels": [
       "error"
     ]
@@ -268,6 +298,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "El registro no se puede descargar como JSON dentro de los límites de entrada. El rescate local sigue disponible al restablecer.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "El segundo GPX no tiene tracks ni rutas que unir.",
     "levels": [
       "error"
     ]
@@ -298,6 +334,18 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "El tamaño debe ser un número finito.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "El tramo no existe.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "El trazo no existe.",
     "levels": [
       "error"
     ]
@@ -375,6 +423,24 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "Este GPX no tiene puntos de control: solo los tracks creados en la app se exportan como ruta.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "Este GPX no tiene tracks ni rutas que editar.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "Este GPX no tiene tracks ni rutas que invertir.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "Este navegador no permite elegir carpetas.",
     "levels": [
       "error"
@@ -441,6 +507,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "Imagen de fondo no disponible: no está en la carpeta del dashboard.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "Introduce un lugar, dirección o coordenadas.",
     "levels": [
       "error"
@@ -490,6 +562,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "La configuración de Pizarra y Plano operativo no es válida.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "La copia de seguridad no está completa.",
     "levels": [
       "error"
     ]
@@ -574,6 +652,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "La opacidad debe estar entre el 10 y el 100 %.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "La papelera está vacía.",
     "levels": [
       "error"
     ]
@@ -783,6 +867,18 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "No se pudo exportar el GPX en segundo plano.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "No se pudo exportar el GPX.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "No se pudo guardar el evento.",
     "levels": [
       "error"
@@ -819,6 +915,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "No se pudo leer la lista de copias de seguridad.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "No se pudo leer la lista de dashboards.",
     "levels": [
       "error"
@@ -850,12 +952,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "No se pudo modificar la imagen.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se pudo preparar la imagen.",
     "levels": [
       "error"
     ]
@@ -1059,6 +1155,18 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "Un track necesita al menos dos puntos.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "Un trazo necesita al menos dos puntos.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "Una fila del informe no cabe en una página A4.",
     "levels": [
       "error"
@@ -1078,6 +1186,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "Vista previa no disponible.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "XML no válido",
     "levels": [
       "error"
     ]

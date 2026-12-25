@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { anchorsOf, fromAnchors, mirrored, pointType, shapedFigure } from '../../src/features/drawing/penPoints.ts'
+import { anchorsOf, fromAnchors, mirrored, nextPointType, pointType, shapedFigure } from '../../src/features/drawing/penPoints.ts'
 
 const shape = (kind, points, extra = {}) => ({ id: 's', kind, points, color: '#000000', width: 2, unit: 'world', ...extra })
 const P = (x, y) => ({ x, y })
@@ -51,5 +51,14 @@ describe('Moldeador', () => {
   test('tiradores reflejados se mueven juntos; si no, cada uno solo', () => {
     const s = shapedFigure(line, [1], 'smooth')
     assert.equal(mirrored(s.points, 4, 2), true)
+  })
+})
+
+describe('Alt + clic en un nodo', () => {
+  test('recorre salida, entrada, simétrico, asimétrico y sin tiradores', () => {
+    let s = line
+    const seen = Array.from({ length: 5 }, () => { s = nextPointType(s, 1); return pointType(anchorsOf(s).anchors, 1) })
+    assert.deepEqual(seen, ['out', 'in', 'smooth', 'free', 'corner'])
+    assert.deepEqual(s.points.filter((_, i) => i % 3 === 0 || s.kind === 'line').map(q => [q.x, q.y]), [[0, 0], [6, 0], [12, 6]])
   })
 })

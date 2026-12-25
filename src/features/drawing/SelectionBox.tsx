@@ -118,9 +118,9 @@ const handleHit = 8, minSide = 1
 // with the opposite side fixed. Ctrl gives the perfect shape: equal sides (square, circle; shiftCorner 'square') or the
 // same proportions (strokes, lines; 'ratio'); a corner keeps the opposite corner fixed and a side keeps the centre fixed.
 // frame is the object's box before it is turned by angle around its centre; onScale previews each new box (null when
-// it ends) and onCommit stores it.
-export function ScaleFrame({ frame, angle = 0, padding, shiftCorner, onScale, onCommit }: {
-  frame: Frame; angle?: number; padding: number; shiftCorner: 'square' | 'ratio'
+// it ends) and onCommit stores it. With `original` (width / height of an image as it came), Ctrl + Mayús goes back to it.
+export function ScaleFrame({ frame, angle = 0, padding, shiftCorner, original, onScale, onCommit }: {
+  frame: Frame; angle?: number; padding: number; shiftCorner: 'square' | 'ratio'; original?: number
   onScale: (next: Frame | null) => void; onCommit: (next: Frame) => void
 }) {
   const drag = useRef<{ id: number; handle: number; start: Position; frame: Frame; center: Position; moved: boolean } | null>(null)
@@ -134,7 +134,9 @@ export function ScaleFrame({ frame, angle = 0, padding, shiftCorner, onScale, on
     const svg = e.currentTarget.ownerSVGElement!, rect = svg.getBoundingClientRect()
     return turn({ x: (e.clientX - rect.left) * svg.clientWidth / rect.width, y: (e.clientY - rect.top) * svg.clientHeight / rect.height }, center, -angle)
   }
-  function resize(g: NonNullable<typeof drag.current>, p: Position, shift: boolean): Frame {
+  /** Ctrl keeps the proportions; Ctrl + Mayús, those of the original (when there is one). */
+  const keep = (e: PointerEvent<SVGGElement>) => (e.ctrlKey || e.metaKey) ? (e.shiftKey && original ? 'original' : 'ratio') : null
+  function resize(g: NonNullable<typeof drag.current>, p: Position, shift: 'ratio' | 'original' | null): Frame {
     const d = { x: p.x - g.start.x, y: p.y - g.start.y }, [sx, sy] = scaleHandles[g.handle]!, f = g.frame
     if (!shift) {
       let { left, top, right, bottom } = f
@@ -144,17 +146,21 @@ export function ScaleFrame({ frame, angle = 0, padding, shiftCorner, onScale, on
       if (sy < 0) top = Math.min(bottom - minSide, top + d.y)
       return { left, top, right, bottom }
     }
-    const w0 = f.right - f.left, h0 = f.bottom - f.top
+    const w0 = f.right - f.left, h0 = shift === 'original' && original ? (f.right - f.left) / original : f.bottom - f.top
     if (sx && sy) {
       // Corner: the opposite corner stays where it is.
       const ox = sx > 0 ? f.left : f.right, oy = sy > 0 ? f.top : f.bottom
       let w = Math.max(minSide, sx * ((sx > 0 ? f.right : f.left) + d.x - ox)), h = Math.max(minSide, sy * ((sy > 0 ? f.bottom : f.top) + d.y - oy))
-      if (shiftCorner === 'square') w = h = Math.max(w, h)
+      if (shiftCorner === 'square' && shift !== 'original') w = h = Math.max(w, h)
       else { const k = Math.max(w0 ? w / w0 : 0, h0 ? h / h0 : 0) || 1; w = w0 * k; h = h0 * k }
       return { left: sx > 0 ? ox : ox - w, right: sx > 0 ? ox + w : ox, top: sy > 0 ? oy : oy - h, bottom: sy > 0 ? oy + h : oy }
     }
     // Side: both sides move around the centre and the other axis follows.
-    const across = sx ? Math.max(minSide, w0 + 2 * sx * d.x) : Math.max(minSide, h0 + 2 * sy * d.y)
+    const across = sx ? Math.max(minSide, w0 + 2 * sx * d.x) : Math.max(minSide, (f.bottom - f.top) + 2 * sy * d.y)
+    if (shift === 'original' && original) {
+      const w = sx ? across : across * original, h = sx ? across / original : across
+      return { left: g.center.x - w / 2, right: g.center.x + w / 2, top: g.center.y - h / 2, bottom: g.center.y + h / 2 }
+    }
     const k = sx ? (w0 ? across / w0 : 1) : (h0 ? across / h0 : 1)
     const w = sx ? across : shiftCorner === 'square' ? across : w0 * k, h = sy ? across : shiftCorner === 'square' ? across : h0 * k
     return { left: g.center.x - w / 2, right: g.center.x + w / 2, top: g.center.y - h / 2, bottom: g.center.y + h / 2 }
@@ -163,7 +169,7 @@ export function ScaleFrame({ frame, angle = 0, padding, shiftCorner, onScale, on
     const g = drag.current
     if (g?.id !== e.pointerId) return
     e.stopPropagation(); drag.current = null; onScale(null); setGrabbing(false)
-    if (commit && g.moved) onCommit(resize(g, local(e, g.center), (e.ctrlKey || e.metaKey)))
+    if (commit && g.moved) onCommit(resize(g, local(e, g.center), keep(e)))
   }
   return <>
     <g className={styles.selectionBox} pointerEvents="none">
@@ -185,7 +191,7 @@ export function ScaleFrame({ frame, angle = 0, padding, shiftCorner, onScale, on
           e.stopPropagation()
           const q = local(e, g.center)
           if (!g.moved && Math.hypot(q.x - g.start.x, q.y - g.start.y) < 2) return
-          g.moved = true; onScale(resize(g, q, (e.ctrlKey || e.metaKey)))
+          g.moved = true; onScale(resize(g, q, keep(e)))
         }}
         onPointerUp={e => end(e, true)} onPointerCancel={e => end(e, false)} onLostPointerCapture={e => end(e, false)}>
         <circle cx={p.x} cy={p.y} r={5} className={styles.vertexHandle} />

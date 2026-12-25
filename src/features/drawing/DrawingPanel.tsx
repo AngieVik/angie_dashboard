@@ -12,7 +12,7 @@ import { PinThumbnail } from '../elements/PinThumbnail'
 import type { DocumentElement, DrawingGroup, Position } from '@/domain/document/types'
 import { ReportSelectionResize } from '../document/ReportSelectionResize'
 import type { Panel } from './DrawingToolbar'
-import { GroupTree, type Layers } from './GroupTree'
+import { GroupTree, type Layering, type Layers } from './GroupTree'
 import styles from './drawing.module.css'
 
 interface Props {
@@ -33,6 +33,8 @@ interface Props {
   saveLayers: (patch: Layers) => boolean; previewLayers: (patch: Layers | null) => void
   /** Locked objects of the surface, and lock or unlock (a card's padlock, or the whole folder). */
   locked?: string[]; lock?: (ids: string[], on: boolean) => void
+  /** Grupos: a card dropped just over or under another one (`test`: whether it can go there). */
+  arrangeBeside: Layering
   editor: ReactNode; src: ReactNode; blocked: boolean
   /** Closes one group of the column (the X right of its title). */
   close: (panel: Panel) => void
@@ -92,7 +94,7 @@ export function DrawingPanel({ srcSection, markersSection, gpxSection, ...p }: P
       {p.panels.includes('info') && <section aria-label="Información">{heading('Información', 'info')}{p.info}</section>}
       {p.panels.includes('groups') && <section aria-label="Grupos">{heading('Grupos', 'groups')}
         <GroupTree groups={p.groups} members={p.members} hidden={p.layers.hidden} opacities={p.layers.opacities} locked={p.locked} selection={p.selection} choose={p.choose}
-          save={p.saveLayers} preview={p.previewLayers} lock={p.lock} blocked={p.blocked} />
+          save={p.saveLayers} preview={p.previewLayers} lock={p.lock} beside={p.arrangeBeside} blocked={p.blocked} />
       </section>}
       {p.panels.includes('markers') && <section aria-label="Marcadores" ref={markersSection} />}
       {p.panels.includes('resources') && <>
@@ -143,7 +145,7 @@ export function DrawingPanel({ srcSection, markersSection, gpxSection, ...p }: P
             <button type="button" className={styles.pinPick} aria-label={e.name} aria-pressed={selectedIds.has(e.id)}><PinThumbnail visual={e.visual} /></button>
             <span className={styles.resourceText}>
               {/* The browser's menu (copy, paste) stays on the field. */}
-              <span data-pin-name onContextMenu={event => event.stopPropagation()}>{p.pinName?.(e)}</span>
+              <span data-pin-name className={styles.pinName} onContextMenu={event => event.stopPropagation()}>{p.pinName?.(e)}</span>
               {e.information && <span>{e.information}</span>}</span>
             {/* Placed or not (15-12: the icon no longer goes away, it is crossed out). */}
             {p.placed.has(e.id) ? <span className={styles.placement} role="img" aria-label="Pin colocado" title="Pin colocado"><MapPin /></span>

@@ -12,6 +12,7 @@ Las decisiones de revisión se contrastan con los datos de la ejecución actual.
 | `npm run check:server` | HTTP local: cabeceras, métodos, rutas, HEAD y MIME. | Consola. |
 | `npm run diagnose` | Ejecuta las ocho áreas, incluido el build temporal del bundle. | Ocho informes de área y un resumen general. |
 | `npm run test:audit` | Pruebas de los auditores con módulos y estilos de ejemplo en memoria. | Consola. |
+| `npm run test:gpx` | Lector GPX con muestras inventadas (`tests/gpx/fixtures.mjs`) y, si existe `docs/.temp/gpx_prueba/`, la batería de GPX reales (no se sube: son de terceros). Si hay `xmllint` y `docs/.temp/gpx_xsd/gpx.xsd`, valida lo exportado contra el esquema oficial (en Windows se salta). Usa `--experimental-transform-types`. | Consola. |
 | `node scripts/audit/inspect-app.mjs` | Fuentes, componentes y cruce de cada módulo con el icono, la carga y la rama que monta su vista. | `01_app_inventory/report.md` |
 | `node scripts/audit/inspect-ui-styles.mjs` | Bases compartidas, geometría y especializaciones declaradas. | `02_ui_styles/report.md` |
 | `node scripts/audit/audit-ui-consistency.mjs` | Grupos comparables, tokens y excepciones gráficas. | `03_ui_consistency/report.md` |
@@ -21,6 +22,7 @@ Las decisiones de revisión se contrastan con los datos de la ejecución actual.
 | `node scripts/audit/audit-public-assets.mjs` | Referencias, rutas, duplicados y configuración PWA. | `07_public_assets/report.md` |
 | `node scripts/audit/analyze-bundle.mjs` | Bytes emitidos, propietarios, workers y precaché. | `08_bundle_analysis/report.md` |
 | `node --experimental-transform-types scripts/measure-gpx.mjs` | CPU GPX sintético en Node 24; no acredita pintura ni interacción. | Consola. |
+| `npm run dev:tablet` | Sirve la app con HTTPS en la red local, puerto 5174 ([uso](OPERATIONS.md#abrir-la-app-en-la-tablet)). | Terminal; certificado en `.vite/https/`. |
 | `npm run notices:catalog` | Regenera el catálogo si cambia. | `src/features/notices/noticeMessages.ts` |
 | `npm run notices:catalog -- --check` | Comprueba el catálogo sin escribir. | Salida 0 si coincide; 1 si falta, difiere o falla. |
 

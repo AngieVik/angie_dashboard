@@ -3,6 +3,8 @@
   .gpxPanel { flex: 0 1 auto; }
   /* No separators: spacing alone splits the panels, as in the drawing column. */
   .panelHeading, .panelActions { display: flex; flex: none; align-items: center; gap: 1px; padding: 0; }
+  /* GPX panel tools wrap onto a second row when they do not fit (6d added Unir: 12 tools). */
+  .panelActions { flex-wrap: wrap; }
   .panelHeading { font-size: var(--control-font-size); font-weight: 700; }
   .panelHeading > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .colorControl { position: relative; display: flex; flex: none; }
@@ -41,6 +43,29 @@
   :where(.base) :global(.map-zoom) { position: absolute; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; top: 8px; left: 8px; z-index: 1000; }
   :where(.gpxPanel) :global(.map-files) { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; overflow: auto; gap: var(--control-gap); list-style: none; margin: 0; padding: 0; }
   :where(.gpxPanel) :global(.map-files) li { display: flex; flex: none; align-items: center; gap: 1px; min-width: 0; padding: 0; }
+  :where(.gpxPanel) :global(.map-file-details) { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; overflow: auto; gap: 1px; margin: 0; padding: 2px 2px 0; border-top: 1px solid var(--color-border); font-size: var(--control-font-size); }
+  :where(.gpxPanel) :global(.map-file-details) > div { display: flex; align-items: baseline; gap: var(--space-1); min-width: 0; }
+  :where(.gpxPanel) :global(.map-file-details) > div[data-field="description"] { flex-direction: column; gap: 0; }
+  :where(.gpxPanel) :global(.map-file-details) dt { flex: none; color: var(--color-text-secondary); }
+  :where(.gpxPanel) :global(.map-file-details) dd { margin: 0; min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
+  /* Submenú «Crear tracks» (25-12): bajo las tarjetas, en el hueco de los datos del track. */
+  :where(.gpxPanel) :global(.map-track-menu) { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; overflow: auto; gap: var(--control-gap); padding: 2px 2px 0; border-top: 1px solid var(--color-border); font-size: var(--control-font-size); }
+  :where(.gpxPanel) :global(.map-track-summary) { margin: 0; }
+  :where(.gpxPanel) :global(.map-track-note) { color: var(--color-text-secondary); }
+  :where(.gpxPanel) :global(.map-track-note):global(.map-draft-problem) { color: var(--color-warning); }
+  :where(.gpxPanel) :global(.map-track-ranges), :where(.gpxPanel) :global(.map-track-waypoints) { display: flex; flex-direction: column; align-items: flex-start; gap: var(--control-gap); }
+  :where(.gpxPanel) :global(.map-track-label) { color: var(--color-text-secondary); }
+  :where(.gpxPanel) :global(.map-track-range), :where(.gpxPanel) :global(.map-track-waypoint) { display: flex; align-items: center; gap: var(--space-1); max-width: 100%; }
+  :where(.gpxPanel) :global(.map-track-number) { width: 6ch; flex: none; }
+  :where(.gpxPanel) :global(.map-track-waypoint) input { min-width: 0; flex: 1 1 8ch; }
+  :global(.map-track-data) { display: flex; flex-direction: column; gap: var(--control-gap); min-width: min(360px, 80vw); }
+  :where(.base) :global(.map-draft-status) { position: absolute; z-index: 1000; left: 50%; bottom: 8px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; max-width: calc(100% - 16px); padding: 2px 6px; border: 1px solid var(--color-border); background: var(--color-module); font-size: var(--control-font-size); pointer-events: none; }
+  :where(.base) :global(.map-draft-status) span { white-space: nowrap; }
+  :where(.base) :global(.map-draft-actions) { display: flex; gap: 4px; margin-top: 2px; pointer-events: auto; }
+  :where(.base) :global(.map-draft-actions) button { gap: 4px; white-space: nowrap; }
+  :where(.base) :global(.map-draft-status) small { text-align: center; color: var(--color-text-secondary); font-size: var(--font-size-technical); }
+  :where(.base) :global(.map-draft-status) small:global(.map-draft-problem) { color: var(--color-warning); }
+  :where(.base) :global(.map-draft-routing) { align-self: center; color: var(--color-text-secondary); }
   :where(.pkPopover) :global(.map-pk-heading) { display: flex; align-items: center; gap: var(--space-2); font-size: var(--control-font-size); }
   :where(.pkPopover) :global(.map-pk-heading) output { margin-left: auto; font-family: var(--font-interface); }
   :where(.pkPopover) :global(.map-pk-steps) { display: flex; justify-content: space-between; color: var(--color-text-secondary); font-family: var(--font-interface); font-size: var(--font-size-technical); }
@@ -61,6 +86,20 @@
   :where(.gpxPanel) :global(.map-file-name) { display: block; box-sizing: border-box; flex: 1; width: 0; min-width: 0; height: var(--control-height); min-height: var(--control-height); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
   :where(.gpxPanel) :global(.map-file-name) > [data-slot="button-label"] { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   :where(.gpxPanel) :global(.map-file-name)[data-visible="false"] { color: var(--color-text-secondary); }
+  /* GPX card (Angie, 24-12): the name button is the card; its eye, colour, PK and Retirar sit inside it on the right. */
+  :where(.gpxPanel) :global(.map-files) li { position: relative; }
+  :where(.gpxPanel) :global(.map-file-name) { padding-inline-end: 4px; }
+  :where(.gpxPanel) :global(.map-files) li[data-active] :global(.map-file-name) { padding-inline-end: calc(4 * var(--control-height) + 6px); }
+  :where(.gpxPanel) :global(.map-files) li:not([data-active]):has(:global(.map-file-relink)) :global(.map-file-name) { padding-inline-end: calc(var(--control-height) + 4px); }
+  :where(.gpxPanel) :global(.map-file-name) :global(.map-file-label) { overflow: hidden; text-overflow: ellipsis; }
+  :where(.gpxPanel) :global(.map-file-tools) { position: absolute; inset-block: 0; inset-inline-end: 1px; display: flex; align-items: center; gap: 1px; }
+  /* As the app's icon buttons (24-12): no box at rest, secondary colour when off, the usual hover; on or off is the icon itself. */
+  :where(.gpxPanel) :global(.map-file-tools) [data-slot="button"] { border-color: transparent; background: transparent; box-shadow: none; color: inherit; font-weight: inherit; }
+  :where(.gpxPanel) :global(.map-file-tools) [data-slot="button"][aria-pressed="false"] { color: var(--color-text-secondary); }
+  :where(.gpxPanel) :global(.map-file-tools) [data-slot="button"]:is(:hover, [data-state="open"]):not(:disabled) { border-color: var(--color-hover-border); background: var(--surface-button-hover); color: var(--color-text); }
+  :where(.gpxPanel) :global(.map-file-tools) .panelTool { width: calc(var(--control-height) - 2px); min-width: calc(var(--control-height) - 2px); height: calc(var(--control-height) - 2px); min-height: calc(var(--control-height) - 2px); }
+  /* Column narrowed to icons (as the drawing column): only the tool buttons stay. */
+  @container (max-width: 100px) { :where(.gpxPanel) :is(:global(.map-files), :global(.map-file-details)) { display: none; } }
   :where(.base) :global(.map-coordinate-field) { flex: 1; align-items: center; }
   :where(.base) :global(.map-coordinate-field) { background: var(--surface-map-control); }
   :where(.base) :global(.map-coordinate-field) :global(.map-coordinate-action) { width: var(--control-height); color: var(--color-map-control-text); }

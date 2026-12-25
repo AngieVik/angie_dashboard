@@ -14,6 +14,7 @@ import { createElement, updateElement, updateElements, duplicateElement, deleteE
 import { applyDocumentCommands } from '../../domain/document/documentCommand'
 import type { DocumentCommand } from '../../domain/document/documentCommand'
 import { useValidationNotice } from '@/hooks/useValidationNotice'
+import { useConfirmDialog } from '../dialogs/useConfirmDialog'
 import { ElementEditor } from './ElementEditor'
 import { PinThumbnail } from './PinThumbnail'
 import { pinListName } from './pinPresentation'
@@ -30,6 +31,7 @@ function ElementsContent({ store, selectedId, onSelect, isUnit = false }: Props)
   const { document } = useDocumentStore(store)
   const { blocked, blockedRef } = useViewportInteraction()
   const formId = useId()
+  const [deleteDialog, confirmDelete] = useConfirmDialog()
   const [, setError] = useValidationNotice()
   const [editor, setEditor] = useState<{ kind: 'create' | 'edit' | 'batch'; id: string | null } | null>(null)
   const modifying = editor !== null && editor.kind !== 'create'
@@ -141,9 +143,16 @@ function ElementsContent({ store, selectedId, onSelect, isUnit = false }: Props)
     mutate(document => applyDocumentCommands(document, placed.filter(element => element.pinVisible === hide)
       .map(element => document => togglePinVisibility(document, element.id))))
   }
+  // Always asks first (Angie, 24-12).
   function removeElements(targets: Item[]) {
     if (blockedRef.current || !targets.length) return
     cancelHold()
+    const [one, many] = isUnit ? ['la dotación', 'dotaciones'] : ['el elemento', 'elementos']
+    confirmDelete(isUnit ? 'unitsDelete' : 'elementsDelete', () => deleteElements(targets),
+      { eliminado: targets.length === 1 ? `Se eliminará ${one} «${targets[0]!.name}»` : `Se eliminarán ${targets.length} ${many}` })
+  }
+  function deleteElements(targets: Item[]) {
+    if (blockedRef.current) return
     const ids = targets.map(element => element.id)
     if (!mutate(document => applyDocumentCommands(document, ids.map(id => document => deleteElement(document, id))))) return
     setCheckedIds(checkedIds => checkedIds.filter(id => !ids.includes(id)))
@@ -296,5 +305,6 @@ function ElementsContent({ store, selectedId, onSelect, isUnit = false }: Props)
         </section>
       </div>
     </>}
+    {deleteDialog}
   </div>
 }

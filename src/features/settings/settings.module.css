@@ -15,6 +15,8 @@
   .general { display: flex; flex-direction: column; align-items: flex-start; gap: var(--section-gap); }
   .general fieldset, .settingsGroup { align-self: stretch; min-width: 0; margin: 0; padding: 2px; border: 1px solid var(--color-border); border-radius: var(--radius-control); }
   .general legend, .settingsGroup legend { padding-inline: 2px; }
+  .general .routingStatus, .general .routingHint { margin: var(--control-gap) 0; }
+  .general .routingHint { color: var(--color-text-secondary); }
   .general label { display: flex; align-items: center; gap: var(--control-gap); margin-block: var(--control-gap); }
   .noticeDuration input { flex: none; width: calc(3ch + var(--icon-size) + var(--field-padding-base) * 2 + 2px); }
   .noticeLevels { display: flex; flex-wrap: wrap; gap: var(--control-gap) var(--section-gap); }

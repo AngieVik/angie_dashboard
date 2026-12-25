@@ -27,11 +27,23 @@ No hay pruebas automáticas de interfaz. Elige las áreas del cambio y sus consu
 | Vistas y arranque | Arranque normal y F5 con recuperación; guardar y recuperar vistas del escritorio. |
 | Avisos | Filtros por texto y nivel, acciones requeridas, historial tras recargar. |
 | Informes | Selección, vista previa, HTML e impresión/PDF con la fuente local. |
-| GPX | Cargar recorridos pequeños y grandes, PK y perfil, encuadre, cancelar; cruce del antimeridiano. |
+| GPX | `npm run test:gpx` (lector y batería real). A mano: cargar recorridos pequeños y grandes, PK y perfil, encuadre, cancelar, exportar (original y sin horas); cruce del antimeridiano. |
 | Límites de entrada | Valor justo por debajo, exacto y por encima; un rechazo conserva el contenido anterior. |
 | PWA | Primera carga, instalación, reapertura sin red y actualización. |
 
 Para simular fallos, cambiar la hora o los permisos, usa un perfil de navegador de prueba y restáuralo al terminar.
+
+## Abrir la app en la tablet
+
+Con la tablet en la misma red que el PC:
+
+```powershell
+npm run dev:tablet
+```
+
+Abre en la tablet la dirección `https://…:5174` que muestra el comando y acepta el aviso de certificado. `npm run dev` no sirve para la tablet: habla HTTP y el navegador bloquea funciones que la app necesita fuera de `localhost`. Los dos comandos pueden estar abiertos a la vez.
+
+El certificado es propio de este PC, se guarda en `.vite/https/` (fuera de Git) y se reutiliza; se renueva solo si caduca o cambia la IP, y entonces la tablet repite el aviso. Los datos guardados en el navegador van ligados a la dirección: si cambia la IP, los anteriores no aparecen en la nueva. Para crearlo usa el OpenSSL incluido en Git para Windows.
 
 ## Servidor Node incluido
 
@@ -64,6 +76,7 @@ La PWA deja la actualización en espera mientras haya pestañas de la versión a
 | Instalación o comprobación fallida | Anota el primer error (archivo y línea) y las versiones; contrasta `package.json` y el lock antes de tocar dependencias. |
 | Falta el build | `npm run build` y después `npm start`. |
 | Puerto ocupado | Otro `PORT` para la compilación o `npm run dev -- --port 5174` en desarrollo. |
+| `ERR_SSL_PROTOCOL_ERROR` en la tablet | El servidor de ese puerto habla HTTP: usa `npm run dev:tablet` y [su dirección](#abrir-la-app-en-la-tablet). |
 | Descarga iniciada | Comprueba que el archivo llegó antes de cerrar. |
 | Copia local no disponible o en conflicto | Guarda la sesión en archivo y usa la recuperación del centro de avisos. |
 | Módulo fallido | Reintenta; antes de recargar, guarda los datos. En un fallo global usa «Descargar copia recuperable». |

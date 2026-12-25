@@ -56,25 +56,25 @@
   /* Invisible round grab area, 4px around the icon (same on touch screens). */
   [data-grid-surface] .react-grid-item > :is(.react-resizable-handle-se, .react-resizable-handle-sw)::before { content: ''; position: absolute; inset: calc(-1 * var(--resize-handle-reach)); border-radius: 50%; }
   [data-grid-surface] .react-grid-item > :is(.react-resizable-handle-se, .react-resizable-handle-sw) { --resize-handle-reach: 4px; }
-  /* Touch screens (Angie, 14-12: resizing was hard to grab): wider strips, 10px out and 4px in, so the title bar and the
-     content keep their own presses; corners reach 10px out as well. */
+  [data-grid-surface] .react-grid-item > .react-resizable-handle-ne,
+  [data-grid-surface] .react-grid-item > .react-resizable-handle-nw { width: 10px; height: 10px; }
+  /* Touch screens (Angie, 14-12: resizing was hard to grab): wider strips, 16px out and 4px in since 24-12, so the title bar
+     and the content keep their own presses; corners reach 16px out as well, over the strips. */
   @media (any-pointer: coarse) {
-    [data-grid-surface] .react-grid-item > :is(.react-resizable-handle-n, .react-resizable-handle-s) { height: 14px; }
-    [data-grid-surface] .react-grid-item > :is(.react-resizable-handle-e, .react-resizable-handle-w) { width: 14px; }
-    [data-grid-surface] .react-grid-item > .react-resizable-handle-w { left: -10px; }
-    [data-grid-surface] .react-grid-item > .react-resizable-handle-e { right: -10px; }
-    [data-grid-surface] .react-grid-item > .react-resizable-handle-n { top: -10px; }
-    [data-grid-surface] .react-grid-item > .react-resizable-handle-s { bottom: -10px; }
-    [data-grid-surface] .react-grid-item > :is(.react-resizable-handle-nw, .react-resizable-handle-ne) { top: -10px; width: 14px; height: 14px; }
-    [data-grid-surface] .react-grid-item > .react-resizable-handle-nw { left: -10px; }
-    [data-grid-surface] .react-grid-item > .react-resizable-handle-ne { right: -10px; }
-    [data-grid-surface] .react-grid-item > :is(.react-resizable-handle-se, .react-resizable-handle-sw) { --resize-handle-reach: 10px; }
+    [data-grid-surface] .react-grid-item > :is(.react-resizable-handle-n, .react-resizable-handle-s) { height: 20px; }
+    [data-grid-surface] .react-grid-item > :is(.react-resizable-handle-e, .react-resizable-handle-w) { width: 20px; }
+    [data-grid-surface] .react-grid-item > .react-resizable-handle-w { left: -16px; }
+    [data-grid-surface] .react-grid-item > .react-resizable-handle-e { right: -16px; }
+    [data-grid-surface] .react-grid-item > .react-resizable-handle-n { top: -16px; }
+    [data-grid-surface] .react-grid-item > .react-resizable-handle-s { bottom: -16px; }
+    [data-grid-surface] .react-grid-item > :is(.react-resizable-handle-nw, .react-resizable-handle-ne) { top: -16px; width: 20px; height: 20px; }
+    [data-grid-surface] .react-grid-item > .react-resizable-handle-nw { left: -16px; }
+    [data-grid-surface] .react-grid-item > .react-resizable-handle-ne { right: -16px; }
+    [data-grid-surface] .react-grid-item > :is(.react-resizable-handle-se, .react-resizable-handle-sw) { --resize-handle-reach: 16px; }
   }
   /* Same icon as the bottom-right handle, mirrored. */
   [data-grid-surface] .react-grid-item > .react-resizable-handle-sw svg { transform: scaleX(-1); }
   [data-grid-surface] .react-grid-item > :is(.react-resizable-handle-se, .react-resizable-handle-sw)::after { display: none; }
-  [data-grid-surface] .react-grid-item > .react-resizable-handle-ne,
-  [data-grid-surface] .react-grid-item > .react-resizable-handle-nw { width: 10px; height: 10px; }
   [data-grid-surface] .react-grid-item:has(> .module-frame[data-collapsed="true"]) > .react-resizable-handle { display: none; }
   [data-grid-surface] .react-resizable-handle svg { display: block; width: 10px; height: 10px; pointer-events: none; }
   [data-grid-surface] .react-grid-item > :is(.react-resizable-handle-se, .react-resizable-handle-sw):hover { border-color: transparent; background: transparent; box-shadow: none; color: var(--color-text); }

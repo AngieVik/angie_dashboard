@@ -1,4 +1,4 @@
-import type { DocumentElement, PinLook } from '../../domain/document/types'
+import type { DocumentElement, ElementVisual, PinLook } from '../../domain/document/types'
 export { pinLookOf } from '../../domain/document/pinLook'
 import type { ElementPatch } from './elementTypes'
 
@@ -39,4 +39,10 @@ export function patchedLook(look: PinLook, patch: ElementPatch): PinLook {
   if ('nameOffset' in patch) { if (patch.nameOffset === undefined) delete next.nameOffset; else next.nameOffset = patch.nameOffset }
   if ('pinAnchor' in patch) { if (patch.pinAnchor === undefined) delete next.anchor; else next.anchor = patch.pinAnchor }
   return next
+}
+
+/** The visual with its icon turned or mirrored (Orientación): turn kept between 0 and 360. */
+export function turnedPin(visual: ElementVisual, change: (look: { rotation: number; flipX: boolean }) => { rotation: number; flipX: boolean }): ElementVisual {
+  const look = change({ rotation: visual.rotation ?? 0, flipX: visual.flipX ?? false })
+  return { ...visual, flipX: look.flipX, rotation: ((look.rotation % 360) + 360) % 360 }
 }

@@ -20,6 +20,7 @@ import { ZoomSettings } from './ZoomSettings'
 import { CoordinateSettings } from './CoordinateSettings'
 import { ModuleZoomSetting } from './ModuleZoomSetting'
 import { OperationsSettings } from './OperationsSettings'
+import { RoutingSettings } from './RoutingSettings'
 import { BearingSetting, BoardBackgroundSetting, CanvasColorsSetting, BoardGridSetting, BoardScaleSetting, BoardUnitSetting, PinSetting, SelectionOpacitySetting } from './DrawingSettings'
 import { SavedViewsSettings } from './SavedViewsSettings'
 import type { DesktopViewsController } from './savedDesktopViews'
@@ -177,6 +178,7 @@ export function SettingsDialog({ initialSection = 'general', onClose, onCloseFoc
             <ModuleZoomSetting id={id} />
             {id === 'coordinates' && <CoordinateSettings store={store} />}
             {id === 'operations' && <OperationsSettings store={store} />}
+            {id === 'map' && <RoutingSettings store={store} />}
             {id === 'board' && <BoardBackgroundSetting store={store} settings={snapshot} />}
             {id === 'board' && <BoardScaleSetting store={store} settings={snapshot} />}
             {id === 'board' && <BoardUnitSetting store={store} settings={snapshot} />}
@@ -185,7 +187,7 @@ export function SettingsDialog({ initialSection = 'general', onClose, onCloseFoc
             {(id === 'board' || id === 'plan') && <SelectionOpacitySetting store={store} module={id} settings={snapshot} />}
             {(id === 'board' || id === 'plan') && <CanvasColorsSetting store={store} settings={snapshot} />}
             {id === 'plan' && <BearingSetting store={store} settings={snapshot} />}
-            {(id === 'coordinates' || id === 'operations' || id === 'board' || id === 'plan') && snapshot.error && <Button disabled={snapshot.loading || snapshot.saving} onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" />Recargar configuración</Button>}
+            {(id === 'coordinates' || id === 'operations' || id === 'map' || id === 'board' || id === 'plan') && snapshot.error && <Button disabled={snapshot.loading || snapshot.saving} onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" />Recargar configuración</Button>}
           </section>)}
           {section === 'magnet' && <section className={styles.panel} aria-label="Iman">
             <MagnetSettings store={store} />

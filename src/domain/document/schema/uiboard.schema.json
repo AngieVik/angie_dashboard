@@ -184,6 +184,15 @@
           "items": {
             "$ref": "#/$defs/uuid"
           }
+        },
+        "images": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/drawingImage"
+          }
+        },
+        "backgroundImage": {
+          "$ref": "#/$defs/backgroundImage"
         }
       }
     },
@@ -282,6 +291,12 @@
           "items": {
             "$ref": "#/$defs/planPin"
           }
+        },
+        "images": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/drawingImage"
+          }
         }
       }
     },
@@ -296,6 +311,12 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/mapMarker"
+          }
+        },
+        "gpx": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/gpxReference"
           }
         }
       }
@@ -1174,7 +1195,7 @@
         "measure": {
           "oneOf": [
             {
-              "const": "figure"
+              "enum": ["figure", "area", "perimeter", "length"]
             },
             {
               "type": "integer",
@@ -1185,6 +1206,12 @@
         "angle": {
           "type": "integer",
           "minimum": 0
+        },
+        "angleOuter": {
+          "type": "boolean"
+        },
+        "shift": {
+          "$ref": "#/$defs/position"
         }
       }
     },
@@ -1431,6 +1458,187 @@
               "$ref": "#/$defs/position"
             }
           ]
+        }
+      }
+    },
+    "resourceId": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "drawingImage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "resourceId",
+        "corners",
+        "rotation",
+        "flipX",
+        "flipY",
+        "crop"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "resourceId": {
+          "$ref": "#/$defs/resourceId"
+        },
+        "corners": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/position"
+          }
+        },
+        "rotation": {
+          "type": "number"
+        },
+        "flipX": {
+          "type": "boolean"
+        },
+        "flipY": {
+          "type": "boolean"
+        },
+        "crop": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "left",
+            "top",
+            "right",
+            "bottom"
+          ],
+          "properties": {
+            "left": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "top": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "right": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "bottom": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        }
+      }
+    },
+    "backgroundImage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resourceId",
+        "layout"
+      ],
+      "properties": {
+        "resourceId": {
+          "$ref": "#/$defs/resourceId"
+        },
+        "layout": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "x",
+            "y",
+            "width",
+            "height"
+          ],
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "width": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "height": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          }
+        }
+      }
+    },
+    "gpxReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "size",
+        "lastModified",
+        "fingerprint",
+        "visible",
+        "color",
+        "kilometers",
+        "kilometerInterval"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lastModified": {
+          "type": "number"
+        },
+        "fingerprint": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "visible": {
+          "type": "boolean"
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "kilometers": {
+          "type": "boolean"
+        },
+        "kilometerInterval": {
+          "enum": [
+            0.1,
+            0.5,
+            1,
+            5,
+            10
+          ]
+        },
+        "width": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
         }
       }
     }

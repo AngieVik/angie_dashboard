@@ -33,6 +33,35 @@ export function describeFigure(shape: DrawingShape, projection: Projection, rule
   return { sides, angles, count, total: length(total), closed, area: surface, label: 'Área ' + surface + ' · Perímetro ' + length(total), at: centre }
 }
 
+/** The labels of the Lápiz regla's figures after a change of shapes: one per side and the total (with two sides or more; closed:
+ * area and perimeter). A new measure gets them all; one that gained or lost sides, those of its new sides (labels taken away by
+ * hand are not put back), and a total where it was left goes on with its figure. Null when nothing changes. */
+export function syncRulerLabels(shapes: DrawingShape[], before: DrawingShape[], labels: DrawingLabel[], projection: Projection, ruler: Ruler): DrawingLabel[] | null {
+  let next = labels
+  for (const shape of shapes) {
+    const old = before.find(s => s.id === shape.id)
+    if (!shape.ruler || old === shape || (!old && labels.some(l => l.owner === shape.id))) continue
+    const now = describeFigure(shape, projection, ruler), was = old && describeFigure(old, projection, ruler)
+    if (!now) continue
+    const mine = (l: DrawingLabel) => l.owner === shape.id && l.measure !== undefined
+    const had = was?.count ?? 0, total = now.closed || now.count > 1, hadTotal = Boolean(was && (was.closed || was.count > 1))
+    next = next.flatMap(l => {
+      if (!mine(l)) return [l]
+      if (typeof l.measure === 'number') return l.measure < now.count ? [l] : []
+      if (l.measure !== 'figure') return [l]
+      if (!total) return []
+      return was && Math.hypot(l.point.x - was.at.x, l.point.y - was.at.y) < 1e-9 ? [{ ...l, point: now.at }] : [l]
+    })
+    const made = (measure: number | 'figure'): DrawingLabel => ({ id: crypto.randomUUID(), text: now.label, owner: shape.id, point: now.at, measure })
+    const sides = Array.from({ length: Math.max(0, now.count - had) }, (_, i) => made(had + i)).map(l => liveLabel(l, [shape], projection, ruler) ?? l)
+    next = [...next, ...sides, ...(total && !hadTotal ? [made('figure')] : [])]
+  }
+  return next.length === labels.length && next.every((l, i) => l === labels[i]) ? null : next
+}
+
+/** The place of a side's or an angle's label on screen, with what the user moved it from there, in the world. */
+const shifted = (at: Position, label: DrawingLabel, projection: Projection) => projection.world({ x: at.x + (label.shift?.x ?? 0), y: at.y + (label.shift?.y ?? 0) })
+
 /** Etiqueta de ángulo (Angie, 15-12): the angle at its vertex (under 180°), inside it along the line that halves it.
  * Null when that vertex no longer has two sides. */
 function angleLabel(label: DrawingLabel, shape: DrawingShape, projection: Projection): DrawingLabel | null {
@@ -43,9 +72,11 @@ function angleLabel(label: DrawingLabel, shape: DrawingShape, projection: Projec
   if (degrees === null) return null
   const unit = (p: Position) => { const d = Math.hypot(p.x - b.x, p.y - b.y) || 1; return { x: (p.x - b.x) / d, y: (p.y - b.y) / d } }
   const u = unit(a), v = unit(c), half = Math.hypot(u.x + v.x, u.y + v.y)
-  const dir = half > 1e-6 ? { x: (u.x + v.x) / half, y: (u.y + v.y) / half } : { x: -u.y, y: u.x }
-  const text = degrees.toLocaleString('es-ES', { maximumFractionDigits: 1 }) + '°'
-  return { ...label, text, point: projection.world({ x: b.x + dir.x * 18, y: b.y + dir.y * 18 }) }
+  const inner = half > 1e-6 ? { x: (u.x + v.x) / half, y: (u.y + v.y) / half } : { x: -u.y, y: u.x }
+  // The outer side (24-12): what is left to 360°, on the other side of the vertex.
+  const dir = label.angleOuter ? { x: -inner.x, y: -inner.y } : inner
+  const text = (label.angleOuter ? 360 - degrees : degrees).toLocaleString('es-ES', { maximumFractionDigits: 1 }) + '°'
+  return { ...label, text, point: shifted({ x: b.x + dir.x * 18, y: b.y + dir.y * 18 }, label, projection) }
 }
 
 /** A side of a figure in world points (the closing one included), for the labels that measure it. */
@@ -59,19 +90,39 @@ function sideOf(shape: DrawingShape, projection: Projection, index: number) {
 /** A label as it is shown: one that measures its figure takes the measure as it is now (and a side's sits on its side);
  * null when its side no longer exists. */
 export function liveLabel(label: DrawingLabel, shapes: DrawingShape[], projection: Projection, ruler: Ruler | undefined): DrawingLabel | null {
+  // Prefix of each kind (Angie, 24-12), the Lápiz regla's measures too.
+  const prefixed = (_shape: DrawingShape, prefix: string, text: string) => prefix + text
   if (label.angle !== undefined && label.owner) {
     const shape = shapes.find(s => s.id === label.owner)
-    return shape ? angleLabel(label, shape, projection) : label
+    const shown = shape && angleLabel(label, shape, projection)
+    return !shape ? label : shown ? { ...shown, text: prefixed(shape, '∠ = ', shown.text) } : null
   }
   if (label.measure === undefined || !label.owner || !ruler) return label
   const shape = shapes.find(s => s.id === label.owner)
   if (!shape) return label
   if (label.measure === 'figure') {
-    const text = describeFigure(shape, projection, ruler)?.label
+    const measured = describeFigure(shape, projection, ruler)
+    // The Lápiz regla's total: L = (open) or S = · P = (closed), as the measure labels.
+    const text = measured && (!shape.ruler ? measured.label : measured.closed ? 'S = ' + measured.area + ' · P = ' + measured.total : 'L = ' + measured.total)
     return text && text !== label.text ? { ...label, text } : label
+  }
+  if (typeof label.measure === 'string') {
+    const measured = describeFigure(shape, projection, ruler), kind = label.measure
+    // A figure that is no longer of its kind (closed for S and P, open for L) does not show it.
+    if (!measured || (kind === 'length') === measured.closed) return null
+    const text = kind === 'area' ? 'S = ' + measured.area : kind === 'perimeter' ? 'P = ' + measured.total : 'L = ' + measured.total
+    return text !== label.text ? { ...label, text } : label
   }
   const side = sideOf(shape, projection, label.measure)
   if (!side) return null
   const meters = ruler.length(side[0], side[1]), text = ruler.format?.(meters) ?? formatLength(meters, ruler.units)
-  return { ...label, text, point: { x: (side[0].x + side[1].x) / 2, y: (side[0].y + side[1].y) / 2 } }
+  return { ...label, text: prefixed(shape, 'l = ', text), point: shifted(projection.screen({ x: (side[0].x + side[1].x) / 2, y: (side[0].y + side[1].y) / 2 }), label, projection) }
+}
+/** Which labels can go where (Angie, 24-12): an angle to another vertex, a side's to another side, S and P to closed figures, L to
+ * open ones. The tool that makes each kind. */
+export type MeasureLabelTool = 'areaLabel' | 'perimeterLabel' | 'lengthLabel' | 'sideLabel' | 'angleLabel'
+export function labelTool(label: DrawingLabel): MeasureLabelTool | null {
+  if (label.angle !== undefined) return 'angleLabel'
+  if (typeof label.measure === 'number') return 'sideLabel'
+  return label.measure === 'area' ? 'areaLabel' : label.measure === 'perimeter' ? 'perimeterLabel' : label.measure === 'length' ? 'lengthLabel' : null
 }

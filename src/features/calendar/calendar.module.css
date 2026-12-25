@@ -41,7 +41,7 @@
   .agendaHeader h3::first-letter, .weekDay > span:first-child::first-letter { text-transform: uppercase; }
   .newEvent { flex: none; justify-content: flex-start; align-self: stretch; margin-top: var(--space-1); color: var(--color-text-secondary); }
   .events { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
-  .event { display: flex; flex: none; align-items: center; gap: var(--control-gap); min-width: 0; border-left: 3px solid; padding: calc(var(--field-padding-base) * var(--module-zoom, 1)); background: var(--color-field); }
+  .event { display: flex; flex: none; align-items: center; gap: var(--control-gap); min-width: 0; border-left: 3px solid; padding: calc(var(--field-padding-base) * var(--module-zoom, 1)); }
   .eventText { display: flex; flex: 1; flex-direction: column; min-width: max-content; gap: var(--control-gap); }
   .eventTitle { white-space: nowrap; }
   .eventTime { white-space: nowrap; font-size: var(--font-size-technical); color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }

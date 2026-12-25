@@ -70,7 +70,8 @@ export function splitCurve(points: readonly Position[], k: number, t: number): P
   next.splice(i + 1, 2, ab, abc, m, bcd, cd)
   return next
 }
-/** The nearest point of the curve to `p`: its segment, `t` and distance. */
+/** The nearest point of the curve to `p`: its segment, `t` and distance (the best sample, then refined between its neighbours:
+ *  on a long segment the samples alone lie many px apart). */
 export function nearestOnCurve(points: readonly Position[], p: Position, steps = 32) {
   let best = { k: -1, t: 0, d: Infinity, at: p }
   curveSegments(points).forEach((segment, k) => {
@@ -79,6 +80,13 @@ export function nearestOnCurve(points: readonly Position[], p: Position, steps =
       if (d < best.d) best = { k, t: s / steps, d, at }
     }
   })
+  const segment = curveSegments(points)[best.k]
+  if (!segment) return best
+  for (let step = 1 / steps / 2; step > 1e-7; step /= 2) for (const t of [best.t - step, best.t + step]) {
+    if (t < 0 || t > 1) continue
+    const at = bezierPoint(segment, t), d = Math.hypot(at.x - p.x, at.y - p.y)
+    if (d < best.d) best = { ...best, t, d, at }
+  }
   return best
 }
 /** A new curve from anchors and their handles: each anchor with its own `in` and `out` control points. */

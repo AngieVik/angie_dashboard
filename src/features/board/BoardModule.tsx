@@ -17,8 +17,8 @@ import { REAL_SIZE_METERS_PER_UNIT, boardMeters, formatGridValue, gridEdgeInset,
 import { GRID_UNITS } from '../settings/drawingPreferences'
 import { initialPinSize, pinRanges } from '../settings/pinPreferences'
 import { useBoardViewportGestures } from './useBoardViewportGestures'
-import { transformBoardImage } from './boardImageGeometry'
-import type { BoardImageLayout, ImageAction } from './boardImageGeometry'
+import { moveBoardImage, resizeBoardImage } from './boardImageGeometry'
+import type { BoardImageLayout } from './boardImageGeometry'
 import { drawingHistory, recordDrawingEdit, replayDrawingEdit } from '../drawing/drawingHistory'
 import { createDraftStore } from '../drawing/draftStore'
 import { createGuideStore } from '../drawing/guideStore'
@@ -33,13 +33,15 @@ import { DrawingPanel } from '../drawing/DrawingPanel'
 import type { Layers } from '../drawing/GroupTree'
 import { isLocked, stacked, unlockedOf, withoutLocked } from '../drawing/drawingOrder'
 import { SelectionEditor } from '../drawing/SelectionEditor'
-import { DrawingImages, ImageTools, type ImageActions, type ImageMode } from '../drawing/DrawingImages'
+import { ScaleFrame } from '../drawing/SelectionBox'
+import { DrawingImages, type ImageActions, type ImageMode } from '../drawing/DrawingImages'
 import { InkSurface, type UnplugAt } from '../drawing/InkSurface'
 import { inkAt, inkReferences, replaceInk } from '../drawing/inkGeometry'
 import { ShapeSurface } from '../drawing/ShapeSurface'
 import { canvasColorVars } from '../drawing/canvasColors'
 import { figureName } from '../drawing/shapeLinks'
 import { syncFigures } from '../drawing/shapeRing'
+import { turnedPin } from '../elements/pinLook'
 import { distance, drawingMembers, groupVisible, objectOpacity, placePoints, setAnchored, ghostOpacity, type Projection } from '../drawing/shapeGeometry'
 import { useDrawingSelection } from '../drawing/useDrawingSelection'
 import { useDrawingTools } from '../drawing/useDrawingTools'
@@ -119,7 +121,6 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
   const { blocked, blockedRef } = useViewportInteraction()
   const [state, setState] = useState(() => createBoardState(document.board))
   // Geometría column: where the Regla shows its measure and buttons.
-  const [rulerSlot, setRulerSlot] = useState<HTMLElement | null>(null)
   // Desconectar: the ink surface on top asks the figure surface for the unified point under the pointer.
   const unplugAt = useRef<UnplugAt | null>(null)
   const setUnplugAt = useCallback((unplug: UnplugAt | null) => { unplugAt.current = unplug }, [])
@@ -130,6 +131,9 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
   const tools = useDrawingTools(workspace)
   const imageActions = useRef<ImageActions>(null)
   const [imageMode, setImageMode] = useState<ImageMode>('move')
+  // Recortar ends when another object is chosen.
+  const [croppedId, setCroppedId] = useState<string | null>(null)
+  if (imageMode === 'crop' && croppedId !== tools.selected) setImageMode('move')
   const toolbar = useRef<HTMLDivElement>(null), noteMeasure = useRef<HTMLDivElement>(null)
   function focusTool() { toolbar.current?.querySelector<HTMLButtonElement>('[data-board-mode][aria-pressed="true"]')?.focus() }
   const area = useRef<HTMLDivElement>(null), surface = useRef<HTMLDivElement>(null)
@@ -159,7 +163,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
   const stages = useRef<(Konva.Stage | null)[]>([])
   const [imagePreview, setImagePreview] = useState<{ image: typeof imageSession.image; layout: BoardImageLayout } | null>(null)
   if (blocked && imagePreview) setImagePreview(null)
-  const imageGesture = useRef<{ id: number; action: ImageAction; origin: Position; initial: BoardImageLayout; result: BoardImageLayout; image: typeof imageSession.image; view: typeof view; size: typeof size; rect: DOMRect } | null>(null)
+  const imageGesture = useRef<{ id: number; origin: Position; initial: BoardImageLayout; result: BoardImageLayout; image: typeof imageSession.image; view: typeof view; size: typeof size; rect: DOMRect } | null>(null)
   const cancelImage = useCallback(() => { imageGesture.current = null; setImagePreview(null) }, [])
   const imageLayout = imagePreview?.image === imageSession.image && !blocked && !imageSession.busy ? imagePreview?.layout ?? imageSession.layout : imageSession.layout
   const imageBounds = imageSession.image && imageLayout ? { right: Math.max(0, imageLayout.x + imageLayout.width), bottom: Math.max(0, imageLayout.y + imageLayout.height) } : { right: 0, bottom: 0 }
@@ -280,11 +284,10 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
     if (!position) return
     const mode = interaction.current.mode
     if (mode === 'image' && imageSession.image && imageSession.layout && !imageSession.busy) {
-      const action = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-image-action]')?.dataset.imageAction as ImageAction | undefined : undefined
-      if (action) {
+      if (event.target instanceof Element && event.target.closest('[data-image-move]')) {
         event.preventDefault()
         emptyPointer.current = null
-        imageGesture.current = { id: event.pointerId, action, origin: { x: event.clientX, y: event.clientY }, initial: imageSession.layout,
+        imageGesture.current = { id: event.pointerId, origin: { x: event.clientX, y: event.clientY }, initial: imageSession.layout,
           result: imageSession.layout, image: imageSession.image, view, size, rect: event.currentTarget.getBoundingClientRect() }
         event.currentTarget.setPointerCapture?.(event.pointerId)
         return
@@ -410,15 +413,16 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
   })
   // Selection, Supr/Esc/Ctrl+Z, colour, width, unit and transforms, as in the Plano (useDrawingSelection).
   const {
-    selection, chooseMany: selectDrawings, choosePin, removeSelection, chooseTool, selectionKeys,
-    shownFixed, shownColor, shownWidth, shownOpacity, restyle, chooseUnit, moveSelection, rotateSelection, flipChosen, turnChosen, arrange, lock, clipboard,
+    selection, chooseMany: selectDrawings, choosePin, removeSelection, eraseObjects, chooseTool, selectionKeys,
+    shownFixed, shownColor, shownWidth, shownOpacity, restyle, chooseUnit, moveSelection, rotateSelection, flipChosen, turnChosen, arrange, arrangeBeside, lock, clipboard,
   } = useDrawingSelection<BoardStroke>({
-    objects: board, tools, mode: state.mode, patch: patch => doc => patchBoard(doc, patch), apply, blocked: () => blockedRef.current,
+    pointStore, objects: board, tools, mode: state.mode, patch: patch => doc => patchBoard(doc, patch), apply, blocked: () => blockedRef.current,
     projection: () => projection, ink: stroke => stroke, withInk: (_stroke, ink) => ink as BoardStroke, styled: stroke => stroke.tool === 'pen',
     elementIds, selectedId, onSelect: id => onSelect?.(id), clearOther: () => dispatch({ type: 'select-note', id: null }),
     pins: shownPins.map(e => ({ id: e.id, at: e.position!, fixed: e.visual.unit === 'screen' })), pinOutlines, notes: () => document.board.quickNotes.map(note => note.id),
     retirePin: id => doc => updateElement(doc, id, { position: null }),
     placePin: (id, at) => doc => updateElement(doc, id, { position: at }),
+    pinLook: (id, change) => doc => { const e = doc.elements.find(item => item.id === id)!; return updateElement(doc, id, { visual: turnedPin(e.visual, change) }) },
     pinUnit: (id, fixed) => doc => {
       const e = doc.elements.find(item => item.id === id)!
       return updateElement(doc, id, { visual: withPinUnit(e.visual, fixed ? 'screen' : 'world', view.scale / boardMeters(board), scale, { range: ranges, shown: null, step: unitMetres }) })
@@ -430,7 +434,6 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
   const framedOne = state.mode === 'select' && !blocked && !pinDragging && selection.length === 1 ? shownPins.find(e => e.id === selection[0]) : undefined
   const framedPin = framedOne && { ...framedOne, position: framedOne.position! }
   const placeInk = (stroke: BoardStroke, points: Position[]) => placePoints(stroke, points, projection)
-  const imageSelected = board.images?.some(i => i.id === tools.selected) ?? false
   const editPin = document.elements.find(e => e.id === selectedId)
   const image = imageSession.image
   const ink = board.strokes.filter(s => s.tool === 'pen' && groupVisible(board, s.id)).map(s => ({ id: s.id, points: s.points, anchor: s.anchor, rotation: s.rotation, width: s.width, color: s.color ?? undefined }))
@@ -505,7 +508,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
           if (gesture?.id === event.pointerId) {
             if (blockedRef.current || gesture.image !== imageSession.image || imageSession.busy) { cancelImage(); return }
             const delta = boardDelta({ x: event.clientX - gesture.origin.x, y: event.clientY - gesture.origin.y }, gesture.rect, gesture.view, gesture.size)
-            gesture.result = transformBoardImage(gesture.initial, gesture.action, delta)
+            gesture.result = moveBoardImage(gesture.initial, delta)
             setImagePreview({ image: gesture.image, layout: gesture.result })
             return
           }
@@ -551,7 +554,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
           {gridAxes.visible && grid.axisX !== null && <span data-axis="y" style={{ left: grid.axisX, top: 0 }}>Y</span>}
           {gridAxes.visible && grid.axisX !== null && grid.axisY !== null && <span data-axis="origin" style={{ left: grid.axisX, top: grid.axisY }}>0.0</span>}
         </div>}
-        <DrawingImages images={board.images ?? []} actions={imageActions} projection={projection} mode={imageMode} enabled={!blocked && state.mode === 'select'}
+        <DrawingImages images={board.images ?? []} layers={board} actions={imageActions} projection={projection} mode={imageMode} enabled={!blocked && state.mode === 'select'}
           selected={tools.selected} select={id => { selectDrawing(id); activate('select') }} save={images => change({ images })} warn={message => notify('boardImage', { detalle: message })} />
         <Stage ref={stage => { stages.current[1] = stage }} className={drawingStyles.boardInk} width={size.width} height={size.height} listening={false}>
           <Layer listening={false} x={view.offsetX} y={view.offsetY} scaleX={view.scale} scaleY={view.scale}>{strokes.filter(stroke => groupVisible(board, stroke.id)).map(stroke => <Stroke key={stroke.id} stroke={stroke} scale={view.scale} ghost={ghost.includes(stroke.id)} shown={objectOpacity(board, stroke.id)} />)}</Layer>
@@ -561,19 +564,27 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
           // Conexión (Angie, 14-12): the piece being pulled off a figure shows while it is dragged, not only once let go.
           preview={changes => { setInkPreview(replaceInk(board.strokes, changes, placeInk)); if (inkMode === 'unplug') setShapeDraft(inkReferences(scaledBoard, changes, projection).shapes ?? null) }}
           clear={() => { setInkPreview(null); if (inkMode === 'unplug') setShapeDraft(null) }}
-          commit={(changes, delta) => { change({ strokes: replaceInk(board.strokes, changes, placeInk), ...inkReferences(scaledBoard, changes, projection, delta) }); if (inkMode === 'unplug') { setInkPreview(null); setShapeDraft(null) } }} />}
-        <ShapeSurface onUnplug={setUnplugAt} rulerSlot={tools.panels.includes('info') ? rulerSlot : null} suspended={blocked} key={'shape-' + state.mode} mode={state.mode} onDraft={draftStore.set} pointStore={pointStore} guideStore={guideStore}
+          removeSelection={removeSelection} pins={pinOutlines}
+          commit={(changes, delta, gone = []) => { const patch = { strokes: replaceInk(board.strokes, changes, placeInk), ...inkReferences(scaledBoard, changes, projection, delta) }
+            if (gone.length) eraseObjects(patch, gone); else change(patch); if (inkMode === 'unplug') { setInkPreview(null); setShapeDraft(null) } }} />}
+        <ShapeSurface onUnplug={setUnplugAt} suspended={blocked} key={'shape-' + state.mode} mode={state.mode} onDraft={draftStore.set} pointStore={pointStore} guideStore={guideStore}
           color={color} width={width} opacity={opacity} fixed={tools.fixed} objects={board} projection={projection} ink={ink} selection={selection} selectMany={selectDrawings} pins={pinOutlines} previewPins={setMoving} moveSelection={moveSelection} rotateSelection={rotateSelection} onGhost={setGhost}
           ownerVisible={id => placed.get(id) !== false}
           anchorAt={p => pins.findLast(e => e.pinVisible && groupVisible(board, e.id) && distance(projection.screen(e.position!), projection.screen(p)) < 12)?.id ?? inkAt(ink, projection, p)}
           selected={tools.selected} select={selectDrawing} change={change} pick={pick} pickBox={pickBox} ruler={ruler} flip={flipChosen} remove={removeSelection} arrange={arrange} lock={lock} clipboard={clipboard} openEdit={() => tools.show('geometry')} gridSnap={pullToGrid} gridGap={gridGap} onLabel={id => { tools.show('geometry'); setNewLabel(id); chooseTool('select') }} warn={message => notify('boardPoints', { detalle: message })} />
-        {image && imageLayout && state.mode === 'image' && !blocked && !imageSession.busy && <div className="board-image-editor"
-          aria-label="Mover imagen de fondo" data-image-action="move"
-          style={{ left: view.offsetX + imageLayout.x * view.scale, top: view.offsetY + imageLayout.y * view.scale,
-            width: imageLayout.width * view.scale, height: imageLayout.height * view.scale }}>
-          {(['nw', 'ne', 'sw', 'se'] as const).map(corner => <button key={corner} type="button" tabIndex={-1}
-            className="board-image-resize" data-corner={corner} data-image-action={corner} aria-label={'Redimensionar imagen ' + corner} />)}
-        </div>}
+        {/* Imagen de fondo (Angie, 24-12): the frame of any selected object, Ctrl to keep its proportions. */}
+        {image && imageLayout && state.mode === 'image' && !blocked && !imageSession.busy && (() => {
+          const from = (layout: BoardImageLayout) => ({ left: view.offsetX + layout.x * view.scale, top: view.offsetY + layout.y * view.scale,
+            right: view.offsetX + (layout.x + layout.width) * view.scale, bottom: view.offsetY + (layout.y + layout.height) * view.scale })
+          const frame = from(imageLayout)
+          const to = (next: typeof frame) => resizeBoardImage(imageSession.layout ?? imageLayout, { x: (next.left - view.offsetX) / view.scale, y: (next.top - view.offsetY) / view.scale,
+            width: (next.right - next.left) / view.scale, height: (next.bottom - next.top) / view.scale })
+          return <svg className="board-image-editor">
+            <rect data-image-move aria-label="Mover imagen de fondo" x={frame.left} y={frame.top} width={frame.right - frame.left} height={frame.bottom - frame.top} fill="transparent" />
+            <ScaleFrame frame={frame} padding={0} shiftCorner="ratio" onScale={next => setImagePreview(next && { image: imageSession.image, layout: to(next) })}
+              onCommit={next => { if (!blockedRef.current) imageSession.updateLayout(to(next)) }} />
+          </svg>
+        })()}
         <div className="board-notes board-pins" style={{ transform: `translate(${view.offsetX}px, ${view.offsetY}px) scale(${view.scale})` }}>
           {document.elements.filter(element => element.pinVisible && groupVisible(board, element.id)).map(element =>
             <BoardPin key={element.id} element={moving?.has(element.id) ? { ...element, position: moving.get(element.id)! }
@@ -610,23 +621,19 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
       }}
       pins={(ids, visible) => apply(d => applyDocumentCommands(d, ids.map(id => doc => visible === null ? updateElement(doc, id, { position: null })
         : doc.elements.find(e => e.id === id)?.pinVisible === visible ? { document: doc, value: undefined, changed: false } : togglePinVisibility(doc, id))))}
-      groups={board.groups ?? []} layers={board} saveLayers={patch => change(patch)} previewLayers={setLayerDraft} locked={board.locked} lock={lock}
+      groups={board.groups ?? []} layers={board} saveLayers={patch => change(patch)} previewLayers={setLayerDraft} locked={board.locked} lock={lock} arrangeBeside={arrangeBeside}
       members={[...drawingMembers(board), ...stacked(pins, board.stack, e => e.id).map(e => ({ id: e.id, name: e.name }))]}
       editor={<><SelectionEditor pointStore={pointStore} ink={{ color: shownColor, width: shownWidth, opacity: shownOpacity, restyle }} selection={tools.selection} key={tools.selection.join() || (state.selectedNoteId ?? selectedId)} objects={board} selected={tools.selected ?? state.selectedNoteId} focusText={!!newLabel && newLabel === tools.selected} textFocused={() => setNewLabel(null)} pin={editPin}
         change={change} previewShapes={setShapeDraft} clear={() => selectDrawing(null)} flip={flipChosen} turn={turnChosen} arrange={arrange} lock={lock}
-        updatePin={patch => !!editPin && apply(d => updateElement(d, editPin.id, patch))}
-        previewPin={patch => { if (editPin && !blockedRef.current) store.applyDocumentCommand(d => updateElement(d, editPin.id, patch)) }} />
-        <ImageTools selected={imageSelected} mode={imageMode} setMode={value => { activate('select'); setImageMode(value) }}
-        remove={() => change({ images: board.images?.filter(i => i.id !== tools.selected) })} />
+        crop={{ active: imageMode === 'crop', toggle: () => { activate('select'); setCroppedId(tools.selected); setImageMode(value => value === 'crop' ? 'move' : 'crop') } }}
+        updatePin={patch => !!editPin && apply(d => updateElement(d, editPin.id, patch))} />
         {image && <><Button onClick={() => dispatch({ type: 'mode', mode: 'image' })}>Mover imagen de fondo</Button><Button onClick={imageSession.clear}>Retirar imagen de fondo</Button></>}</>}
       pinName={pin => <PinNameField pin={pin} disabled={blocked} updatePin={patch => apply(d => updateElement(d, pin.id, patch))}
         previewPin={patch => { if (!blockedRef.current) store.applyDocumentCommand(d => updateElement(d, pin.id, patch)) }} />}
       pinLook={<PinLookActions pin={editPin} disabled={blocked} updatePin={patch => !!editPin && apply(d => updateElement(d, editPin.id, patch))}
         previewPin={patch => { if (editPin && !blockedRef.current) store.applyDocumentCommand(d => updateElement(d, editPin.id, patch)) }} />}
-      geometry={<ObjectTools mode={state.mode} onMode={chooseTool} blocked={blocked} shapes={board.shapes ?? []} selected={tools.selected}
-        draftStore={draftStore} measure={s => describeFigure(s, projection, ruler)} addLabel={label => change({ labels: [...board.labels ?? [], label] })}
-        onAddNote={() => dispatch({ type: 'mode', mode: state.mode === 'note' ? 'select' : 'note' })} />}
-      info={<InfoTools mode={state.mode} rulerSlot={setRulerSlot} shapes={board.shapes ?? []} selected={tools.selected} draftStore={draftStore}
+      geometry={<ObjectTools mode={state.mode} onMode={chooseTool} blocked={blocked} onAddNote={() => dispatch({ type: 'mode', mode: state.mode === 'note' ? 'select' : 'note' })} />}
+      info={<InfoTools shapes={board.shapes ?? []} selected={tools.selected} draftStore={draftStore}
         measure={s => describeFigure(s, projection, ruler)} data={s => figureData(s, projection, ruler)} guides={guideStore} />}
       exporting={<ImportExportTools blocked={blocked} onImage={file => imageActions.current?.insert(file)}
         exporting={<ExportTools blocked={blocked} canExportSelection={chosenIds.length > 0} pickTarget={canPickLocation() ? format => chooseSaveTarget(exportName(document.document.title, format)).catch(error => {

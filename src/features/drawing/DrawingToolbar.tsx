@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode, type Ref } from 'react'
-import { Angle, Circle, Shapes, Earth, SquareMousePointer, SplinePointer, Undo, Redo, Pencil, PencilRuler, Eraser, NotebookPen, ImagePlus, Pin, Group, SquarePi, Flag, Route, RulerDimensionLine, PanelRightClose, PanelRightOpen, Unplug, Grid3x3, Slice, Square, Triangle, Pentagon, Hexagon, Octagon, DraftingCompass, Download, FolderOpen, Info } from 'lucide-react'
+import { Angle, Circle, Shapes, Earth, SquareMousePointer, SplinePointer, Undo, Redo, Pencil, PencilRuler, Eraser, NotebookPen, ImagePlus, Pin, Group, SquarePi, Flag, Route, RulerDimensionLine, LandPlot, SquareDashed, Ruler, PanelRightClose, PanelRightOpen, Unplug, Grid3x3, Slice, Square, Triangle, Pentagon, Hexagon, Octagon, DraftingCompass, Download, FolderOpen, Info } from 'lucide-react'
 import { Select } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { InputGroup } from '@/components/ui/input-group'
@@ -23,15 +23,18 @@ const tools = [
   { mode: 'octagon', name: 'Octógono', icon: Octagon },
   { mode: 'compass', name: 'Compás', icon: DraftingCompass },
   { mode: 'eraser', name: 'Goma', icon: Eraser },
-  { mode: 'label', name: 'Etiqueta de texto', icon: NotebookPen },
+  { mode: 'label', name: 'Etiqueta para Texto', icon: NotebookPen },
   { mode: 'measure', name: 'Lápiz regla', icon: PencilRuler },
-  { mode: 'sideLabel', name: 'Etiqueta de tramo', icon: RulerDimensionLine },
-  { mode: 'angleLabel', name: 'Etiqueta de ángulo', icon: Angle },
+  { mode: 'areaLabel', name: 'Etiqueta para Superficie', icon: LandPlot },
+  { mode: 'perimeterLabel', name: 'Etiqueta para Perímetro', icon: SquareDashed },
+  { mode: 'lengthLabel', name: 'Etiqueta para Longitud', icon: Ruler },
+  { mode: 'sideLabel', name: 'Etiqueta para Segmento / Tramo', icon: RulerDimensionLine },
+  { mode: 'angleLabel', name: 'Etiqueta para Ángulo', icon: Angle },
   { mode: 'unplug', name: 'Conexión', icon: Unplug },
 ] as const
 export type DrawingTool = typeof tools[number]['mode']
 // Pressed again, these tools give way to the last of Plumín or Seleccionar.
-const toggles = new Set<string>(['unplug', 'measure', 'eraser', 'circle', 'square', 'triangle', 'pentagon', 'hexagon', 'octagon', 'compass', 'pen', 'sideLabel', 'angleLabel'])
+const toggles = new Set<string>(['unplug', 'measure', 'eraser', 'circle', 'square', 'triangle', 'pentagon', 'hexagon', 'octagon', 'compass', 'pen', 'areaLabel', 'perimeterLabel', 'lengthLabel', 'sideLabel', 'angleLabel'])
 // Tools by their mode, so adding one does not move the others.
 const toolOf = (mode: DrawingTool) => tools.find(item => item.mode === mode)!
 // Buttons in the order of the column (Angie, 14-12 and 15-12): «Objetos y formas» (with Edición), «Información» (measures
@@ -71,7 +74,7 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
   if ((props.mode === 'polyline' || props.mode === 'select') && props.mode !== lastBase) setLastBase(props.mode)
   function tool(item: typeof tools[number]) {
     const Icon = item.icon
-    const setting = item.mode === 'eraser' ? 'Pasa por encima para borrar: en una línea borra la figura; en un vértice, solo ese punto' : item.mode === 'pan' ? 'Solo mueve la vista; ignora figuras, pines y notas' : undefined
+    const setting = item.mode === 'eraser' ? 'Pasa por encima para borrar; un clic sobre lo elegido (en rojo) lo borra' : item.mode === 'pan' ? 'Solo mueve la vista; ignora figuras, pines y notas' : undefined
     return <Button key={item.mode} data-board-mode={item.mode} aria-label={item.name} title={item.name}
       aria-description={setting} disabled={props.blocked} aria-pressed={props.mode === item.mode} onClick={() => props.onMode(props.mode === item.mode && toggles.has(item.mode) ? lastBase : item.mode)}><Icon /></Button>
   }
@@ -94,7 +97,7 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
     </div>
     <div className={styles.toolGroup} role="group" aria-label="Cursor">
       <Button data-board-mode={cursor} aria-label={cursorTool.name} aria-pressed={cursorActive} disabled={props.blocked}
-        title={cursorActive ? `${cursorTool.name} · Otro clic: ${cursor === 'pan' ? 'Seleccionar/mover' : 'Desplazar vista'}` : cursorTool.name}
+        title={cursorTool.name}
         onClick={chooseCursor}><CursorIcon /></Button>
     </div>
     <div className={styles.toolGroup} role="group" aria-label="Dibujar">
@@ -122,7 +125,7 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
       {panels.filter(panel => props.module === 'plan' || !('map' in panel) && panel.id !== 'src').map(({ id, name, icon }) => {
         // In the plan the «src» column holds the map layers: MapEngine.
         const [label, Icon] = props.module === 'plan' && id === 'src' ? ['MapEngine', Earth] : [name, icon]
-        return <Button key={id} disabled={props.blocked} aria-label={label} title={label} aria-pressed={id === 'geometry' ? props.panels.length > 0 : props.panels.includes(id)}
+        return <Button key={id} disabled={props.blocked} aria-label={label} title={label} aria-pressed={props.panels.includes(id)}
           onClick={() => props.toggle(id)}><Icon /></Button>
       })}
     </div>
@@ -176,14 +179,18 @@ export function ExportTools({ blocked, canExportSelection, backgrounds = ['backg
 }
 
 // «Importar y exportar» (Angie, 14-12): Importar (Insertar imagen) and, in the Pizarra, Exportar with its options.
-export function ImportExportTools({ onImage, blocked, exporting }: { onImage: (file: File) => void; blocked: boolean; exporting?: ReactNode }) {
+export function ImportExportTools({ onImage, blocked, exporting, gpxImport, gpxExport }: { onImage: (file: File) => void; blocked: boolean; exporting?: ReactNode
+  /** Plano (24-12): where the map puts Abrir GPX and Exportar GPX. */
+  gpxImport?: (node: HTMLElement | null) => void; gpxExport?: (node: HTMLElement | null) => void }) {
   const file = useRef<HTMLInputElement>(null)
   return <div className={styles.exportForm}>
     <span className={styles.subheading}>Importar</span>
     <div className={styles.buttonGroup} role="group" aria-label="Importar">
       <Button disabled={blocked} aria-label="Insertar imagen" title="Insertar imagen" onClick={() => file.current?.click()}><ImagePlus /></Button>
       <input type="file" hidden ref={file} accept="image/png,image/jpeg" onChange={e => { const image = e.target.files?.[0]; e.target.value = ''; if (image) onImage(image) }} />
+      {gpxImport && <span className={styles.portal} ref={gpxImport} />}
     </div>
-    {exporting && <><span className={styles.subheading}>Exportar</span>{exporting}</>}
+    {(exporting || gpxExport) && <><span className={styles.subheading}>Exportar</span>
+      {gpxExport && <div className={styles.buttonGroup} role="group" aria-label="Exportar GPX" ref={gpxExport} />}{exporting}</>}
   </div>
 }

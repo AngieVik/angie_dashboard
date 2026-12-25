@@ -38,6 +38,24 @@ export function restack(stack: readonly string[] | undefined, kinds: readonly (r
   return changed ? next : undefined
 }
 
+/** The list with `id` drawn just over (or under) `target`; null when they are not both in it. */
+export function besideInList<T extends { id: string }>(list: readonly T[], id: string, target: string, over: boolean): T[] | null {
+  const item = list.find(entry => entry.id === id)
+  if (!item || id === target || !list.some(entry => entry.id === target)) return null
+  return list.flatMap(entry => entry.id === id ? [] : entry.id !== target ? [entry] : over ? [entry, item] : [item, entry])
+}
+
+/** The stack with a pin (or a note) just over or under another one; null when they are not of one kind. */
+export function besideInStack(stack: readonly string[] | undefined, kinds: readonly (readonly string[])[], id: string, target: string, over: boolean): string[] | null {
+  let changed = false
+  const next = kinds.flatMap(kind => {
+    const ordered = stacked(kind.map(key => ({ id: key })), stack, item => item.id), moved = besideInList(ordered, id, target, over)
+    if (moved) changed = true
+    return (moved ?? ordered).map(item => item.id)
+  })
+  return changed ? next : null
+}
+
 /** The surface's locked ids with these locked or unlocked (undefined: none locked). */
 export function withLock(locked: readonly string[] | undefined, ids: readonly string[], on: boolean): string[] | undefined {
   const next = on ? [...new Set([...locked ?? [], ...ids])] : (locked ?? []).filter(id => !ids.includes(id))

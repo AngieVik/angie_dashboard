@@ -1,26 +1,46 @@
 @layer components {
-  .base { display: flex; flex-direction: column; flex: 0 1 auto; min-width: 0; min-height: 0; max-height: 50%; border-top: 1px solid var(--color-border); font-size: var(--control-font-size); }
+  .base { display: flex; flex-direction: column; flex: 0 1 auto; min-width: 0; min-height: 0; max-height: 65%; border-top: 1px solid var(--color-border); font-size: var(--control-font-size); }
   :where(.base) :global(.map-profile-body) { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 1px 2px; }
-  :where(.base) :global(.map-profile-summary) { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0; }
-  :where(.base) :global(.map-profile-summary) > div { display: flex; align-items: baseline; gap: 4px; }
-  :where(.base) :global(.map-profile-summary) dt { color: var(--color-text-secondary); }
-  :where(.base) :global(.map-profile-summary) dd { margin: 0; font-family: var(--font-interface); }
-  :where(.base) :global(.map-profile-legend), :where(.base) :global(.map-profile-position) { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 3px 0; color: var(--color-text-secondary); }
-  :where(.base) :global(.map-profile-missing)::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 4px; background: repeating-linear-gradient(135deg, transparent 0 3px, var(--color-field-border) 3px 4px); }
-  :where(.base) :global(.map-profile-position) strong { font: inherit; font-family: var(--font-interface); color: var(--color-text); }
-  :where(.base) :global(.map-profile-chart) { display: block; width: 100%; min-width: calc(260px * var(--module-zoom, 1)); height: calc(150px * var(--module-zoom, 1)); touch-action: pan-y; cursor: crosshair; }
+  :where(.base) :global(.map-profile-resize) { flex: none; height: 5px; margin-top: -3px; cursor: row-resize; touch-action: none; }
+  :where(.base) :global(.map-profile-resize):hover, :where(.base) :global(.map-profile-resize):focus-visible { background: var(--color-selected-border); }
+  :where(.base) :global(.map-profile-tabs) { display: flex; gap: 2px; margin-top: 2px; }
+  :where(.base) :global(.map-profile-tabs) > button { display: flex; flex: 1 1 0; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; height: var(--control-height); padding: 0 6px; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: transparent; color: var(--color-text-secondary); font: inherit; cursor: pointer; }
+  :where(.base) :global(.map-profile-tabs) > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :where(.base) :global(.map-profile-tabs) > button > svg { flex: none; width: 14px; height: 14px; }
+  :where(.base) :global(.map-profile-tabs) > button[aria-selected="true"] { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); font-weight: var(--font-weight-selected); }
+  /* One row per tab, all the same height (Angie, 24-12): data, then the notes at the end; sideways scroll when it does not fit. */
+  :where(.base) :global(.map-profile-panel) { display: flex; align-items: center; gap: 12px; height: calc(var(--control-height) + 10px); padding: 2px 0 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; white-space: nowrap; scrollbar-width: thin; }
+  :where(.base) :global(.map-profile-cells) { display: flex; flex: none; align-items: center; gap: 12px; margin: 0; }
+  :where(.base) :global(.map-profile-cell) { display: flex; flex: none; align-items: baseline; gap: 4px; }
+  :where(.base) :global(.map-profile-cell) dt { flex: none; color: var(--color-text-secondary); }
+  :where(.base) :global(.map-profile-cell) dd { margin: 0; white-space: nowrap; font-family: var(--font-data); }
+  :where(.base) :global(.map-profile-notes) { flex: none; margin-inline-start: auto; color: var(--color-text-secondary); }
+  /* Waypoints: a row of one-line cards |Inicio PK 0 km Coords.|. */
+  :where(.base) :global(.map-profile-waypoints) { display: flex; flex: none; align-items: center; gap: 4px; }
+  :where(.base) :global(.map-profile-waypoint-card) { display: flex; flex: none; align-items: center; height: var(--control-height); border: 1px solid var(--color-border); border-radius: var(--radius-control); color: var(--color-text-secondary); }
+  :where(.base) :global(.map-profile-waypoint-card) > button { display: flex; align-items: center; gap: 4px; height: 100%; padding: 0 6px; border: 0; border-radius: inherit; background: transparent; color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
+  :where(.base) :global(.map-profile-waypoint-card) > button:hover:not(:disabled) { background: var(--surface-button-hover); color: var(--color-text); }
+  :where(.base) :global(.map-profile-waypoint-card) strong { color: var(--color-text); font-weight: var(--font-weight-selected); }
+  :where(.base) :global(.map-profile-waypoint-card) span { font-family: var(--font-data); }
+  :where(.base) :global(.map-profile-waypoint-card) > :global(.map-profile-coordinates) { border-inline-start: 1px solid var(--color-border); border-radius: 0 var(--radius-control) var(--radius-control) 0; }
+  :where(.base) :global(.map-profile-waypoint-card)[data-selected] { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); }
+  :where(.base) :global(.map-profile-waypoint-card) > button:disabled { cursor: default; }
+  :where(.base) :global(.map-profile-chart) { display: block; width: 100%; min-width: calc(260px * var(--module-zoom, 1)); touch-action: none; cursor: crosshair; }
+  :where(.base) :global(.map-profile-chart):focus-visible :global(.map-profile-axis) { stroke: var(--color-text); stroke-width: 2; }
   :where(.base) :global(.map-profile-chart)[aria-disabled="true"] { cursor: default; }
-  :where(.base) :global(.map-profile-chart) text { fill: var(--color-text-secondary); font: var(--control-font-size) var(--font-interface); }
+  :where(.base) :global(.map-profile-chart) text { fill: var(--color-text-secondary); font: var(--control-font-size) var(--font-data); }
+  :where(.base) :global(.map-profile-waypoint) { fill: var(--color-text); stroke: none; }
   :where(.base) :global(.map-profile-hatching) { stroke: var(--color-field-border); stroke-width: 1; }
   :where(.base) :global(.map-profile-gridline) { fill: none; stroke: var(--color-border); stroke-width: .5; }
   :where(.base) :global(.map-profile-axis) { fill: none; stroke: var(--color-text-secondary); stroke-width: 1; }
   :where(.base) :global(.map-profile-cut) { fill: none; stroke: var(--color-text-secondary); stroke-width: 1; stroke-dasharray: 3 3; }
   :where(.base) :global(.map-profile-trace) { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-  :where(.base) :global(.map-profile-selection) { fill: var(--color-accent); stroke: var(--color-accent); stroke-width: 1.5; }
+  :where(.base) :global(.map-profile-selection) { fill: var(--color-accent); stroke: var(--color-accent); stroke-width: 1; }
+  :where(.base) :global(.map-profile-selection) circle { stroke: none; }
   :where(.base) :global(.map-profile-selection) path { stroke-dasharray: 3 3; }
 }
 
-@layer overrides {
-  .trigger { justify-content: flex-start; flex: 1; min-width: 0; }
-  .trigger[aria-expanded="true"] { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); font-weight: var(--font-weight-selected); }
+/* No focus frame around the chart (Angie 24-12), same layer as the global focus ring; keyboard focus shows on the axes. */
+@layer utilities {
+  :where(.base) :global(.map-profile-chart):is(:focus, :focus-visible) { outline: none; box-shadow: none; }
 }

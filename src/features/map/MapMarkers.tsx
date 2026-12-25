@@ -2,7 +2,7 @@ import { listKeyDown } from '@/hooks/listKeys'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { PointerEvent, RefObject } from 'react'
-import { FlagTriangleRight, Focus, Palette, Tag, Trash, X } from 'lucide-react'
+import { Flag, FlagTriangleRight, Focus, Palette, Tag, Trash, X } from 'lucide-react'
 import * as L from 'leaflet'
 import { Button } from '@/components/ui/button'
 import { TitleClose } from '@/components/ui/title-close'
@@ -14,6 +14,7 @@ import type { MapMarker } from '../../domain/document/types'
 import { MAX_MAP_LATITUDE } from './mapNavigation'
 import { INPUT_BUDGETS } from '../../domain/input/inputBudgets'
 import mapStyles from './map.module.css'
+import drawingStyles from '../drawing/drawing.module.css'
 import styles from './MapMarkers.module.css'
 
 export function MapMarkers({ mapRef, navigationKey, markers, blocked, blockedRef, suppressSelection, menuId, open, selectedId, interactive, placing, onPlace, onClose, onEdit, onRemove, onSelect, onCenter }: {
@@ -257,6 +258,7 @@ export function MapMarkers({ mapRef, navigationKey, markers, blocked, blockedRef
     listKeyDown(event, { remove: () => { if (!blocked && lead) { targets.forEach(marker => onRemove(marker.id)); if (selectionMode) endSelection() } } })
   }}>
     <div className={`${mapStyles.panelHeading} map-markers-heading`}>
+      <span className={drawingStyles.headingIcon} role="img" aria-label="Marcadores" title="Marcadores"><Flag aria-hidden="true" /></span>
       <span id={`${menuId}-title`}>Marcadores</span>
       <TitleClose label="Cerrar Marcadores" disabled={blocked} onClose={onClose} />
     </div>

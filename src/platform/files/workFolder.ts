@@ -17,7 +17,7 @@ export interface WorkFileHandle {
   readonly kind: 'file'
   readonly name: string
   getFile(): Promise<Pick<File, 'size' | 'text' | 'lastModified' | 'slice'>>
-  createWritable(options?: { mode?: 'exclusive' }): Promise<{ write(text: string): Promise<void>; close(): Promise<void>; abort(): Promise<void> }>
+  createWritable(options?: { mode?: 'exclusive' }): Promise<{ write(data: string | Blob): Promise<void>; close(): Promise<void>; abort(): Promise<void> }>
   queryPermission(options: { mode: 'readwrite' }): Promise<PermissionState>
   requestPermission(options: { mode: 'readwrite' }): Promise<PermissionState>
 }
@@ -29,7 +29,7 @@ export interface WorkDirectoryHandle {
   getDirectoryHandle(name: string, options?: { create?: boolean }): Promise<WorkDirectoryHandle>
   getFileHandle(name: string, options?: { create?: boolean }): Promise<WorkFileHandle>
   values(): AsyncIterableIterator<WorkDirectoryHandle | WorkFileHandle>
-  removeEntry(name: string): Promise<void>
+  removeEntry(name: string, options?: { recursive?: boolean }): Promise<void>
   isSameEntry?(other: WorkDirectoryHandle): Promise<boolean>
   resolve(descendant: WorkDirectoryHandle | WorkFileHandle): Promise<string[] | null>
   queryPermission(options: { mode: 'readwrite' }): Promise<PermissionState>

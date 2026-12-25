@@ -27,6 +27,16 @@ export function nearestOnRing(circle: DrawingShape, p: Position, projection: Pro
   const at = ringPoint(circle, ringAngle(circle, p, projection), projection)
   return { at, d: distance(p, at) }
 }
+/** The point of an ellipse truly nearest to `p` (nearestOnRing follows the direction from the centre, which on a flat ellipse lies
+ *  farther along it): what a magnet pulls to. */
+export function closestOnRing(circle: DrawingShape, p: Position, projection: Projection) {
+  const place = (angle: number) => { const at = ringPoint(circle, angle, projection); return { angle, at, d: distance(p, at) } }
+  let best = place(ringAngle(circle, p, projection))
+  if (circle.radii!.x === circle.radii!.y) return best
+  for (let k = 0; k < 24; k++) { const next = place(k * Math.PI / 12); if (next.d < best.d) best = next }
+  for (let step = Math.PI / 24; step > 1e-7; step /= 2) for (const angle of [best.angle - step, best.angle + step]) { const next = place(angle); if (next.d < best.d) best = next }
+  return best
+}
 
 const same = (a: Position | undefined, b: Position | undefined) => !!a && !!b && Math.abs(a.x - b.x) < 1e-9 && Math.abs(a.y - b.y) < 1e-9
 const sameCircle = (a: DrawingShape, b: DrawingShape) => same(a.points[0], b.points[0]) && same(a.radii, b.radii) && (a.rotation ?? 0) === (b.rotation ?? 0) && a.unit === b.unit

@@ -1,4 +1,4 @@
-import { Eye, EyeOff, GitBranch, GitMerge, GitPullRequest, Rotate3d, Tangent, ALargeSmall, GitCommitHorizontal, BringToFront, Check, HardDriveDownload, HardDriveUpload, LockKeyhole, LockKeyholeOpen, RotateCcwSquare, RotateCwSquare, SendToBack, PaintBucket, Palette, Trash2, TrianglesCenterlineDashedHorizontal, TrianglesCenterlineDashedVertical, Unlink } from 'lucide-react'
+import { ALargeSmall, Crop, GitBranch, GitMerge, GitPullRequest, Rotate3d, Tangent, GitCommitHorizontal, BringToFront, Check, HardDriveDownload, HardDriveUpload, LockKeyhole, LockKeyholeOpen, RotateCcwSquare, RotateCwSquare, SendToBack, PaintBucket, Palette, Trash2, TrianglesCenterlineDashedHorizontal, TrianglesCenterlineDashedVertical, Unlink } from 'lucide-react'
 import labelStyles from '@/layout/controlValueLabel.module.css'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -8,49 +8,44 @@ import type { DocumentElement, DrawingLabel, DrawingObjects, DrawingShape, Quick
 import { ShapeStyleEditor } from './ShapeStyleEditor'
 import type { OrderMove } from './drawingOrder'
 import type { ElementPatch } from '../elements/elementTypes'
-import { PinNameField, SliderButton } from '../elements/PinEditor'
+import { SliderButton } from '../elements/PinEditor'
+import { pinListName } from '../elements/pinPresentation'
 import { drawingMembers } from './shapeGeometry'
+import { labelTool } from './figureMeasure'
 import { InkPaletteIcon } from '@/components/InkPaletteIcon'
 import { DRAWING_WIDTH_MAX } from './shapeStyle'
 import { anchorsOf, pointFigure, pointType, shapedFigure, usePoints, type PointStore, type PointType } from './penPoints'
 import { INPUT_BUDGETS } from '@/domain/input/inputBudgets'
 import { DrawingColorPicker } from './DrawingColorPicker'
 import { useRef, useState } from 'react'
-import { InputGroup } from '@/components/ui/input-group'
 import styles from './drawing.module.css'
 import { tokenColor } from '@/styles/tokenColors'
 
 // Default label size, the same as the interface text.
 const labelSize = 13
 
-/** Title of what is chosen, at the top of «Objetos y formas» (Angie, 15-12): its name in a field, as a pin's, with the same three
- * buttons. Figures, strokes, labels and notes keep their own name (`names`); without one they show the name Grupos gives them.
- * Letter size and contrast only act on pins: here they stay in place, disabled. The eye hides or shows the object. */
-function ObjectTitle({ name, placeholder, hidden, rename, hide }: { name: string; placeholder?: string; hidden?: boolean
+/** Title of what is chosen, at the top of «Objetos y formas» (Angie, 15-12): its name in a field. Figures, strokes, labels and
+ * notes keep their own name (`names`); without one they show the name Grupos gives them; a pin, the element's. No buttons
+ * (24-12): letter size, eye and contrast are only in the name fields of Pines, and hiding is in Grupos. */
+function ObjectTitle({ name, placeholder, limit, rename, focus = false, focused }: { name: string; placeholder?: string
+  /** Shortens what is typed (a pin's name). */
+  limit?: (name: string) => string
   /** Saves a new name (empty: back to the one of its kind). Without it the field is disabled. */
-  rename?: (name: string) => void; hide?: (on: boolean) => void }) {
+  rename?: (name: string) => void
+  /** Ready to type as it appears (a new label). */
+  focus?: boolean; focused?: () => void }) {
   const [text, setText] = useState<string | null>(null)
   const done = useRef(false)
   const save = () => { if (text === null || !rename) return; const next = text.trim(); setText(null); if (next !== name) rename(next) }
-  const eye = hidden ? 'Mostrar' : 'Ocultar'
-  return <InputGroup className={styles.objectTitle}>
-    <Input aria-label="Nombre" title={rename ? 'Nombre' : undefined} placeholder={placeholder ?? 'Nombre'} disabled={!rename} value={text ?? name} maxLength={INPUT_BUDGETS.textCharacters}
-      onFocus={() => { done.current = false }} onChange={e => setText(e.target.value)} onBlur={() => { if (!done.current) save() }}
-      onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); save() } if (e.key === 'Escape') { e.stopPropagation(); done.current = true; setText(null); e.currentTarget.blur() } }} />
-    <Button appearance="integrated" disabled aria-label="Abrir deslizador: Tamaño de letra" title="Tamaño de letra"><ALargeSmall /></Button>
-    <Button appearance="integrated" disabled={!hide} aria-label={eye} title={eye} aria-pressed={!!hidden} onClick={() => hide?.(!hidden)}>{hidden ? <EyeOff /> : <Eye />}</Button>
-    <Button appearance="integrated" disabled className={styles.titleSample} aria-label="Cambiar contraste" title="Contraste">A</Button>
-  </InputGroup>
+  return <Input ref={input => { if (input && focus) { input.focus({ preventScroll: true }); input.select(); focused?.() } }} className={styles.objectTitle} aria-label="Nombre" title={rename ? 'Nombre' : undefined} placeholder={placeholder ?? 'Nombre'} disabled={!rename} value={text ?? name} maxLength={INPUT_BUDGETS.textCharacters}
+    onFocus={() => { done.current = false }} onChange={e => setText(limit ? limit(e.target.value) : e.target.value)} onBlur={() => { if (!done.current) save() }}
+    onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); save() } if (e.key === 'Escape') { e.stopPropagation(); done.current = true; setText(null); e.currentTarget.blur() } }} />
 }
 
 // Figures and strokes are edited on the canvas and with the toolbar; this panel keeps notes, labels and pins.
-export function SelectionEditor<S extends { id: string }>({ objects, selected, selection = [], pin, pinInformation = false, updatePin, previewPin, clear, change, previewShapes, flip, turn, arrange, lock, focusText = false, ink, pointStore, textFocused }: {
+export function SelectionEditor<S extends { id: string }>({ objects, selected, selection = [], pin, updatePin, clear, change, previewShapes, flip, turn, crop, arrange, lock, focusText = false, ink, pointStore, textFocused }: {
   objects: DrawingObjects & { strokes: S[]; quickNotes?: QuickNote[] }; selected: string | null; selection?: string[]; pin?: DocumentElement
-  /** The pin's Información field (Plano operativo; the Pizarra has none). */
-  pinInformation?: boolean
-  updatePin: (patch: ElementPatch) => boolean
-  /** Shows a slider change on the pin without an undo step. */
-  previewPin: (patch: ElementPatch) => void; clear: () => void
+  updatePin: (patch: ElementPatch) => boolean; clear: () => void
   change: (patch: Partial<DrawingObjects & { strokes: S[]; quickNotes: QuickNote[] }>) => boolean
   /** Shows the figures as they would be with a slider's value, without saving (null: as saved). */
   previewShapes: (shapes: DrawingShape[] | null) => void
@@ -58,6 +53,8 @@ export function SelectionEditor<S extends { id: string }>({ objects, selected, s
   flip?: (axis: 'x' | 'y') => void
   /** Turns the selection 90° round the centre of its mark (negative: to the left). */
   turn?: (deg: number) => void
+  /** Recortar (24-12), after the turns: crop handles on the selected image instead of its frame. */
+  crop?: { active: boolean; toggle: () => void }
   /** Order of figures, strokes and labels, and lock or unlock of any object. */
   arrange?: (ids: string[], move: OrderMove) => void
   lock?: (ids: string[], on: boolean) => void
@@ -81,6 +78,7 @@ export function SelectionEditor<S extends { id: string }>({ objects, selected, s
     <Button aria-label="Voltear horizontal" title="Voltear horizontal" disabled={!flip} onClick={() => flip?.('y')}><TrianglesCenterlineDashedVertical /></Button>
     <Button aria-label="Girar 90° a la izquierda" title="Girar 90° a la izquierda" disabled={!turn} onClick={() => turn?.(-90)}><RotateCcwSquare /></Button>
     <Button aria-label="Girar 90° a la derecha" title="Girar 90° a la derecha" disabled={!turn} onClick={() => turn?.(90)}><RotateCwSquare /></Button>
+    {crop && <Button aria-label="Recortar" title="Recortar" aria-pressed={!!image && crop.active} disabled={!image} onClick={crop.toggle}><Crop /></Button>}
   </div>
   // Order (figures, strokes and labels in their lists; pins among pins and notes among notes) and lock.
   const arrangeRow = (ids: string[]) => {
@@ -124,7 +122,13 @@ export function SelectionEditor<S extends { id: string }>({ objects, selected, s
   const drawnChosen = selection.some(id => allShapes.some(s => s.id === id) || objects.strokes.some(s => s.id === id))
   if (selection.length > 1) return <div className={styles.objectEditor}><ObjectTitle name={selection.length + ' objetos'} />{moldRow}{flipButtons}{arrangeRow(selection)}
     {styleEditor(allShapes.filter(s => selection.includes(s.id)), drawnChosen)}</div>
-  if (image) return <strong>{image.source.name}</strong>
+  // An image (24-12): its name, Orientación with Recortar, and order and lock as any other object.
+  if (image) {
+    const ownImageName = objects.names?.find(item => item.id === image.id)?.name
+    return <div className={styles.objectEditor}><ObjectTitle name={ownImageName ?? image.source.name}
+      rename={next => change({ names: [...(objects.names ?? []).filter(item => item.id !== image.id), ...(next && next !== image.source.name ? [{ id: image.id, name: next }] : [])] } as Partial<DrawingObjects & { strokes: S[]; quickNotes: QuickNote[] }>)} />
+      {pointStore && <fieldset disabled className={styles.idleEditor}><div className={styles.buttonGroup} role="group" aria-label="Moldeador">{pointTypes.map(([type, text, Icon]) => <Button key={type} aria-label={text} title={text}><Icon /></Button>)}</div></fieldset>}{flipButtons}{arrangeRow([image.id])}</div>
+  }
   const kindName = (s: DrawingShape) => ({ line: 'Polilínea', rectangle: 'Rectángulo', polygon: 'Polígono', ellipse: 'Elipse', curve: 'Curva' })[s.kind]
   // Nothing selected (Angie, 14-12): Edición stays in view with its controls disabled, so nothing moves when something is chosen.
   const idleMold = pointStore && <div className={styles.buttonGroup} role="group" aria-label="Moldeador">{pointTypes.map(([type, text, Icon]) => <Button key={type} aria-label={text} title={text}><Icon /></Button>)}</div>
@@ -138,14 +142,16 @@ export function SelectionEditor<S extends { id: string }>({ objects, selected, s
   const objectId = (drawn ?? label ?? note)?.id
   const ownName = objectId ? objects.names?.find(item => item.id === objectId)?.name : undefined
   const listedName = objectId ? drawingMembers({ ...objects, names: undefined }).find(member => member.id === objectId)?.name ?? name : name
-  const title = objectId && <ObjectTitle name={ownName ?? listedName} hidden={objects.hidden?.includes(objectId)}
-    rename={next => change({ names: [...(objects.names ?? []).filter(item => item.id !== objectId), ...(next && next !== listedName ? [{ id: objectId, name: next }] : [])] } as Partial<DrawingObjects & { strokes: S[]; quickNotes: QuickNote[] }>)}
-    hide={on => change({ hidden: on ? [...new Set([...objects.hidden ?? [], objectId])] : (objects.hidden ?? []).filter(id => id !== objectId) } as Partial<DrawingObjects & { strokes: S[]; quickNotes: QuickNote[] }>)} />
+  // A label has one field (Angie, 25-12): its text; one that measures has the measure, which cannot be typed.
+  const measuring = Boolean(label && labelTool(label)) || label?.measure === 'figure'
+  const title = label ? <ObjectTitle name={label.text} focus={focusText && !measuring} focused={textFocused}
+    rename={measuring ? undefined : text => { if (text) restyleLabel({ text }) }} /> : objectId && <ObjectTitle name={ownName ?? listedName}
+    rename={next => change({ names: [...(objects.names ?? []).filter(item => item.id !== objectId), ...(next && next !== listedName ? [{ id: objectId, name: next }] : [])] } as Partial<DrawingObjects & { strokes: S[]; quickNotes: QuickNote[] }>)} />
   if (drawn) return <div className={styles.objectEditor}>{title}{moldRow}{flipButtons}{arrangeRow([drawn.id])}{styleEditor(shape ? [shape] : [], true)}
   </div>
-  // A pin (Angie, 15-12): its name field on top and every row of «Objetos y formas», those that do not act on pins disabled;
+  // A pin (Angie, 15-12): its name on top (the element's; empty is ignored) and every row of «Objetos y formas», those that do not act on pins disabled;
   // Orientación flips and turns it.
-  if (pin) return <div className={styles.objectEditor}><PinNameField pin={pin} information={pinInformation} updatePin={updatePin} previewPin={previewPin} />
+  if (pin) return <div className={styles.objectEditor}><ObjectTitle name={pin.name} limit={pinListName} rename={name => { if (name) updatePin({ name }) }} />
     {idleMold && <fieldset disabled className={styles.idleEditor}>{idleMold}</fieldset>}{flipButtons}{arrangeRow([pin.id])}
     <fieldset disabled className={styles.idleEditor} aria-label="Color y grosor"><ShapeStyleEditor shapes={allShapes} chosen={[]} ink={inkRow} change={() => false} preview={() => {}} /></fieldset></div>
   function restyleLabel(patch: Partial<DrawingLabel>) {
@@ -181,13 +187,11 @@ export function SelectionEditor<S extends { id: string }>({ objects, selected, s
       <Button aria-label={removeName} title={removeName} onClick={remove}><Trash2 /></Button>
     </div>
     {arrangeRow([(label ?? note)!.id])}
-    {(label || note) && <form className={styles.inlineForm} key={selected + (label?.text ?? note?.text ?? '')} onSubmit={e => {
+    {note && <form className={styles.inlineForm} key={selected + note.text} onSubmit={e => {
       e.preventDefault(); const text = String(new FormData(e.currentTarget).get('text') ?? '')
-      if (label && text.trim()) change({ labels: objects.labels?.map(l => l === label ? { ...l, text: text.trim() } : l) })
-      if (note) change({ quickNotes: objects.quickNotes?.map(n => n === note ? { ...n, title: '', text } : n) })
+      change({ quickNotes: objects.quickNotes?.map(n => n === note ? { ...n, title: '', text } : n) })
     }}>
-      {note ? <textarea aria-label="Texto de la nota" name="text" defaultValue={[note.title, note.text].filter(Boolean).join('\n')} maxLength={INPUT_BUDGETS.textCharacters} /> :
-        <Input ref={input => { if (input && focusText) { input.focus({ preventScroll: true }); input.select(); textFocused?.() } }} aria-label="Texto de la etiqueta" name="text" defaultValue={label?.text} maxLength={INPUT_BUDGETS.textCharacters} required />}
+      <textarea aria-label="Texto de la nota" name="text" defaultValue={[note.title, note.text].filter(Boolean).join('\n')} maxLength={INPUT_BUDGETS.textCharacters} />
       <Button type="submit" aria-label="Guardar texto" title="Guardar texto"><Check /></Button>
     </form>}
   </div>

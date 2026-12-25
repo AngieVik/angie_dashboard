@@ -9,6 +9,7 @@ import { readStorageCapacity } from '@/platform/storageCapacity'
 import type { StorageCapacity } from '@/platform/storageCapacity'
 import { StorageUsage } from './StorageUsage'
 import { WorkFolderSection } from './WorkFolderSection'
+import { WorkFolderCleanup } from './WorkFolderCleanup'
 
 const labels: Record<PermissionStatus, string> = {
   granted: 'Autorizado', pending: 'No concedido', denied: 'No concedido', unavailable: 'No disponible', error: 'Error',
@@ -55,6 +56,7 @@ export function StoragePermissionsPanel() {
 
   return <div className="permissions-list" aria-busy={loading || busy}>
     <WorkFolderSection />
+    <WorkFolderCleanup />
     <section className="permission-section" aria-labelledby="storage-permission-title">
       <div className="permission-heading"><h3 id="storage-permission-title">Almacenamiento persistente</h3></div>
       {/* Formato de Angie (17-12): cada botón con su estado o su dato a la derecha. */}

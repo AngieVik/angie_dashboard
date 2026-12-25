@@ -1,4 +1,6 @@
-import { useRef, useState, type MouseEvent } from 'react'
+import { useRef, useState, type MouseEvent, type PointerEvent } from 'react'
+import { setGrabbing } from '@/components/iconCursors'
+import { besideInList } from './drawingOrder'
 import { ChevronDown, ChevronRight, Eye, EyeOff, Lock, LockOpen, Opacity } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -8,6 +10,8 @@ import { INPUT_BUDGETS } from '@/domain/input/inputBudgets'
 import styles from './drawing.module.css'
 
 export type Layers = Pick<DrawingObjects, 'groups' | 'hidden' | 'opacities'>
+/** Puts an object just over (or under) another one; with `test`, only says whether it can go there. */
+export type Layering = (id: string, target: string, over: boolean, test?: boolean) => boolean
 /** Name of the folder of the objects that are in no group. */
 export const LOOSE_FOLDER = 'layer_1'
 
@@ -20,6 +24,7 @@ interface Props {
   /** Shows a change of opacity while its slider moves (null: back to what is saved). */
   preview: (patch: Layers | null) => void
   lock?: (ids: string[], on: boolean) => void
+  beside: Layering
   blocked: boolean
 }
 interface Folder { id: string; name: string; members: string[]; group?: DrawingGroup }
@@ -62,6 +67,46 @@ export function GroupTree(p: Props) {
     setRenaming(null)
     if (name) p.save({ groups: p.groups.map(g => g.id === renaming.id ? { ...g, name } : g) })
   }
+  // Dragging a card (Angie, 24-12) puts it over or under another one of its folder; a group, over or under another group. A line
+  // shows where it goes; elsewhere it stays where it was. By touch, only from a card already chosen: the rest scroll the list.
+  const [drop, setDrop] = useState<{ id: string; target: string; over: boolean } | null>(null)
+  const drag = useRef<{ pointer: number; id: string; y: number; moved: boolean } | null>(null), dropped = useRef(false)
+  const folderOf = (id: string) => folders.find(folder => folder.members.includes(id))?.id
+  function moveCard(id: string, target: string, over: boolean, test = false) {
+    const groups = besideInList(p.groups, id, target, !over)
+    if (groups) return test || p.save({ groups })
+    return folderOf(id) !== undefined && folderOf(id) === folderOf(target) && p.beside(id, target, over, test)
+  }
+  function endDrag(commit: boolean) {
+    const current = drag.current
+    drag.current = null; setDrop(null)
+    if (!current?.moved) return
+    setGrabbing(false)
+    if (commit && drop) moveCard(drop.id, drop.target, drop.over)
+  }
+  const dragging = (id: string) => ({
+    'data-card': id, 'data-drop': drop?.target === id ? (drop.over ? 'over' : 'under') : undefined, 'data-dragged': drop?.id === id || undefined,
+    onPointerDown: (e: PointerEvent<HTMLElement>) => {
+      dropped.current = false
+      if (e.button !== 0 || !e.isPrimary || p.blocked || !(e.target as Element).closest('.' + styles.layerName) || (e.pointerType === 'touch' && !e.currentTarget.dataset.selected)) return
+      drag.current = { pointer: e.pointerId, id, y: e.clientY, moved: false }
+    },
+    onPointerMove: (e: PointerEvent<HTMLElement>) => {
+      const current = drag.current
+      if (current?.pointer !== e.pointerId) return
+      if (!current.moved) {
+        if (Math.abs(e.clientY - current.y) <= 4) return
+        current.moved = true; dropped.current = true; setGrabbing(true); e.currentTarget.setPointerCapture(e.pointerId)
+      }
+      const card = document.elementsFromPoint(e.clientX, e.clientY).map(node => node.closest<HTMLElement>('[data-card]')).find(Boolean), target = card?.dataset.card
+      const rect = card?.getBoundingClientRect(), over = !!rect && e.clientY < rect.top + rect.height / 2
+      setDrop(target && target !== id && moveCard(id, target, over, true) ? { id, target, over } : null)
+    },
+    onPointerUp: (e: PointerEvent<HTMLElement>) => { if (drag.current?.pointer === e.pointerId) endDrag(true) },
+    onPointerCancel: () => endDrag(false), onLostPointerCapture: () => endDrag(false),
+    // The click that follows a drag chooses nothing.
+    onClickCapture: (e: MouseEvent) => { if (dropped.current) { dropped.current = false; e.preventDefault(); e.stopPropagation() } },
+  })
   // The three icons of a card; they keep their place whether they are shown or not.
   function controls(label: string, state: { hidden: boolean; locked: boolean; opacity: number }, act: { hide: (on: boolean) => void; lock: (on: boolean) => void; opacity: (value: number) => Layers }) {
     const percent = Math.round(state.opacity * 100)
@@ -86,7 +131,7 @@ export function GroupTree(p: Props) {
       const opacity = g ? g.opacity ?? 1 : ids.length ? ownOpacity(ids[0]!) : 1
       const selected = ids.length > 0 && ids.every(id => chosen.has(id))
       return <div key={folder.id} role="treeitem" aria-expanded={open} aria-selected={selected}>
-        <div className={styles.layerRow} data-folder data-selected={selected || undefined}>
+        <div className={styles.layerRow} data-folder data-selected={selected || undefined} {...(g ? dragging(g.id) : {})}>
           <Button appearance="integrated" aria-label={(open ? 'Plegar ' : 'Desplegar ') + folder.name} title={open ? 'Plegar' : 'Desplegar'}
             onClick={() => setFolded(current => { const next = new Set(current); if (open) next.add(folder.id); else next.delete(folder.id); return next })}>
             {open ? <ChevronDown /> : <ChevronRight />}</Button>
@@ -106,7 +151,7 @@ export function GroupTree(p: Props) {
           {ids.length === 0 && <p className={styles.layerEmpty}>Vacío</p>}
           {ids.map(id => {
             const name = names.get(id) ?? id
-            return <div key={id} role="treeitem" aria-selected={chosen.has(id)} className={styles.layerRow} data-selected={chosen.has(id) || undefined}>
+            return <div key={id} role="treeitem" aria-selected={chosen.has(id)} className={styles.layerRow} data-selected={chosen.has(id) || undefined} {...dragging(id)}>
               <button type="button" className={styles.layerName} disabled={p.blocked} onMouseDown={e => { if (e.shiftKey || e.ctrlKey || e.metaKey) e.preventDefault() }} onClick={e => pick(e, [id])}>{name}</button>
               {controls(name, { hidden: hidden.has(id), locked: locked.has(id), opacity: ownOpacity(id) }, {
                 hide: on => setHidden([id], on), lock: on => p.lock?.([id], on), opacity: value => withOpacity([id], value) })}

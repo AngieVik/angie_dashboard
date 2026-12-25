@@ -6,7 +6,7 @@ import { replaceBoard } from '../document/documentEdits'
 import { clampBoardImagePosition, initialImageLayout } from './boardImageGeometry'
 import type { BoardImageLayout } from './boardImageGeometry'
 import { loadBoardImage } from './imageLoader'
-import { boardImageFile, registerImage, releaseImage } from '../../storage/imageResources'
+import { loadImageBlob, registerImage, releaseImage } from '../../storage/imageResources'
 
 export function useBoardImage(store: DocumentStore) {
   const { document, documentGeneration } = useDocumentStore(store)
@@ -32,7 +32,10 @@ export function useBoardImage(store: DocumentStore) {
     setState({ generation: documentGeneration, noticeRevision: sequence, image: null, error: null, busy: Boolean(resourceId) })
     if (!resourceId) return
     let active = true
-    void loadBoardImage(boardImageFile(saved!)).then(result => {
+    // El original está en memoria o en la carpeta del dashboard (imagenes/); si falta, se avisa y el resto sigue.
+    void loadImageBlob(resourceId).then(blob => blob
+      ? loadBoardImage(new File([blob], blob.type === 'image/png' ? 'fondo.png' : 'fondo.jpg', { type: blob.type }))
+      : { success: false as const, message: 'Imagen de fondo no disponible: no está en la carpeta del dashboard.' }).then(result => {
       if (!active || !mounted.current || sequence !== request.current || documentGeneration !== store.getSnapshot().documentGeneration) { if (result.success) result.dispose(); return }
       if (result.success) {
         resource.current = { generation: documentGeneration, resourceId, image: result }
@@ -43,7 +46,7 @@ export function useBoardImage(store: DocumentStore) {
       }
     })
     return () => { active = false }
-  }, [resourceId, saved, documentGeneration, store])
+  }, [resourceId, documentGeneration, store])
   function clear() {
     const accepted = store.applyDocumentCommand(document => {
       const board = { ...document.board }

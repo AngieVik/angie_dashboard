@@ -86,6 +86,10 @@ export function FileDialogContent({ title, icon, onClose, width = 460, height = 
         outsidePointer.current = null
         if (dismissOnOutside && outside && !event.defaultPrevented) onClose()
       }}
+      // El cuadro cuelga de un módulo en el árbol de React: sin esto, arrastrarlo movería también la ventana del módulo, y sus
+      // teclas (Supr, Esc) llegarían a la lista de detrás. Solo mousedown: Radix necesita el pointerdown en el documento.
+      onMouseDown={event => { props.onMouseDown?.(event); event.stopPropagation() }}
+      onKeyDown={event => { props.onKeyDown?.(event); if (modal) event.stopPropagation() }}
       onEscapeKeyDown={event => { event.preventDefault(); onClose() }}
       onOpenAutoFocus={event => {
         onOpenAutoFocus?.(event)

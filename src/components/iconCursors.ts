@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import { Eraser, FlagTriangleRight, Pencil, Slice, Unplug, type LucideIcon } from 'lucide-react'
+import { Eraser, FlagTriangleRight, Pencil, Plug, Slice, Unplug, type LucideIcon } from 'lucide-react'
 
 // Cursors drawn by Angie (public/assets/pointer_hovers, 20 × 20, hotspot in the middle; each file is named after where it goes):
 // vertical lines for a column's width and a window's sides, horizontal lines for its top and bottom, a diagonal for each pair
@@ -24,10 +24,10 @@ const cursors: [name: string, icon: LucideIcon, fallback: string, hotspot?: stri
   // Placing a map marker: the hotspot is the foot of the flag pole.
   ['--cursor-place-marker', FlagTriangleRight, 'crosshair', '9 24'],
 ]
-// Drawing tools (Angie, 12-12): the tool's small icon at the top right of the pointer. Plumín and Desconectar keep the usual
-// arrow; the Goma and the Lápiz have none (they draw their own circle at the pointer).
+// Drawing tools (Angie, 12-12): the tool's small icon at the top right of the pointer. Plumín and Conexión keep the usual
+// arrow (Conexión: plugged in where a click joins, unplugged where it separates or cuts; Angie, 24-12); the Goma and the Lápiz have none (they draw their own circle at the pointer).
 const toolCursors: [name: string, icon: LucideIcon, arrow: boolean][] = [
-  ['--cursor-tool-pen', Slice, true], ['--cursor-tool-unplug', Unplug, true], ['--cursor-tool-eraser', Eraser, false], ['--cursor-tool-pencil', Pencil, false],
+  ['--cursor-tool-pen', Slice, true], ['--cursor-tool-plug', Plug, true], ['--cursor-tool-unplug', Unplug, true], ['--cursor-tool-eraser', Eraser, false], ['--cursor-tool-pencil', Pencil, false],
 ]
 /** While something on the canvas is held, the system's closed hand stays wherever the pointer goes (see drawing.module.css). */
 export function setGrabbing(on: boolean) { document.documentElement.toggleAttribute('data-grabbing', on) }
