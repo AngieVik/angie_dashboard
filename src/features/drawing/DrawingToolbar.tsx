@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode, type Ref } from 'react'
-import { Angle, Circle, Hand, Shapes, Earth, SplinePointer, Undo, Redo, Pencil, PencilRuler, Eraser, NotebookPen, ImagePlus, Pin, Group, SquarePi, Flag, Route, RulerDimensionLine, LandPlot, SquareDashed, Ruler, PanelRightClose, PanelRightOpen, Unplug, Grid3x3, Slice, Square, Triangle, Pentagon, Hexagon, Octagon, DraftingCompass, Download, FolderOpen, Info } from 'lucide-react'
+import { Circle, Hand, Shapes, Earth, SplinePointer, Undo, Redo, Pencil, PencilRuler, Eraser, ImagePlus, Pin, Group, SquarePi, Flag, Route, PanelRightClose, PanelRightOpen, Unplug, Grid3x3, Slice, Square, Triangle, Pentagon, Hexagon, Octagon, DraftingCompass, Download, FolderOpen, Info } from 'lucide-react'
+import { LabelTagAngle, LabelTagArea, LabelTagLength, LabelTagPerimeter, LabelTagSide, LabelTagText } from '@/components/labelTagIcons'
 import { Select } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { InputGroup } from '@/components/ui/input-group'
@@ -23,13 +24,13 @@ const tools = [
   { mode: 'octagon', name: 'Octógono', icon: Octagon },
   { mode: 'compass', name: 'Compás', icon: DraftingCompass },
   { mode: 'eraser', name: 'Goma', icon: Eraser },
-  { mode: 'label', name: 'Etiqueta para Texto', icon: NotebookPen },
+  { mode: 'label', name: 'Etiqueta para Texto', icon: LabelTagText },
   { mode: 'measure', name: 'Lápiz regla', icon: PencilRuler },
-  { mode: 'areaLabel', name: 'Etiqueta para Superficie', icon: LandPlot },
-  { mode: 'perimeterLabel', name: 'Etiqueta para Perímetro', icon: SquareDashed },
-  { mode: 'lengthLabel', name: 'Etiqueta para Longitud', icon: Ruler },
-  { mode: 'sideLabel', name: 'Etiqueta para Segmento / Tramo', icon: RulerDimensionLine },
-  { mode: 'angleLabel', name: 'Etiqueta para Ángulo', icon: Angle },
+  { mode: 'areaLabel', name: 'Etiqueta para Superficie', icon: LabelTagArea },
+  { mode: 'perimeterLabel', name: 'Etiqueta para Perímetro', icon: LabelTagPerimeter },
+  { mode: 'lengthLabel', name: 'Etiqueta para Longitud', icon: LabelTagLength },
+  { mode: 'sideLabel', name: 'Etiqueta para Segmento / Tramo', icon: LabelTagSide },
+  { mode: 'angleLabel', name: 'Etiqueta para Ángulo', icon: LabelTagAngle },
   { mode: 'unplug', name: 'Conexión', icon: Unplug },
 ] as const
 export type DrawingTool = typeof tools[number]['mode']
@@ -56,7 +57,7 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
   /** Pizarra: «Imán a la malla» (new and dragged points go to the mesh lines near them). */
   gridSnap?: boolean; onGridSnap?: (on: boolean) => void
   /** Pizarra: canvas zoom shown as a percentage with its slider. */
-  zoom?: { scale: number; min: number; max: number; onChange: (scale: number) => void }
+  zoom?: { scale: number; min: number; max: number; logarithmic?: boolean; onChange: (scale: number) => void }
 }) {
   // One button for both cursors: the first click picks the last cursor, the next ones switch it.
   const [lastCursor, setLastCursor] = useState<'pan' | 'select'>(props.mode === 'select' ? 'select' : 'pan')
@@ -118,7 +119,7 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
         onClick={() => props.onGridSnap?.(!props.gridSnap)}><Grid3x3 /></Button>
     </div>}
     {props.zoom && <div className={styles.toolGroup} role="group" aria-label="Zoom del lienzo">
-      <ZoomControl valueButton label="Zoom del lienzo" scale={props.zoom.scale} min={props.zoom.min} max={props.zoom.max} disabled={props.blocked} onChange={props.zoom.onChange} />
+      <ZoomControl valueButton label="Zoom del lienzo" scale={props.zoom.scale} min={props.zoom.min} max={props.zoom.max} logarithmic={props.zoom.logarithmic} disabled={props.blocked} onChange={props.zoom.onChange} />
     </div>}
     <div className={`${styles.toolGroup} ${styles.panelGroup}`} role="group" aria-label="Paneles">
       {/* SRC only exists in the Plano (as MapEngine); markers and GPX too. */}

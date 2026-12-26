@@ -18,7 +18,7 @@ interface FileMenuDialogsProps {
     mode: Naming; value: string; busy: boolean; nameError: string | null; error: string | null
     onChange: (value: string) => void; onSubmit: () => void; onClose: () => void
   } | null
-  pending: { onClose: () => void; onSave: () => void; onContinue: () => void } | null
+  pending: { title: string; onClose: () => void; onSave: () => void; onContinue: () => void } | null
   closing: { title: string; onClose: () => void; onConfirm: () => void } | null
   dashboards: {
     items: { key: string; title: string; detail: string; onOpen: () => void }[] | null
@@ -50,8 +50,9 @@ export function FileMenuDialogs({ snapshot, nameInput, naming, pending, closing,
       </FileDialogContent>
     </AlertDialog>}
     {pending && <AlertDialog open onOpenChange={open => { if (!open) pending.onClose() }}>
-      <FileDialogContent title={DIALOGOS.fileUnsaved.titulo} icon={ClipboardCheck} onClose={pending.onClose}
+      <FileDialogContent title={DIALOGOS.fileUnsaved.titulo} icon={ClipboardCheck} onClose={pending.onClose} fitToContent
         onCloseAutoFocus={event => { event.preventDefault(); onCloseFocus() }}>
+        <p>{rellenarNotificacion(DIALOGOS.fileUnsaved.texto, { nombre: `«${pending.title || 'Sin nombre'}»` })}</p>
         <AlertDialogFooter>
           <Button disabled={fileBusy} onClick={pending.onSave}>Guardar y continuar</Button>
           <Button disabled={fileBusy} onClick={pending.onContinue}>Descartar cambios</Button>
@@ -64,8 +65,8 @@ export function FileMenuDialogs({ snapshot, nameInput, naming, pending, closing,
         onCloseAutoFocus={event => { event.preventDefault(); onCloseFocus() }}>
         {dashboards.error && <p role="alert">{dashboards.error}</p>}
         {!dashboards.items ? <p role="status">Leyendo la carpeta de trabajo…</p>
-          : !dashboards.error && !dashboards.items.length ? <p role="status">No hay dashboards en la carpeta de trabajo.</p>
-          : <div className={styles.dashboardList} role="group" aria-label="Dashboards">
+          : !dashboards.error && !dashboards.items.length ? <p role="status">No hay ningún UIBoard en la carpeta de trabajo.</p>
+          : <div className={styles.dashboardList} role="group" aria-label="UIBoard">
             {dashboards.items.map(item => <Button key={item.key} disabled={fileBusy} onClick={item.onOpen}>
               <span className={styles.dashboardItem} title={`${item.title} · ${item.detail}`}><span>{item.title}</span><small>{item.detail}</small></span>
             </Button>)}

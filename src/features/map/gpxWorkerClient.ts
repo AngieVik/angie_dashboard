@@ -38,7 +38,7 @@ export function analyzeGpx(file: File, expectedFingerprint: string | undefined, 
         if (result.cached) {
           const data = options.getCached?.(result.fingerprint)
           if (data) finish(undefined, { fingerprint: result.fingerprint, data })
-          else finish(new Error('El GPX ya no está disponible en memoria. Vuelve a seleccionarlo.'))
+          else finish(new Error('El archivo ya no está abierto. Vuelve a seleccionarlo.'))
           return
         }
         receiving = true
@@ -47,8 +47,8 @@ export function analyzeGpx(file: File, expectedFingerprint: string | undefined, 
       }
       else finish(result.issue ? new InputBudgetError(result.issue) : new Error(result.message))
     }
-    worker.onerror = event => { event.preventDefault(); finish(new Error('No se pudo analizar el GPX en segundo plano.')) }
-    worker.onmessageerror = () => finish(new Error('No se pudo recibir el GPX analizado.'))
+    worker.onerror = event => { event.preventDefault(); finish(new Error('No se pudo leer el archivo.')) }
+    worker.onmessageerror = () => finish(new Error('No se pudo leer el archivo.'))
     try { worker.postMessage({ ...identity, file, expectedFingerprint, allowance: options.allowance }) }
     catch (error) { finish(error instanceof Error ? error : new Error('No se pudo iniciar el análisis GPX.')) }
   })

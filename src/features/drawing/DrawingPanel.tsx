@@ -22,11 +22,10 @@ interface Props {
   /** What is selected on the surface and in the list: pins, figures and strokes. */
   selection: string[]; select: (id: string) => void; choose: (ids: string[]) => void
   place: (id: string, client?: Position) => void
-  /** A pin is waiting on the pointer to be placed; pressing Colocar again cancels it. */
+  /** The selected pin is waiting on the pointer to be placed; pressing its icon again cancels it. */
   placing: boolean; cancelPlace: () => void
-  pins: (ids: string[], visible: boolean | null) => void
-  /** Pines menu: opacity of the selected pin (between Reubicar and Retirar). */
-  pinLook?: ReactNode
+  /** Takes a placed pin off the surface. */
+  retire: (id: string) => void
   /** Pines (Angie, 15-12): the name field of each card, with its letter size, eye and contrast (PinNameField). */
   pinName?: (pin: DocumentElement) => ReactNode
   /** Grupos: groups, objects (pins, figures, strokes, labels and notes), hidden and translucent ones. */
@@ -55,8 +54,8 @@ interface Props {
   markersSection?: (node: HTMLElement | null) => void
   gpxSection?: (node: HTMLElement | null) => void
 }
-// A press on a card's name field is the field's (typing, its buttons), not the card's.
-const inField = (target: EventTarget) => target instanceof Element && Boolean(target.closest('[data-pin-name]'))
+// A press on a card's name field (typing, its buttons) or on its «colocado / sin colocar» icon is theirs, not the card's.
+const inField = (target: EventTarget) => target instanceof Element && Boolean(target.closest('[data-pin-name],[data-pin-place]'))
 // Narrowest column (10-12): only a limit, so it can be narrowed for a moment; what does not fit is hidden.
 const panelMinimum = 40
 
@@ -76,14 +75,11 @@ export function DrawingPanel({ srcSection, markersSection, gpxSection, ...p }: P
   const listing = multi || selection.length > 1
   useOutsideDismiss(aside, listing, () => { setMulti(false); if (selection.length > 1) p.choose([]) })
   const toggle = (id: string) => p.choose(p.selection.includes(id) ? p.selection.filter(key => key !== id) : [...p.selection, id])
-  const placed = selection.filter(key => p.placed.has(key))
-  // A placed pin keeps the same action: placing it again relocates it.
-  const placeLabel = p.placing ? 'Cancelar colocación' : single && p.placed.has(single) ? 'Reubicar pin' : 'Colocar pin'
   // A narrow column shows the group's icon instead of its title, without the X (the bar's button opens and closes it).
-  const heading = (title: string, panel: Panel) => {
+  const heading = (title: string, panel: Panel, action?: ReactNode) => {
     const Icon = panelIcons[panel]
     return <div className={styles.heading}><span className={styles.headingIcon} role="img" aria-label={title} title={title}><Icon aria-hidden="true" /></span>
-      <strong>{title}</strong><TitleClose label={'Cerrar ' + title} onClose={() => p.close(panel)} /></div>
+      <strong>{title}</strong>{action}<TitleClose label={'Cerrar ' + title} onClose={() => p.close(panel)} /></div>
   }
   return <>
     <ReportSelectionResize container={p.container} value={p.width} onChange={p.setWidth} controls={id} disabled={p.blocked} label="Cambiar ancho de la columna" keep={p.minimum ?? panelMinimum} pixels />
@@ -99,22 +95,17 @@ export function DrawingPanel({ srcSection, markersSection, gpxSection, ...p }: P
       </section>}
       {p.panels.includes('markers') && <section aria-label="Marcadores" ref={markersSection} />}
       {p.panels.includes('resources') && <>
-        <section aria-label="Pines">{heading('Pines', 'resources')}
-          {/* Pines menu (Angie, 14-12): Reubicar, opacity and Retirar side by side. */}
-          <div className={styles.buttonGroup}>
-            <Button aria-label={placeLabel} title={placeLabel} aria-pressed={p.placing} disabled={!single && !p.placing} onClick={() => p.placing ? p.cancelPlace() : single && p.place(single)}><MapPin /></Button>
-            {p.pinLook}
-            <Button aria-label="Retirar pin" title="Retirar pin" disabled={!placed.length} onClick={() => p.pins(placed, null)}><MapPinOff /></Button>
-            {listing && <Button aria-label="Terminar selección" title="Terminar selección" onClick={() => {
-              setMulti(false)
-              if (last.current && selectedIds.has(last.current)) p.select(last.current); else p.choose([])
-            }}><Check /></Button>}
-          </div>
+        <section aria-label="Pines">{/* Terminar selección goes in the title row, so the cards stay still when it shows. */}
+          {heading('Pines', 'resources', listing && <Button appearance="integrated" className={styles.headingAction} aria-label="Terminar selección" title="Terminar selección" onClick={() => {
+            setMulti(false)
+            if (last.current && selectedIds.has(last.current)) p.select(last.current); else p.choose([])
+          }}><Check /></Button>)}
           {p.elements.length === 0 && <p className={styles.empty}>Ningún elemento/dotación creado</p>}
-          {/* Each card (Angie, 15-12): the icon, then its name field where the name was (with its letter size and contrast) and
-              the information under it, and whether it is placed. The field keeps its own pointer: the rest of the card selects or
-              drags the pin. */}
-          {p.elements.map(e => <ContextMenu key={e.id}><ContextMenuTrigger asChild disabled={p.blocked}><div className={styles.row + " element-row"} data-selected={selectedIds.has(e.id) || undefined} data-horizontal-drag
+          {/* Each card (Angie, 15-12 and 26-12): the icon, whether it is placed (the only button to place it with the pointer or take
+              it off) and its name field (with its letter size and contrast), with the information under it. The button and the field
+              keep their own pointer: the rest of the card selects or drags the pin. */}
+          {p.elements.map(e => { const placed = p.placed.has(e.id), placing = p.placing && single === e.id, placeLabel = placing ? 'Cancelar colocación' : placed ? 'Retirar pin' : 'Colocar pin'
+            return <ContextMenu key={e.id}><ContextMenuTrigger asChild disabled={p.blocked}><div className={styles.row + " element-row"} data-selected={selectedIds.has(e.id) || undefined} data-horizontal-drag
             onPointerDown={event => {
               if (!event.isPrimary || event.button !== 0 || inField(event.target)) return
               skipClick.current = false
@@ -144,19 +135,18 @@ export function DrawingPanel({ srcSection, markersSection, gpxSection, ...p }: P
               if (listing || event.shiftKey || event.ctrlKey || event.metaKey) toggle(e.id); else p.select(e.id)
             }}>
             <button type="button" className={styles.pinPick} aria-label={e.name} aria-pressed={selectedIds.has(e.id)}><PinThumbnail visual={e.visual} /></button>
+            <Button data-pin-place appearance="integrated" className={styles.placement} aria-label={placeLabel} title={placeLabel} aria-pressed={placing}
+              onClick={() => { if (placing) p.cancelPlace(); else if (placed) p.retire(e.id); else { setMulti(false); p.place(e.id) } }}>{placed ? <MapPin /> : <MapPinOff />}</Button>
             <span className={styles.resourceText}>
               {/* The browser's menu (copy, paste) stays on the field. */}
               <span data-pin-name className={styles.pinName} onContextMenu={event => event.stopPropagation()}>{p.pinName?.(e)}</span>
               {e.information && <span>{e.information}</span>}</span>
-            {/* Placed or not (15-12: the icon no longer goes away, it is crossed out). */}
-            {p.placed.has(e.id) ? <span className={styles.placement} role="img" aria-label="Pin colocado" title="Pin colocado"><MapPin /></span>
-              : <span className={styles.placement} role="img" aria-label="Pin sin colocar" title="Pin sin colocar"><MapPinOff /></span>}
             {listing && <CheckboxView checked={selectedIds.has(e.id)} />}
           </div></ContextMenuTrigger>
             <ContextMenuContent>{listing
               ? <ContextMenuItem onSelect={() => { setMulti(false); p.choose([]) }}>Salir de selección múltiple</ContextMenuItem>
               : <ContextMenuItem onSelect={() => { setMulti(true); last.current = e.id; if (!p.selection.includes(e.id)) p.choose([e.id]) }}>Seleccionar varias</ContextMenuItem>}
-            </ContextMenuContent></ContextMenu>)}
+            </ContextMenuContent></ContextMenu> })}
         </section>
       </>}
       {p.panels.includes('src') && (srcSection || p.src) && <section aria-label={srcSection ? 'MapEngine' : 'SRC'}>{heading(srcSection ? 'MapEngine' : 'SRC', 'src')}<div className={styles.portal} ref={srcSection}>{p.src}</div></section>}

@@ -9,6 +9,6 @@ self.onmessage = async (event: MessageEvent<{ file: Blob; mode: 'sinHoras' | 'ru
     const document = parseGpxDocument(text)
     self.postMessage({ ok: true, text: event.data.mode === 'ruta' ? writeGpxDocument(routeDocument(document)) : writeGpxDocument(document, { times: false }) })
   } catch (error) {
-    self.postMessage({ ok: false, message: error instanceof Error ? error.message : 'No se pudo exportar el GPX.' })
+    self.postMessage({ ok: false, message: error instanceof Error && ['Error', 'InputBudgetError'].includes(error.name) ? error.message : '' })
   }
 }

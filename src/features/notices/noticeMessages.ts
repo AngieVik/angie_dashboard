@@ -3,25 +3,7 @@
 import type { NoticeLevel } from './noticePreferences'
 export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLevel[] }[] = [
   {
-    "text": "Abre un UIBoard para usar la agenda.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "Abre un UIBoard para usar los temporizadores.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "Agenda guardada inválida.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "Autoriza el acceso al archivo o utiliza Guardar como.",
+    "text": "Abre un UIBoard para usar el Calendario.",
     "levels": [
       "error"
     ]
@@ -51,7 +33,7 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "Carácter no válido en la operación",
+    "text": "Carácter no válido en la operación.",
     "levels": [
       "error"
     ]
@@ -93,12 +75,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "Coordinación de temporizadores no disponible",
-    "levels": [
-      "error"
-    ]
-  },
-  {
     "text": "cuota",
     "levels": [
       "error"
@@ -117,19 +93,25 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "División por cero",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "El archivo angie_dashboard.json no es una marca de carpeta de trabajo.",
+    "text": "División por cero.",
     "levels": [
       "error"
     ]
   },
   {
     "text": "El archivo no es un GPX válido.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "El archivo no es un UIBoard válido.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "El archivo ya no está abierto. Vuelve a seleccionarlo.",
     "levels": [
       "error"
     ]
@@ -159,25 +141,13 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "El buscador está ocupado. Inténtalo de nuevo más tarde.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "El buscador tardó demasiado. Inténtalo de nuevo.",
+    "text": "El buscador no está disponible.",
     "levels": [
       "error"
     ]
   },
   {
     "text": "El color no es válido.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "El contenido ha cambiado. Revisa la vista previa antes de confirmar.",
     "levels": [
       "error"
     ]
@@ -195,12 +165,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "El elemento del checklist ya no existe.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
     "text": "El elemento ya no existe.",
     "levels": [
       "error"
@@ -213,7 +177,7 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "El evento cambió. Vuelve a abrirlo antes de guardar.",
+    "text": "El evento ha cambiado en otra pestaña. Vuelve a abrirlo.",
     "levels": [
       "error"
     ]
@@ -249,25 +213,13 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "El GPX original no está disponible. Vuelve a seleccionarlo.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "El GPX ya no está disponible en memoria. Vuelve a seleccionarlo.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "El identificador de la carpeta de trabajo no es válido.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
     "text": "El mapa aún no está listo.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "El mapa solo admite latitudes entre −85,05° y 85,05°.",
     "levels": [
       "error"
     ]
@@ -315,24 +267,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "El recurso ya no existe.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "El registro de temporizadores ya no está disponible. Reintenta la carga.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "El registro no se puede descargar como JSON dentro de los límites de entrada. El rescate local sigue disponible al restablecer.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
     "text": "El segundo GPX no tiene tracks ni rutas que unir.",
     "levels": [
       "error"
@@ -340,12 +274,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "El servicio de búsqueda debe usar HTTPS.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "El servicio de búsqueda no está disponible.",
     "levels": [
       "error"
     ]
@@ -370,6 +298,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "El tramo no existe.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "El trazo es demasiado largo.",
     "levels": [
       "error"
     ]
@@ -411,7 +345,7 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "Escribe o pega texto en TXT.",
+    "text": "Escribe el texto del pin.",
     "levels": [
       "error"
     ]
@@ -429,19 +363,7 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "Espera a que estén disponibles los temporizadores antes de limpiarlos.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
     "text": "Esta carpeta de trabajo se creó con una versión más nueva de Angie. Actualiza la app antes de usarla.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "Esta cartografía admite latitudes entre −85,05° y 85,05°.",
     "levels": [
       "error"
     ]
@@ -460,6 +382,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "Este GPX no tiene tracks ni rutas que editar.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "Este GPX no tiene tracks ni rutas.",
     "levels": [
       "error"
     ]
@@ -489,13 +417,7 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "Evento guardado inválido.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "Falta cerrar un paréntesis",
+    "text": "Falta cerrar un paréntesis.",
     "levels": [
       "error"
     ]
@@ -526,18 +448,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "Icono no reconocido.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "Identificador de evento inválido.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "Imagen de fondo no disponible: no está en la carpeta del dashboard.",
     "levels": [
       "error"
     ]
@@ -639,13 +549,7 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "La entrada ya no está disponible.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "La fecha de la carpeta de trabajo no es válida.",
+    "text": "La entrada ya no existe.",
     "levels": [
       "error"
     ]
@@ -657,31 +561,31 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "La fila ya no existe.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "La hora no es válida.",
     "levels": [
       "error"
     ]
   },
   {
+    "text": "La imagen debe ser JPG o PNG.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "La imagen es demasiado grande.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "La inversión debe ser un valor booleano.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "La marca de la carpeta de trabajo es demasiado grande.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "La marca de la carpeta de trabajo no es un JSON válido.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "La marca de la carpeta de trabajo no es válida.",
     "levels": [
       "error"
     ]
@@ -729,12 +633,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "La versión de la marca de la carpeta de trabajo no es válida.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
     "text": "La zona horaria no es válida.",
     "levels": [
       "error"
@@ -759,43 +657,19 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "Ningún UIBoard abierto.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "No hay un UIBoard activo.",
     "levels": [
       "error"
     ]
   },
   {
-    "text": "No se encuentra la carpeta de trabajo: puede haberse movido, renombrado o borrado. Elígela de nuevo.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se guardó la limpieza del reloj: los temporizadores cambiaron en otra pestaña. Recarga la lista guardada desde el aviso del reloj.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se guardó la limpieza del reloj. Reintenta el guardado desde el aviso del reloj antes de confirmar de nuevo.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se pudieron comprobar las dimensiones de la imagen. Se conserva el fondo anterior.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se pudieron guardar los cambios del mapa.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se pudieron limpiar los módulos.",
+    "text": "No se encuentra la imagen de fondo.",
     "levels": [
       "error"
     ]
@@ -807,31 +681,13 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "No se pudo acceder a la agenda.",
+    "text": "No se pudo abrir la imagen.",
     "levels": [
       "error"
     ]
   },
   {
-    "text": "No se pudo analizar el GPX en segundo plano.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se pudo analizar el GPX.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se pudo analizar el JSON en segundo plano.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se pudo cargar la configuración.",
+    "text": "No se pudo cambiar el estado.",
     "levels": [
       "error"
     ]
@@ -849,31 +705,7 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "No se pudo completar la acción.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se pudo completar la búsqueda.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se pudo completar la operación.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
     "text": "No se pudo comprobar la copia local.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se pudo conectar con el buscador. Comprueba la conexión e inténtalo de nuevo.",
     "levels": [
       "error"
     ]
@@ -891,25 +723,7 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "No se pudo decodificar o procesar la imagen. Se conserva el fondo anterior.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
     "text": "No se pudo enviar la geometría GPX.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se pudo exportar el GPX en segundo plano.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se pudo exportar el GPX.",
     "levels": [
       "error"
     ]
@@ -921,31 +735,13 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "No se pudo guardar la configuración.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
     "text": "No se pudo iniciar el análisis GPX.",
     "levels": [
       "error"
     ]
   },
   {
-    "text": "No se pudo iniciar el análisis JSON.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se pudo leer el JSON.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se pudo leer el UIBoard.",
+    "text": "No se pudo leer el archivo.",
     "levels": [
       "error"
     ]
@@ -957,7 +753,7 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "No se pudo leer la lista de dashboards.",
+    "text": "No se pudo leer la lista de UIBoard.",
     "levels": [
       "error"
     ]
@@ -976,6 +772,18 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "No se pudo modificar el elemento.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "No se pudo modificar el Mapa.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "No se pudo modificar la dotación.",
     "levels": [
       "error"
     ]
@@ -1005,25 +813,7 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "No se pudo recibir el GPX analizado.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se pudo recibir el JSON analizado.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
     "text": "No se pudo recibir la selección GPX.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "No se pudo reproducir la alarma",
     "levels": [
       "error"
     ]
@@ -1059,12 +849,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "No se reconoce la latitud y longitud",
-    "levels": [
-      "error"
-    ]
-  },
-  {
     "text": "No se reconoce la latitud y longitud. Usa DD, DMS, DMM, UTM, MGRS o Plus Code.",
     "levels": [
       "error"
@@ -1089,25 +873,25 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "Operación demasiado anidada",
+    "text": "Operación demasiado anidada.",
     "levels": [
       "error"
     ]
   },
   {
-    "text": "Operación demasiado larga",
+    "text": "Operación demasiado larga.",
     "levels": [
       "error"
     ]
   },
   {
-    "text": "Operación incompleta o no válida",
+    "text": "Operación incompleta o no válida.",
     "levels": [
       "error"
     ]
   },
   {
-    "text": "Operación no válida",
+    "text": "Operación no válida.",
     "levels": [
       "error"
     ]
@@ -1125,19 +909,7 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "Resultado fuera de rango",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "Revisión de configuración inválida.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "Revisión de evento inválida.",
+    "text": "Resultado fuera de rango.",
     "levels": [
       "error"
     ]
@@ -1149,19 +921,13 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "Se ha alcanzado el presupuesto de geometrías GPX en memoria.",
+    "text": "Se ha alcanzado el límite de tracks abiertos a la vez.",
     "levels": [
       "error"
     ]
   },
   {
     "text": "Selecciona fechas válidas.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "Selecciona una imagen JPG o PNG.",
     "levels": [
       "error"
     ]
@@ -1209,13 +975,25 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "Sonido bloqueado",
+    "text": "svg",
     "levels": [
       "error"
     ]
   },
   {
-    "text": "svg",
+    "text": "timerAudioBlocked",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "timerAudioFailed",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "UIBoard no válido",
     "levels": [
       "error"
     ]

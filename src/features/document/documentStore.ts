@@ -35,7 +35,8 @@ import type { DashboardSessions, OtherSession } from './dashboardLock'
 import { sessionLabel } from '../../platform/files/workFolder'
 import { backupBeforeSave } from '../../platform/files/workFolderBackups'
 import { notify } from '@/components/ui/sonner'
-import { NOTIFICACIONES } from '../notices/notificaciones'
+import { appReason, NOTIFICACIONES, textoNotificacion } from '../notices/notificaciones'
+import { workFolderNotice } from './documentNoticeMessages'
 import type { WorkFileHandle } from '../../platform/files/workFolder'
 
 export interface DocumentSnapshot {
@@ -45,7 +46,8 @@ export interface DocumentSnapshot {
   ready: boolean
   openModules: DocumentModuleId[]
   autosaveUnavailable: boolean
-  localStorageMessage: string | null
+  /** Problema de la copia local (la que guarda el navegador), por su entrada del catálogo. */
+  localProblem: 'localConflict' | 'localNotUpdated' | 'localUnreadable' | null
   autosaveSaving: boolean
   localSavedAt: string | null
   storageConflict: boolean
@@ -69,7 +71,7 @@ const RECOVERY_MAX_WAIT_MS = 5000
 function createDocumentStore(repository: UIBoardRecovery, context: StoreContext) {
   let state: DocumentSnapshot = {
     document: createEmptyDocument(), documentGeneration: 0, active: false, ready: false, openModules: [],
-    autosaveUnavailable: false, localStorageMessage: null, autosaveSaving: false, localSavedAt: null, storageConflict: false,
+    autosaveUnavailable: false, localProblem: null, autosaveSaving: false, localSavedAt: null, storageConflict: false,
     replacing: false, fileBusy: false, documentReading: false, fileDirty: false, fileSavedAt: null,
     downloadStartedAt: null, fileMessage: null, fileDetail: null, fileName: null,
   }
@@ -100,7 +102,9 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
   /** Si no se pudo preparar la carpeta, su motivo (si el usuario canceló, ninguno). */
   function workFolderFailure() {
     const notice = workFolder?.getSnapshot().message
-    if (notice?.alert) update({ fileMessage: notice.text })
+    if (!notice?.alert) return
+    const { text, detalle } = workFolderNotice(notice)
+    update({ fileMessage: text, fileDetail: detalle })
   }
   /** Registro de sesión del dashboard abierto (C3). Los archivos sueltos, fuera de la carpeta, no llevan registro. */
   function openSession(handle: SaveFileHandle | undefined) {
@@ -229,13 +233,13 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
     const snapshot = recoverySnapshot(), generation = state.documentGeneration
     recoveryPending = false
     const operation = repository.save(snapshot).then(() => {
-      if (generation === state.documentGeneration) update({ localSavedAt: snapshot.savedAt, autosaveUnavailable: false, localStorageMessage: null })
+      if (generation === state.documentGeneration) update({ localSavedAt: snapshot.savedAt, autosaveUnavailable: false, localProblem: null })
       return true
     }).catch((error: unknown) => {
       if (generation === state.documentGeneration) {
         recoveryPending = true
-        update({ autosaveUnavailable: true, storageConflict: error instanceof RecoveryConflictError,
-          localStorageMessage: error instanceof RecoveryConflictError ? error.message : 'No se pudo actualizar la copia local. La copia anterior se conserva. Guarda el UIBoard en un archivo.' })
+        const conflict = error instanceof RecoveryConflictError
+        update({ autosaveUnavailable: true, storageConflict: conflict, localProblem: conflict ? 'localConflict' : 'localNotUpdated' })
       }
       return false
     })
@@ -274,9 +278,9 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
     try {
       const saved = await repository.load()
       if (saved) { activate(saved.data, saved); openSession(saved.fileHandle) }
-      else update({ ready: true, autosaveUnavailable: false, localStorageMessage: null })
-    } catch (error) {
-      update({ ready: true, autosaveUnavailable: true, localStorageMessage: message(error) })
+      else update({ ready: true, autosaveUnavailable: false, localProblem: null })
+    } catch {
+      update({ ready: true, autosaveUnavailable: true, localProblem: 'localUnreadable' })
     } finally { update({ fileBusy: false }) }
   }
   // Only the lists the UIBoard keeps: other changes (images, GPX, view) skip the capture.
@@ -302,7 +306,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
     captured.document.updatedAt = candidate.document.updatedAt
     let text: string
     try { text = serializeDocument(captured) }
-    catch (error) { update({ fileMessage: message(error) }); return false }
+    catch (error) { update({ fileMessage: appReason(error, 'documentEditFailed') }); return false }
     data = captured; dataText = text; revision++
     cancelDocumentRead()
     update({ document: candidate, fileDirty: true, fileMessage: null })
@@ -326,6 +330,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
     const generation = state.documentGeneration, capturedRevision = revision, text = dataText
     update({ fileBusy: true, fileMessage: null })
     const previousName = state.fileName ?? data.document.title
+    const ownFile = !saveAs && !copy && fileHandle !== undefined
     try {
       const title = data.document.title, filename = suggestFilename(title)
       // Picker or permission request starts directly inside the user's gesture.
@@ -345,7 +350,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
       } else {
         target = fileHandle
         const permission = target.requestPermission ? await target.requestPermission({ mode: 'readwrite' }) : await target.queryPermission({ mode: 'readwrite' })
-        if (permission !== 'granted') throw new Error('Autoriza el acceso al archivo o utiliza Guardar como.')
+        if (permission !== 'granted') throw new Error(textoNotificacion('fileNoPermission'))
         // C4: copia de la versión anterior antes de sobrescribirla. Si falla, se avisa y el guardado sigue.
         const root = workFolder?.readyFolder()
         if (root) {
@@ -374,7 +379,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
     } catch (error) {
       if (generation === state.documentGeneration && !isFileCancellation(error)) {
         if (error instanceof FileChangedError && fileHandle) { writeBlock = await blockNotice(fileHandle, error); update(writeBlock) }
-        else update({ fileMessage: message(error) })
+        else update({ fileMessage: saveFailure(error, ownFile) })
       }
       return false
     } finally { if (generation === state.documentGeneration) update({ fileBusy: false }) }
@@ -410,7 +415,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
       const next = captureUIBoard(state.document, openModules, data ? { document: state.document, data } : undefined)
       next.document.updatedAt = latestDocumentTime(state.document.document.updatedAt, now())
       let text: string
-      try { text = serializeDocument(next) } catch (error) { update({ fileMessage: message(error) }); return }
+      try { text = serializeDocument(next) } catch (error) { update({ fileMessage: appReason(error, 'documentEditFailed') }); return }
       data = next; dataText = text; revision++
       cancelDocumentRead()
       update({ openModules: next.openModules, document: { ...state.document, document: next.document }, fileDirty: true })
@@ -444,12 +449,12 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
             }
           } catch (error) {
             // El UIBoard queda abierto y en la copia de recuperación; Guardar lo vuelve a intentar.
-            if (generation === state.documentGeneration) update({ fileMessage: message(error) })
+            if (generation === state.documentGeneration) update({ fileMessage: appReason(error, 'documentSaveFailed') })
           }
         }
         scheduleRecovery(); await flushLocalSave()
         return true
-      } catch (error) { update({ fileMessage: message(error) }); scheduleRecovery(); return false }
+      } catch (error) { update({ fileMessage: appReason(error, 'documentCreateFailed') }); scheduleRecovery(); return false }
       finally { update({ replacing: false, fileBusy: false }) }
     },
     saveDocument: () => saveDocument(),
@@ -479,7 +484,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
         return true
       } catch (error) {
         if (!controller.signal.aborted && generation === state.documentGeneration) {
-          update({ fileMessage: message(error) })
+          update({ fileMessage: appReason(error, replacingThisRead ? 'documentOpenFailed' : 'fileUnreadable') })
           if (replacingThisRead) scheduleRecovery()
         }
         return false
@@ -494,7 +499,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
       if (state.fileBusy) return null
       cancelDocumentRead()
       try { return await context.platform.pickOpen?.() ?? null }
-      catch (error) { if (!isFileCancellation(error)) update({ fileMessage: message(error) }); return null }
+      catch (error) { if (!isFileCancellation(error)) update({ fileMessage: appReason(error, 'documentOpenFailed') }); return null }
     },
     async closeDocument() {
       if (!state.active || state.fileBusy) return false
@@ -507,9 +512,9 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
         data = null; dataText = ''; fileHandle = undefined; fileFingerprint = null; revision++
         update({ document: createEmptyDocument(), active: false, documentGeneration: state.documentGeneration + 1, openModules: [],
           fileDirty: false, fileSavedAt: null, fileName: null, localSavedAt: null, fileMessage: null, downloadStartedAt: null,
-          autosaveSaving: false, autosaveUnavailable: false, localStorageMessage: null, storageConflict: false })
+          autosaveSaving: false, autosaveUnavailable: false, localProblem: null, storageConflict: false })
         return true
-      } catch (error) { update({ fileMessage: message(error) }); scheduleRecovery(); return false }
+      } catch (error) { update({ fileMessage: appReason(error, 'documentCloseFailed') }); scheduleRecovery(); return false }
       finally { update({ replacing: false, fileBusy: false }) }
     },
     async retryAutosave() {
@@ -581,7 +586,11 @@ export function concurrentSessionText(title: string, other: OtherSession) {
     + `Identificador de sesión: ${sessionLabel(other.record.session)}\nEstado: ${other.state}`
     + (other.state === 'Activa' ? '' : `\nÚltima actividad: ${clockTime(other.record.lastInteraction)}`)
 }
-function message(error: unknown) { return error instanceof Error ? error.message : 'No se pudo completar la operación.' }
+/** `ownFile`: se guardaba en el archivo ya abierto; solo entonces ayuda proponer Guardar como. */
+function saveFailure(error: unknown, ownFile: boolean) {
+  const name = ownFile && error instanceof Error ? error.name : ''
+  return appReason(error, name === 'NotFoundError' ? 'fileNotFound' : name === 'NotAllowedError' ? 'fileNoPermission' : 'documentSaveFailed')
+}
 export type DocumentStore = ReturnType<typeof createDocumentStore>
 let browserStore: DocumentStore | undefined
 export function getDocumentStore(): DocumentStore {

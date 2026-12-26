@@ -1,6 +1,8 @@
 interface AlarmAudio { loop: boolean; currentTime: number; play(): Promise<void>; pause(): void }
 type PlaybackResult = { status: 'started' | 'blocked' | 'error' | 'stopped' }
-interface AlarmState { activeCount: number; preview: boolean; error: string | null }
+/** Entradas del catálogo de notificaciones. */
+export type AlarmProblem = 'timerAudioBlocked' | 'timerAudioFailed'
+interface AlarmState { activeCount: number; preview: boolean; error: AlarmProblem | null }
 export class AlarmController {
   private readonly alerts = new Set<string>()
   private state: AlarmState = { activeCount: 0, preview: false, error: null }
@@ -39,7 +41,7 @@ export class AlarmController {
     }).catch((error: unknown): PlaybackResult => {
       if (generation !== this.generation) return { status: 'stopped' }
       const blocked = typeof error === 'object' && error !== null && 'name' in error && error.name === 'NotAllowedError'
-      this.update({ error: blocked ? 'Sonido bloqueado' : 'No se pudo reproducir la alarma' })
+      this.update({ error: blocked ? 'timerAudioBlocked' : 'timerAudioFailed' })
       return { status: blocked ? 'blocked' : 'error' }
     }).finally(() => { if (generation === this.generation) this.pending = null })
     this.pending = pending

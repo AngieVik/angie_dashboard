@@ -2,7 +2,7 @@ import { formatInstant } from '@/platform/formatting'
 import { defaultFormatPreferences } from '../settings/formatPreferences'
 import type { FormatPreferences } from '../settings/formatPreferences'
 import type { AngieDocument, TimelineEntry, TimelineRevision } from '../../domain/document/types'
-import { commandResult } from '../../domain/document/documentCommand'
+import { commandResult, EditError } from '../../domain/document/documentCommand'
 import { latestDocumentTime } from '../../domain/document/documentTime'
 import { appendTimelineEntry, nextTimelineEntryTime } from '../../domain/operations/timelineEntries'
 import { getCurrentEntryId, getTimelineEntryLabel, isTimelineEntryDeleted } from '../../domain/operations/timelineProjection'
@@ -19,7 +19,7 @@ export function reviseTimelineText(document: AngieDocument, id: string, text: st
 }
 function availableEntry(document: AngieDocument, id: string) {
   const entry = getTimelineIndex(document.timeline).byId.get(id.toLowerCase())
-  if (!entry || isTimelineEntryDeleted(entry)) throw new Error('La entrada ya no está disponible.')
+  if (!entry || isTimelineEntryDeleted(entry)) throw new EditError('La entrada ya no existe.')
   return entry
 }
 function appendRevision(document: AngieDocument, entry: TimelineEntry, revision: TimelineRevision): AngieDocument {

@@ -57,7 +57,7 @@ export function DrawingImages({ images, layers, selected, select, enabled, mode,
   /** Plano (24-12): the map draws its figures and tracks on a canvas over the images, which took their pointer. The pixels stay
    * under that canvas and the moving parts (a clear copy, the frame and the crop handles) go in this layer above it. */
   controlsHost?: HTMLElement | null
-  actions: Ref<ImageActions>; projection: Projection; save: (items: DrawingImage[]) => boolean; warn: (message: string) => void
+  actions: Ref<ImageActions>; projection: Projection; save: (items: DrawingImage[]) => boolean; warn: (message: string, detail?: string) => void
 }) {
   const root = useRef<HTMLDivElement>(null), pending = useRef(false)
   const latest = useRef({ images, save, select, projection })
@@ -69,7 +69,7 @@ export function DrawingImages({ images, layers, selected, select, enabled, mode,
     pending.current = true
     try {
       const decoded = await loadBoardImage(file)
-      if (!decoded.success) throw new Error(decoded.message)
+      if (!decoded.success) { if (root.current) warn(decoded.message, decoded.detail); return }
       decoded.dispose()
       // The original as it is (24-12): re-encoding it as PNG made its file several times heavier. A copy in memory, so it does
       // not depend on the chosen file staying where it was.
@@ -86,7 +86,7 @@ export function DrawingImages({ images, layers, selected, select, enabled, mode,
         corners: [projection.world({ x: x - dx, y: y - dy }), projection.world({ x: x + dx, y: y + dy })], crop: { left: 0, top: 0, right: 0, bottom: 0 } }
       pixels.set(item.source, blob)
       if (save([...images, item])) select(item.id)
-    } catch (error) { if (root.current) warn(error instanceof Error ? error.message : 'No se pudo insertar la imagen.') }
+    } catch { if (root.current) warn('No se pudo insertar la imagen.') }
     finally { pending.current = false }
   } }))
   function local(e: React.PointerEvent) {

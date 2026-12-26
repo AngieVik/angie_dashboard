@@ -56,7 +56,7 @@ export class GpxGeometryCache {
     for (const file of files) if (!next.has(file.fingerprint)) next.set(file.fingerprint, { data: file.data, bytes: geometryBytes(file.data) })
     checkGpxPointTotal([...next].map(([fingerprint, item]) => ({ fingerprint, data: item.data })))
     if (next.size > INPUT_BUDGETS.gpxFiles || [...next.values()].reduce((sum, item) => sum + item.bytes, 0) > GEOMETRY_BYTES) {
-      throw new Error('Se ha alcanzado el presupuesto de geometrías GPX en memoria.')
+      throw new Error('Se ha alcanzado el límite de tracks abiertos a la vez.')
     }
   }
   publish(consumer: object, files: readonly Pick<LoadedGpx, 'fingerprint' | 'data'>[]) {

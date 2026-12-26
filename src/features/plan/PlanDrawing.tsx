@@ -10,7 +10,7 @@ import { coordinateNearLongitude, longitudeShift, pathLongitudeBounds, unwrapLon
 import type { PlanMode } from './planTypes'
 import styles from './PlanDrawing.module.css'
 import { ghostOpacity } from '../drawing/shapeGeometry'
-import { INPUT_BUDGETS, budgetIssue } from '../../domain/input/inputBudgets'
+import { INPUT_BUDGETS, STROKE_LIMIT_DETAIL, STROKE_LIMIT_ERROR } from '../../domain/input/inputBudgets'
 
 function strokeLayer(map: L.Map, points: L.LatLngTuple[], color: string, width: number, opacity: number) {
   const pane = map.getPane('operational-plan-strokes') ?? map.createPane('operational-plan-strokes')
@@ -39,7 +39,7 @@ export function PlanDrawing({ navigationKey, mode, color, width, opacity = 1, fi
   placeId: string | null
   onStroke: (stroke: PlanStroke) => boolean
   onPlace: (id: string, point: GeographicPosition) => void
-  onReject: (message: string) => void
+  onReject: (message: string, detail: string) => void
 }) {
   const { mapRef } = useMapSurface()
   const surface = useRef<HTMLDivElement>(null)
@@ -121,7 +121,7 @@ export function PlanDrawing({ navigationKey, mode, color, width, opacity = 1, fi
       if (next.distanceTo(gesture.start) >= 4) gesture.moved = true
       if (mode !== 'pen' || next.distanceTo(gesture.last) < 2) return
       if (gesture.points.length >= INPUT_BUDGETS.strokePoints) {
-        callbacks.current.onReject(budgetIssue(`plan.strokes[${callbacks.current.strokes.length}].points`, INPUT_BUDGETS.strokePoints, 'puntos').message)
+        callbacks.current.onReject(STROKE_LIMIT_ERROR, STROKE_LIMIT_DETAIL)
         cancel(); return
       }
       const point = coordinate(event)

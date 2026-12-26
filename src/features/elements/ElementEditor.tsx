@@ -7,7 +7,9 @@ import type { CreateElementInput, ElementBatchPatch } from './elementTypes'
 import { getIconIds, ICON_CATALOG } from './iconCatalog'
 import { PIN_SIZE_RANGE } from './pinSize'
 import { pinListName } from './pinPresentation'
+import { PIN_TEXT_REQUIRED } from './elementCommands'
 import { PinFields, type PinFieldChange } from './PinFields'
+import { useValidationNotice } from '@/hooks/useValidationNotice'
 import { Button } from '@/components/ui/button'
 import { Eye, EyeOff } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -26,6 +28,7 @@ const NEW_PIN_SIZE = { size: PIN_SIZE_RANGE.screen.initial, unit: 'screen' } as 
 
 export function ElementEditor({ element, onSave, onSaveBatch, batchCount, formId, isUnit = false, creating = !element }: ElementEditorProps) {
   const { blocked, blockedRef } = useViewportInteraction()
+  const [, setError] = useValidationNotice()
   const changed = useRef(new Set<'icon' | 'nameHidden' | 'nameColor'>())
   const [name, setName] = useState(pinListName(element?.name ?? ''))
   const [nameHidden, setNameHidden] = useState(element?.nameHidden ?? false)
@@ -53,7 +56,9 @@ export function ElementEditor({ element, onSave, onSaveBatch, batchCount, formId
   return <form id={formId} className="element-editor" aria-label={onSaveBatch ? 'Modificar selección' : creating ? 'Crear elemento' : 'Modificar elemento'} onSubmit={event => {
     event.preventDefault()
     if (blockedRef.current) return
-    if (representation === 'emoji' && !emoji.trim() && (!onSaveBatch || changed.current.has('icon'))) return
+    if (representation === 'emoji' && !emoji.trim() && (!onSaveBatch || changed.current.has('icon'))) {
+      setError(PIN_TEXT_REQUIRED); return
+    }
     const submitter = (event.nativeEvent as SubmitEvent).submitter
     const keepOpen = submitter instanceof HTMLButtonElement && submitter.value === 'apply'
     if (onSaveBatch) {

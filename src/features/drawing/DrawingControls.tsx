@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Slider } from '@/components/ui/slider'
-import { DRAWING_WIDTH_MAX } from './shapeStyle'
+import { DRAWING_WIDTH_FINE, DRAWING_WIDTH_FINE_STEP, DRAWING_WIDTH_MAX } from './shapeStyle'
 
 /** Icon of the «Estilo» button: a line with the current colour and width (capped so it fits the button). */
 function StyleIcon({ color, width, opacity }: { color: string; width: number; opacity: number }) {
@@ -31,7 +31,8 @@ export function DrawingControls({ color, width, opacity, blocked, onColor, onWid
     <PopoverTrigger asChild><Button ref={trigger} className={className} disabled={blocked} aria-label={label} title={label}><StyleIcon color={color} width={width} opacity={opacity} /></Button></PopoverTrigger>
     <PopoverContent hideWhenDetached side="bottom" aria-label={label} className={styles.palette} onCloseAutoFocus={event => { event.preventDefault(); trigger.current?.focus() }}>
       <div className={labelStyles.base}><span>Grosor</span><output>{width}</output></div>
-      <Slider label="Grosor" value={width} min={1} max={widthMax} step={1} disabled={blocked} onValueChange={onWidth} />
+      {/* A short range (a GPX track's) goes in small steps from end to end. */}
+      <Slider label="Grosor" value={width} min={1} max={widthMax} step={widthMax > 2 * DRAWING_WIDTH_FINE ? 1 : DRAWING_WIDTH_FINE_STEP} fineStep={DRAWING_WIDTH_FINE_STEP} midpoint={widthMax > 2 * DRAWING_WIDTH_FINE ? DRAWING_WIDTH_FINE : undefined} disabled={blocked} onValueChange={onWidth} />
       <DrawingColorPicker key={color} value={color} disabled={blocked} apply={onColor} opacity={opacity} applyOpacity={onOpacity} />
     </PopoverContent>
   </Popover>

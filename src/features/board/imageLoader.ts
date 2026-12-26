@@ -1,17 +1,18 @@
 import type { BoardImageResult } from './boardTypes'
-import { checkFileBytes, checkImageDimensions, InputBudgetError } from '../../domain/input/inputBudgets'
+import { checkFileBytes, checkImageDimensions, INPUT_BUDGETS, InputBudgetError } from '../../domain/input/inputBudgets'
 import { readImageDimensions } from './imageDimensions'
+
+const TOO_LARGE = 'La imagen es demasiado grande.', UNREADABLE = 'No se pudo abrir la imagen.'
 
 export async function loadBoardImage(file: File): Promise<BoardImageResult> {
   try { checkFileBytes(file.size, 'image') }
-  catch (error) { return { success: false, message: (error as Error).message } }
-  if (!['image/png', 'image/jpeg'].includes(file.type)) return { success: false, message: 'Selecciona una imagen JPG o PNG.' }
+  catch { return { success: false, message: TOO_LARGE, detail: `Admite hasta ${INPUT_BUDGETS.imageBytes / (1024 * 1024)} MB.` } }
+  if (!['image/png', 'image/jpeg'].includes(file.type)) return { success: false, message: 'La imagen debe ser JPG o PNG.' }
   try {
     const { width, height } = await readImageDimensions(file)
     checkImageDimensions(width, height)
   } catch (error) {
-    return { success: false, message: error instanceof InputBudgetError ? error.message
-      : 'No se pudieron comprobar las dimensiones de la imagen. Se conserva el fondo anterior.' }
+    return error instanceof InputBudgetError ? { success: false, message: TOO_LARGE, detail: error.message } : { success: false, message: UNREADABLE }
   }
   let source: ImageBitmap | undefined
   try {
@@ -34,6 +35,6 @@ export async function loadBoardImage(file: File): Promise<BoardImageResult> {
     }
   } catch {
     source?.close()
-    return { success: false, message: 'No se pudo decodificar o procesar la imagen. Se conserva el fondo anterior.' }
+    return { success: false, message: UNREADABLE }
   }
 }

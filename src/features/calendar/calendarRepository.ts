@@ -1,7 +1,7 @@
 import Dexie from 'dexie'
 import type { DexieOptions } from 'dexie'
 import { sameItems } from '../../platform/files/dashboardData'
-import { parseCalendarEvent } from './calendarEvents'
+import { CalendarDataError, parseCalendarEvent } from './calendarEvents'
 import type { CalendarEvent } from './calendarEvents'
 
 export interface CalendarStorage {
@@ -16,8 +16,8 @@ interface EventRecord { scope: string; id: string; event: unknown; revision: num
 /** `base`: lo último igual en la carpeta y en este navegador. El registro `LEGACY` dice que la agenda común ya se pasó a un dashboard. */
 interface ScopeRecord { scope: string; base: CalendarEvent[] }
 const LEGACY = '#comun'
-class CalendarConflictError extends Error {
-  constructor() { super('Este evento cambió en otra pestaña. Recarga la agenda antes de continuar.'); this.name = 'CalendarConflictError' }
+export class CalendarConflictError extends Error {
+  constructor() { super('El evento ha cambiado en otra pestaña.'); this.name = 'CalendarConflictError' }
 }
 /** Base nueva: la de antes del 25-12 (`angie-dashboard-calendar`, común a todos) se lee una vez y queda intacta. */
 function createCalendarDatabase(name = 'angie-dashboard-calendar-dashboards', options?: DexieOptions) {
@@ -35,7 +35,7 @@ export async function loadLegacyEvents(name = 'angie-dashboard-calendar', option
 }
 function revision(record?: EventRecord): number | null {
   if (!record) return null
-  if (!Number.isSafeInteger(record.revision) || record.revision < 1 || record.revision >= Number.MAX_SAFE_INTEGER) throw new Error('Revisión de evento inválida.')
+  if (!Number.isSafeInteger(record.revision) || record.revision < 1 || record.revision >= Number.MAX_SAFE_INTEGER) throw new CalendarDataError()
   return record.revision
 }
 
@@ -45,12 +45,12 @@ export class CalendarRepository implements CalendarStorage {
   constructor(private readonly db: Dexie = createCalendarDatabase(), private readonly legacy: () => Promise<CalendarEvent[]> = loadLegacyEvents) {}
   private get events() { return this.db.table<EventRecord, [string, string]>('events') }
   private get scopes() { return this.db.table<ScopeRecord, string>('scopes') }
-  private required() { if (this.scope === null) throw new Error('Abre un UIBoard para usar la agenda.'); return this.scope }
+  private required() { if (this.scope === null) throw new Error('Abre un UIBoard para usar el Calendario.'); return this.scope }
   private async read(scope: string) {
     const records = await this.events.where('scope').equals(scope).toArray()
     return records.map(record => {
       const event = parseCalendarEvent(record.event)
-      if (event.id !== record.id) throw new Error('Identificador de evento inválido.')
+      if (event.id !== record.id) throw new CalendarDataError()
       return { event, revision: revision(record)! }
     })
   }

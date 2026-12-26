@@ -2,6 +2,8 @@ import { checkFileBytes, InputBudgetError } from '../../domain/input/inputBudget
 import type { DocumentFile } from './fileHandleTypes'
 import type { DocumentOperation, DocumentWorkerResponse } from './documentWorkerProtocol'
 
+const UNREADABLE_ERROR = 'No se pudo leer el archivo.'
+
 export interface DocumentReadOptions {
   documentGeneration: number
   signal?: AbortSignal
@@ -36,15 +38,15 @@ export async function analyzeDocument(source: DocumentFile | string, options: Do
         if (settled || response.operationId !== identity.operationId || response.documentGeneration !== identity.documentGeneration) return
         if (signal?.aborted) { abort(); return }
         if (response.ok) finish(undefined, response)
-        else finish(response.issue ? new InputBudgetError(response.issue) : new Error(response.message))
+        else finish(response.issue ? new InputBudgetError(response.issue) : new Error(response.reason === 'invalid' ? 'El archivo no es un UIBoard válido.' : UNREADABLE_ERROR))
       }
-      worker.onerror = event => { event.preventDefault(); finish(new Error('No se pudo analizar el JSON en segundo plano.')) }
-      worker.onmessageerror = () => finish(new Error('No se pudo recibir el JSON analizado.'))
+      worker.onerror = event => { event.preventDefault(); finish(new Error(UNREADABLE_ERROR)) }
+      worker.onmessageerror = () => finish(new Error(UNREADABLE_ERROR))
       const send = (value: Blob | string) => {
         if (!settled) worker!.postMessage({ ...identity, source: value })
       }
       if (typeof source === 'string' || source instanceof Blob) send(source)
-      else void source.text().then(send).catch(error => finish(error instanceof Error ? error : new Error('No se pudo leer el JSON.')))
-    } catch (error) { finish(error instanceof Error ? error : new Error('No se pudo iniciar el análisis JSON.')) }
+      else void source.text().then(send).catch(() => finish(new Error(UNREADABLE_ERROR)))
+    } catch { finish(new Error(UNREADABLE_ERROR)) }
   })
 }

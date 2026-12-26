@@ -48,6 +48,10 @@ export const WORK_FOLDER_NAME = 'angie_dashboard'
 export class WorkFolderError extends Error {
   constructor(message: string) { super(message); this.name = 'WorkFolderError' }
 }
+/** `angie_dashboard.json` existe, pero no se puede usar. */
+export class DamagedMarkerError extends WorkFolderError {
+  constructor() { super('La carpeta de trabajo está dañada.') }
+}
 
 function isTimestamp(value: unknown): value is string {
   return typeof value === 'string' && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value
@@ -56,14 +60,14 @@ function isTimestamp(value: unknown): value is string {
 /** Valida la marca. Campos desconocidos se toleran (versiones futuras pueden añadir ajustes, E5). */
 export function parseMarker(text: string): WorkFolderMarker {
   let data: unknown
-  try { data = JSON.parse(text) } catch { throw new WorkFolderError('La marca de la carpeta de trabajo no es un JSON válido.') }
-  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new WorkFolderError('La marca de la carpeta de trabajo no es válida.')
+  try { data = JSON.parse(text) } catch { throw new DamagedMarkerError() }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new DamagedMarkerError()
   const value = data as Record<string, unknown>
-  if (value.format !== MARKER_FORMAT) throw new WorkFolderError('El archivo angie_dashboard.json no es una marca de carpeta de trabajo.')
-  if (!Number.isSafeInteger(value.version) || (value.version as number) < 1) throw new WorkFolderError('La versión de la marca de la carpeta de trabajo no es válida.')
+  if (value.format !== MARKER_FORMAT) throw new DamagedMarkerError()
+  if (!Number.isSafeInteger(value.version) || (value.version as number) < 1) throw new DamagedMarkerError()
   if ((value.version as number) > MARKER_VERSION) throw new WorkFolderError('Esta carpeta de trabajo se creó con una versión más nueva de Angie. Actualiza la app antes de usarla.')
-  if (typeof value.id !== 'string' || !/^[\w-]{8,100}$/.test(value.id)) throw new WorkFolderError('El identificador de la carpeta de trabajo no es válido.')
-  if (!isTimestamp(value.createdAt)) throw new WorkFolderError('La fecha de la carpeta de trabajo no es válida.')
+  if (typeof value.id !== 'string' || !/^[\w-]{8,100}$/.test(value.id)) throw new DamagedMarkerError()
+  if (!isTimestamp(value.createdAt)) throw new DamagedMarkerError()
   return { format: MARKER_FORMAT, version: value.version as number, id: value.id, createdAt: value.createdAt }
 }
 
@@ -80,7 +84,7 @@ export async function readMarker(folder: WorkDirectoryHandle): Promise<WorkFolde
   let handle: WorkFileHandle
   try { handle = await folder.getFileHandle(MARKER_FILE) } catch (error) { if (isNotFound(error)) return null; throw error }
   const file = await handle.getFile()
-  if (file.size > MARKER_MAX_BYTES) throw new WorkFolderError('La marca de la carpeta de trabajo es demasiado grande.')
+  if (file.size > MARKER_MAX_BYTES) throw new DamagedMarkerError()
   return parseMarker(await file.text())
 }
 

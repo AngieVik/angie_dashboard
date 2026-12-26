@@ -3,7 +3,7 @@ import { searchMapPlaces } from './mapSearch'
 import type { MapPlace } from './mapSearch'
 
 type SearchState = { status: 'idle' | 'loading' | 'empty' } |
-  { status: 'results'; places: MapPlace[] } | { status: 'error'; message: string }
+  { status: 'results'; places: MapPlace[] } | { status: 'error'; notice: 'searchOffline' | 'searchTimeout' | 'searchUnavailable' }
 
 export function useMapSearch(navigationKey: string) {
   const [state, setState] = useState<SearchState>({ status: 'idle' })
@@ -24,9 +24,8 @@ export function useMapSearch(navigationKey: string) {
       setState(places.length ? { status: 'results', places } : { status: 'empty' })
     } catch (failure) {
       if (controller.signal.aborted) return
-      setState({ status: 'error', message: failure instanceof TypeError ? 'No se pudo conectar con el buscador. Comprueba la conexión e inténtalo de nuevo.' :
-        failure instanceof Error && failure.name === 'TimeoutError' ? 'El buscador tardó demasiado. Inténtalo de nuevo.' :
-          failure instanceof Error ? failure.message : 'No se pudo completar la búsqueda.' })
+      setState({ status: 'error', notice: failure instanceof TypeError ? 'searchOffline' :
+        failure instanceof Error && failure.name === 'TimeoutError' ? 'searchTimeout' : 'searchUnavailable' })
     } finally { if (pending.current === controller) pending.current = null }
   }, [])
   return { state, search, reset }

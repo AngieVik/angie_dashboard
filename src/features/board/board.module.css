@@ -3,9 +3,9 @@
   :where(.base) :global(.module-zoom-scope) { flex: none; min-width: 0; }
   :where(.base) :global(.board-area) { flex: 1; min-width: 0; position: relative; min-height: var(--control-height); overflow: hidden; background: var(--color-field); touch-action: none; }
   :where(.base) :global(.board-surface) { position: absolute; inset: 0; overflow: hidden; touch-action: none; }
-  .base :global(.board-surface):has(> [data-slot="drawing-cursor"]:not([hidden])) { cursor: var(--cursor-tool-pencil, none); }
-  /* Placing or relocating a pin: the same cross as the shape tools. */
-  .base[data-mode="place"] :global(.board-surface) { cursor: crosshair; }
+  .base :global(.board-surface):has(> [data-slot="drawing-cursor"]:not([hidden])) { cursor: var(--cursor-tool-pen, none); }
+  /* Placing or relocating a pin: the dot and its pin, as the other tools. */
+  .base[data-mode="place"] :global(.board-surface) { cursor: var(--cursor-tool-pin, crosshair); }
   :where(.base) :global(.board-notes) { position: absolute; top: 0; left: 0; transform-origin: 0 0; pointer-events: none; }
   :where(.base) :global(.board-image-editor) { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; overflow: hidden; pointer-events: none; touch-action: none; }
   :where(.base) :global(.board-image-editor) [data-image-move] { pointer-events: all; cursor: grab; touch-action: none; }

@@ -20,7 +20,7 @@ export function WorkFolderSection({ store = getWorkFolderStore() }: { store?: Wo
   useEffect(() => {
     if (!message || message === shown.current) return
     shown.current = message
-    notify(message.alert ? 'workFolderError' : 'workFolderInfo', { detalle: message.text }, { id: 'work-folder' })
+    notify(message.notice, { detalle: message.detalle ?? '' }, { id: 'work-folder' })
   }, [message])
 
   const unavailable = status === 'unsupported' || status === 'checking'

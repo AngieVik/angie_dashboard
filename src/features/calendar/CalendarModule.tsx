@@ -125,7 +125,7 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
     if (!editing || disabled || blockedRef.current) return
     try {
       const original = editing.original
-      if (original && JSON.stringify(store.getSnapshot().events.find(event => event.id === original.id)) !== JSON.stringify(original)) throw new Error('El evento cambió. Vuelve a abrirlo antes de guardar.')
+      if (original && JSON.stringify(store.getSnapshot().events.find(event => event.id === original.id)) !== JSON.stringify(original)) throw new Error('El evento ha cambiado en otra pestaña. Vuelve a abrirlo.')
       const event = createCalendarEvent(editing.input, original?.id)
       if (await store.save(event)) { choose(parseISO(event.startDate)); setEditing(null); notice(null) }
     } catch (error) { notice(error instanceof Error ? error.message : 'No se pudo guardar el evento.') }
@@ -150,7 +150,7 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
         </div>
         <Button appearance="integrated" disabled={blocked} aria-label="Mostrar eventos" aria-pressed={showEvents}
           onClick={() => toggleEvents(!showEvents)}><NotepadText aria-hidden="true" /></Button>
-        {error && <Button disabled={busy} aria-label="Recargar agenda" onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" /></Button>}
+        {error && <Button disabled={busy} aria-label="Recargar" onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" /></Button>}
       </header>
       <div className={styles.views} role="group" aria-label="Navegación y vista del calendario">
         <Button appearance="integrated" disabled={disabled} aria-label={view === 'month' ? 'Mes anterior' : 'Semana anterior'} onClick={() => navigate(-1)}><ChevronLeft aria-hidden="true" /></Button>
@@ -185,7 +185,7 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
       </ContextMenuTrigger>
         <ContextMenuContent aria-label="Día">{menuDay && <ContextMenuItem onSelect={() => newEventOn(menuDay)}>Nuevo evento</ContextMenuItem>}</ContextMenuContent>
       </ContextMenu>
-      <section ref={agendaRef} className={styles.agenda} aria-label="Agenda del día" hidden={!showEvents}>
+      <section ref={agendaRef} className={styles.agenda} aria-label="Eventos del día" hidden={!showEvents}>
         <header className={styles.agendaHeader}><h3>{dayLabel(selected)}</h3></header>
         <MoonPhase day={selectedKey} />
         {editing ? <form className={styles.form} aria-label={editing.original ? 'Editar evento' : 'Nuevo evento'} onSubmit={event => { event.preventDefault(); void save() }}

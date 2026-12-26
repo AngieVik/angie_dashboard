@@ -3,7 +3,7 @@ import { notify, toast } from '@/components/ui/sonner'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CLEANUP_MODULE_IDS } from './cleanupPlan'
-import type { CleanupPlan, CleanupRequest } from './cleanupPlan'
+import type { CleanupPlan, CleanupProblem, CleanupRequest } from './cleanupPlan'
 import styles from './cleanup.module.css'
 import { MenubarMenu, MenubarTrigger, MenubarContent, MenubarGroup, MenubarItem } from '@/components/ui/menubar'
 import { Eraser } from 'lucide-react'
@@ -16,11 +16,11 @@ import type { ModuleId } from '../../layout/layoutTypes'
 export function CleanupMenu({ active, disabled, busy, request, plan, onSelection, onRequest, onCancel, onConfirm, error }: {
   active: ModuleId | null; disabled: boolean; busy: boolean; request: CleanupRequest | null; plan: CleanupPlan | null
   onSelection: (ids: readonly ModuleId[]) => void
-  onRequest: (id: ModuleId | null) => void; onCancel: () => void; onConfirm: () => void; error: string | null
+  onRequest: (id: ModuleId | null) => void; onCancel: () => void; onConfirm: () => void; error: CleanupProblem | null
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
   useEffect(() => {
-    if (error) notify('cleanup', { detalle: error }, { id: 'cleanup' })
+    if (error) notify(error.notice, { detalle: error.detalle }, { id: 'cleanup' })
     else toast.dismiss('cleanup')
   }, [error])
   const ids = plan?.ids ?? []

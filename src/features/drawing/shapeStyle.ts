@@ -37,6 +37,8 @@ export const arrowed = (s: Pick<DrawingShape, 'kind' | 'points'>) => isOpen(s)
 /** Fill opacity of a figure filled for the first time. */
 /** Line width of figures and strokes, in px (toolbar and Edición). */
 export const DRAWING_WIDTH_MAX = 50
+/** Half of the width's slider goes up to here in small steps: 1 px more on a thin line is a big change (Angie, 26-12). */
+export const DRAWING_WIDTH_FINE = 10, DRAWING_WIDTH_FINE_STEP = .25
 export const DEFAULT_FILL_OPACITY = .3
 
 /** Dash pattern in screen px, in proportion to the width of the line (the old 'dot' is drawn with round caps; a pattern of

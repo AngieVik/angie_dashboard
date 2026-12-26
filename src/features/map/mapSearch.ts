@@ -134,7 +134,7 @@ export async function searchMapPlaces(query: string, signal: AbortSignal): Promi
       lastRequestTime = performance.now()
       const response = await fetch(url.href, { signal: controller.signal, credentials: 'omit', referrerPolicy: 'strict-origin-when-cross-origin' })
       signal.throwIfAborted()
-      if (!response.ok) throw new Error(response.status === 429 ? 'El buscador está ocupado. Inténtalo de nuevo más tarde.' : 'El servicio de búsqueda no está disponible.')
+      if (!response.ok) throw new Error('El buscador no está disponible.')
       const places = decodePlaces(await response.json())
       signal.throwIfAborted()
       cachePlaces(key, places)

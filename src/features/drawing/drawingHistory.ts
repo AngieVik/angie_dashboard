@@ -1,14 +1,16 @@
 import type { AngieDocument, DocumentElement, MapDocument } from '@/domain/document/types'
-import { commandResult, type DocumentCommand } from '@/domain/document/documentCommand'
+import { commandResult, EditError, type DocumentCommand } from '@/domain/document/documentCommand'
 import type { DocumentStore } from '../document/documentStore'
 import { setGpxRetention } from '../../storage/gpxResources'
 
 /** 'map': the Mapa module (24-12). The Plano records its map changes (GPX, markers) in its own history, under `map`. */
 type Module = 'board' | 'plan' | 'map'
 type Change = { key: string; before: unknown; after: unknown }
-interface Entry { fields: Change[]; elements: { id: string; fields: Change[] }[]; map: Change[] }
+interface Entry { fields: Change[]; elements: { id: string; fields: Change[] }[]; map: Change[]; merge?: { key: string; at: number } }
 interface History { undo: Entry[]; redo: Entry[] }
 const capacity = 100
+/** Edits with the same `merge` key this close (ms) are one step: a slider that restyles while it moves. */
+const MERGE_MS = 800
 const sessions = new WeakMap<DocumentStore, { generation: number; board: History; plan: History; map: History }>()
 
 const stores = new Set<DocumentStore>()
@@ -52,7 +54,7 @@ function fields(before: object, after: object): Change[] {
   })
 }
 
-export function recordDrawingEdit(store: DocumentStore, module: Module, command: DocumentCommand) {
+export function recordDrawingEdit(store: DocumentStore, module: Module, command: DocumentCommand, merge?: string) {
   const before = store.getSnapshot().document
   const accepted = store.applyDocumentCommand(command)
   if (!accepted) return false
@@ -68,8 +70,13 @@ export function recordDrawingEdit(store: DocumentStore, module: Module, command:
     }
   }
   if (entry.fields.length || entry.elements.length || entry.map.length) {
-    const history = drawingHistory(store, module)
-    history.undo.push(entry)
+    const history = drawingHistory(store, module), last = history.undo.at(-1), now = performance.now()
+    if (merge) entry.merge = { key: merge, at: now }
+    if (merge && last?.merge?.key === merge && now - last.merge.at <= MERGE_MS && !entry.elements.length && !last.elements.length && !entry.map.length && !last.map.length
+      && entry.fields.every(change => last.fields.some(old => old.key === change.key && old.after === change.before))) {
+      last.fields = last.fields.map(old => { const change = entry.fields.find(item => item.key === old.key); return change ? { ...old, after: change.after } : old })
+      last.merge = entry.merge
+    } else history.undo.push(entry)
     if (history.undo.length > capacity) history.undo.shift()
     history.redo.length = 0
   }
@@ -81,7 +88,7 @@ function restore<T extends object>(source: T, changes: Change[], undo: boolean):
   const result = { ...source }
   for (const change of changes) {
     if (Reflect.get(source, change.key) !== (undo ? change.after : change.before)) {
-      throw new Error('El contenido se ha modificado desde otra herramienta.')
+      throw new EditError('El contenido se ha modificado desde otra herramienta.', true)
     }
     const value = undo ? change.before : change.after
     if (value === undefined) Reflect.deleteProperty(result, change.key)
@@ -98,7 +105,7 @@ export function replayDrawingEdit(store: DocumentStore, module: Module, directio
     let elements = document.elements
     if (entry.elements.length) {
       const changes = new Map(entry.elements.map(change => [change.id, change.fields]))
-      if (!entry.elements.every(change => elements.some(item => item.id === change.id))) throw new Error('El recurso ya no existe.')
+      if (!entry.elements.every(change => elements.some(item => item.id === change.id))) throw new EditError('El elemento ya no existe.', true)
       elements = elements.map(item => restore<DocumentElement>(item, changes.get(item.id) ?? [], undo))
     }
     const next: AngieDocument = { ...document, elements }
@@ -106,7 +113,7 @@ export function replayDrawingEdit(store: DocumentStore, module: Module, directio
     if (module === 'board') next.board = restore(document.board, entry.fields, undo)
     else if (module === 'plan') {
       next.plan = restore(document.plan ?? emptyPlan, entry.fields, undo)
-      if (next.plan.pins.some(pin => !elements.some(element => element.id === pin.elementId))) throw new Error('El recurso ya no existe.')
+      if (next.plan.pins.some(pin => !elements.some(element => element.id === pin.elementId))) throw new EditError('El elemento ya no existe.', true)
     }
     return commandResult(document, next)
   })

@@ -54,7 +54,8 @@ export function useBoardViewportGestures(view: BoardViewportState, size: Size, b
       if (event.ctrlKey || !event.deltaY) return
       event.preventDefault(); event.stopPropagation()
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? node!.clientHeight : 1
-      zoomBy(Math.exp(-event.deltaY * unit * .002), { x: event.clientX, y: event.clientY })
+      // One notch of the wheel (100 px) is a tenth more or less (Angie, 26-12: it jumped 22 %).
+      zoomBy(1.1 ** (-event.deltaY * unit / 100), { x: event.clientX, y: event.clientY })
     }
     node.addEventListener('wheel', wheel, { passive: false })
     return () => node.removeEventListener('wheel', wheel)

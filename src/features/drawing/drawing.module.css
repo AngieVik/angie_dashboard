@@ -28,15 +28,19 @@
     -webkit-touch-callout: none;
   }
   .row[aria-pressed="true"] { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); font-weight: var(--font-weight-selected); }
-  .row > svg, .placement > svg { flex: none; width: var(--icon-size); height: var(--icon-size); }
-  .resourceText { display: grid; flex: 1; min-width: 0; }
+  .row > svg { flex: none; width: var(--icon-size); height: var(--icon-size); }
+  /* In a narrow column the name field is cut at its edge (2px for the focus line), never over the rest of the card. */
+  .resourceText { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; min-width: 0; overflow: clip; overflow-clip-margin: 2px; }
   /* Pines card (15-12): the icon picks the pin; the name field sits where the name was. */
   .row[data-selected] { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); }
   .pinPick { display: inline-flex; flex: none; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
   .pinPick:focus-visible { outline: 2px solid var(--color-selection-border); outline-offset: -2px; }
   .resourceText strong, .resourceText > span { overflow-wrap: anywhere; white-space: pre-line; }
-  .resourceText > span, .placement, .empty { color: var(--color-text-secondary); }
-  .placement { display: inline-flex; flex: none; }
+  .resourceText > span, .empty { color: var(--color-text-secondary); }
+  /* Its icon as big as the title bars' (15px), in the text's colour while its pin waits on the pointer. */
+  .placement, .headingAction { flex: none; width: var(--icon-size); min-width: var(--icon-size); padding: 0; }
+  .headingAction { height: var(--icon-size); min-height: var(--icon-size); }
+  .placement[aria-pressed="true"] { color: var(--color-text); }
   .empty { margin: 0; }
   @media (hover: hover) {
     .row:not([aria-pressed="true"], [data-selected]):hover { border-color: var(--color-row-hover-border); background: var(--color-row-hover); color: var(--color-row-hover-text); font-weight: var(--font-weight-row-hover); }
@@ -77,8 +81,8 @@
   /* System cursors: open hand on what is moved, nodes too (Angie, 13-12: only the open hand on figures), closed hand while held
      (turn arcs: Angie's turning arrows; frame handles: her resize cursors, SelectionBox). */
   :is(.shapeHit, .ink [data-ink], .groupMember, .image, .label[data-drawing-label], :global(.leaflet-tooltip.drawing-label)) { cursor: grab; }
-  /* Etiqueta: what the label sticks to shows the hand. */
-  .surface[data-tool="label"] .shapeHit { cursor: pointer; }
+  /* Etiqueta: its cursor stays over what the label sticks to (the ring shows where). */
+  .surface[data-tool="label"] .shapeHit { cursor: inherit; }
   .vertexTarget { cursor: grab; }
   :global(.plan-module) .ink { z-index: 635; }
   /* Goma and Tijera: their mark goes over figures, pins and notes (they work out what they touch from the drawing itself). */
@@ -258,8 +262,13 @@
 :global(.module-scaled-content)[data-measuring] .panel { contain: size; }
 
 @layer overrides {
+  /* Handles of a curve: Angie's two figures pulling from them, one per side of the node (26-12). */
+  .surface[data-over-handle="left"], .surface[data-over-handle="left"] * { cursor: var(--cursor-handle-left, grab) !important; }
+  .surface[data-over-handle="right"], .surface[data-over-handle="right"] * { cursor: var(--cursor-handle-right, grab) !important; }
   /* Closed hand while something on the canvas is held (setGrabbing in components/iconCursors.ts). */
   :global(:root[data-grabbing]), :global(:root[data-grabbing] *) { cursor: grabbing !important; }
+  /* A node or a track point being dragged stays in sight: no pointer over it. */
+  :global(:root[data-grabbing="point"]), :global(:root[data-grabbing="point"] *) { cursor: none !important; }
 }
 
 /* Pizarra mesh: coordinates of each corner crossing (beside it, on the inner side), X and Y at the positive ends of the axes and 0.0 at the origin; text without background. */

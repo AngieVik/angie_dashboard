@@ -4,7 +4,7 @@ import type { CreateElementInput, ElementBatchPatch, ElementPatch } from './elem
 import { ICON_CATALOG } from './iconCatalog'
 import { PIN_ANCHORS, PIN_NAME_COLORS } from './pinPresentation'
 import { clampPinSize, PIN_SIZE_BOUNDS } from './pinSize'
-import { commandResult, sameRecord } from '../../domain/document/documentCommand'
+import { commandResult, EditError, sameRecord } from '../../domain/document/documentCommand'
 
 export function clampPinPosition(position: Position, _visual: ElementVisual) {
   // Keep the command's existing interface; a stable center no longer depends on its box.
@@ -13,6 +13,7 @@ export function clampPinPosition(position: Position, _visual: ElementVisual) {
   // The Pizarra spreads in every direction from its 0,0 (no firm upper-left origin): any finite place is valid.
   return { x: position.x, y: position.y }
 }
+export const PIN_TEXT_REQUIRED = 'Escribe el texto del pin.'
 function normalizeVisual(visual: ElementVisual): ElementVisual {
   if (visual.rotation !== undefined && (!Number.isFinite(visual.rotation) || visual.rotation < 0 || visual.rotation > 360)) throw new Error('El giro debe estar entre 0 y 360 grados.')
   if (visual.flipX !== undefined && typeof visual.flipX !== 'boolean') throw new Error('La inversión debe ser un valor booleano.')
@@ -25,7 +26,7 @@ function normalizeVisual(visual: ElementVisual): ElementVisual {
     if (!ICON_CATALOG[visual.assetId]) throw new Error('Icono no reconocido.')
     return { type: 'asset', assetId: visual.assetId, ...size, ...transform }
   }
-  if (!visual.value.length) throw new Error('Escribe o pega texto en TXT.')
+  if (!visual.value.length) throw new EditError(PIN_TEXT_REQUIRED)
   return { type: 'emoji', value: visual.value, ...size, ...transform }
 }
 function normalizeNamePresentation(input: Pick<CreateElementInput, 'nameOffset' | 'nameColor'>) {
@@ -55,9 +56,13 @@ function resolveName(document: AngieDocument, name: string, isUnit: boolean, exc
   while (names.has(prefix + number)) number++
   return prefix + number
 }
+const MISSING_ELEMENT_ERROR = 'El elemento ya no existe.'
+export class MissingElementError extends EditError {
+  constructor() { super(MISSING_ELEMENT_ERROR) }
+}
 function findElement(document: AngieDocument, id: string) {
   const element = document.elements.find(element => element.id === id)
-  if (!element) throw new Error('El elemento ya no existe.')
+  if (!element) throw new MissingElementError()
   return element
 }
 function duplicateName(document: AngieDocument, element: DocumentElement) {

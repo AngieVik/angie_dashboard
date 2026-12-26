@@ -12,7 +12,7 @@ const TIMER_LABELS = { tzero: 'T-Zero', tminus: 'T-Minus', advisory: 'Advisory' 
 const STATUS_LABELS = { idle: 'Inactivo', running: 'En marcha', paused: 'Pausado', completed: 'Finalizado' }
 const subscribeToNothing = () => () => {}
 
-export const TimerRow = memo(function TimerRow({ timer, index, store, disabled = false }: { timer: TimerRecord; index: number; store: TimerStore; disabled?: boolean }) {
+export const TimerRow = memo(function TimerRow({ timer, index, store }: { timer: TimerRecord; index: number; store: TimerStore }) {
   // Keep the snapshot stable between visible seconds and state transitions.
   // Idle, paused and completed rows do not subscribe to the engine's pulse.
   const getSnapshot = useMemo(() => {
@@ -39,7 +39,6 @@ export const TimerRow = memo(function TimerRow({ timer, index, store, disabled =
     return normalizeDuration(fields[0] ?? '', fields[1] ?? '', fields[2] ?? '')
   }
   function normalize() {
-    if (disabled) return
     const duration = enteredDuration()
     setDurationText(formatDuration(duration))
     store.setDuration(timer.id, duration)
@@ -61,20 +60,20 @@ export const TimerRow = memo(function TimerRow({ timer, index, store, disabled =
   function playPause() { if (snapshot.status === 'running') store.pause(timer.id); else start() }
   // One row: field, play, stop, name (with the bell while ringing) and close. Right click anywhere on the row, the duration
   // field included, opens the same actions in every timer (Angie, 14-12). The time shown takes focus like the field does.
-  return <ContextMenu><ContextMenuTrigger asChild disabled={disabled}><div ref={row} className={`${styles.base} timer-row`} role="group" aria-label={name} aria-description={STATUS_LABELS[snapshot.status]} data-alarm={snapshot.alertActive || undefined}>
+  return <ContextMenu><ContextMenuTrigger asChild><div ref={row} className={`${styles.base} timer-row`} role="group" aria-label={name} aria-description={STATUS_LABELS[snapshot.status]} data-alarm={snapshot.alertActive || undefined}>
     <div className="timer-field">{timer.kind !== 'tzero' && snapshot.status === 'idle'
-      ? <DurationInput className="technical-data timer-value" disabled={disabled} value={durationText} onBlur={normalize} onChange={setDurationText}
-        onEnter={() => { if (!disabled && enteredDuration() > 0) start() }} />
+      ? <DurationInput className="technical-data timer-value" value={durationText} onBlur={normalize} onChange={setDurationText}
+        onEnter={() => { if (enteredDuration() > 0) start() }} />
       : snapshot.alertActive ? <span className="timer-alarm" role="alert">{time}</span> : time}</div>
     <div className="timer-controls">
       <Button appearance="integrated" aria-label={snapshot.status === 'running' ? 'Pausar' : 'Iniciar'}
-        disabled={disabled || !canPlay} onClick={playPause}>
+        disabled={!canPlay} onClick={playPause}>
         {snapshot.status === 'running' ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
       </Button>
-      <Button appearance="integrated" aria-label="Poner a cero" disabled={disabled} onClick={stop}><Square aria-hidden="true" /></Button>
+      <Button appearance="integrated" aria-label="Poner a cero" onClick={stop}><Square aria-hidden="true" /></Button>
     </div>
     <div className="timer-heading"><span>{TIMER_LABELS[timer.kind]}</span>{snapshot.alertActive && <BellRing className="timer-alarm-icon" role="img" aria-label="Alarma sonando" />}</div>
-    <Button appearance="integrated" className="timer-close" aria-label="Cerrar temporizador" disabled={disabled} onClick={close}><X aria-hidden="true" /></Button>
+    <Button appearance="integrated" className="timer-close" aria-label="Cerrar temporizador" onClick={close}><X aria-hidden="true" /></Button>
   </div></ContextMenuTrigger>
     <ContextMenuContent aria-label={name}>
       {canPlay && <ContextMenuItem onSelect={playPause}>{snapshot.status === 'running' ? 'Pausar' : 'Iniciar'}</ContextMenuItem>}

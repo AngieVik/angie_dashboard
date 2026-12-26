@@ -11,8 +11,8 @@ test('el zoom de la Pizarra deja quieto el punto bajo el puntero', () => {
   const next = zoomBoardAt(view, 2.5, point, size, bounds)
   near(assert, { x: (point.x - next.offsetX) / next.scale, y: (point.y - next.offsetY) / next.scale }, before)
 })
-test('el zoom de la Pizarra se queda entre 25 % y 400 %', () => {
-  assert.equal(zoomBoardAt({ scale: 1, offsetX: 0, offsetY: 0 }, 10, { x: 0, y: 0 }, size, bounds).scale, BOARD_ZOOM_MAX)
+test('el zoom de la Pizarra se queda entre 25 % y 1600 %', () => {
+  assert.equal(zoomBoardAt({ scale: 1, offsetX: 0, offsetY: 0 }, 20, { x: 0, y: 0 }, size, bounds).scale, BOARD_ZOOM_MAX)
   assert.equal(zoomBoardAt({ scale: 1, offsetX: 0, offsetY: 0 }, .01, { x: 0, y: 0 }, size, bounds).scale, BOARD_ZOOM_MIN)
 })
 test('rumbo geográfico: norte 0°, este 90°', () => {

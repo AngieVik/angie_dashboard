@@ -29,7 +29,8 @@ export interface DrawingSelectionSurface<S extends Stroke> {
   mode: string
   /** Document command for a change of the surface's objects (unified points follow). */
   patch: (patch: Partial<Objects<S>>) => DocumentCommand
-  apply: (command: DocumentCommand) => boolean
+  /** `merge`: quick edits in a row with the same key are one undo step. */
+  apply: (command: DocumentCommand, merge?: string) => boolean
   blocked: () => boolean
   /** Screen ↔ surface coordinates; the Plano has none until its map is ready. */
   projection: () => Projection | null
@@ -228,7 +229,7 @@ export function useDrawingSelection<S extends Stroke>(surface: DrawingSelectionS
   function restyle(patch: { color: string } | { width: number } | { strokeOpacity: number }) {
     if ('color' in patch) surface.setColor(patch.color); else if ('width' in patch) surface.setWidth(patch.width); else surface.setOpacity(patch.strokeOpacity)
     if (chosenDrawn.length && !surface.blocked()) surface.apply(surface.patch({ shapes: objects.shapes?.map(s => chosenShapes.includes(s) ? { ...s, ...patch } : s),
-      strokes: objects.strokes.map(s => chosenStrokes.includes(s) ? { ...s, ...patch } : s) }))
+      strokes: objects.strokes.map(s => chosenStrokes.includes(s) ? { ...s, ...patch } : s) }), 'width' in patch ? 'width:' + chosen.join() : undefined)
   }
   function chooseUnit(fixed: boolean) {
     if (!units.length) { tools.setFixed(fixed); return }

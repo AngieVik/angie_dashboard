@@ -31,7 +31,7 @@ function rewrite(file: Blob, mode: 'sinHoras' | 'ruta') {
       worker.terminate()
       if (event.data.ok) resolve(event.data.text); else reject(new Error(event.data.message))
     }
-    worker.onerror = event => { event.preventDefault(); worker.terminate(); reject(new Error('No se pudo exportar el GPX en segundo plano.')) }
+    worker.onerror = event => { event.preventDefault(); worker.terminate(); reject(new Error('')) }
     worker.postMessage({ file, mode })
   })
 }

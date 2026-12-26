@@ -20,8 +20,7 @@ export class TimerClock {
 
   // Only this boundary interprets stored startedAt as civil time. In the store,
   // startedAt and the engine's `now` are always in the local monotonic domain.
-  restore(records: TimerRecord[], now: TimerInstant, discard = false): TimerRecord[] {
-    if (discard) this.anchors.clear()
+  restore(records: TimerRecord[], now: TimerInstant): TimerRecord[] {
     return records.map(stored => {
       if (stored.status !== 'running' || stored.startedAt === null) {
         this.anchors.delete(stored.id)
@@ -43,12 +42,20 @@ export class TimerClock {
       : { ...timer })
   }
 
-  committed(runtime: TimerRecord[], stored: TimerRecord[]) {
-    runtime.forEach((timer, index) => {
-      if (timer.status === 'running') this.anchors.set(timer.id, { runtime: timer, stored: stored[index]! })
-      else this.anchors.delete(timer.id)
+  // Stored form with a stable civil start: the same execution always yields the
+  // same record, so a comparison with other tabs only sees real changes.
+  store(records: readonly TimerRecord[], now: TimerInstant): TimerRecord[] {
+    return this.serialize(records, now).map((fresh, index) => {
+      const runtime = records[index]!, anchor = this.anchors.get(fresh.id)
+      if (runtime.status !== 'running') return fresh
+      const stored = anchor && sameTiming(runtime, anchor.runtime) ? { ...fresh, startedAt: anchor.stored.startedAt } : fresh
+      this.anchors.set(fresh.id, { runtime, stored })
+      return stored
     })
   }
+
+  // After a system clock correction the civil start is written again.
+  reanchor() { this.anchors.clear() }
 
   retain(records: TimerRecord[], now: TimerInstant) {
     const ids = new Set(records.map(timer => timer.id))

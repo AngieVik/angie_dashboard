@@ -50,6 +50,11 @@
   .map-canvas.leaflet-container .map-marker-flag svg { display: block; width: 100%; height: 100%; pointer-events: none; }
   .map-canvas.leaflet-container .map-marker-flag { filter: var(--filter-map-marker-flag); }
   .map-canvas.leaflet-container .map-marker-label { background: var(--color-module); border-color: var(--color-border); color: var(--color-text); font-family: var(--font-interface); }
+  .map-canvas.leaflet-container .map-waypoint { background: none; border: 0; cursor: default; }
+  .map-canvas.leaflet-container .map-waypoint img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+  .map-canvas.leaflet-container .map-waypoint.is-chosen { outline: 2px solid var(--color-map-control-text); outline-offset: 2px; border-radius: 3px; }
+  .map-canvas.leaflet-container .map-waypoint-label { width: max-content; max-width: 240px; white-space: normal; background: var(--color-module); border-color: var(--color-border); color: var(--color-text); font-family: var(--font-interface); }
+  .map-canvas.leaflet-container .map-waypoint-label > span > * { display: block; overflow-wrap: anywhere; white-space: pre-line; }
   .map-canvas.leaflet-container .map-kilometer { display: flex; align-items: center; justify-content: center; pointer-events: none; }
   .map-canvas.leaflet-container .map-kilometer span { min-width: 20px; padding: 1px 3px; border: 2px solid; border-radius: 3px; background: var(--color-module); color: var(--color-text); font: 11px var(--font-interface); text-align: center; box-shadow: var(--shadow-map-kilometer); }
 

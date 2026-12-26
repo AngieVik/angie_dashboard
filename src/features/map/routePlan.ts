@@ -93,8 +93,16 @@ export interface RoutingOutcome {
   remaining?: number
 }
 
-/** Pide la ruta de todos los tramos enrutados que no la tienen. */
-export async function routePendingLegs(plan: TrackPlan, router: RoutingProvider, signal?: AbortSignal): Promise<RoutingOutcome> {
+export interface RoutingProgress { done: number; total: number; /** Segundos de espera por el límite por minuto del servicio. */ waiting?: number }
+const wait = (milliseconds: number, signal?: AbortSignal) => new Promise<void>((resolve, reject) => {
+  if (signal?.aborted) { reject(signal.reason as Error); return }
+  const stop = () => { clearTimeout(timer); reject(signal!.reason as Error) }
+  const timer = setTimeout(() => { signal?.removeEventListener('abort', stop); resolve() }, milliseconds)
+  signal?.addEventListener('abort', stop, { once: true })
+})
+
+/** Pide la ruta de todos los tramos enrutados que no la tienen, esperando si hace falta por el límite por minuto del servicio. */
+export async function routePendingLegs(plan: TrackPlan, router: RoutingProvider, signal?: AbortSignal, onProgress?: (progress: RoutingProgress) => void): Promise<RoutingOutcome> {
   const pending = pendingLegs(plan)
   const runs: PendingLeg[][] = []
   for (const item of pending) {
@@ -104,12 +112,16 @@ export async function routePendingLegs(plan: TrackPlan, router: RoutingProvider,
   }
   const routes = new Map<string, { points: GpxPoint[]; from?: number; to?: number }>()
   const problems: string[] = []
+  const total = runs.reduce((sum, run) => sum + routeBatches(run.length + 1).length, 0)
   let requests = 0, remaining: number | undefined, stop = false
   for (const run of runs) {
     const positions = [run[0]!.from, ...run.map(item => item.to)]
     for (const [start, end] of routeBatches(positions.length)) {
       const first = run[start]!.index + 1, lastPoint = run[end - 1]!.index + 2
-      if (stop) { problems.push(`Puntos ${first}–${lastPoint} sin enrutar.`); continue }
+      if (stop) { problems.push(`Puntos ${first}–${lastPoint} sin ruta.`); continue }
+      const pause = router.pause?.() ?? 0
+      if (pause > 0) { onProgress?.({ done: requests, total, waiting: Math.ceil(pause / 1000) }); await wait(pause, signal) }
+      onProgress?.({ done: requests, total })
       try {
         requests++
         const result = await router.route(positions.slice(start, end + 1), run[0]!.profile, signal, plan.preference ? { preference: plan.preference } : undefined)
@@ -122,7 +134,8 @@ export async function routePendingLegs(plan: TrackPlan, router: RoutingProvider,
       } catch (error) {
         if (signal?.aborted) throw error
         const reason: RoutingFailure = error instanceof RoutingError ? error.reason : 'servicio'
-        problems.push(`Puntos ${first}–${lastPoint} sin enrutar: ${routingMessage(reason)}`)
+        const why = reason === 'servicio' ? 'El servicio no ha podido calcularla.' : routingMessage(reason)
+        problems.push(`Puntos ${first}–${lastPoint} sin ruta: ${why[0]!.toLowerCase()}${why.slice(1)}`)
         // Sin red, sin cuota o con la clave mal, las demás tandas fallarían igual: no se gastan más peticiones.
         if (reason === 'sinRed' || reason === 'cuota' || reason === 'claveInvalida' || reason === 'sinClave') stop = true
       }

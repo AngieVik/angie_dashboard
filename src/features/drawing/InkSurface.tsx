@@ -346,7 +346,7 @@ export function InkSurface({ mode, eraserWidth, projection, paths, objects, sele
   const unplugAt = mode === 'unplug' && pointer && unplug ? (c => c && { at: toLocal(c), joins: c.joins })(unplug(toClient(pointer), false)) : null
   const cutMark = unplugAt ?? (cutting && pointer ? (() => { const best = cutAt(pointer, 8); return best?.cut() ? { at: best.at, joins: false } : null })() : null)
   const pointedEnd = cutting && pointer ? endTowards(looseAt(pointer), pointer) : null
-  return <div data-ink-surface data-tool={mode} ref={node} className={styles.ink} style={{ pointerEvents: mode === 'eraser' || cutting ? 'auto' : 'none', cursor: mode === 'eraser' ? 'var(--cursor-tool-eraser, none)' : cutting ? (cutMark ? `var(--cursor-tool-${cutMark.joins ? 'plug' : 'unplug'}, pointer)` : 'default') : undefined }} tabIndex={-1}
+  return <div data-ink-surface data-tool={mode} ref={node} className={styles.ink} style={{ pointerEvents: mode === 'eraser' || cutting ? 'auto' : 'none', cursor: mode === 'eraser' ? 'var(--cursor-tool-eraser, none)' : cutting ? (cutMark ? `var(--cursor-tool-${cutMark.joins ? 'plug' : 'unplug'}, crosshair)` : 'var(--cursor-dot, crosshair)') : undefined }} tabIndex={-1}
     onKeyDown={e => { if (e.key === 'Escape' && (gesture.current || sweep.current || lasso.current)) cancel() }}
     // Goma, Desconectar: this layer lies on top, so the right click (or long press) goes to what is under it and opens its menu.
     onContextMenu={e => {

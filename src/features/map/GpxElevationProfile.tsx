@@ -3,7 +3,7 @@ import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useModuleZoom } from '../../layout/ModuleZoomContext'
 import { measureWork } from '../../platform/workMetrics'
-import type { GpxPoint, LoadedGpx } from './gpx'
+import type { GpxPoint, LoadedGpx, GpxWaypointView } from './gpx'
 import type { GpxLocation } from './gpxMetrics'
 import { getGpxProfile, nearestProfileSample } from './gpxProfile'
 import { getGpxSlopes, SLOPE_WINDOW } from './gpxSlope'
@@ -56,8 +56,8 @@ const slopeText = (value: number | undefined) => value === undefined ? undefined
 
 /** Waypoints placed on the track: nearest profile sample and how far from it they are (flat approximation, enough for metres). */
 const NEAR_TRACK = 250
-interface PlacedWaypoint { point: GpxPoint; sample: GpxProfileSample; offsetMeters: number }
-function placeWaypoints(profile: GpxProfile, waypoints: GpxPoint[]): PlacedWaypoint[] {
+interface PlacedWaypoint { point: GpxWaypointView; sample: GpxProfileSample; offsetMeters: number }
+function placeWaypoints(profile: GpxProfile, waypoints: GpxWaypointView[]): PlacedWaypoint[] {
   if (!profile.samples.length) return []
   return waypoints.map(point => {
     const cos = Math.cos(point.latitude * Math.PI / 180)
@@ -160,7 +160,7 @@ function ProfileContent({ file, selected, disabled, onSelect, onCopy }: {
   const startSample = profile.samples[0], endSample = profile.samples.at(-1)
   const nearWaypoints = waypoints.filter(item => item.offsetMeters <= NEAR_TRACK)
   // One line per card (Angie, 24-12): |Inicio PK 0 km Coords.|; «Coords.» shows them on hover and copies them.
-  const waypointCard = (key: string, title: string, point: GpxPoint, target: GpxProfileSample, offsetMeters = 0) =>
+  const waypointCard = (key: string, title: string, point: GpxWaypointView, target: GpxProfileSample, offsetMeters = 0) =>
     <span key={key} className="map-profile-waypoint-card" data-selected={sample === target || undefined}>
       <button type="button" disabled={disabled} aria-pressed={sample === target} title={`Ir a ${title}` + (offsetMeters > NEAR_TRACK ? ` (a ${distanceText(offsetMeters)} del track)` : '')}
         onClick={() => onSelect(target)}><strong>{title}</strong> <span>{positionLabel} {distanceText(target.distanceMeters)}</span></button>
@@ -266,7 +266,7 @@ function ProfileContent({ file, selected, disabled, onSelect, onCopy }: {
           const elevation = item.sample.point.elevation ?? item.point.elevation
           const cx = x(item.sample.distanceMeters), cy = elevation === undefined ? bottom : y(elevation), r = 3.5 * scale
           return <path key={index} className="map-profile-waypoint" d={`M${cx} ${cy - r}L${cx + r} ${cy}L${cx} ${cy + r}L${cx - r} ${cy}Z`}>
-            <title>{item.point.name || 'Waypoint'}</title>
+            <title>{[item.point.name || 'Waypoint', item.point.text].filter(Boolean).join('\n')}</title>
           </path>
         })}
         {sample && <g className="map-profile-selection">

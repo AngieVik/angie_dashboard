@@ -10,9 +10,10 @@ import { useViewportInteraction } from '../../layout/ViewportContext'
 import { ModuleSizeContext, useContentSpace } from '../../layout/ModuleSizeContext'
 import type { DocumentStore } from '../document/documentStore'
 import { useDocumentStore } from '../document/documentStore'
-import { createElement, updateElement, updateElements, duplicateElement, deleteElement, togglePinVisibility } from './elementCommands'
-import { applyDocumentCommands } from '../../domain/document/documentCommand'
+import { createElement, updateElement, updateElements, duplicateElement, deleteElement, MissingElementError, togglePinVisibility } from './elementCommands'
+import { applyDocumentCommands, EditError } from '../../domain/document/documentCommand'
 import type { DocumentCommand } from '../../domain/document/documentCommand'
+import { editProblem } from '../notices/editProblem'
 import { useValidationNotice } from '@/hooks/useValidationNotice'
 import { useConfirmDialog } from '../dialogs/useConfirmDialog'
 import { ElementEditor } from './ElementEditor'
@@ -162,10 +163,11 @@ function ElementsContent({ store, selectedId, onSelect, isUnit = false }: Props)
   const inSelection = (element: Item) => selectionMode && checkedIds.includes(element.id)
   function mutate(command: DocumentCommand) {
     if (blockedRef.current) return false
+    const failure = isUnit ? 'No se pudo modificar la dotación.' : 'No se pudo modificar el elemento.'
     try {
-      if (!store.applyDocumentCommand(command)) { setError(store.getSnapshot().fileMessage ?? 'No se pudo modificar el elemento.'); return false }
+      if (!store.applyDocumentCommand(command)) { setError(...editProblem(store.getSnapshot().fileMessage, failure)); return false }
       setError(null); return true
-    } catch (error) { setError(error instanceof Error ? error.message : 'No se pudo modificar el elemento.'); return false }
+    } catch (error) { setError(...editProblem(isUnit && error instanceof MissingElementError ? new EditError('La dotación ya no existe.') : error, failure)); return false }
   }
   return <div ref={root} data-slot="elements-module" className={`${styles.base} elements-module`} onKeyDown={event => listKeyDown(event, {
     remove: () => removeControl.current?.click(),

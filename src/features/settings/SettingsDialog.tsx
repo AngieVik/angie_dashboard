@@ -95,7 +95,7 @@ export function SettingsDialog({ initialSection = 'general', onClose, onCloseFoc
     try { source.setPreview({ ...applySettingsNumberDrafts(snapshot.settings, snapshot.numberDrafts), location: previewLocation }) } catch { source.setPreview({ ...snapshot.settings, location: previewLocation }) }
   }, [source, snapshot.ready, snapshot.settings, snapshot.numberDrafts, location])
   useEffect(() => () => source.setPreview(null), [source])
-  useEffect(() => { if (snapshot.error && !snapshot.loading && !snapshot.saving) notify('settingsError', { detalle: snapshot.error }, { id: noticeId }) }, [snapshot.error, snapshot.loading, snapshot.saving, noticeId])
+  useEffect(() => { if (snapshot.error && !snapshot.loading && !snapshot.saving) notify(snapshot.error.notice, { detalle: snapshot.error.detalle }, { id: noticeId }) }, [snapshot.error, snapshot.loading, snapshot.saving, noticeId])
   useEffect(() => () => { toast.dismiss(noticeId) }, [noticeId])
   if (unsaved && snapshot.ready && !dirty) setUnsaved(false)
   useLayoutEffect(() => { exitActions.current = { save: () => { void save(true) }, close: discardAndClose } })
@@ -109,6 +109,7 @@ export function SettingsDialog({ initialSection = 'general', onClose, onCloseFoc
       setUnsaved(false)
     }
   }
+  async function repair() { if (await store.repair()) notify('settingsRepaired') }
   function discardAndClose() {
     if (store.getSnapshot().saving) return
     setUnsaved(false)
@@ -171,7 +172,7 @@ export function SettingsDialog({ initialSection = 'general', onClose, onCloseFoc
             {snapshot.error && <Button disabled={snapshot.loading || snapshot.saving} onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" />Recargar configuración</Button>}
           </section>}
           {section === 'general' && <section className={styles.panel} aria-label="General">
-            <GeneralSettings store={store} onReset={() => confirm('settingsReset', resetDefaults)} />
+            <GeneralSettings store={store} onReset={() => confirm('settingsReset', resetDefaults)} onRepair={() => confirm('settingsRepair', () => { void repair() })} />
             {snapshot.error && <Button disabled={snapshot.loading || snapshot.saving} onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" />Recargar configuración</Button>}
           </section>}
           {SETTINGS_MODULE_IDS.filter(id => id === section).map(id => <section key={id} className={styles.panel} aria-label={MODULE_REGISTRY[id].name}>
@@ -227,7 +228,7 @@ function LocationSettings({ value, onChange, disabled, onSave }: { value: Locati
   const zones = useMemo(() => timeZoneOptions(zone), [zone])
   const search = useMapSearch('app-settings')
   const searchNotice = useId()
-  useEffect(() => { if (search.state.status === 'error') notify('locationSearch', { detalle: search.state.message }, { id: searchNotice }) }, [search.state, searchNotice])
+  useEffect(() => { if (search.state.status === 'error') notify(search.state.notice, {}, { id: searchNotice }) }, [search.state, searchNotice])
   useEffect(() => () => { toast.dismiss(searchNotice) }, [searchNotice])
   return <div className={styles.location}>
     <form className={styles.search} aria-label="Buscar localidad" onSubmit={event => { event.preventDefault(); if (!disabled && query.trim()) void search.search(query.trim()) }}>

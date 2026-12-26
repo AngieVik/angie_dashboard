@@ -39,14 +39,19 @@ export class RoutingError extends Error {
   constructor(readonly reason: RoutingFailure, message: string) { super(message); this.name = 'RoutingError' }
 }
 export interface RoutingProvider {
+  /** Milisegundos que hay que esperar para que otra petición quepa en el límite por minuto del servicio. */
+  pause?(): number
   route(positions: readonly RoutePosition[], profile: RoutingProfile, signal?: AbortSignal, options?: { preference?: 'recommended' | 'fastest' | 'shortest' }): Promise<RouteResult>
 }
 
+/** Límite del servicio: 40 por minuto; se dejan dos de margen. Compartido entre módulos: la cuota es de la clave. */
+const ORS_PER_MINUTE = 38, MINUTE = 60_000
+const recent: number[] = []
 const ORS_URL = 'https://api.heigit.org/openrouteservice/v2/directions/'
 const MESSAGES: Record<RoutingFailure, string> = {
   sinClave: 'Falta la clave de openrouteservice (Configuración › Mapa).',
-  claveInvalida: 'openrouteservice no acepta la clave.',
-  cuota: 'Se ha agotado la cuota de openrouteservice por ahora.',
+  claveInvalida: 'La clave de openrouteservice no es válida.',
+  cuota: 'Se ha alcanzado el límite de uso de openrouteservice.',
   sinRuta: 'No hay camino para ese perfil entre esos puntos.',
   sinRed: 'Sin conexión con openrouteservice.',
   servicio: 'openrouteservice no ha podido calcular la ruta.',
@@ -55,9 +60,15 @@ export const routingMessage = (reason: RoutingFailure) => MESSAGES[reason]
 
 export function openRouteService(key: string, fetcher: typeof fetch = (...args) => fetch(...args)): RoutingProvider {
   return {
+    pause() {
+      const now = Date.now()
+      while (recent.length && now - recent[0]! >= MINUTE) recent.shift()
+      return recent.length < ORS_PER_MINUTE ? 0 : recent[recent.length - ORS_PER_MINUTE]! + MINUTE - now
+    },
     async route(positions, profile, signal, options) {
       if (!key.trim()) throw new RoutingError('sinClave', MESSAGES.sinClave)
       if (positions.length < 2 || positions.length > ORS_MAX_POINTS) throw new RoutingError('servicio', `Una ruta va de 2 a ${ORS_MAX_POINTS} puntos.`)
+      recent.push(Date.now())
       let response: Response
       try {
         response = await fetcher(ORS_URL + profile + '/geojson', {

@@ -1,6 +1,7 @@
 import { emptySettings, validateSettings } from './appSettings'
 import type { AppSettings } from './appSettings'
-import { SettingsRepository } from './settingsRepository'
+import { isAppError } from '../notices/notificaciones'
+import { SettingsConflictError, SettingsDataError, SettingsRepository } from './settingsRepository'
 import type { SettingsStorage } from './settingsRepository'
 import type { ModuleId } from '@/layout/layoutTypes'
 import { SETTINGS_MODULE_IDS } from './settingsModuleOrder'
@@ -8,9 +9,22 @@ import type { DesktopViewState } from './savedDesktopViews'
 import { applySettingsNumberDrafts } from './settingsNumberDrafts'
 import type { SettingsNumberDrafts, SettingsNumberKey } from './settingsNumberDrafts'
 
+/** Aviso del catálogo; `detalle` rellena el genérico (`settingsError`). */
+export interface SettingsProblem { notice: 'settingsError' | 'settingsLoadError' | 'settingsSaveError' | 'settingsDamaged' | 'settingsConflict' | 'settingsRepairError'; detalle: string }
+/** Lleva al borrador de Configuración el problema del almacén de origen. */
+class SettingsProblemError extends Error {
+  constructor(readonly problem: SettingsProblem) { super(problem.notice); this.name = 'SettingsProblemError' }
+}
+function problemOf(error: unknown, fallback: SettingsProblem['notice']): SettingsProblem {
+  if (error instanceof SettingsProblemError) return error.problem
+  if (error instanceof SettingsConflictError) return { notice: 'settingsConflict', detalle: '' }
+  if (error instanceof SettingsDataError) return { notice: 'settingsDamaged', detalle: '' }
+  return isAppError(error) ? { notice: 'settingsError', detalle: error.message } : { notice: fallback, detalle: '' }
+}
+
 /** `editing()`: true while a change only edits the draft (nothing is written), so it applies at once without the saving round. */
 function createSettingsStore(repository: SettingsStorage, editing?: () => boolean) {
-  let state = { settings: emptySettings(), numberDrafts: {} as SettingsNumberDrafts, revision: null as number | null, ready: false, loading: false, saving: false, error: null as string | null }
+  let state = { settings: emptySettings(), numberDrafts: {} as SettingsNumberDrafts, revision: null as number | null, ready: false, loading: false, saving: false, error: null as SettingsProblem | null }
   const listeners = new Set<() => void>()
   // While Configuración is open, the app shows its unsaved values (except Notificaciones); Save keeps them, closing without saving drops them.
   let preview: AppSettings | null = null, shown = state
@@ -19,7 +33,6 @@ function createSettingsStore(repository: SettingsStorage, editing?: () => boolea
     listeners.forEach(listener => listener())
   }
   function update(patch: Partial<typeof state>) { state = { ...state, ...patch }; refresh() }
-  const message = (error: unknown) => error instanceof Error ? error.message : 'No se pudo acceder a la configuración.'
   return {
     getSnapshot: () => shown,
     setPreview(settings: AppSettings | null) { if (settings !== preview) { preview = settings; refresh() } },
@@ -28,8 +41,18 @@ function createSettingsStore(repository: SettingsStorage, editing?: () => boolea
       if (state.loading || state.saving) return
       update({ loading: true })
       try { update({ ...await repository.load(), numberDrafts: {}, ready: true, error: null }) }
-      catch (error) { update({ ready: false, error: message(error) }) }
+      catch (error) { update({ ready: false, error: problemOf(error, 'settingsLoadError') }) }
       finally { update({ loading: false }) }
+    },
+    /** Solo con los ajustes guardados dañados: los guarda aparte y vuelve a los predeterminados. */
+    async repair() {
+      if (!repository.repair || state.loading || state.saving) return false
+      update({ saving: true })
+      try { await repository.repair() }
+      catch { update({ error: { notice: 'settingsRepairError', detalle: '' } }); return false }
+      finally { update({ saving: false }) }
+      await this.reload()
+      return state.ready
     },
     // Transient editors used by the configuration draft; save remains the persistence boundary.
     setNumberDraft(key: SettingsNumberKey, value: string | null) {
@@ -55,14 +78,14 @@ function createSettingsStore(repository: SettingsStorage, editing?: () => boolea
       if (!state.ready || state.loading || state.saving) return false
       // A draft edit (a slider being dragged, for one) is one update, so none is dropped and the app follows it smoothly.
       if (editing?.()) {
-        try { update({ settings: validateSettings(settings), error: null }); return true } catch (error) { update({ error: message(error) }); return false }
+        try { update({ settings: validateSettings(settings), error: null }); return true } catch (error) { update({ error: problemOf(error, 'settingsSaveError') }); return false }
       }
       update({ saving: true })
       try {
         const copy = validateSettings(settings), revision = await repository.save(copy, expectedRevision)
         update({ settings: copy, revision, error: null })
         return true
-      } catch (error) { update({ error: message(error) }); return false }
+      } catch (error) { update({ error: problemOf(error, 'settingsSaveError') }); return false }
       finally { update({ saving: false }) }
     },
     async updateGeneral(patch: Partial<Pick<AppSettings, 'noticesAlwaysVisible'>>) {
@@ -122,14 +145,17 @@ export function createSettingsDraft(source: SettingsStore) {
     async load() {
       await source.reload()
       const current = source.getSnapshot()
-      if (!current.ready || current.error) throw new Error(current.error ?? 'No se pudo cargar la configuración.')
+      if (!current.ready || current.error) throw new SettingsProblemError(current.error ?? { notice: 'settingsLoadError', detalle: '' })
       baseRevision = current.revision
       savedSettings = current.settings
       return { settings: current.settings, revision: baseRevision }
     },
+    async repair() {
+      if (!await source.repair()) throw new SettingsProblemError({ notice: 'settingsRepairError', detalle: '' })
+    },
     async save(settings, revision) {
       if (!committing) return revision ?? 0
-      if (!await source.save(settings, baseRevision)) throw new Error(source.getSnapshot().error ?? 'No se pudo guardar la configuración.')
+      if (!await source.save(settings, baseRevision)) throw new SettingsProblemError(source.getSnapshot().error ?? { notice: 'settingsSaveError', detalle: '' })
       baseRevision = source.getSnapshot().revision
       // Lo guardado, no lo que se ve: con la vista previa activa, el snapshot lleva la ubicación anterior y vaciaba el campo de Ubicación.
       savedSettings = validateSettings(settings)

@@ -2,11 +2,13 @@ import { useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import styles from './DrawingCursor.module.css'
 
-export function DrawingCursor({ diameter, color, exclude, children }: {
+export function DrawingCursor({ diameter, color, exclude, off = false, children }: {
   children?: ReactNode
   diameter: number
   color?: string
   exclude?: string
+  /** Hidden for now (over something the pointer takes), still following it. */
+  off?: boolean
 }) {
   const ref = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
@@ -46,5 +48,5 @@ export function DrawingCursor({ diameter, color, exclude, children }: {
     }
   }, [exclude])
   return <span ref={ref} className={styles.base} data-slot="drawing-cursor" hidden aria-hidden="true"
-    style={{ width: diameter, height: diameter, backgroundColor: color ?? 'transparent', boxShadow: children ? 'none' : undefined }}>{children}</span>
+    style={{ visibility: off ? 'hidden' : undefined, width: diameter, height: diameter, backgroundColor: color ?? 'transparent', boxShadow: children ? 'none' : undefined }}>{children}</span>
 }

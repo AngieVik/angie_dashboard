@@ -4,12 +4,12 @@ interface Operand { value: number; percentage: boolean }
 type Token = { type: 'number'; value: number } | { type: 'operator'; value: string }
 
 function finite(value: number): number {
-  if (!Number.isFinite(value)) throw new Error('Resultado fuera de rango')
+  if (!Number.isFinite(value)) throw new Error('Resultado fuera de rango.')
   return value
 }
 
 function tokenize(expression: string): Token[] {
-  if (expression.length > 4096) throw new Error('Operación demasiado larga')
+  if (expression.length > 4096) throw new Error('Operación demasiado larga.')
   const tokens: Token[] = []
   let position = 0
   while (position < expression.length) {
@@ -22,7 +22,7 @@ function tokenize(expression: string): Token[] {
     } else if ('+-−*×/÷()%'.includes(character)) {
       tokens.push({ type: 'operator', value: character === '×' ? '*' : character === '÷' ? '/' : character === '−' ? '-' : character })
       position++
-    } else throw new Error('Carácter no válido en la operación')
+    } else throw new Error('Carácter no válido en la operación.')
   }
   return tokens
 }
@@ -45,16 +45,16 @@ export function evaluateExpression(expression: string): CalculationResult {
       const token = tokens[position]
       if (take('(')) {
         operand = sum(depth + 1)
-        if (!take(')')) throw new Error('Falta cerrar un paréntesis')
+        if (!take(')')) throw new Error('Falta cerrar un paréntesis.')
       } else if (token?.type === 'number') {
         position++
         operand = { value: token.value, percentage: false }
-      } else throw new Error('Operación incompleta o no válida')
+      } else throw new Error('Operación incompleta o no válida.')
       while (take('%')) operand = { value: operand.value / 100, percentage: true }
       return operand
     }
     function unary(depth: number): Operand {
-      if (depth > 128) throw new Error('Operación demasiado anidada')
+      if (depth > 128) throw new Error('Operación demasiado anidada.')
       if (take('+')) return unary(depth + 1)
       if (take('-')) { const operand = unary(depth + 1); return { ...operand, value: -operand.value } }
       return primary(depth)
@@ -65,7 +65,7 @@ export function evaluateExpression(expression: string): CalculationResult {
         const multiply = take('*')
         if (!multiply && !take('/')) return left
         const right = unary(depth)
-        if (!multiply && right.value === 0) throw new Error('División por cero')
+        if (!multiply && right.value === 0) throw new Error('División por cero.')
         left = { value: finite(multiply ? left.value * right.value : left.value / right.value), percentage: false }
       }
     }
@@ -80,9 +80,9 @@ export function evaluateExpression(expression: string): CalculationResult {
       }
     }
     const result = sum(0)
-    if (position !== tokens.length) throw new Error('Operación incompleta o no válida')
+    if (position !== tokens.length) throw new Error('Operación incompleta o no válida.')
     return { ok: true, value: result.value === 0 ? 0 : result.value }
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : 'Operación no válida' }
+    return { ok: false, error: error instanceof Error ? error.message : 'Operación no válida.' }
   }
 }

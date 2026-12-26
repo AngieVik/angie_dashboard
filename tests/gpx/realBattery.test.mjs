@@ -28,15 +28,17 @@ const expected = {
 }
 
 describe('batería real (docs/.temp/gpx_prueba)', { skip: existsSync(folder) ? false : 'no está docs/.temp/gpx_prueba/' }, () => {
-  for (const [name, [lines, points, waypoints, km, fingerprint]] of Object.entries(expected)) {
+  for (const [name, [lines, points, waypointCount, km, fingerprint]] of Object.entries(expected)) {
     test(name, { skip: existsSync(new URL(name, folder)) ? false : 'archivo ausente' }, () => {
       const bytes = readFileSync(new URL(name, folder))
       // Igual que el worker (TextDecoder quita el BOM) y también con el texto tal cual.
       for (const text of [new TextDecoder().decode(bytes), bytes.toString('utf8')]) {
         const data = parseGpx(text)
-        assert.deepEqual([data.lines.length, data.pointCount, data.waypoints.length], [lines, points, waypoints])
+        assert.deepEqual([data.lines.length, data.pointCount, data.waypoints.length], [lines, points, waypointCount])
         assert.ok(Math.abs(getGpxMetrics(data).totalMeters / 1000 - km) < 0.01)
-        const hash = createHash('sha256').update(JSON.stringify({ lines: data.lines, waypoints: data.waypoints, pointCount: data.pointCount })).digest('hex').slice(0, 16)
+        // El icono y la descripción (paso 9) son posteriores a la huella.
+        const waypoints = data.waypoints.map(point => Object.fromEntries(Object.entries(point).filter(([key]) => key !== 'icon' && key !== 'text')))
+        const hash = createHash('sha256').update(JSON.stringify({ lines: data.lines, waypoints, pointCount: data.pointCount })).digest('hex').slice(0, 16)
         assert.equal(hash, fingerprint)
       }
     })

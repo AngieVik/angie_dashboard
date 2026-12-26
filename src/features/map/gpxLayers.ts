@@ -1,6 +1,9 @@
 import L from 'leaflet'
-import type { LoadedGpx } from './gpx'
+import type { AssetId } from '../../domain/document/types'
+import { ICON_CATALOG } from '../elements/iconCatalog'
+import type { GpxWaypointView, LoadedGpx } from './gpx'
 import { iterateKilometerMarks } from './gpxMetrics'
+import { DEFAULT_WAYPOINT_ICON } from './gpxWaypoints'
 import { longitudeShift, unwrapLongitude } from './longitudeGeometry'
 
 // One task queue for every file and both Mapa/Plano. Each step builds at most
@@ -22,6 +25,23 @@ function schedule() {
   }, 0)
 }
 function enqueue(job: Generator<void>) { jobs.add(job); schedule(); return () => { jobs.delete(job); job.return(undefined); if (!jobs.size && timer !== undefined) { clearTimeout(timer); timer = undefined } } }
+
+const MAX_WAYPOINT_ICONS = 300, WAYPOINT_LABEL_CHARACTERS = 300
+export const WAYPOINT_ICON_SIZE = 30
+/** El icono del pin, centrado en su punto. */
+export function waypointDivIcon(icon: AssetId = DEFAULT_WAYPOINT_ICON, className = '') {
+  const image = document.createElement('img')
+  image.src = ICON_CATALOG[icon].path; image.alt = ''; image.draggable = false
+  return L.divIcon({ className: ('map-waypoint ' + className).trim(), html: image, iconSize: [WAYPOINT_ICON_SIZE, WAYPOINT_ICON_SIZE], tooltipAnchor: [WAYPOINT_ICON_SIZE / 2, 0] })
+}
+/** Nombre y descripción, siempre como texto plano (vienen del archivo). */
+function waypointLabel({ name, text }: GpxWaypointView) {
+  if (!name && !text) return null
+  const label = document.createElement('span')
+  if (name) { const title = document.createElement('strong'); title.textContent = name; label.append(title) }
+  if (text) { const body = document.createElement('span'); body.textContent = text.length > WAYPOINT_LABEL_CHARACTERS ? text.slice(0, WAYPOINT_LABEL_CHARACTERS) + '…' : text; label.append(body) }
+  return label
+}
 
 interface LayerTask { key: string; data: LoadedGpx['data']; group: L.LayerGroup; cancel: () => void; shift: number }
 export class GpxLayers {
@@ -85,9 +105,14 @@ export class GpxLayers {
       }
       offset += line.length
     }
+    // Each icon is an element of the page; with very many waypoints they stay as dots.
+    const icons = file.data.waypoints.length <= MAX_WAYPOINT_ICONS
     for (const point of file.data.waypoints) {
-      const marker = L.circleMarker([point.latitude, (file.data.displayLongitudes?.[offset++] ?? point.longitude) + task.shift], { radius: 5, color, weight: 2, opacity, fillColor: color, fillOpacity: opacity })
-      if (point.name) { const label = document.createElement('span'); label.textContent = point.name; marker.bindTooltip(label) }
+      const at: L.LatLngTuple = [point.latitude, (file.data.displayLongitudes?.[offset++] ?? point.longitude) + task.shift]
+      const marker = icons ? L.marker(at, { icon: waypointDivIcon(point.icon), opacity, keyboard: false, zIndexOffset: 100 })
+        : L.circleMarker(at, { radius: 5, color, weight: 2, opacity, fillColor: color, fillOpacity: opacity })
+      const label = waypointLabel(point)
+      if (label) marker.bindTooltip(label, { className: 'map-waypoint-label' })
       task.group.addLayer(marker)
       if (++dots % 16 === 0) yield
     }

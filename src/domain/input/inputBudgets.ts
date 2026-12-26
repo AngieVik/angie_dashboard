@@ -38,6 +38,14 @@ export function budgetIssue(path: string, limit: number, unit: string): Validati
   return { path, message: `${path}: límite de ${limit} ${unit}. Se conserva el contenido anterior.` }
 }
 
+/** Texto que no cabe en un campo: aviso corto y texto ampliado. */
+export const textLimitMessage = (limit: number) => `El texto admite hasta ${limit.toLocaleString('es-ES')} caracteres.`
+export const TEXT_LIMIT_DETAIL = 'Se conserva el contenido anterior.'
+
+/** Trazo con más puntos de los que admite el documento: aviso corto y texto ampliado. */
+export const STROKE_LIMIT_ERROR = 'El trazo es demasiado largo.'
+export const STROKE_LIMIT_DETAIL = `Admite hasta ${INPUT_BUDGETS.strokePoints.toLocaleString('es-ES')} puntos.`
+
 export class InputBudgetError extends Error {
   constructor(readonly issue: ValidationIssue) { super(issue.message); this.name = 'InputBudgetError' }
 }
@@ -51,10 +59,10 @@ export function checkFileBytes(size: number, kind: InputFileKind): void {
 
 export function checkImageDimensions(width: number, height: number): void {
   if (![width, height].every(value => Number.isSafeInteger(value) && value > 0)) {
-    throw new InputBudgetError({ path: 'image', message: 'No se pudieron comprobar las dimensiones de la imagen. Se conserva el fondo anterior.' })
+    throw new Error()
   }
   if (width > INPUT_BUDGETS.imageDimension || height > INPUT_BUDGETS.imageDimension || width * height > INPUT_BUDGETS.imagePixels) {
-    throw new InputBudgetError({ path: 'image', message: `La imagen supera el límite de ${INPUT_BUDGETS.imageDimension} píxeles por lado o ${INPUT_BUDGETS.imagePixels} píxeles totales. Se conserva el fondo anterior.` })
+    throw new InputBudgetError({ path: 'image', message: `Admite hasta ${INPUT_BUDGETS.imageDimension} píxeles por lado y ${(Math.floor(INPUT_BUDGETS.imagePixels / 100_000) / 10).toLocaleString('es-ES')} millones en total.` })
   }
 }
 

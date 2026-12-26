@@ -13,6 +13,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
+import { editProblem } from '../notices/editProblem'
 import { useValidationNotice } from '@/hooks/useValidationNotice'
 import { ArrowLeft, PenLine, Save, Trash, X } from 'lucide-react'
 import { getTimelineEntryLabel, isTimelineEntryDeleted, isTimelineEntryCorrected, isCurrentTimelineEntry } from '../../domain/operations/timelineProjection'
@@ -95,11 +96,11 @@ function TimelineContent({ store }: { store: DocumentStore }) {
   function attempt(action: () => boolean, field: 'new' | 'edit' | null = null) {
     try {
       if (!action()) {
-        setErrorField(field); setError(store.getSnapshot().fileMessage ?? 'No se pudo modificar la entrada.'); return false
+        setErrorField(field); setError(...editProblem(store.getSnapshot().fileMessage, 'No se pudo modificar la entrada.')); return false
       }
       setError(null); setErrorField(null); return true
     }
-    catch (error) { setErrorField(field); setError(error instanceof Error ? error.message : 'No se pudo modificar la entrada.'); return false }
+    catch (error) { setErrorField(field); setError(...editProblem(error, 'No se pudo modificar la entrada.')); return false }
   }
   // Angie (17-12): el borrado del Registro no se puede deshacer; se confirma antes.
   function removeEntries(targets: TimelineEntry[]) {

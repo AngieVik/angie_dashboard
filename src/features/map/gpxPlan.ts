@@ -7,12 +7,13 @@ import { writeGpxDocument } from './gpxWriter'
 /**
  * Plan de un track creado en la app (paso 5 del planteamiento GPX, 18-12): puntos de control unidos por tramos.
  * Un tramo «recta» va directo de un punto al siguiente; uno «enrutado» (paso 7) lleva los puntos que calculó el enrutador.
+ * Uno «calcado» (26-12) conserva los puntos del GPX importado del que salió la ruta, hasta que se mueve uno de sus extremos.
  * El archivo es un GPX 1.1 normal: la geometría completa va en <trk> (cualquier aplicación la abre) y el plan en
  * <extensions> del track (decisión E3), con el número de puntos de cada tramo en lugar de repetir sus coordenadas.
  */
 export const PLAN_NAMESPACE = 'urn:angie-dashboard:gpx:plan:1'
 export interface PlanControlPoint { latitude: number; longitude: number; name?: string; /** Metros; la da el enrutador (paso 7). */ elevation?: number }
-export type PlanLegMode = 'recta' | 'enrutado'
+export type PlanLegMode = 'recta' | 'enrutado' | 'calcado'
 /** «pendiente»: tramo que debía enrutarse y quedó recto (sin cobertura, principio 7). */
 export type PlanLegState = 'ok' | 'pendiente' | 'error'
 export interface PlanLeg {
@@ -32,10 +33,12 @@ export interface TrackPlan { controlPoints: PlanControlPoint[]; legs: PlanLeg[];
 /** Datos del track (modal «Datos», 25-12). La hora es solo la de creación del track, nunca una por punto. */
 export interface CreatedTrackInfo { name?: string; description?: string; comment?: string; author?: string; type?: string; links?: string[]; /** ISO 8601. */ time?: string }
 
-const MODES = new Set<PlanLegMode>(['recta', 'enrutado']), STATES = new Set<PlanLegState>(['ok', 'pendiente', 'error'])
+const MODES = new Set<PlanLegMode>(['recta', 'enrutado', 'calcado']), STATES = new Set<PlanLegState>(['ok', 'pendiente', 'error'])
 const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const validPosition = (latitude: number, longitude: number) => Number.isFinite(latitude) && Number.isFinite(longitude)
   && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180
+
+const plainPoint = ({ latitude, longitude, elevation }: PlanControlPoint): GpxPoint => ({ latitude, longitude, ...(elevation !== undefined ? { elevation } : {}) })
 
 /** Un plan en recta con estos puntos. */
 export function straightPlan(controlPoints: readonly PlanControlPoint[]): TrackPlan {
@@ -52,8 +55,7 @@ export function checkPlan(plan: TrackPlan) {
 
 /** Geometría completa: cada punto de control seguido de los puntos de su tramo. */
 export function planGeometry(plan: TrackPlan): GpxPoint[] {
-  const plain = ({ latitude, longitude, elevation }: PlanControlPoint): GpxPoint => ({ latitude, longitude, ...(elevation !== undefined ? { elevation } : {}) })
-  return plan.controlPoints.flatMap((point, index) => [plain(point), ...(plan.legs[index]?.points ?? []).map(item => ({ ...item }))])
+  return plan.controlPoints.flatMap((point, index) => [plainPoint(point), ...(plan.legs[index]?.points ?? []).map(item => ({ ...item }))])
 }
 
 export function planFragment(plan: TrackPlan) {
@@ -67,8 +69,11 @@ export function planDocument(plan: TrackPlan, info: CreatedTrackInfo = {}): GpxD
   const points: GpxWaypoint[] = planGeometry(plan)
   const links = (info.links ?? []).map(href => href.trim()).filter(Boolean).map(href => ({ href }))
   const all = [...points, ...(plan.waypoints ?? [])]
-  const bounds = { minLatitude: Math.min(...all.map(p => p.latitude)), minLongitude: Math.min(...all.map(p => p.longitude)),
-    maxLatitude: Math.max(...all.map(p => p.latitude)), maxLongitude: Math.max(...all.map(p => p.longitude)) }
+  const bounds = { minLatitude: Infinity, minLongitude: Infinity, maxLatitude: -Infinity, maxLongitude: -Infinity }
+  for (const { latitude, longitude } of all) {
+    bounds.minLatitude = Math.min(bounds.minLatitude, latitude); bounds.maxLatitude = Math.max(bounds.maxLatitude, latitude)
+    bounds.minLongitude = Math.min(bounds.minLongitude, longitude); bounds.maxLongitude = Math.max(bounds.maxLongitude, longitude)
+  }
   const described = { ...(info.name ? { name: info.name } : {}), ...(info.comment ? { cmt: info.comment } : {}), ...(info.description ? { desc: info.description } : {}) }
   // Los puntos que pusiste van como ruta (rte) y el camino completo como track (trk), con el plan en sus extensiones (25-12).
   const routePoints: GpxWaypoint[] = plan.controlPoints.map(({ latitude, longitude, elevation, name }) =>
@@ -151,8 +156,10 @@ export function routeDocument(document: GpxDocument): GpxDocument {
 // Edición del plan (paso 6a, 24-12). Un tramo tocado vuelve a recta; si estaba enrutado queda «pendiente» de enrutar (paso 7).
 const touched = (leg: PlanLeg): PlanLeg => leg.mode === 'enrutado' ? { mode: 'enrutado', state: 'pendiente', ...(leg.profile ? { profile: leg.profile } : {}), points: [] } : { mode: 'recta', state: 'ok', points: [] }
 const newLeg = (): PlanLeg => ({ mode: 'recta', state: 'ok', points: [] })
-/** Al borrar un punto entre dos tramos: si alguno iba enrutado, el nuevo también (pendiente de su ruta); si no, recta. */
-const joinedLeg = (before: PlanLeg, after: PlanLeg): PlanLeg => before.mode === 'enrutado' ? touched(before) : after.mode === 'enrutado' ? touched(after) : newLeg()
+/** Al borrar un punto entre dos tramos: dos calcados siguen calcados; si alguno iba enrutado, el nuevo también (pendiente de su ruta); si no, recta. */
+const joinedLeg = (before: PlanLeg, middle: PlanControlPoint, after: PlanLeg): PlanLeg => before.mode === 'calcado' && after.mode === 'calcado'
+  ? { mode: 'calcado', state: 'ok', points: [...before.points, plainPoint(middle), ...after.points] }
+  : before.mode === 'enrutado' ? touched(before) : after.mode === 'enrutado' ? touched(after) : newLeg()
 
 /** Mueve el punto de control `index`: cambian sus dos tramos vecinos. */
 export function movePlanPoint(plan: TrackPlan, index: number, point: Pick<PlanControlPoint, 'latitude' | 'longitude'>): TrackPlan {
@@ -164,9 +171,32 @@ export function movePlanPoint(plan: TrackPlan, index: number, point: Pick<PlanCo
   }
 }
 
-/** Inserta un punto de control en el tramo `leg` (entre los puntos `leg` y `leg + 1`), que se parte en dos rectas. */
+/** Parte un tramo calcado por el sitio de su línea más cercano a `point`: el punto nuevo cae sobre ella y el dibujo no cambia. */
+function splitTraced(plan: TrackPlan, leg: number, point: PlanControlPoint): [PlanLeg, PlanControlPoint, PlanLeg] {
+  const line = [plan.controlPoints[leg]!, ...plan.legs[leg]!.points, plan.controlPoints[leg + 1]!], scale = Math.cos(point.latitude * Math.PI / 180)
+  let after = 0, fraction = 0, best = Infinity
+  for (let index = 0; index + 1 < line.length; index++) {
+    const a = line[index]!, b = line[index + 1]!
+    const dx = (b.longitude - a.longitude) * scale, dy = b.latitude - a.latitude, x = (point.longitude - a.longitude) * scale, y = point.latitude - a.latitude
+    const length = dx * dx + dy * dy, t = length ? Math.max(0, Math.min(1, (x * dx + y * dy) / length)) : 0
+    const distance = Math.hypot(x - t * dx, y - t * dy)
+    if (distance < best) { best = distance; after = index; fraction = t }
+  }
+  const a = line[after]!, b = line[after + 1]!, between = (from: number, to: number) => from + (to - from) * fraction
+  const added: PlanControlPoint = { ...(point.name ? { name: point.name } : {}), latitude: between(a.latitude, b.latitude), longitude: between(a.longitude, b.longitude),
+    ...(a.elevation !== undefined && b.elevation !== undefined ? { elevation: Math.round(between(a.elevation, b.elevation) * 100) / 100 } : {}) }
+  const traced = (points: PlanControlPoint[]): PlanLeg => ({ mode: 'calcado', state: 'ok', points: points.map(plainPoint) })
+  return [traced(line.slice(1, after + 1)), added, traced(line.slice(after + 1, -1))]
+}
+
+/** Inserta un punto de control en el tramo `leg` (entre los puntos `leg` y `leg + 1`), que se parte en dos rectas (o en dos calcados, sin cambiar el dibujo). */
 export function insertPlanPoint(plan: TrackPlan, leg: number, point: PlanControlPoint): TrackPlan {
   if (!plan.legs[leg]) throw new Error('El tramo no existe.')
+  if (plan.legs[leg].mode === 'calcado') {
+    const [before, added, after] = splitTraced(plan, leg, point)
+    return { ...plan, controlPoints: [...plan.controlPoints.slice(0, leg + 1), added, ...plan.controlPoints.slice(leg + 1)],
+      legs: [...plan.legs.slice(0, leg), before, after, ...plan.legs.slice(leg + 1)] }
+  }
   return {
     ...plan,
     controlPoints: [...plan.controlPoints.slice(0, leg + 1), { ...point }, ...plan.controlPoints.slice(leg + 1)],
@@ -179,7 +209,7 @@ export function removePlanPoint(plan: TrackPlan, index: number): TrackPlan {
   if (plan.controlPoints.length <= 2) throw new Error('Un track necesita al menos dos puntos.')
   if (!plan.controlPoints[index]) throw new Error('El punto no existe.')
   const legs = index === 0 ? plan.legs.slice(1) : index === plan.controlPoints.length - 1 ? plan.legs.slice(0, -1)
-    : [...plan.legs.slice(0, index - 1), joinedLeg(plan.legs[index - 1]!, plan.legs[index]!), ...plan.legs.slice(index + 1)]
+    : [...plan.legs.slice(0, index - 1), joinedLeg(plan.legs[index - 1]!, plan.controlPoints[index]!, plan.legs[index]!), ...plan.legs.slice(index + 1)]
   return { ...plan, controlPoints: plan.controlPoints.filter((_, i) => i !== index), legs }
 }
 

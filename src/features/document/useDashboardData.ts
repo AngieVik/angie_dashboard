@@ -4,6 +4,7 @@ import { getWorkFolderStore } from '@/storage/workFolderStore'
 import type { DataItem } from '@/platform/files/dashboardData'
 import { getCalendarStore } from '../calendar/calendarStore'
 import { getTimerStore } from '../clock/timerStore'
+import { isAppError } from '../notices/notificaciones'
 import { createDashboardDataSync } from './dashboardDataSync'
 import type { DashboardDataSource } from './dashboardDataSync'
 import { getDocumentStore } from './documentStore'
@@ -25,7 +26,7 @@ function createBrowserSync() {
     onClosedRunning: (title, running) => notify('timersLeftRunning', { nombre: `«${title}»`, cantidad: count(running, 'temporizador', 'temporizadores') }),
     onAdopted: (events, running) => notify('dashboardDataAdopted', { nombre: `«${getDocumentStore().getSnapshot().document.document.title}»`,
       cantidad: [events && count(events, 'evento', 'eventos'), running && count(running, 'temporizador', 'temporizadores')].filter(Boolean).join(' y ') }),
-    onError: (file, error) => notify('dashboardDataError', { archivo: file, detalle: error instanceof Error ? error.message : 'error desconocido.' }),
+    onError: (file, error) => notify('dashboardDataError', { archivo: file, detalle: isAppError(error) ? error.message + ' ' : '' }),
     onDamaged: (file, copy) => notify('dashboardDataDamaged', { archivo: file, copia: copy }),
     lock: (name, run) => navigator.locks ? navigator.locks.request(name, run) : run(),
   })

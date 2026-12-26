@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { notify, toast } from '@/components/ui/sonner'
-import { textoNotificacion } from '@/features/notices/notificaciones'
 import { readPersistentStorage, requestPersistentStorage } from '../../platform/pwaPermissions'
 import type { PermissionSnapshot, PermissionStatus } from '../../platform/pwaPermissions'
 import './permissions.css'
@@ -49,8 +48,8 @@ export function StoragePermissionsPanel() {
     const next = await readStorageCapacity()
     if (dismissed.current) return
     setCapacity(next)
-    if (next.estimateError || next.usage === undefined || next.quota === undefined) {
-      notify('storageEstimateError', { detalle: next.estimateError ?? textoNotificacion('storageEstimateUnavailable') }, { id: 'storage-capacity' })
+    if (next.estimateFailed || next.usage === undefined || next.quota === undefined) {
+      notify('storageEstimateError', {}, { id: 'storage-capacity' })
     } else notify('storageEstimated', {}, { id: 'storage-capacity' })
   }
 

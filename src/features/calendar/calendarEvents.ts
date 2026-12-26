@@ -8,6 +8,11 @@ export interface CalendarEvent {
 }
 export type CalendarEventInput = Omit<CalendarEvent, 'id'>
 
+/** Un evento guardado no se puede leer. */
+export class CalendarDataError extends Error {
+  constructor() { super('Hay eventos dañados en el Calendario.'); this.name = 'CalendarDataError' }
+}
+
 export function calendarDateKey(date: Date): string {
   return `${String(date.getFullYear()).padStart(4, '0')}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
@@ -29,19 +34,19 @@ export function createCalendarEvent(input: CalendarEventInput, id: string = cryp
 }
 
 export function parseCalendarEvent(value: unknown): CalendarEvent {
-  if (!value || typeof value !== 'object') throw new Error('Evento guardado inválido.')
+  if (!value || typeof value !== 'object') throw new CalendarDataError()
   const item = value as Record<string, unknown>
   if (Object.keys(item).length !== 6 || !['id', 'title', 'startDate', 'endDate', 'time', 'color'].every(key => key in item)
     || typeof item.id !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(item.id)
     || typeof item.title !== 'string' || typeof item.color !== 'string' || typeof item.startDate !== 'string' || typeof item.endDate !== 'string'
-    || item.time !== null && typeof item.time !== 'string') throw new Error('Evento guardado inválido.')
-  return createCalendarEvent(item as unknown as CalendarEventInput, item.id)
+    || item.time !== null && typeof item.time !== 'string') throw new CalendarDataError()
+  try { return createCalendarEvent(item as unknown as CalendarEventInput, item.id) } catch { throw new CalendarDataError() }
 }
 
 export function parseCalendarEvents(value: unknown): CalendarEvent[] {
-  if (!Array.isArray(value)) throw new Error('Agenda guardada inválida.')
+  if (!Array.isArray(value)) throw new CalendarDataError()
   const events = value.map(parseCalendarEvent)
-  if (new Set(events.map(event => event.id)).size !== events.length) throw new Error('Agenda guardada inválida.')
+  if (new Set(events.map(event => event.id)).size !== events.length) throw new CalendarDataError()
   return events
 }
 

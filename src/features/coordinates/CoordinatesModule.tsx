@@ -10,6 +10,7 @@ import type { RadarControl } from './RadarButton'
 import { useValidationNotice } from '@/hooks/useValidationNotice'
 import { useViewportInteraction } from '../../layout/ViewportContext'
 import { copyText } from '../../platform/clipboard'
+import { TEXT_LIMIT_DETAIL } from '@/domain/input/inputBudgets'
 import { COORDINATE_INPUT_LENGTH_ERROR, MAX_COORDINATE_INPUT_LENGTH, parseCoordinate } from './parseCoordinate'
 import { convertCoordinate, loadEd50Grids, toEd50Utm, toGeographic, toMgrs } from './convertCoordinate'
 import { createGoogleMapsLink } from './googleMapsLink'
@@ -49,7 +50,7 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
   const baselineClipboard = useRef<(() => void) | null>(null)
   const [error, setError] = useValidationNotice(null, generation)
   const setInput = (input: string) => {
-    if (input.length > MAX_COORDINATE_INPUT_LENGTH) { setError(COORDINATE_INPUT_LENGTH_ERROR); return }
+    if (input.length > MAX_COORDINATE_INPUT_LENGTH) { setError(COORDINATE_INPUT_LENGTH_ERROR, TEXT_LIMIT_DETAIL); return }
     setEntry(current => ({ ...current, input })); setError(null)
   }
   if (entry.generation !== generation) {
@@ -106,7 +107,7 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
         const changed = value !== previous
         previous = value
         if (!accept || !changed || current !== revision.current || blockedRef.current) return
-        if (value.length > MAX_COORDINATE_INPUT_LENGTH) { setError(COORDINATE_INPUT_LENGTH_ERROR); return }
+        if (value.length > MAX_COORDINATE_INPUT_LENGTH) { setError(COORDINATE_INPUT_LENGTH_ERROR, TEXT_LIMIT_DETAIL); return }
         if (!parseCoordinate(value).ok) return
         revision.current++
         setEntry(entry => ({ ...entry, input: value })); setError(null)
@@ -126,7 +127,7 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
       if (blockedRef.current || !value) return
       if (value.length > MAX_COORDINATE_INPUT_LENGTH) {
         if (event.target instanceof HTMLElement && event.target.id === id + '-input') event.preventDefault()
-        setError(COORDINATE_INPUT_LENGTH_ERROR)
+        setError(COORDINATE_INPUT_LENGTH_ERROR, TEXT_LIMIT_DETAIL)
         return
       }
       if (!parseCoordinate(value).ok) return
@@ -160,10 +161,9 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
     if (blockedRef.current) return
     revision.current++
     const parsed = parseCoordinate(input)
-    if (!parsed.ok) { setError(input.length > MAX_COORDINATE_INPUT_LENGTH ? parsed.error : 'No se reconoce la latitud y longitud'); return }
+    if (!parsed.ok) { setError(parsed.error); return }
     setInput(parsed.normalizedInput)
-    const unavailable = (['DD', 'DMS', 'DMM', 'UTM'] as const).map(format => convertCoordinate(parsed.coordinate, format)).find(result => !result.ok)
-    if (unavailable && !unavailable.ok) notify('coordinateUnavailable', { detalle: unavailable.error }, { id: noticeId })
+    if (!convertCoordinate(parsed.coordinate, 'UTM').ok) notify('coordinateUnavailable', {}, { id: noticeId })
   }
   function clear() {
     if (blockedRef.current) return
@@ -236,7 +236,7 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
   return <div data-slot="coordinates-module" className={`${styles.base} coordinates-module`}>
     <form className={toolbarStyles.base} aria-label="Coordenadas" onSubmit={event => { event.preventDefault(); convert() }}>
       <Input id={id + '-input'} aria-label="Coordenadas" className="technical-data coordinates-input" value={input} disabled={blocked}
-        inputBudget={{ limit: MAX_COORDINATE_INPUT_LENGTH, path: 'Coordenadas', onReject: setError }}
+        inputBudget={{ limit: MAX_COORDINATE_INPUT_LENGTH, onReject: setError }}
         aria-invalid={Boolean(error)} spellCheck={false} autoComplete="off"
         onChange={event => {
           if (blockedRef.current) return

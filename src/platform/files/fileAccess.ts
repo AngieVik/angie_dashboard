@@ -68,8 +68,7 @@ export async function writeTextFile(handle: SaveFileHandle, text: string, expect
 export async function loadVisibleDocument(file: DocumentFile, options: DocumentReadOptions): Promise<LoadOutcome> {
   try {
     const response = await analyzeDocument(file, options)
-    if (!response.result.success) return { status: 'error', message: response.result.errors.map(error => error.message).join('\n') }
-    return { status: 'loaded', data: response.result.document, fingerprint: response.fingerprint }
+    return { status: 'loaded', data: response.document, fingerprint: response.fingerprint }
   } catch (error) {
     if (options.signal?.aborted || isFileCancellation(error)) return { status: 'cancelled' }
     return { status: 'error', message: error instanceof Error ? error.message : 'No se pudo abrir el UIBoard.' }

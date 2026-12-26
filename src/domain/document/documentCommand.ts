@@ -5,6 +5,11 @@ interface DocumentCommandResult<T = void> {
   changed: boolean
   value: T
 }
+/** Fallo de un cambio con un texto escrito para la persona; los demás errores de los comandos son internos y no se muestran. */
+export class EditError extends Error {
+  /** `reason`: explica el fallo en lugar de nombrarlo; va en el texto ampliado del aviso. */
+  constructor(message: string, readonly reason = false) { super(message) }
+}
 export type DocumentCommand = (document: AngieDocument) => DocumentCommandResult<unknown>
 
 export function commandResult(previous: AngieDocument, document: AngieDocument): DocumentCommandResult

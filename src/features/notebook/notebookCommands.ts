@@ -1,9 +1,9 @@
 import type { AngieDocument, ChecklistItem, NotebookBlock } from '../../domain/document/types'
-import { commandResult } from '../../domain/document/documentCommand'
+import { commandResult, EditError } from '../../domain/document/documentCommand'
 
 function findBlock(document: AngieDocument, id: string) {
   const block = document.notebook.find(block => block.id === id)
-  if (!block) throw new Error('El bloque ya no existe.')
+  if (!block) throw new EditError('El bloque ya no existe.')
   return block
 }
 function findChecklist(document: AngieDocument, id: string) {
@@ -13,7 +13,7 @@ function findChecklist(document: AngieDocument, id: string) {
 }
 function findItem(document: AngieDocument, blockId: string, itemId: string) {
   const item = findChecklist(document, blockId).items.find(item => item.id === itemId)
-  if (!item) throw new Error('El elemento del checklist ya no existe.')
+  if (!item) throw new EditError('La fila ya no existe.')
   return item
 }
 export function addNotebookBlock(document: AngieDocument, type: NotebookBlock['type']) {

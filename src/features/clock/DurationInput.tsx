@@ -42,8 +42,8 @@ function caretAt(node: HTMLInputElement, clientX: number) {
   return caret
 }
 
-export function DurationInput({ value, disabled, onChange, onBlur, onEnter, className }: {
-  value: string; disabled: boolean; onChange: (value: string) => void; onBlur: () => void; className: string
+export function DurationInput({ value, onChange, onBlur, onEnter, className }: {
+  value: string; onChange: (value: string) => void; onBlur: () => void; className: string
   /** Intro: starts the timer. */
   onEnter?: () => void
 }) {
@@ -64,7 +64,7 @@ export function DurationInput({ value, disabled, onChange, onBlur, onEnter, clas
     if (!node) return
     // Native beforeinput also covers mobile keyboards that do not send digit keydowns.
     function beforeInput(event: InputEvent) {
-      if (!event.cancelable || event.isComposing || node!.disabled) return
+      if (!event.cancelable || event.isComposing) return
       const start = node!.selectionStart ?? 8, end = node!.selectionEnd ?? start
       if (event.inputType === 'insertText' || event.inputType === 'insertReplacementText') {
         if (event.data === null) return
@@ -80,7 +80,7 @@ export function DurationInput({ value, disabled, onChange, onBlur, onEnter, clas
   }, [value, commit])
   return <Input ref={input} aria-label="Duración inicial"
     className={className} inputMode="numeric" autoComplete="off" spellCheck={false} placeholder="00:00:00"
-    disabled={disabled} value={value} onBlur={onBlur}
+    value={value} onBlur={onBlur}
     onPointerDown={event => { focusPress.current = document.activeElement === event.currentTarget ? null : event.clientX }}
     onClick={event => {
       const x = focusPress.current, node = event.currentTarget

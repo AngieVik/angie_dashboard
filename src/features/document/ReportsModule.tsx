@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { ReportSelectionResize } from './ReportSelectionResize'
 import { notify, toast } from '@/components/ui/sonner'
-import { motivo } from '@/features/notices/notificaciones'
+import { isAppError, NOTIFICACIONES } from '@/features/notices/notificaciones'
 import { REPORT_SECTIONS, defaultReportSelection } from './reportSections'
 import type { ReportSection, ReportSelection } from './reportSections'
 import type { DocumentStore } from './documentStore'
@@ -20,6 +20,7 @@ import { passEscape } from '@/layout/escapeKey'
 
 export interface ReportsNotice {
   message: string
+  detail: string
   busy: boolean
   onRetry: () => Promise<void>
 }
@@ -51,7 +52,7 @@ export function ReportsModule({ store, getTimerRecords, onNoticesChange }: { sto
   const workspace = useRef<HTMLDivElement>(null)
   const [sheetContainer, setSheetContainer] = useState<HTMLDivElement | null>(null)
   const [previewScale, setPreviewScale] = useState<'fit' | 'actual'>('fit')
-  const [saveError, setSaveError] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState(false)
   const [saving, setSaving] = useState(false)
   const [generating, setGenerating] = useState(false)
   const [previewReady, setPreviewReady] = useState(false)
@@ -106,11 +107,11 @@ export function ReportsModule({ store, getTimerRecords, onNoticesChange }: { sto
       if (frame.current !== node || node.contentDocument !== doc) return
       previewDocument.current = doc
       fitPreview(); setPreviewReady(true)
-    } catch (error) {
+    } catch {
       if (frame.current !== node || node.contentDocument !== doc) return
       previewDocument.current = null
       setPreviewReady(false)
-      if (isCurrent()) notify('reportPreview', { detalle: motivo(error, 'reportPreviewFailed') }, { id: noticeId })
+      if (isCurrent()) notify('reportPreview', {}, { id: noticeId })
     }
   }
   const any = Object.values(selection).some(fields => fields && fields.length)
@@ -126,10 +127,10 @@ export function ReportsModule({ store, getTimerRecords, onNoticesChange }: { sto
       const timerRecords = selection.timers?.length ? getTimerRecords() : undefined
       const generated = await store.generateReport(selection, timerRecords, pageOptions)
       if (!generated || !isCurrent()) return
-      setPreviewReady(false); setPreview(generated); setSaveError(null)
+      setPreviewReady(false); setPreview(generated); setSaveError(false)
       setPreviewSettings({ selection, pageOptions })
     } catch (error) {
-      if (isCurrent()) notify('reportGenerate', { detalle: motivo(error, 'reportGenerateFailed') }, { id: noticeId })
+      if (isCurrent()) notify('reportGenerate', { detalle: isAppError(error) ? error.message : '' }, { id: noticeId })
     }
     finally { generationRequest.current = false; setGenerating(false) }
   }, [any, store, isCurrent, selection, pageOptions, getTimerRecords, noticeId])
@@ -148,14 +149,14 @@ export function ReportsModule({ store, getTimerRecords, onNoticesChange }: { sto
     setSaving(true)
     try {
       await store.saveGeneratedReport(preview.report)
-      if (isCurrent()) setSaveError(null)
-    } catch (error) {
-      if (isCurrent()) { setSaveError(motivo(error, 'reportSave')); notify('reportSave', {}, { id: noticeId }) }
+      if (isCurrent()) setSaveError(false)
+    } catch {
+      if (isCurrent()) { setSaveError(true); notify('reportSave', {}, { id: noticeId }) }
     }
     finally { saveRequest.current = false; setSaving(false) }
   }, [preview, previewCurrent, store, isCurrent, noticeId])
   useEffect(() => {
-    onNoticesChange(saveError ? { message: saveError, busy: generating || saving, onRetry: save } : null)
+    onNoticesChange(saveError ? { message: NOTIFICACIONES.reportSave.text, detail: NOTIFICACIONES.reportSave.detalle, busy: generating || saving, onRetry: save } : null)
   }, [saveError, generating, saving, save, onNoticesChange])
   useEffect(() => () => onNoticesChange(null), [onNoticesChange])
   return <div className={`reports-module ${styles.base}`} data-minimum-scroll-content style={{ '--report-selection-width': selectionWidth + 'cqi' } as CSSProperties}>

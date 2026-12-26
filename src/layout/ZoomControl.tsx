@@ -9,14 +9,16 @@ import controlStyles from './controlButton.module.css'
 import { VIEWPORT_ZOOM_MAX, VIEWPORT_ZOOM_MIN, ZOOM_STEP_DEFAULT } from './viewportMath'
 import { useSettings } from '@/features/settings/useSettings'
 
-export function ZoomControl({ scale, onChange, label, disabled = false, showValue = true, valueButton = false, min = VIEWPORT_ZOOM_MIN, max = VIEWPORT_ZOOM_MAX, side = 'bottom' }: {
+export function ZoomControl({ scale, onChange, label, disabled = false, showValue = true, valueButton = false, min = VIEWPORT_ZOOM_MIN, max = VIEWPORT_ZOOM_MAX, logarithmic = false, side = 'bottom' }: {
   scale: number; onChange: (scale: number) => void; label: string; disabled?: boolean
   /** Where the slider opens (Configuración: to the right of the button). */
   side?: 'bottom' | 'right'
   /** The button itself shows the percentage (no text field); pressing it opens the slider (Pizarra canvas). */
   valueButton?: boolean
-  /** Zoom limits, as factors (the desktop's by default; the Pizarra canvas reaches 400 %). */
+  /** Zoom limits, as factors (the desktop's by default; the Pizarra canvas reaches 1600 %). */
   min?: number; max?: number
+  /** For a wide range: every stretch of the slider multiplies the zoom by the same, so the low values are not squeezed. */
+  logarithmic?: boolean
   /** false leaves only the button that opens the slider (app header). */
   showValue?: boolean
 }) {
@@ -93,7 +95,7 @@ export function ZoomControl({ scale, onChange, label, disabled = false, showValu
         onPointerUpCapture={() => { sliderPointer.current = false }}
         onPointerCancelCapture={() => { sliderPointer.current = false }}
         onKeyDownCapture={() => { sliderPointer.current = false }} onCloseAutoFocus={event => { event.preventDefault(); trigger.current?.focus() }}>
-        <Slider label={label} value={percent} min={min * 100} max={max * 100} step={step} stepOrigin={100} midpoint={100} disabled={disabled} onValueChange={value => {
+        <Slider label={label} value={percent} min={min * 100} max={max * 100} step={step} stepOrigin={100} midpoint={100} logarithmic={logarithmic} disabled={disabled} onValueChange={value => {
           const nearest = Math.round(value / 10) * 10
           const percent = step === ZOOM_STEP_DEFAULT && sliderPointer.current && Math.abs(value - nearest) <= 2 ? nearest : value
           setDraft(null); onChange(percent / 100)

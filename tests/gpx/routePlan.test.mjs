@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { addPlanRange, applyRoutedLeg, bridgePlanRange, pendingLegs, planRanges, routeBatches, routePendingLegs, setPlanRange } from '../../src/features/map/routePlan.ts'
-import { RoutingError } from '../../src/features/map/routingProvider.ts'
+import { openRouteService, RoutingError } from '../../src/features/map/routingProvider.ts'
 import { createdTrackGpx, insertPlanPoint, movePlanPoint, readPlan, removePlanPoint, straightPlan } from '../../src/features/map/gpxPlan.ts'
 import { parseGpxDocument } from '../../src/features/map/gpxDocument.ts'
 
@@ -61,7 +61,7 @@ test('routePendingLegs: solo los rangos enrutados; un fallo deja ese trozo recto
   const router = fake(call => call === 1 ? new RoutingError('sinRuta', 'x') : null)
   const outcome = await routePendingLegs(plan, router)
   assert.deepEqual(router.calls.map(call => [call.count, call.profile]), [[25, 'driving-car'], [11, 'foot-walking']])
-  assert.deepEqual(outcome.problems, ['Puntos 1–25 sin enrutar: No hay camino para ese perfil entre esos puntos.'])
+  assert.deepEqual(outcome.problems, ['Puntos 1–25 sin ruta: no hay camino para ese perfil entre esos puntos.'])
   const routed = outcome.apply(plan)
   assert.equal(routed.legs[0].state, 'pendiente'); assert.equal(routed.legs[45].state, 'ok')
   const offline = fake(() => new RoutingError('sinRed', 'x'))
@@ -97,4 +97,22 @@ test('archivo: ruta (rte) con tus puntos, track con el camino, datos, waypoints 
   assert.ok(document.tracks[0].segments[0].points.every(point => point.time === undefined))
   const back = readPlan(document)
   assert.equal(back.preference, 'fastest'); assert.equal(back.waypoints[0].name, 'Avituallamiento')
+})
+
+test('routePendingLegs: espera lo que pide el servicio, avisa del avance y se puede cancelar', async () => {
+  const plan = bridgePlanRange(straightPlan(points(120)), 0, 119, 'foot-hiking'), seen = []
+  const router = { ...fake(), pause: () => seen.length === 1 ? 20 : 0 }
+  const outcome = await routePendingLegs(plan, router, undefined, progress => seen.push(progress))
+  assert.equal(outcome.requests, 3)
+  assert.deepEqual(seen, [{ done: 0, total: 3 }, { done: 1, total: 3, waiting: 1 }, { done: 1, total: 3 }, { done: 2, total: 3 }])
+  const stop = new globalThis.AbortController(), stuck = { ...fake(), pause: () => 60_000 }
+  const cancelled = routePendingLegs(plan, stuck, stop.signal)
+  stop.abort()
+  await assert.rejects(cancelled)
+})
+
+test('openrouteservice: 38 peticiones por minuto sin pausa; la siguiente espera', async () => {
+  const service = openRouteService('clave', async () => new globalThis.Response(JSON.stringify({ features: [{ geometry: { type: 'LineString', coordinates: [[-3, 40], [-3, 40.1]] }, properties: { way_points: [0, 1] } }] })))
+  for (let index = 0; index < 38; index++) { assert.equal(service.pause(), 0); await service.route(points(2), 'foot-hiking') }
+  assert.ok(service.pause() > 55_000 && service.pause() <= 60_000)
 })

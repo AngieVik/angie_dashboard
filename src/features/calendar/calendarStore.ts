@@ -1,21 +1,29 @@
-import { CalendarRepository } from './calendarRepository'
+import { isAppError } from '../notices/notificaciones'
+import { CalendarConflictError, CalendarRepository } from './calendarRepository'
 import type { CalendarStorage } from './calendarRepository'
-import { calendarDateKey, isCalendarDate, parseCalendarEvent, parseCalendarEvents } from './calendarEvents'
+import { CalendarDataError, calendarDateKey, isCalendarDate, parseCalendarEvent, parseCalendarEvents } from './calendarEvents'
 import type { CalendarEvent } from './calendarEvents'
 
+/** Aviso del catálogo; `detalle` rellena el genérico (`calendar`). */
+export interface CalendarProblem { notice: 'calendar' | 'calendarUnavailable' | 'calendarDamaged' | 'calendarConflict'; detalle: string }
+function problem(error: unknown): CalendarProblem {
+  if (error instanceof CalendarConflictError) return { notice: 'calendarConflict', detalle: '' }
+  if (error instanceof CalendarDataError) return { notice: 'calendarDamaged', detalle: '' }
+  return isAppError(error) ? { notice: 'calendar', detalle: error.message } : { notice: 'calendarUnavailable', detalle: '' }
+}
+
 function createCalendarStore(repository: CalendarStorage) {
-  let state = { events: [] as CalendarEvent[], selectedDate: calendarDateKey(new Date()), ready: false, busy: false, error: null as string | null }
+  let state = { events: [] as CalendarEvent[], selectedDate: calendarDateKey(new Date()), ready: false, busy: false, error: null as CalendarProblem | null }
   let initialization: Promise<void> | undefined
   let pendingReload = false
   let channel: BroadcastChannel | undefined
   const listeners = new Set<() => void>()
   function update(patch: Partial<typeof state>) { state = { ...state, ...patch }; listeners.forEach(listener => listener()) }
-  function message(error: unknown) { return error instanceof Error ? error.message : 'No se pudo acceder a la agenda.' }
   async function reload() {
     if (state.busy) { pendingReload = true; return }
     update({ busy: true })
     try { update({ events: await repository.loadEvents(), ready: true, error: null }) }
-    catch (error) { update({ ready: true, error: message(error) }) }
+    catch (error) { update({ ready: true, error: problem(error) }) }
     finally {
       update({ busy: false })
       if (pendingReload) { pendingReload = false; void reload() }
@@ -25,7 +33,7 @@ function createCalendarStore(repository: CalendarStorage) {
     if (!state.ready || state.busy || state.error) return false
     update({ busy: true })
     try { update({ events: await action(), error: null }); channel?.postMessage('changed'); return true }
-    catch (error) { update({ error: message(error) }); return false }
+    catch (error) { update({ error: problem(error) }); return false }
     finally {
       update({ busy: false })
       if (pendingReload) { pendingReload = false; void reload() }

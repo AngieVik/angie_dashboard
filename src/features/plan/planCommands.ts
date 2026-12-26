@@ -4,7 +4,7 @@ import { unwrapLongitude } from '../map/longitudeGeometry'
 import type { AngieDocument, GeographicPosition, PinLook, PlanStroke } from '../../domain/document/types'
 import { MAX_MAP_LATITUDE } from '../map/mapNavigation'
 import { INPUT_BUDGETS, budgetIssue, InputBudgetError } from '../../domain/input/inputBudgets'
-import { applyDocumentCommands, commandResult } from '../../domain/document/documentCommand'
+import { applyDocumentCommands, commandResult, EditError } from '../../domain/document/documentCommand'
 import { patchedLook, pinLookOf, splitPinPatch } from '../elements/pinLook'
 import { updateElement } from '../elements/elementCommands'
 import type { ElementPatch } from '../elements/elementTypes'
@@ -12,7 +12,7 @@ import { clampPinSize, PIN_SIZE_BOUNDS } from '../elements/pinSize'
 
 function position(point: GeographicPosition): GeographicPosition {
   if (![point.latitude, point.longitude].every(Number.isFinite) || Math.abs(point.latitude) > MAX_MAP_LATITUDE || Math.abs(point.longitude) > 180) {
-    throw new Error('La ubicación queda fuera de los límites del mapa.')
+    throw new EditError('La ubicación queda fuera de los límites del mapa.', true)
   }
   return { latitude: point.latitude, longitude: point.longitude }
 }
@@ -20,7 +20,7 @@ function position(point: GeographicPosition): GeographicPosition {
 /** `initial`: size of a pin that is new on the Plano (Configuración > Plano); an existing one keeps its own. */
 export function placePlanPin(document: AngieDocument, elementId: string, point: GeographicPosition, initial?: Pick<PinLook, 'size' | 'unit'>) {
   const element = document.elements.find(element => element.id.toLowerCase() === elementId.toLowerCase())
-  if (!element) throw new Error('El recurso ya no existe.')
+  if (!element) throw new EditError('El elemento ya no existe.', true)
   const location = position(point)
   const plan = document.plan ?? { pins: [], strokes: [] }
   const pin = plan.pins.find(pin => pin.elementId.toLowerCase() === element.id.toLowerCase())
@@ -35,11 +35,6 @@ export function removePlanPin(document: AngieDocument, elementId: string) {
   const plan = document.plan
   const pins = plan?.pins.filter(pin => pin.elementId.toLowerCase() !== elementId.toLowerCase())
   return commandResult(document, plan && pins && pins.length !== plan.pins.length ? { ...document, plan: { ...removeDrawingReferences(plan, new Set([elementId])), pins } } : document)
-}
-
-export function togglePlanPin(document: AngieDocument, elementId: string) {
-  const pin = document.plan?.pins.find(pin => pin.elementId.toLowerCase() === elementId.toLowerCase())
-  return commandResult(document, pin ? { ...document, plan: { ...document.plan!, pins: document.plan!.pins.map(item => item === pin ? { ...pin, visible: !pin.visible } : item) } } : document)
 }
 
 export function addPlanStroke(document: AngieDocument, stroke: PlanStroke) {
@@ -63,7 +58,7 @@ export function updatePlanPin(document: AngieDocument, elementId: string, patch:
     ...(Object.keys(look).length ? [(doc: AngieDocument) => {
       const element = doc.elements.find(item => item.id.toLowerCase() === elementId.toLowerCase())
       const pin = doc.plan?.pins.find(item => item.elementId.toLowerCase() === elementId.toLowerCase())
-      if (!element || !pin) throw new Error('El recurso ya no existe.')
+      if (!element || !pin) throw new EditError('El elemento ya no existe.', true)
       const next = patchedLook(pin.look ?? pinLookOf(element), look)
       if (!Number.isFinite(next.size) || (next.rotation !== undefined && !(next.rotation >= 0 && next.rotation <= 360))) throw new Error('El aspecto del pin no es válido.')
       next.size = clampPinSize(next.unit, next.size, PIN_SIZE_BOUNDS[next.unit])

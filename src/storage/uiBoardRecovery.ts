@@ -36,7 +36,7 @@ function isFileHandle(value: unknown): value is SaveFileHandle {
 }
 
 export class RecoveryConflictError extends Error {
-  constructor() { super('Otra pestaña ha actualizado la copia local. Guarda tus datos en un archivo antes de recargar.'); this.name = 'RecoveryConflictError' }
+  constructor() { super('Copia local modificada en otra pestaña.'); this.name = 'RecoveryConflictError' }
 }
 
 export interface UIBoardRecovery {

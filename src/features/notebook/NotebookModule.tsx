@@ -4,6 +4,7 @@ import type { NotebookBlock } from '../../domain/document/types'
 import { Button } from '@/components/ui/button'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { ListChecks, Minus, Plus, StickyNote, Trash } from 'lucide-react'
+import { editProblem } from '../notices/editProblem'
 import { useValidationNotice } from '@/hooks/useValidationNotice'
 import { useViewportInteraction } from '../../layout/ViewportContext'
 import type { DocumentStore } from '../document/documentStore'
@@ -39,10 +40,10 @@ function NotebookContent({ store }: { store: DocumentStore }) {
   function mutate(command: DocumentCommand) {
     if (blockedRef.current) return false
     try {
-      if (!store.applyDocumentCommand(command)) { setError(store.getSnapshot().fileMessage ?? 'No se pudo modificar el Cuaderno.'); return false }
+      if (!store.applyDocumentCommand(command)) { setError(...editProblem(store.getSnapshot().fileMessage, 'No se pudo modificar el Cuaderno.')); return false }
       setError(null); return true
     }
-    catch (error) { setError(error instanceof Error ? error.message : 'No se pudo modificar el Cuaderno.'); return false }
+    catch (error) { setError(...editProblem(error, 'No se pudo modificar el Cuaderno.')); return false }
   }
   function focus(target: Selection | null) {
     setSelection(target); pendingFocus.current = target

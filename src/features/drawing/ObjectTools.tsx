@@ -1,4 +1,5 @@
-import { Angle, Circle, LandPlot, NotebookPen, PencilRuler, Ruler, RulerDimensionLine, Square, SquareDashed, StickyNote, Triangle, Pentagon, Hexagon, Octagon, DraftingCompass } from 'lucide-react'
+import { Circle, PencilRuler, Square, StickyNote, Triangle, Pentagon, Hexagon, Octagon, DraftingCompass } from 'lucide-react'
+import { LabelTagAngle, LabelTagArea, LabelTagLength, LabelTagPerimeter, LabelTagSide, LabelTagText } from '@/components/labelTagIcons'
 import { Button } from '@/components/ui/button'
 import type { DrawingTool } from './DrawingToolbar'
 import styles from './drawing.module.css'
@@ -9,9 +10,9 @@ const SHAPE_TOOLS = [{ mode: 'square', name: 'Cuadrado', icon: Square }, { mode:
   { mode: 'compass', name: 'Compás', icon: DraftingCompass },
   { mode: 'measure', name: 'Lápiz regla', icon: PencilRuler }] as const
 // Labels that keep measuring what they stick to, each with its prefix (Angie, 24-12): S =, P =, L =, l =, ∠ =.
-const MEASURE_LABELS = [{ mode: 'areaLabel', name: 'Etiqueta para Superficie', icon: LandPlot }, { mode: 'perimeterLabel', name: 'Etiqueta para Perímetro', icon: SquareDashed },
-  { mode: 'lengthLabel', name: 'Etiqueta para Longitud', icon: Ruler }, { mode: 'sideLabel', name: 'Etiqueta para Segmento / Tramo', icon: RulerDimensionLine },
-  { mode: 'angleLabel', name: 'Etiqueta para Ángulo', icon: Angle }] as const
+const MEASURE_LABELS = [{ mode: 'areaLabel', name: 'Etiqueta para Superficie', icon: LabelTagArea }, { mode: 'perimeterLabel', name: 'Etiqueta para Perímetro', icon: LabelTagPerimeter },
+  { mode: 'lengthLabel', name: 'Etiqueta para Longitud', icon: LabelTagLength }, { mode: 'sideLabel', name: 'Etiqueta para Segmento / Tramo', icon: LabelTagSide },
+  { mode: 'angleLabel', name: 'Etiqueta para Ángulo', icon: LabelTagAngle }] as const
 
 /** «Objetos y formas» (Angie, 14-12): Nota rápida, Etiqueta and the measure labels in one group; the shapes and the Lápiz
  * regla in another. The measures and data went to «Información» (InfoTools, 15-12). */
@@ -20,7 +21,7 @@ export function ObjectTools({ mode, onMode, onAddNote, blocked }: { mode: string
     <div className={styles.buttonGroup} role="group" aria-label="Objetos">
       <Button disabled={blocked} aria-label="Nota rápida" title="Nota rápida" aria-pressed={mode === 'note'} onClick={onAddNote}><StickyNote /></Button>
       <Button data-board-mode="label" disabled={blocked} aria-label="Etiqueta para Texto" title="Etiqueta para Texto" aria-pressed={mode === 'label'}
-        onClick={() => onMode('label')}><NotebookPen /></Button>
+        onClick={() => onMode('label')}><LabelTagText /></Button>
       {MEASURE_LABELS.map(({ mode: item, name, icon: Icon }) => <Button key={item} data-board-mode={item} disabled={blocked} aria-label={name} title={name} aria-pressed={mode === item}
         onClick={() => onMode(mode === item ? 'select' : item)}><Icon /></Button>)}
     </div>

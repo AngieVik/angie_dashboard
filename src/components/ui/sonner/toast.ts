@@ -52,6 +52,7 @@ export const toast = new Proxy(sonnerToast, {
 /** Lanza una notificación del catálogo (`notificaciones.ts`) con sus datos: texto corto en el aviso y ampliado en el centro. */
 export function notify(id: NoticeId, datos: Readonly<Record<string, string>> = {}, options: Omit<NoticeOptions, 'notice' | 'detail'> = {}) {
   const definition: { level: NoticeLevel; text: string; detalle?: string } = NOTIFICACIONES[id]
+  const detail = definition.detalle && rellenarNotificacion(definition.detalle, datos)
   return show(definition.level, rellenarNotificacion(definition.text, datos),
-    { ...options, notice: id, ...(definition.detalle ? { detail: rellenarNotificacion(definition.detalle, datos) } : {}) })
+    { ...options, notice: id, ...(detail ? { detail } : {}) })
 }

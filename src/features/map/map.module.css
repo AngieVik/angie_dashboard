@@ -56,8 +56,19 @@
   :where(.gpxPanel) :global(.map-track-ranges), :where(.gpxPanel) :global(.map-track-waypoints) { display: flex; flex-direction: column; align-items: flex-start; gap: var(--control-gap); }
   :where(.gpxPanel) :global(.map-track-label) { color: var(--color-text-secondary); }
   :where(.gpxPanel) :global(.map-track-range), :where(.gpxPanel) :global(.map-track-waypoint) { display: flex; align-items: center; gap: var(--space-1); max-width: 100%; }
-  :where(.gpxPanel) :global(.map-track-number) { flex: 0 1 5ch; min-width: 0; width: 5ch; }
+  :where(.gpxPanel) :global(.map-track-number) { flex: 0 1 5ch; min-width: 0; padding-inline: 2px; appearance: textfield; width: 5ch; }
+  :where(.gpxPanel) :global(.map-track-number)::-webkit-inner-spin-button { display: none; }
   :where(.gpxPanel) :global(.map-track-waypoint) input { min-width: 0; flex: 1 1 8ch; }
+  /* Waypoints (26-12): icono, nombre y papelera; debajo, la descripción del elegido. */
+  :where(.gpxPanel) :global(.map-track-waypoint) { flex-wrap: wrap; }
+  :where(.gpxPanel) :global(.map-track-waypoint) > textarea { flex: 1 0 100%; min-width: 0; box-sizing: border-box; resize: vertical; }
+  :where(.gpxPanel) :global(.map-track-waypoint)[data-selected] > input { border-color: var(--color-selected-border); }
+  :global(.map-waypoint-icon) { padding: 2px; }
+  /* El halo deja ver los iconos negros sobre el panel oscuro. */
+  :global(.map-waypoint-icon) img { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 0 .5px var(--color-text-active)) drop-shadow(0 0 .5px var(--color-text-active)); }
+  .waypointIcons { display: grid; grid-template-columns: repeat(6, var(--control-height)); gap: 2px; width: auto; }
+  .waypointIcons > :global(.map-waypoint-icon) { width: var(--control-height); min-width: 0; height: var(--control-height); min-height: 0; }
+  .waypointIcons > :global(.map-waypoint-icon)[aria-pressed="true"] { border-color: var(--color-selected-border); background: var(--color-selected); }
   /* Lists, cards and fields grow with the column up to a limit; the panel heading keeps the full width (Angie, 25-12). */
   .panel > :not(.panelHeading) { box-sizing: border-box; max-width: calc(var(--column-content-max-base) * var(--module-zoom, 1)); }
   /* Rangos y Tipo de ruta: todo el ancho disponible; encogen con la columna (Angie, 25-12). */
@@ -134,10 +145,12 @@
 /* Keep window measurement and canvas overflow precedence over legacy integrations. */
 :global(.module-frame):has(.base) > :global(.module-content) { overflow: hidden; }
 :global(.module-frame)[data-fitting] .base { width: 600px; height: 400px; }
-/* Placing a marker: flag cursor over the whole map, above the plan's own cursors. */
-:where(.base) :global(.map-area)[data-placing="true"], :where(.base) :global(.map-area)[data-placing="true"] * { cursor: var(--cursor-place-marker, crosshair) !important; }
+/* Placing a marker: dot and flag over the whole map, above the plan's own cursors. */
+:where(.base) :global(.map-area)[data-placing="true"], :where(.base) :global(.map-area)[data-placing="true"] * { cursor: var(--cursor-tool-marker, crosshair) !important; }
 /* Placing track points: line-dot-top-vertical over the map; points and legs keep their own cursors. */
 :where(.base) :global(.map-area)[data-placing-track="true"] :global(.leaflet-container) { cursor: var(--cursor-place-track-point, crosshair); }
+/* Over a point of the track being edited (useTrackEditor.ts): open hand, or the finger for the Puente, which only picks it. */
+:where(.base) :global(.map-area)[data-over-point] :global(.leaflet-container), :where(.base) :global(.map-area)[data-over-point] :global(.leaflet-container) * { cursor: var(--cursor-over-track-point, grab) !important; }
 /* Side column scrolls: its content must not raise the window minimum while measuring. */
 :global(.module-scaled-content)[data-measuring] :where(.base) :global(.map-sidepanels) { contain: size; }
 /* Layers panel: visible scrollbar on the right, with its space always reserved. */

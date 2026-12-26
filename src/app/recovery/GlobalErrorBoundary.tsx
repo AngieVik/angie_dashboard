@@ -54,7 +54,7 @@ function GlobalFailure({ retry }: { retry: () => void }) {
     <section className={styles.panel} role="alert" aria-label="Recuperación de Angie">
       <h1>No se pudo mostrar Angie</h1>
       <p>El documento disponible sigue en memoria. Descarga una copia antes de cerrar esta página.</p>
-      <p>La copia contiene los datos del UIBoard, sin recursos, coordenadas, geometría, agenda ni temporizadores.</p>
+      <p>La copia contiene los datos del UIBoard, sin recursos, coordenadas, geometría, calendario ni temporizadores.</p>
       <div className={styles.actions}><RecoveryCopy /><Button onClick={retry}>Reintentar interfaz</Button></div>
       <RecoveryAlarms />
     </section>

@@ -1,7 +1,7 @@
 import { DOCUMENT_STATUSES } from '../document/types'
 import type { AngieDocument, OperationalStatus, TimelineEntry } from '../document/types'
 import { appendTimelineEntry, nextTimelineEntryTime } from './timelineEntries'
-import { commandResult } from '../document/documentCommand'
+import { commandResult, EditError } from '../document/documentCommand'
 import { getTimelineIndex } from './operationIndexes'
 import { customStatusLabelError } from './customStatusLabel'
 
@@ -11,13 +11,13 @@ function statusChangeEntry(unitId: string, unitName: string, previousStatus: Ope
 
 export function changeElementStatus(document: AngieDocument, elementId: string, nextStatus: OperationalStatus, now: Date) {
   const unit = document.elements.find(element => element.id === elementId)
-  if (!unit?.isUnit) throw new Error('La dotación ya no existe.')
+  if (!unit?.isUnit) throw new EditError('La dotación ya no existe.')
   if (nextStatus !== 'Personalizada' && !DOCUMENT_STATUSES.includes(nextStatus)) throw new Error('Estado operativo desconocido.')
   const customLabel = nextStatus === 'Personalizada' ? unit.operational.notes.trim() : undefined
   const customColor = nextStatus === 'Personalizada' ? unit.operational.notesColor : undefined
   if (customLabel !== undefined) {
     const error = customStatusLabelError(customLabel)
-    if (error) throw new Error(error)
+    if (error) throw new EditError(error, true)
   }
   const current = getTimelineIndex(document.timeline).byId.get(unit.operational.currentEntryId?.toLowerCase() ?? '')
   if (unit.operational.status === nextStatus && (nextStatus !== 'Personalizada' || current?.type === 'status-change' && current.customLabel === customLabel && current.customColor === customColor)) return commandResult(document, document)

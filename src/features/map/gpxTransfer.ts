@@ -1,4 +1,4 @@
-import type { GpxData, GpxPoint } from './gpx'
+import type { GpxData, GpxPoint, GpxWaypointView } from './gpx'
 import { getGpxMetrics, primeGpxMetrics } from './gpxMetrics'
 import { getGpxProfile, primeGpxProfile } from './gpxProfile'
 import type { GpxProfile, GpxProfileSample } from './gpxProfile'
@@ -10,6 +10,8 @@ export interface PackedGpx {
   offsets: Uint32Array<ArrayBuffer>
   distances: Float64Array<ArrayBuffer>
   metadata: [number, string | undefined, string | undefined][]
+  /** Icono y descripción de cada waypoint, en orden. */
+  waypoints: Pick<GpxWaypointView, 'icon' | 'text'>[]
   bounds?: GpxData['bounds']
   displayLongitudes?: Float64Array<ArrayBuffer>
   gaps: Float64Array<ArrayBuffer>
@@ -39,7 +41,7 @@ export function packGpx(data: GpxData): PackedGpx {
   const gaps = new Float64Array(profile.gaps.length * 3)
   profile.gaps.forEach((gap, i) => { gaps[i * 3] = gap.from; gaps[i * 3 + 1] = gap.to; gaps[i * 3 + 2] = gap.segmentIndex })
   const { totalMeters, minimum, maximum, ascent, descent, missingPoints } = profile
-  return { points, offsets, distances, metadata, bounds: data.bounds, displayLongitudes: data.displayLongitudes, gaps, cuts: new Float64Array(profile.cuts), info: data.info,
+  return { points, offsets, distances, metadata, waypoints: data.waypoints.map(({ icon, text }) => ({ ...(icon ? { icon } : {}), ...(text ? { text } : {}) })), bounds: data.bounds, displayLongitudes: data.displayLongitudes, gaps, cuts: new Float64Array(profile.cuts), info: data.info,
     summary: { totalMeters, missingPoints, ...(minimum === undefined ? {} : { minimum }), ...(maximum === undefined ? {} : { maximum }),
       ...(ascent === undefined ? {} : { ascent }), ...(descent === undefined ? {} : { descent }) } }
 }
@@ -69,7 +71,7 @@ export async function unpackGpx(packed: PackedGpx, signal?: AbortSignal): Promis
       if (!Number.isNaN(elevation)) point.elevation = elevation
       const metadata = packed.metadata[meta]
       if (metadata?.[0] === index) { if (metadata[1] !== undefined) point.name = metadata[1]; if (metadata[2] !== undefined) point.time = metadata[2]; meta++ }
-      if (waypoint) data.waypoints.push(point)
+      if (waypoint) data.waypoints.push({ ...point, ...packed.waypoints[data.waypoints.length] })
       else {
         line.push(point)
         const distanceMeters = packed.distances[index]!

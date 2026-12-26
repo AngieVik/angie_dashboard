@@ -9,6 +9,8 @@ import type { DashboardEntry } from '../../platform/files/workFolder'
 import { emptyTrash, listTrash, moveDashboardToTrash, restoreFromTrash } from '../../platform/files/workFolderCleanup'
 import type { TrashEntry } from '../../platform/files/workFolderCleanup'
 import { removeUnusedResources } from '../../platform/files/dashboardResources'
+import { appReason } from '../notices/notificaciones'
+import type { NotificacionId } from '../notices/notificaciones'
 import { useConfirmDialog } from '../dialogs/useConfirmDialog'
 import { confirmedOthers, getDashboardSessions } from './dashboardLock'
 
@@ -17,7 +19,7 @@ const quoted = (text: string) => `«${text}»`
 const dashboardLabel = (entry: DashboardEntry) => entry.title && entry.title !== entry.folder ? `${entry.title} (${entry.folder})` : entry.folder
 const trashLabel = (entry: TrashEntry) => entry.deletedAt
   ? `${entry.name} (${entry.deletedAt.toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })})` : entry.name
-const amount = (count: number) => count === 1 ? '1 dashboard' : `${count} dashboards`
+const amount = (count: number) => count === 1 ? '1 UIBoard' : `${count} UIBoard`
 
 /**
  * Limpieza de la carpeta de trabajo (17-12): mover un dashboard a la papelera, restaurarlo y vaciar la papelera.
@@ -48,14 +50,14 @@ export function WorkFolderCleanup({ store = getWorkFolderStore() }: { store?: Wo
   }, [root])
   useEffect(() => { void Promise.resolve().then(refresh) }, [refresh])
 
-  async function run(task: () => Promise<void>) {
+  async function run(failure: NotificacionId, task: () => Promise<void>) {
     if (busy) return
     setBusy(true)
     try { await task() }
-    catch (error) { notify('trashError', { detalle: error instanceof Error ? error.message : 'No se pudo completar la limpieza.' }, { id: 'work-folder-cleanup' }) }
+    catch (error) { notify('trashError', { detalle: appReason(error, failure) }, { id: 'work-folder-cleanup' }) }
     finally { await refresh(); setBusy(false) }
   }
-  const moveToTrash = () => run(async () => {
+  const moveToTrash = () => run('trashMoveFailed', async () => {
     const entry = dashboards.find(item => item.folder === dashboard)
     if (!root || !entry) return
     const sessions = getDashboardSessions()
@@ -64,14 +66,14 @@ export function WorkFolderCleanup({ store = getWorkFolderStore() }: { store?: Wo
     await moveDashboardToTrash(root, entry.folder)
     notify('trashMoved', { nombre: quoted(dashboardLabel(entry)), hora: time() })
   })
-  const restore = () => run(async () => {
+  const restore = () => run('trashRestoreFailed', async () => {
     const entry = trash.find(item => item.folder === trashed)
     if (!root || !entry) return
     const target = await restoreFromTrash(root, entry.folder)
     notify('trashRestored', { nombre: quoted(entry.name), destino: quoted(target), hora: time() })
   })
   const empty = () => confirmEmpty('trashEmpty', () => {
-    void run(async () => {
+    void run('trashEmptyFailed', async () => {
       if (!root) return
       const count = await emptyTrash(root)
       notify('trashEmptied', { cantidad: amount(count), hora: time() })
@@ -79,7 +81,7 @@ export function WorkFolderCleanup({ store = getWorkFolderStore() }: { store?: Wo
   }, { cantidad: amount(trash.length) })
 
   const removeUnused = () => confirmUnused('resourcesUnused', () => {
-    void run(async () => {
+    void run('resourcesRemoveFailed', async () => {
       if (!root) return
       const count = await removeUnusedResources(root)
       notify('resourcesRemoved', { cantidad: count === 1 ? '1 archivo' : `${count} archivos`, hora: time() })
@@ -90,8 +92,8 @@ export function WorkFolderCleanup({ store = getWorkFolderStore() }: { store?: Wo
   return <section className="permission-section" aria-labelledby="work-folder-cleanup-title" aria-busy={busy}>
     <div className="permission-heading"><h3 id="work-folder-cleanup-title">Limpieza</h3></div>
     <div className="permission-actions">
-      <Select className="permission-field" aria-label="Dashboard" value={dashboard || '-'} disabled={disabled || !dashboards.length} onValueChange={setDashboard}
-        options={dashboards.length ? dashboards.map(item => ({ value: item.folder, label: dashboardLabel(item) })) : [{ value: '-', label: 'Sin dashboards' }]} />
+      <Select className="permission-field" aria-label="UIBoard" value={dashboard || '-'} disabled={disabled || !dashboards.length} onValueChange={setDashboard}
+        options={dashboards.length ? dashboards.map(item => ({ value: item.folder, label: dashboardLabel(item) })) : [{ value: '-', label: 'Sin UIBoard' }]} />
       <Button disabled={disabled || !dashboard} onClick={() => { void moveToTrash() }}>Mover a la papelera</Button>
     </div>
     <div className="permission-actions">

@@ -13,7 +13,7 @@ import { pinListName } from '../elements/pinPresentation'
 import { drawingMembers } from './shapeGeometry'
 import { labelTool } from './figureMeasure'
 import { InkPaletteIcon } from '@/components/InkPaletteIcon'
-import { DRAWING_WIDTH_MAX } from './shapeStyle'
+import { DRAWING_WIDTH_FINE, DRAWING_WIDTH_FINE_STEP, DRAWING_WIDTH_MAX } from './shapeStyle'
 import { anchorsOf, pointFigure, pointType, shapedFigure, usePoints, type PointStore, type PointType } from './penPoints'
 import { INPUT_BUDGETS } from '@/domain/input/inputBudgets'
 import { DrawingColorPicker } from './DrawingColorPicker'
@@ -97,7 +97,7 @@ export function SelectionEditor<S extends { id: string }>({ objects, selected, s
     <Popover open={inkPalette} onOpenChange={setInkPalette}><PopoverTrigger asChild><Button aria-label="Color del trazo" title="Color del trazo"><InkPaletteIcon color={ink.color} /></Button></PopoverTrigger>
       <PopoverContent className={styles.palette}><DrawingColorPicker key={ink.color} value={ink.color} disabled={false} apply={color => ink.restyle({ color })}
         opacity={ink.opacity} applyOpacity={strokeOpacity => ink.restyle({ strokeOpacity })} /></PopoverContent></Popover>
-    <SliderButton title="Grosor" icon={GitCommitHorizontal} value={ink.width} min={1} max={DRAWING_WIDTH_MAX} text={ink.width + ' px'} onChange={width => ink.restyle({ width })} onCommit={() => {}} />
+    <SliderButton title="Grosor" icon={GitCommitHorizontal} value={ink.width} min={1} max={DRAWING_WIDTH_MAX} midpoint={DRAWING_WIDTH_FINE} fineStep={DRAWING_WIDTH_FINE_STEP} text={ink.width + ' px'} onChange={width => ink.restyle({ width })} onCommit={() => {}} />
   </>
   const allShapes = objects.shapes ?? []
   // Moldeador: the chosen points become corners, get one handle (out or in), two mirrored handles or two free ones.

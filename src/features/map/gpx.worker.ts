@@ -22,13 +22,13 @@ self.onmessage = async (event: MessageEvent<GpxWorkerRequest>) => {
     // The original has been hashed and verified. Reuse admitted geometry rather
     // than temporarily doubling it when a loaded file is selected again.
     if (known) { self.postMessage({ ...identity, ok: true, fingerprint, cached: true }); return }
-    if (allowance && allowance.files <= 0) throw new Error('Se ha alcanzado el presupuesto de geometrías GPX en memoria.')
+    if (allowance && allowance.files <= 0) throw new Error('Se ha alcanzado el límite de tracks abiertos a la vez.')
     const data = parseGpx(new TextDecoder().decode(bytes), allowance?.points)
-    if (gpxGeometryBytes(data) > (allowance?.bytes ?? GPX_GEOMETRY_BYTES)) throw new Error('Se ha alcanzado el presupuesto de geometrías GPX en memoria.')
+    if (gpxGeometryBytes(data) > (allowance?.bytes ?? GPX_GEOMETRY_BYTES)) throw new Error('Se ha alcanzado el límite de tracks abiertos a la vez.')
     prepareGpxDisplay(data)
     response = { ...identity, ok: true, fingerprint, packed: packGpx(data) }
   } catch (error) {
-    response = { ...identity, ok: false, message: error instanceof Error ? error.message : 'No se pudo analizar el GPX.',
+    response = { ...identity, ok: false, message: error instanceof Error && error.name === 'Error' ? error.message : 'No se pudo leer el archivo.',
       ...(error instanceof InputBudgetError ? { issue: error.issue } : {}) }
   }
   self.postMessage(response, { transfer: response.ok && !response.cached ? gpxTransferables(response.packed) : [] })

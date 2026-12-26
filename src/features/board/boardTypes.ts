@@ -18,7 +18,9 @@ export type BoardAction =
   | ({ type: 'edit-note'; id: string } & NoteEdit)
   | { type: 'delete-note'; id: string }
 
+/** Fallo de una imagen: aviso corto y, si hace falta, texto ampliado. */
+export interface ImageProblem { message: string; detail?: string }
 export type BoardImageResult =
   | { success: true; image: ImageBitmap; width: number; height: number; dispose: () => void }
-  | { success: false; message: string }
+  | ({ success: false } & ImageProblem)
 export type BoardImage = Extract<BoardImageResult, { success: true }>

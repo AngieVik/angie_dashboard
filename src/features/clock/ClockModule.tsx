@@ -14,7 +14,7 @@ import styles from './clock.module.css'
 
 // Implementation parameter; the V1 exposes no frequency setting.
 export function ClockModule({ store }: { store: TimerStore }) {
-  const { timers, ready, storageConflict, recoveryGeneration } = useSyncExternalStore(store.subscribe, store.getSnapshot)
+  const { timers, ready } = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const { settings, ready: settingsReady, loading, saving } = useSettings()
   const timeZone = settings.location?.timeZone ?? DEFAULT_TIME_ZONE
   const numberedTimers = useMemo(() => {
@@ -58,9 +58,9 @@ export function ClockModule({ store }: { store: TimerStore }) {
   }, [ringingIds, store])
   return <div ref={root} data-slot="clock-module" data-time-format={settings.formats.time} className={`${styles.base} clock-module`} data-alarm={ringing.length > 0 || undefined}>
     <ClockDisplay store={store} timeZone={timeZone} timeFormat={settings.formats.time} formatDisabled={!settingsReady || loading || saving}
-      disabled={!ready || storageConflict || timers.length >= MAX_TIMER_COUNT} addTimer={addTimer} />
-    <div ref={list} className="timer-list">{numberedTimers.map(({ timer, index }) => <TimerRow key={`${recoveryGeneration}:${timer.id}`} timer={timer}
-      index={index} store={store} disabled={storageConflict} />)}</div>
+      disabled={timers.length >= MAX_TIMER_COUNT} addTimer={addTimer} />
+    <div ref={list} className="timer-list">{numberedTimers.map(({ timer, index }) => <TimerRow key={timer.id} timer={timer}
+      index={index} store={store} />)}</div>
   </div>
 }
 

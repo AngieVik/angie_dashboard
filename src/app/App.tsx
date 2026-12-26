@@ -1,6 +1,6 @@
 import { lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { notify, toast, Toaster } from '@/components/ui/sonner'
-import { motivo, textoNotificacion } from '@/features/notices/notificaciones'
+import { isAppError } from '@/features/notices/notificaciones'
 import { useSettings } from '@/features/settings/useSettings'
 import { validateDesktopViewState } from '@/features/settings/savedDesktopViews'
 import type { DesktopViewState } from '@/features/settings/savedDesktopViews'
@@ -11,8 +11,8 @@ import { measureWorkspaceExtent } from '../layout/workspaceExtent'
 import { collectModuleBars, repositionModules } from '../layout/repositionModules'
 
 import { getDocumentStore, useDocumentStore } from '../features/document/documentStore'
-import { applyCleanupPlan, buildCleanupPlan, CLEANUP_CHANGED_ERROR, CLEANUP_MODULE_IDS } from '../features/view/cleanupPlan'
-import type { CleanupRequest } from '../features/view/cleanupPlan'
+import { applyCleanupPlan, buildCleanupPlan, CleanupChangedError, CLEANUP_MODULE_IDS } from '../features/view/cleanupPlan'
+import type { CleanupProblem, CleanupRequest } from '../features/view/cleanupPlan'
 import type { ReportsNotice } from '../features/document/ReportsModule'
 import type { GeographicCoordinate } from '../features/coordinates/coordinateTypes'
 import type { MapNotice } from '../features/map/MapModule'
@@ -69,22 +69,21 @@ export function App() {
   const calendar = getCalendarStore()
   const calendarError = useSyncExternalStore(calendar.subscribe, () => calendar.getSnapshot().error)
   useEffect(() => {
-    if (calendarError) notify('calendar', { detalle: calendarError }, { id: 'calendar-notice' })
+    if (calendarError) notify(calendarError.notice, { detalle: calendarError.detalle }, { id: 'calendar-notice' })
     else toast.dismiss('calendar-notice')
   }, [calendarError])
   useEffect(() => { void calendar.initialize(); return calendar.connect() }, [calendar])
-  const timerProblem = useSyncExternalStore<'conflict' | 'corrupt' | 'unavailable' | null>(timers.subscribe, () => {
-    const snapshot = timers.getSnapshot()
-    return snapshot.storageConflict ? 'conflict' : snapshot.storageCorrupt ? 'corrupt' : snapshot.storageUnavailable ? 'unavailable' : null
-  })
+  const timerProblem = useSyncExternalStore(timers.subscribe, () => timers.getSnapshot().storageUnavailable)
+  const damagedTimers = useSyncExternalStore(timers.subscribe, () => timers.getSnapshot().damagedRecords)
+  useEffect(() => { if (damagedTimers) notify('timerStorageDamaged') }, [damagedTimers])
   const audioProblem = useSyncExternalStore(timers.alarm.subscribe, () => timers.alarm.getSnapshot().error)
   const clockNotified = useRef({ storage: false, audio: false })
   useEffect(() => {
     const storageAdded = timerProblem && !clockNotified.current.storage
     const audioAdded = audioProblem && !clockNotified.current.audio
-    clockNotified.current = { storage: Boolean(timerProblem), audio: Boolean(audioProblem) }
-    if (storageAdded) notify('timerStorage', { detalle: textoNotificacion(timerProblem === 'conflict' ? 'timerConflict' : 'timerAutosave') }, { id: 'clock-notice' })
-    else if (audioAdded && audioProblem) notify('timerAudio', { detalle: audioProblem }, { id: 'clock-notice' })
+    clockNotified.current = { storage: timerProblem, audio: Boolean(audioProblem) }
+    if (storageAdded) notify('timerStorageUnavailable', {}, { id: 'clock-notice' })
+    else if (audioAdded && audioProblem) notify(audioProblem, {}, { id: 'clock-notice' })
     if (!timerProblem && !audioProblem) toast.dismiss('clock-notice')
   }, [timerProblem, audioProblem])
   useEffect(() => () => { toast.dismiss('clock-notice') }, [])
@@ -184,7 +183,7 @@ export function App() {
   const cleanupPlan = useMemo(() => cleanupRequest?.generation === documentGeneration
     ? buildCleanupPlan(document, cleanupRequest.ids, cleanupTimerCount) : null,
   [cleanupRequest, documentGeneration, document, cleanupTimerCount])
-  const [cleanupError, setCleanupError] = useState<string | null>(null)
+  const [cleanupError, setCleanupError] = useState<CleanupProblem | null>(null)
   const [cleanupBusy, setCleanupBusy] = useState(false)
   const cleanupInFlight = useRef(false)
   const [selectionReset, setSelectionReset] = useState(0)
@@ -192,10 +191,6 @@ export function App() {
   const [active, setActive] = useState<ModuleId | null>(null)
   const highlightSequence = useRef(0)
   const [locationHighlight, setLocationHighlight] = useState<{ id: ModuleId; sequence: number; generation: number } | null>(null)
-  const setModulesError = (message: string | null) => {
-    if (message) notify('arrangement', { detalle: message }, { id: 'module-arrangement' })
-    else toast.dismiss('module-arrangement')
-  }
   const moduleActions = useRef<Partial<Record<ModuleId, ModuleActions>>>({})
   const registerModuleActions = useCallback((id: ModuleId, actions: ModuleActions | null) => {
     if (actions) moduleActions.current[id] = actions
@@ -349,16 +344,12 @@ export function App() {
     cleanupInFlight.current = true
     setCleanupBusy(true)
     setCleanupError(null)
-    let otherModulesCleaned = false
     try {
       const timerSnapshot = timers.getSnapshot()
-      if (plan.source !== snapshot.document || (plan.runtime.has('timers') && plan.timerCount !== timerSnapshot.timers.length)) throw new Error(CLEANUP_CHANGED_ERROR)
-      if (plan.runtime.has('timers') && (!timerSnapshot.ready || timerSnapshot.storageUnavailable || timerSnapshot.storageConflict)) {
-        throw new Error('Espera a que estén disponibles los temporizadores antes de limpiarlos.')
-      }
+      if (plan.source !== snapshot.document || (plan.runtime.has('timers') && plan.timerCount !== timerSnapshot.timers.length)) throw new CleanupChangedError()
       // Validate all document changes together before changing independent timers.
       if (!store.applyDocumentCommand(document => applyCleanupPlan(document, plan))) {
-        setCleanupError(store.getSnapshot().fileMessage ?? 'No se pudieron limpiar los módulos.'); return
+        setCleanupError({ notice: 'cleanup', detalle: store.getSnapshot().fileMessage ?? '' }); return
       }
       for (const id of ids) if (id === 'board' || id === 'plan') resetDrawingHistory(store, id)
       if (plan.runtime.has('board-image')) { boardImage.clear(); setSelectionReset(value => value + 1) }
@@ -369,22 +360,12 @@ export function App() {
         for (const id of ids) next[id] = (next[id] ?? 0) + 1
         return next
       })
-      otherModulesCleaned = ids.some(id => id !== 'clock')
-      if (plan.runtime.has('timers')) {
-        const result = await timers.clearAll()
-        const current = store.getSnapshot()
-        if (request.generation !== current.documentGeneration || current.replacing) return
-        if (result !== 'saved') {
-          throw new Error(result === 'conflict'
-            ? 'No se guardó la limpieza del reloj: los temporizadores cambiaron en otra pestaña. Recarga la lista guardada desde el aviso del reloj.'
-            : 'No se guardó la limpieza del reloj. Reintenta el guardado desde el aviso del reloj antes de confirmar de nuevo.')
-        }
-      }
-      setCleanupRequest(null); setCleanupError(null); setModulesError(null)
+      if (plan.runtime.has('timers')) timers.clearAll()
+      setCleanupRequest(null); setCleanupError(null)
     } catch (error) {
       if (request.generation !== store.getSnapshot().documentGeneration) return
-      const message = error instanceof Error ? error.message : 'No se pudieron limpiar los módulos.'
-      setCleanupError(`${otherModulesCleaned ? 'La limpieza de los demás módulos ya se aplicó. ' : ''}${message}`)
+      if (error instanceof CleanupChangedError) { setCleanupError({ notice: 'cleanupChanged', detalle: '' }); return }
+      setCleanupError({ notice: 'cleanup', detalle: isAppError(error) ? error.message : '' })
     } finally {
       cleanupInFlight.current = false
       setCleanupBusy(false)
@@ -429,17 +410,16 @@ export function App() {
       setModules(restored); setLayers(restored.map(module => module.id)); setActive(desktop.active)
       setViewport(previous => ({ ...previous, measured: true, state: clamp(desktop.viewport, previous.size, extent) }))
       return true
-    } catch (error) {
-      notify('viewRestoreError', { detalle: motivo(error, 'viewRestoreFailed') })
+    } catch {
+      notify('viewRestoreError')
       return false
     }
   }
   return (
     <><div data-slot="app-shell" className={`${styles.shell} app-shell`}>
       <AppHeader scale={viewport.state.scale} documentGeneration={documentGeneration} fileMenu={{ store, desktopViews: { canCapture: canCaptureView, canRestore: canRestoreView, capture: captureDesktopView, restore: restoreDesktopView } }} reportNotices={reportNotices.generation === documentGeneration ? reportNotices.value : null} mapNotices={mapNotices.generation === documentGeneration ? mapNotices.value : {}}
-        boardNotice={boardImage.resourceError && open.some(module => module.id === 'board') ? { message: boardImage.resourceError, busy: boardImage.busy, onChoose: () => boardImageInput.current?.click() } : null}
-        clockNotice={timerProblem || audioProblem ? { storage: timerProblem, audio: audioProblem, onRetry: () => { void timers.retryPersistence() },
-          onActivate: () => { void timers.activateSound() }, onRescue: () => timers.exportRecoveryRecord(), onReset: () => timers.resetCorruptStorage() } : null}
+        boardNotice={boardImage.resourceError && open.some(module => module.id === 'board') ? { message: boardImage.resourceError.message, detail: boardImage.resourceError.detail, busy: boardImage.busy, onChoose: () => boardImageInput.current?.click() } : null}
+        clockNotice={timerProblem || audioProblem ? { storage: timerProblem, audio: audioProblem, onActivate: () => { void timers.activateSound() } } : null}
         modulesMenu={{ trigger: modulesTrigger, modules, disabled: !ready || !boardActive || replacing, onToggle: toggle }}
         viewMenu={{ disabled: !ready || !boardActive || replacing || !open.length, active: open.some(module => module.id === active),
           onCollapseAll: collapseAll, onAutoArrange: recolocate, onFitActive: fitActiveModule }}

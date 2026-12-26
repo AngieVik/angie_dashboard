@@ -11,7 +11,7 @@ import { useDocumentStore } from '../document/documentStore'
 import type { BoardImageSession } from './useBoardImage'
 import type { BoardAction } from './boardTypes'
 import { boardReducer, createBoardState } from './boardReducer'
-import { INPUT_BUDGETS, budgetIssue } from '../../domain/input/inputBudgets'
+import { INPUT_BUDGETS, STROKE_LIMIT_DETAIL, STROKE_LIMIT_ERROR } from '../../domain/input/inputBudgets'
 import { BOARD_ZOOM_MAX, BOARD_ZOOM_MIN, boardDelta, getBoardBounds, toBoardPosition } from './boardViewport'
 import { REAL_SIZE_METERS_PER_UNIT, boardMeters, formatGridValue, gridEdgeInset, gridLayout, snapToGrid } from './boardGrid'
 import { GRID_UNITS } from '../settings/drawingPreferences'
@@ -29,7 +29,7 @@ import { createPointStore } from '../drawing/penPoints'
 import { ExportTools, ImportExportTools, DrawingToolbar, type DrawingTool, type ExportOptions } from '../drawing/DrawingToolbar'
 import { ObjectTools } from '../drawing/ObjectTools'
 import { InfoTools } from '../drawing/InfoTools'
-import { PinLookActions, PinNameField } from '../elements/PinEditor'
+import { PinNameField } from '../elements/PinEditor'
 import { boardSvg, canPickLocation, canvasMeasure, chooseSaveTarget, exportName, openExport, pictureToPng, pinIcons, saveExport, type SaveTarget } from './boardExport'
 import { DrawingPanel } from '../drawing/DrawingPanel'
 import type { Layers } from '../drawing/GroupTree'
@@ -67,7 +67,8 @@ import { describeFigure } from '../drawing/figureMeasure'
 import { useModuleZoom } from '../../layout/ModuleZoomContext'
 import { hasNavigation, readNavigation, writeNavigation } from '../../layout/navigationStorage'
 import { notify, toast } from '@/components/ui/sonner'
-import { motivo, textoNotificacion } from '@/features/notices/notificaciones'
+import { editNotice } from '@/features/notices/editProblem'
+import { textoNotificacion } from '@/features/notices/notificaciones'
 import styles from './board.module.css'
 import { Textarea } from '@/components/ui/textarea'
 import noteStyles from './QuickNote.module.css'
@@ -116,7 +117,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
   useEffect(() => {
     if (imageSession.error && shownRevision.current !== imageSession.noticeRevision) {
       shownRevision.current = imageSession.noticeRevision
-      notify('boardImage', { detalle: imageSession.error }, { id: noticeId })
+      notify('boardImage', { detalle: imageSession.error.message, ampliado: imageSession.error.detail ?? '' }, { id: noticeId })
     }
   }, [imageSession.error, imageSession.noticeRevision, noticeId])
   useEffect(() => () => { dismissImageError(); toast.dismiss(noticeId) }, [dismissImageError, noticeId])
@@ -243,20 +244,20 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
     observer.observe(node)
     return () => { observer.disconnect(); stop() }
   }, [store])
-  const apply = useCallback((command: DocumentCommand) => {
+  const apply = useCallback((command: DocumentCommand, merge?: string) => {
     if (store.getSnapshot().documentGeneration !== documentGeneration) return false
     try {
-      if (!recordDrawingEdit(store, 'board', command)) {
-        notify('boardEdit', { detalle: store.getSnapshot().fileMessage ?? textoNotificacion('boardEditFailed') }); return false
+      if (!recordDrawingEdit(store, 'board', command, merge)) {
+        notify('boardEdit', editNotice(store.getSnapshot().fileMessage, textoNotificacion('boardEditFailed'))); return false
       }
       return true
-    } catch (error) { notify('boardEdit', { detalle: motivo(error, 'boardEditFailed') }); return false }
+    } catch (error) { notify('boardEdit', editNotice(error, textoNotificacion('boardEditFailed'))); return false }
   }, [store, documentGeneration])
   const dispatch = useCallback((action: BoardAction) => {
     if (store.getSnapshot().documentGeneration !== documentGeneration) return false
     const board = store.getSnapshot().document.board
     if (action.type === 'point' && (interaction.current.draft?.points.length ?? 0) >= INPUT_BUDGETS.strokePoints) {
-      notify('boardPoints', { detalle: budgetIssue(`board.strokes[${board.strokes.length}].points`, INPUT_BUDGETS.strokePoints, 'puntos').message })
+      notify('boardPoints', { detalle: STROKE_LIMIT_ERROR, ampliado: STROKE_LIMIT_DETAIL })
       action = { type: 'cancel' }
     }
     const next = boardReducer({ ...interaction.current, board }, action)
@@ -357,8 +358,12 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
     if (blockedRef.current) return
     pointer.current = null
     dispatch({ type: 'cancel' })
-    try { replayDrawingEdit(store, 'board', direction) }
-    catch (error) { notify('boardEdit', { detalle: motivo(error, 'editRestoreFailed') }) }
+    try {
+      if (drawingHistory(store, 'board')[direction].length && !replayDrawingEdit(store, 'board', direction)) {
+        notify('boardEdit', editNotice(store.getSnapshot().fileMessage, textoNotificacion('editRestoreFailed')))
+      }
+    }
+    catch (error) { notify('boardEdit', editNotice(error, textoNotificacion('editRestoreFailed'))) }
   }
   useEffect(() => {
     function cancelDrawing(event: KeyboardEvent) {
@@ -472,12 +477,12 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
           note: { start: tokenColor('--color-quick-note-start'), end: tokenColor('--color-quick-note-end'), edge: tokenColor('--color-quick-note-edge'), text: tokenColor('--color-quick-note-text') } },
         fonts: { family, label: parseFloat(root.getPropertyValue('--control-font-size')) || 13, note: noteText ? parseFloat(getComputedStyle(noteText).fontSize) || 13 : 13 },
         measure: canvasMeasure(), icons: await pinIcons(elements) })
-      if (!picture) { notify('boardEdit', { detalle: textoNotificacion(onlySelection ? 'exportSelectionEmpty' : 'boardExportEmpty') }); return }
+      if (!picture) { notify(onlySelection ? 'exportSelectionEmpty' : 'boardExportEmpty', {}); return }
       const name = exportName(document.document.title, format)
       const blob = format === 'svg' ? new Blob([picture.svg], { type: 'image/svg+xml' }) : await pictureToPng(picture, family)
       const nombre = await saveExport(blob, name, target)
       notify('boardExported', { nombre, hora: new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) }, { action: { label: 'Abrir archivo', onClick: () => openExport(blob) } })
-    } catch (error) { console.error('Exportar Pizarra', error); notify('boardEdit', { detalle: textoNotificacion('boardExportFailed') }) }
+    } catch (error) { console.error('Exportar Pizarra', error); notify('boardExportFailed', {}) }
   }
   // Odd widths sit on half pixels so 1 px lines stay sharp.
   const crisp = (value: number, width: number) => Math.round(value) + (width % 2 ? .5 : 0)
@@ -494,7 +499,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
   return <div className={`board-module ${styles.base}`} data-mode={state.mode} onKeyDown={selectionKeys} style={{ '--selection-opacity': selectionOpacity / 100, ...canvasColorVars(settings.drawing.canvas) } as CSSProperties}>
     <div className="module-zoom-scope" style={{ '--module-zoom': scale } as CSSProperties}><DrawingToolbar module="board" worldUnit={boardUnit} toolbarRef={toolbar} mode={state.mode} fixed={shownFixed} onFixed={chooseUnit} gridSnap={gridSnap} onGridSnap={setGridSnap} panels={tools.panels} toggle={tools.toggle} toggleColumn={tools.toggleColumn} onMode={chooseTool}
       canUndo={!!history.undo.length} canRedo={!!history.redo.length} replay={replay}
-      zoom={{ scale: view.scale, min: BOARD_ZOOM_MIN, max: BOARD_ZOOM_MAX, onChange: next => navigation.zoomBy(next / view.scale) }}
+      zoom={{ scale: view.scale, min: BOARD_ZOOM_MIN, max: BOARD_ZOOM_MAX, logarithmic: true, onChange: next => navigation.zoomBy(next / view.scale) }}
       color={shownColor} onColor={color => restyle({ color })} width={shownWidth} onWidth={width => restyle({ width })} opacity={shownOpacity} onOpacity={strokeOpacity => restyle({ strokeOpacity })} blocked={blocked} /></div>
     <input ref={imageInputRef} hidden type="file" accept="image/png,image/jpeg" onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void imageSession.load(file) }} />
     <div className={drawingStyles.workspace} ref={workspace}>
@@ -559,7 +564,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
           {gridAxes.visible && grid.axisX !== null && grid.axisY !== null && <span data-axis="origin" style={{ left: grid.axisX, top: grid.axisY }}>0.0</span>}
         </div>}
         <DrawingImages images={board.images ?? []} layers={board} actions={imageActions} projection={projection} mode={imageMode} enabled={!blocked && state.mode === 'select'}
-          selected={tools.selected} select={id => { selectDrawing(id); activate('select') }} save={images => change({ images })} warn={message => notify('boardImage', { detalle: message })} />
+          selected={tools.selected} select={id => { selectDrawing(id); activate('select') }} save={images => change({ images })} warn={(message, detail = '') => notify('boardImage', { detalle: message, ampliado: detail })} />
         <Stage ref={stage => { stages.current[1] = stage }} className={drawingStyles.boardInk} width={size.width} height={size.height} listening={false}>
           <Layer listening={false} x={view.offsetX} y={view.offsetY} scaleX={view.scale} scaleY={view.scale}>{strokes.filter(stroke => groupVisible(board, stroke.id)).map(stroke => <Stroke key={stroke.id} stroke={stroke} scale={view.scale} ghost={ghost.includes(stroke.id)} shown={objectOpacity(board, stroke.id)} />)}</Layer>
         </Stage>
@@ -575,7 +580,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
           color={color} width={width} opacity={opacity} fixed={tools.fixed} objects={board} projection={projection} ink={ink} selection={selection} selectMany={selectDrawings} pins={pinOutlines} previewPins={setMoving} moveSelection={moveSelection} rotateSelection={rotateSelection} onGhost={setGhost}
           ownerVisible={id => placed.get(id) !== false}
           anchorAt={p => pins.findLast(e => e.pinVisible && groupVisible(board, e.id) && distance(projection.screen(e.position!), projection.screen(p)) < 12)?.id ?? inkAt(ink, projection, p)}
-          selected={tools.selected} select={selectDrawing} change={change} pick={pick} pickBox={pickBox} ruler={ruler} flip={flipChosen} remove={removeSelection} arrange={arrange} lock={lock} clipboard={clipboard} openEdit={() => tools.show('geometry')} gridSnap={pullToGrid} gridGap={gridGap} onLabel={id => { tools.show('geometry'); setNewLabel(id); chooseTool('select') }} warn={message => notify('boardPoints', { detalle: message })} />
+          selected={tools.selected} select={selectDrawing} change={change} pick={pick} pickBox={pickBox} ruler={ruler} flip={flipChosen} remove={removeSelection} arrange={arrange} lock={lock} clipboard={clipboard} openEdit={() => tools.show('geometry')} gridSnap={pullToGrid} gridGap={gridGap} onLabel={id => { tools.show('geometry'); setNewLabel(id); chooseTool('select') }} warn={(message, detail = '') => notify('boardPoints', { detalle: message, ampliado: detail })} />
         {/* Imagen de fondo (Angie, 24-12): the frame of any selected object, Ctrl to keep its proportions. */}
         {image && imageLayout && state.mode === 'image' && !blocked && !imageSession.busy && (() => {
           const from = (layout: BoardImageLayout) => ({ left: view.offsetX + layout.x * view.scale, top: view.offsetY + layout.y * view.scale,
@@ -623,8 +628,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
         const rect = surface.current?.getBoundingClientRect(), position = rect && toBoardPosition(client, rect, view, size)
         if (position) place(id, position)
       }}
-      pins={(ids, visible) => apply(d => applyDocumentCommands(d, ids.map(id => doc => visible === null ? updateElement(doc, id, { position: null })
-        : doc.elements.find(e => e.id === id)?.pinVisible === visible ? { document: doc, value: undefined, changed: false } : togglePinVisibility(doc, id))))}
+      retire={id => apply(d => updateElement(d, id, { position: null }))}
       groups={board.groups ?? []} layers={board} saveLayers={patch => change(patch)} previewLayers={setLayerDraft} locked={board.locked} lock={lock} arrangeBeside={arrangeBeside}
       members={[...drawingMembers(board), ...stacked(pins, board.stack, e => e.id).map(e => ({ id: e.id, name: e.name, kind: 'pin' as const }))]}
       editor={<><SelectionEditor pointStore={pointStore} ink={{ color: shownColor, width: shownWidth, opacity: shownOpacity, restyle }} selection={tools.selection} key={tools.selection.join() || (state.selectedNoteId ?? selectedId)} objects={board} selected={tools.selected ?? state.selectedNoteId} focusText={!!newLabel && newLabel === tools.selected} textFocused={() => setNewLabel(null)} pin={editPin}
@@ -634,14 +638,12 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
         {image && <><Button onClick={() => dispatch({ type: 'mode', mode: 'image' })}>Mover imagen de fondo</Button><Button onClick={imageSession.clear}>Retirar imagen de fondo</Button></>}</>}
       pinName={pin => <PinNameField pin={pin} disabled={blocked} updatePin={patch => apply(d => updateElement(d, pin.id, patch))}
         previewPin={patch => { if (!blockedRef.current) store.applyDocumentCommand(d => updateElement(d, pin.id, patch)) }} />}
-      pinLook={<PinLookActions pin={editPin} disabled={blocked} updatePin={patch => !!editPin && apply(d => updateElement(d, editPin.id, patch))}
-        previewPin={patch => { if (editPin && !blockedRef.current) store.applyDocumentCommand(d => updateElement(d, editPin.id, patch)) }} />}
       geometry={<ObjectTools mode={state.mode} onMode={chooseTool} blocked={blocked} onAddNote={() => dispatch({ type: 'mode', mode: state.mode === 'note' ? 'select' : 'note' })} />}
       info={<InfoTools shapes={board.shapes ?? []} selected={tools.selected} draftStore={draftStore}
         measure={s => describeFigure(s, projection, ruler)} data={s => figureData(s, projection, ruler)} guides={guideStore} />}
       exporting={<ImportExportTools blocked={blocked} onImage={file => imageActions.current?.insert(file)}
         exporting={<ExportTools blocked={blocked} canExportSelection={chosenIds.length > 0} pickTarget={canPickLocation() ? format => chooseSaveTarget(exportName(document.document.title, format)).catch(error => {
-            console.error('Guardar en', error); notify('boardEdit', { detalle: textoNotificacion('saveTargetFailed') }); return null }) : undefined}
+            console.error('Guardar en', error); notify('saveTargetFailed', {}); return null }) : undefined}
           onExport={(options, target) => { void exportBoard(options, target) }} />} />}
       src={null} /></HeldPanel>}
     </div>

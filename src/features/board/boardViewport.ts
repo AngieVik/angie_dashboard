@@ -6,8 +6,8 @@ import { getPinNameLayout, getRotatedPinBox } from '../elements/pinPresentation'
 import { boardPinScale, pinAtScale } from '../elements/pinSize'
 
 export type BoardViewportState = ViewportState
-/** Canvas zoom of the Pizarra (25–400 %), apart from the desktop and window zoom. */
-export const BOARD_ZOOM_MIN = .25, BOARD_ZOOM_MAX = 4
+/** Canvas zoom of the Pizarra (25–1600 %; 100 % is real size), apart from the desktop and window zoom. */
+export const BOARD_ZOOM_MIN = .25, BOARD_ZOOM_MAX = 16
 export interface BoardBounds { left: number; top: number; right: number; bottom: number }
 function contentBounds(board: Board, elements: DocumentElement[]): BoardBounds | null {
   let bounds: BoardBounds | null = null

@@ -3,7 +3,12 @@ import { clearDocumentModules, MODULE_CLEANUP } from '../document/documentEdits'
 
 export const CLEANUP_MODULE_IDS = Object.keys(MODULE_CLEANUP) as DocumentModuleId[]
 export interface CleanupRequest { ids: readonly DocumentModuleId[]; generation: number }
-export const CLEANUP_CHANGED_ERROR = 'El contenido ha cambiado. Revisa la vista previa antes de confirmar.'
+/** El contenido ya no es el de la vista previa. */
+export class CleanupChangedError extends Error {
+  constructor() { super('El contenido ha cambiado. Revisa la vista previa antes de confirmar.') }
+}
+/** Aviso del catálogo; `detalle` es el motivo, si se conoce. */
+export interface CleanupProblem { notice: 'cleanup' | 'cleanupChanged'; detalle: string }
 
 export function buildCleanupPlan(document: AngieDocument, selected: readonly DocumentModuleId[], timers: number) {
   const ids = CLEANUP_MODULE_IDS.filter(id => selected.includes(id))
@@ -22,6 +27,6 @@ export function buildCleanupPlan(document: AngieDocument, selected: readonly Doc
 export type CleanupPlan = ReturnType<typeof buildCleanupPlan>
 
 export function applyCleanupPlan(document: AngieDocument, plan: CleanupPlan) {
-  if (document !== plan.source) throw new Error(CLEANUP_CHANGED_ERROR)
+  if (document !== plan.source) throw new CleanupChangedError()
   return plan.result
 }

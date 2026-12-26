@@ -1,9 +1,9 @@
 import type { AngieDocument } from '../document/types'
-import { commandResult } from '../document/documentCommand'
+import { commandResult, EditError } from '../document/documentCommand'
 
 function operational(document: AngieDocument, id: string) {
   const unit = document.elements.find(element => element.id === id)
-  if (!unit?.isUnit) throw new Error('La dotación ya no existe.')
+  if (!unit?.isUnit) throw new EditError('La dotación ya no existe.')
   return unit.operational
 }
 export function setUnitNotes(document: AngieDocument, id: string, text: string) {

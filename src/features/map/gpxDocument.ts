@@ -1,6 +1,7 @@
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom'
 import type { Element } from '@xmldom/xmldom'
-import type { GpxData, GpxPoint } from './gpx'
+import type { GpxData, GpxPoint, GpxWaypointView } from './gpx'
+import { waypointIcon, waypointText } from './gpxWaypoints'
 import { INPUT_BUDGETS, budgetIssue, checkTextBytes, InputBudgetError } from '../../domain/input/inputBudgets'
 import { gpxInfoFrom } from './gpxInfo'
 
@@ -173,7 +174,10 @@ export function toGpxData(document: GpxDocument): GpxData {
   const info = gpxInfoFrom(document)
   // A track made in the app keeps its points also as a route (rte); the map draws only the path (trk), not both.
   if (!info.controlPoints) for (const route of document.routes) if (route.points.length) lines.push(route.points.map(plain))
-  const waypoints = document.waypoints.map(plain)
+  const waypoints = document.waypoints.map((point): GpxWaypointView => {
+    const text = waypointText(point)
+    return { ...plain(point), icon: waypointIcon(point), ...(text ? { text } : {}) }
+  })
   // Only what is drawn counts (the route of a created track is left out above).
   return { lines, waypoints, pointCount: lines.reduce((sum, line) => sum + line.length, 0) + waypoints.length, info }
 }

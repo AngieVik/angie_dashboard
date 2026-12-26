@@ -10,6 +10,7 @@ export function gpxGeometryBytes(data: GpxData) {
   // view, unlike vertices which share a bounded polyline chunk.
   bytes += (data.waypoints.length + data.lines.filter(line => line.length === 1).length) * 4000
   for (const line of [...data.lines, data.waypoints]) for (const point of line) bytes += ((point.name?.length ?? 0) + (point.time?.length ?? 0)) * 2
+  for (const point of data.waypoints) bytes += (point.text?.length ?? 0) * 2
   return bytes
 }
 export interface GpxAllowance {

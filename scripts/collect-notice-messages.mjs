@@ -78,6 +78,7 @@ export function collectNoticeMessages(program) {
         if (node.arguments[0]) strings(node.arguments[0])
       }
       if (expression === 'noticeText' && node.arguments[2]) strings(node.arguments[2])
+      if (expression === 'editProblem' && node.arguments[1]) strings(node.arguments[1])
     }
     if (ts.isPropertyAssignment(node) && /^(?:error|message)$/.test(node.name.getText(code)) && !stringDictionary(node.parent)) strings(node.initializer)
     if (ts.isVariableDeclaration(node) && /ERROR|ErrorMessage/.test(node.name.getText(code)) && node.initializer) strings(node.initializer)

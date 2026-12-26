@@ -4,9 +4,9 @@ import { notify, toast } from '@/components/ui/sonner'
 export function useValidationNotice(initial: string | null = null, generation = 0, durationMs: number | null = 5000) {
   const [notice, setNotice] = useState({ value: initial, generation })
   const id = useId()
-  const show = useCallback((value: string | null) => {
+  const show = useCallback((value: string | null, detail = '') => {
     setNotice({ value, generation })
-    if (value) notify('validation', { detalle: value }, { id, duration: durationMs ?? undefined })
+    if (value) notify('validation', { detalle: value, ampliado: detail }, { id, duration: durationMs ?? undefined })
     else toast.dismiss(id)
   }, [generation, id, durationMs])
   useEffect(() => () => { toast.dismiss(id) }, [id, generation])

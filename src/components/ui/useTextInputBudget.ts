@@ -1,9 +1,9 @@
 import { useRef } from 'react'
 import type { ChangeEventHandler, ClipboardEventHandler } from 'react'
 import { notify } from './sonner/toast'
-import { budgetIssue, INPUT_BUDGETS } from '../../domain/input/inputBudgets'
+import { INPUT_BUDGETS, TEXT_LIMIT_DETAIL, textLimitMessage } from '../../domain/input/inputBudgets'
 
-export interface TextInputBudget { limit: number; path: string; onReject?: (message: string) => void }
+export interface TextInputBudget { limit: number; onReject?: (message: string, detail: string) => void }
 type Field = HTMLInputElement | HTMLTextAreaElement
 
 /** Reject a whole edit/paste, including drafts, before a consumer stores it. */
@@ -16,9 +16,9 @@ export function useTextInputBudget<T extends Field>({ value, defaultValue, maxLe
   const limit = Math.min(INPUT_BUDGETS.textCharacters, inputBudget?.limit ?? Infinity, maxLength !== undefined && maxLength >= 0 ? maxLength : Infinity)
   function reject(length: number) {
     if (length <= limit) return false
-    const message = budgetIssue(inputBudget?.path ?? 'Texto', limit, 'caracteres').message
-    if (inputBudget?.onReject) inputBudget.onReject(message)
-    else notify('inputBudget', { detalle: message }, { id: 'input-budget' })
+    const message = textLimitMessage(limit)
+    if (inputBudget?.onReject) inputBudget.onReject(message, TEXT_LIMIT_DETAIL)
+    else notify('inputBudget', { detalle: message, ampliado: TEXT_LIMIT_DETAIL }, { id: 'input-budget' })
     return true
   }
   return {

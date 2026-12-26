@@ -11,7 +11,8 @@ import { Copy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
 import { notify, toast } from '@/components/ui/sonner'
-import { motivo, textoNotificacion } from '@/features/notices/notificaciones'
+import { editNotice } from '@/features/notices/editProblem'
+import { textoNotificacion } from '@/features/notices/notificaciones'
 import type { AngieDocument, DrawingShape, GeographicPosition, PlanPin, PlanStroke, Position } from '../../domain/document/types'
 import { useViewportInteraction } from '../../layout/ViewportContext'
 import { copyText } from '../../platform/clipboard'
@@ -32,7 +33,7 @@ import { boardSvg, canPickLocation, canvasMeasure, chooseSaveTarget, exportName,
 import { planPicture } from './planExport'
 import { ObjectTools } from '../drawing/ObjectTools'
 import { InfoTools } from '../drawing/InfoTools'
-import { PinLookActions, PinNameField } from '../elements/PinEditor'
+import { PinNameField } from '../elements/PinEditor'
 import { DrawingPanel } from '../drawing/DrawingPanel'
 import type { Layers } from '../drawing/GroupTree'
 import { SelectionEditor } from '../drawing/SelectionEditor'
@@ -45,7 +46,7 @@ import { fromPlanInk, planInk } from './planInk'
 import { PlanShapes, type PlanSurfaceActions } from './PlanShapes'
 import { PlanNotes } from './PlanNotes'
 import drawingStyles from '../drawing/drawing.module.css'
-import { applyDocumentCommands, commandResult } from '@/domain/document/documentCommand'
+import { applyDocumentCommands, commandResult, EditError } from '@/domain/document/documentCommand'
 import { drawingHistory, recordDrawingEdit, replayDrawingEdit } from '../drawing/drawingHistory'
 import type { PlanMode } from './planTypes'
 import { pinCorners, pinScreenScale, pinShape, withPinUnit } from '../elements/pinSize'
@@ -53,7 +54,7 @@ import { getPinBox } from '../elements/iconCatalog'
 import { getPinAnchorPoint } from '../elements/pinPresentation'
 import { MAX_MAP_LATITUDE } from '../map/mapNavigation'
 import { useModuleZoom } from '@/layout/ModuleZoomContext'
-import { addPlanStroke, placePlanPin, removePlanPin, togglePlanPin, updatePlanPin } from './planCommands'
+import { addPlanStroke, placePlanPin, removePlanPin, updatePlanPin } from './planCommands'
 import { turnedPin, withPinLook } from '../elements/pinLook'
 import { initialPinSize, pinRanges } from '../settings/pinPreferences'
 import { canvasColorVars } from '../drawing/canvasColors'
@@ -137,22 +138,26 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
   }), [planElements, plan])
   const selected = planElements.find(element => element.id === selectedId)
   const pin = pins.find(pin => pin.elementId.toLowerCase() === selectedId?.toLowerCase())
-  function apply(update: DocumentCommand) {
+  function apply(update: DocumentCommand, merge?: string) {
     const snapshot = store.getSnapshot()
     if (blockedRef.current || !snapshot.ready || snapshot.replacing || snapshot.documentGeneration !== documentGeneration) return false
     try {
-      const accepted = recordDrawingEdit(store, 'plan', update)
-      if (!accepted) notify('planEdit', { detalle: store.getSnapshot().fileMessage ?? textoNotificacion('planEditFailed') }, { id: noticeId })
+      const accepted = recordDrawingEdit(store, 'plan', update, merge)
+      if (!accepted) notify('planEdit', editNotice(store.getSnapshot().fileMessage, textoNotificacion('planEditFailed')), { id: noticeId })
       return accepted
     }
-    catch (failure) { notify('planEdit', { detalle: motivo(failure, 'planEditFailed') }, { id: noticeId }); return false }
+    catch (failure) { notify('planEdit', editNotice(failure, textoNotificacion('planEditFailed')), { id: noticeId }); return false }
   }
   function replay(direction: 'undo' | 'redo') {
     if (blockedRef.current) return
     // While a track is drawn or edited, Deshacer and Rehacer act on it (like Ctrl+Z and Ctrl+Y there).
     if (trackHistory) { trackHistory.replay(direction); return }
-    try { replayDrawingEdit(store, 'plan', direction) }
-    catch (error) { notify('planEdit', { detalle: motivo(error, 'editRestoreFailed') }, { id: noticeId }) }
+    try {
+      if (drawingHistory(store, 'plan')[direction].length && !replayDrawingEdit(store, 'plan', direction)) {
+        notify('planEdit', editNotice(store.getSnapshot().fileMessage, textoNotificacion('editRestoreFailed')), { id: noticeId })
+      }
+    }
+    catch (error) { notify('planEdit', editNotice(error, textoNotificacion('editRestoreFailed')), { id: noticeId }) }
   }
   function activate(next: DrawingTool | 'note') {
     if (blockedRef.current) return
@@ -227,12 +232,12 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
           note: { start: tokenColor('--color-quick-note-start'), end: tokenColor('--color-quick-note-end'), edge: tokenColor('--color-quick-note-edge'), text: tokenColor('--color-quick-note-text') } },
         fonts: { family, label: parseFloat(root.getPropertyValue('--control-font-size')) || 13, note: 13 },
         measure: canvasMeasure(), icons: await pinIcons(flat.elements) })
-      if (!picture) { notify('planEdit', { detalle: textoNotificacion(onlySelection ? 'exportSelectionEmpty' : 'planExportEmpty') }, { id: noticeId }); return }
+      if (!picture) { notify(onlySelection ? 'exportSelectionEmpty' : 'planExportEmpty', {}, { id: noticeId }); return }
       const name = exportName(exportTitle, format)
       const blob = format === 'svg' ? new Blob([picture.svg], { type: 'image/svg+xml' }) : await pictureToPng(picture, family)
       const nombre = await saveExport(blob, name, target)
       notify('planExported', { nombre, hora: new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) }, { id: noticeId, action: { label: 'Abrir archivo', onClick: () => openExport(blob) } })
-    } catch (error) { console.error('Exportar Plano', error); notify('planEdit', { detalle: textoNotificacion('planExportFailed') }, { id: noticeId }) }
+    } catch (error) { console.error('Exportar Plano', error); notify('planExportFailed', {}, { id: noticeId }) }
   }
   return <div className={`plan-module ${styles.base}`} data-mode={mode} onKeyDown={selectionKeys} style={{ '--selection-opacity': selectionOpacity / 100, ...canvasColorVars(settings.drawing.canvas) } as CSSProperties}>
     <DrawingToolbar module="plan" mode={mode} fixed={shownFixed} onFixed={chooseUnit} panels={tools.panels} toggle={tools.toggle} toggleColumn={tools.toggleColumn} onMode={chooseTool} replay={replay}
@@ -250,7 +255,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
         onNameMove={(id, nameOffset) => apply(document => updatePlanPin(document, id, { nameOffset }))}
         onTransform={(id, size, rotation) => apply(document => {
           const element = planElements.find(element => element.id === id)
-          if (!element) throw new Error('El recurso ya no existe.')
+          if (!element) throw new EditError('El elemento ya no existe.', true)
           return updatePlanPin(document, id, { visual: { ...element.visual, size, rotation } })
         })}
         limits={pinLimits}
@@ -262,14 +267,14 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
         selection={selection} selectMany={chooseMany} pins={pinOutlines} previewPins={previewPins} moveSelection={moveSelection} rotateSelection={rotateSelection} onGhost={setGhost} faded={ghost}
         pick={mode === 'note' ? (_, at) => { notes.current?.add(at); setMode('select') } : undefined}
         pickBox={mode === 'note' ? (_a, _b, a, b) => { notes.current?.add({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y) }, { width: Math.abs(b.x - a.x), height: Math.abs(b.y - a.y) }); setMode('select') } : undefined}
-        change={change} ruler={ruler} flip={flipChosen} remove={removeSelection} arrange={arrange} lock={lock} clipboard={clipboard} openEdit={() => tools.show('geometry')} onLabel={id => { tools.show('geometry'); setNewLabel(id); chooseTool('select') }} warn={message => notify('planInput', { detalle: message }, { id: noticeId })} />
+        change={change} ruler={ruler} flip={flipChosen} remove={removeSelection} arrange={arrange} lock={lock} clipboard={clipboard} openEdit={() => tools.show('geometry')} onLabel={id => { tools.show('geometry'); setNewLabel(id); chooseTool('select') }} warn={(message, detail = '') => notify('planInput', { detalle: message, ampliado: detail }, { id: noticeId })} />
       <PlanNotes notes={stacked((plan.quickNotes ?? []).filter(note => groupVisible(plan, note.id)), plan.stack, note => note.id)} opacity={id => objectOpacity(plan, id)} locked={plan.locked} enabled={!blocked && mode === 'select'} store={store} generation={documentGeneration} actions={notes}
         selected={tools.selected} select={selectObject} activate={() => activate('select')} save={update => apply(d => {
           const current = d.plan ?? EMPTY_PLAN
           return commandResult(d, { ...d, plan: { ...current, quickNotes: update(d.plan?.quickNotes ?? []) } })
         })} />
       <PlanDrawing navigationKey={navigationKey} mode={mode} color={color} width={width} opacity={opacity} fixed={tools.fixed} strokes={visibleStrokes} faded={ghost} placeId={selected?.id ?? null}
-        onReject={message => notify('planInput', { detalle: message }, { id: noticeId })}
+        onReject={(message, detail) => notify('planInput', { detalle: message, ampliado: detail }, { id: noticeId })}
         onStroke={stroke => apply(document => addPlanStroke(document, stroke))}
         onPlace={(id, point) => { if (apply(document => placePlanPin(document, id, point, newPin))) { setMode('select'); onCoordinateSelect?.(point) } }} />
     </>} />
@@ -283,8 +288,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
         const point = canvas.current?.drop(client)
         if (point && apply(d => placePlanPin(d, id, { latitude: point.y, longitude: point.x }, newPin))) setMode('select')
       }}
-      pins={(ids, visible) => apply(d => applyDocumentCommands(d, ids.filter(id => visible === null || placed.get(id) !== visible).map(id =>
-        doc => visible === null ? removePlanPin(doc, id) : togglePlanPin(doc, id))))}
+      retire={id => apply(d => removePlanPin(d, id))}
       groups={plan.groups ?? []} layers={plan} saveLayers={patch => change(patch)} previewLayers={setLayerDraft} locked={plan.locked} lock={lock} arrangeBeside={arrangeBeside}
       members={[...drawingMembers(plan), ...stacked(document.elements.filter(e => placed.has(e.id)), plan.stack, e => e.id).map(e => ({ id: e.id, name: e.name, kind: 'pin' as const }))]}
       editor={<><SelectionEditor pointStore={pointStore} ink={{ color: shownColor, width: shownWidth, opacity: shownOpacity, restyle }} selection={tools.selection} key={tools.selection.join() || selectedId} objects={plan} selected={tools.selected} focusText={!!newLabel && newLabel === tools.selected} textFocused={() => setNewLabel(null)} pin={selected} clear={() => selectObject(null)}
@@ -294,8 +298,6 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
       pinName={element => { const pin = planElements.find(item => item.id === element.id) ?? element
         return <PinNameField pin={pin} disabled={blocked} fixedLook={!placed.has(pin.id)} updatePin={patch => apply(d => updatePlanPin(d, pin.id, patch))}
           previewPin={patch => { if (!blockedRef.current && placed.has(pin.id)) store.applyDocumentCommand(d => updatePlanPin(d, pin.id, patch)) }} /> }}
-      pinLook={<PinLookActions pin={selected} disabled={blocked} updatePin={patch => !!selected && apply(d => updatePlanPin(d, selected.id, patch))}
-        previewPin={patch => { if (selected && !blockedRef.current) store.applyDocumentCommand(d => updatePlanPin(d, selected.id, patch)) }} />}
       geometry={<ObjectTools mode={mode} onMode={chooseTool} blocked={blocked} onAddNote={() => activate(mode === 'note' ? 'select' : 'note')} />}
       info={<InfoTools shapes={plan.shapes ?? []} selected={tools.selected} draftStore={draftStore}
         measure={s => { const p = canvas.current?.projection(); return p ? describeFigure(s, p, ruler) : null }}
@@ -303,7 +305,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
       exporting={<ImportExportTools blocked={blocked} onImage={file => imageActions.current?.insert(file)} gpxImport={setGpxImport} gpxExport={setGpxExport}
         exporting={<ExportTools blocked={blocked} canExportSelection={chosenIds.length > 0} backgrounds={['none']}
           pickTarget={canPickLocation() ? format => chooseSaveTarget(exportName(exportTitle, format)).catch(error => {
-            console.error('Guardar en', error); notify('planEdit', { detalle: textoNotificacion('saveTargetFailed') }, { id: noticeId }); return null }) : undefined}
+            console.error('Guardar en', error); notify('saveTargetFailed', {}, { id: noticeId }); return null }) : undefined}
           onExport={(options, target) => { void exportPlan(options, target) }} />} />}
       src={null} srcSection={setSrcPanel} markersSection={setMarkersPanel} gpxSection={setGpxPanel} />}
     </div>

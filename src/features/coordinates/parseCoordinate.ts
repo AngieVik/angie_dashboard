@@ -1,7 +1,7 @@
 import type { Coordinate, CoordinateParseResult } from './coordinateTypes'
 import { fromMgrs, toGeographic } from './convertCoordinate'
 import { decodePlusCode } from './plusCode'
-import { INPUT_BUDGETS, budgetIssue } from '../../domain/input/inputBudgets'
+import { INPUT_BUDGETS, textLimitMessage } from '../../domain/input/inputBudgets'
 
 const numeric = '(\\d+(?:[.,]\\d+)?)'
 const dmsPattern = new RegExp(`^(\\d+)\\s*°\\s*(\\d+)\\s*'\\s*${numeric}\\s*"\\s*([NS])\\s+(\\d+)\\s*°\\s*(\\d+)\\s*'\\s*${numeric}\\s*"\\s*([EW])$`)
@@ -10,7 +10,7 @@ const number = (text: string) => Number(text.replace(',', '.'))
 const normalizeNumber = (text: string) => text.replace(',', '.')
 
 export const MAX_COORDINATE_INPUT_LENGTH = INPUT_BUDGETS.coordinateCharacters
-export const COORDINATE_INPUT_LENGTH_ERROR = budgetIssue('Coordenadas', MAX_COORDINATE_INPUT_LENGTH, 'caracteres').message
+export const COORDINATE_INPUT_LENGTH_ERROR = textLimitMessage(MAX_COORDINATE_INPUT_LENGTH)
 
 function scanSeparatedCoordinate(text: string, utm = false): string[] | null {
   let position = 0

@@ -128,7 +128,7 @@ export const MODULE_CLEANUP: Readonly<Record<DocumentModuleId, ModuleCleanupDefi
     preserves: [{ text: 'Elementos.', unless: ['elements'] }, { text: 'Dotaciones.', unless: ['dotations'] }, { text: 'GPX del Mapa.', unless: ['map'] }],
   },
   clock: { clear: unchanged, summary: (_document, timers) => `${timers} temporizadores guardados y sus alarmas.`, preserves: [], runtime: ['timers'] },
-  calendar: { clear: unchanged, summary: () => 'Se restablece la vista del calendario.', preserves: [{ text: 'Eventos de la agenda transversal.' }] },
+  calendar: { clear: unchanged, summary: () => 'Se restablece la vista del calendario.', preserves: [{ text: 'Eventos del Calendario.' }] },
   calculator: { clear: unchanged, summary: () => 'Operación y resultado de la calculadora.', preserves: [] },
   notebook: {
     clear: document => document.notebook.length ? { ...document, notebook: [] } : document,
