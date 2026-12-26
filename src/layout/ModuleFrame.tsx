@@ -278,6 +278,9 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
     // movement threshold, and an existing text selection keeps its native handles.
     if (textarea && textarea.selectionStart !== textarea.selectionEnd) return
     if (!textarea && target.closest('input,textarea,select,[data-slot="select"],[role="checkbox"],[role="slider"],[role="radio"],[data-board-mode],[role="separator"][aria-valuenow],[contenteditable="true"],.board-area,.notebook-handle,[data-map-surface]')) return
+    // A card of Grupos is dragged to change its order, also when its list scrolls; by touch, only once chosen (GroupTree).
+    const card = target.closest('[data-card]')
+    if (card && (event.pointerType !== 'touch' || card.hasAttribute('data-selected'))) return
     let horizontal: ScrollAxis | undefined, vertical: ScrollAxis | undefined
     for (let element: Element | null = target; element && event.currentTarget.contains(element); element = element.parentElement) {
       if (!(element instanceof HTMLElement)) continue

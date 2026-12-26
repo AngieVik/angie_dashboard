@@ -1,6 +1,6 @@
 import { CalendarRepository } from './calendarRepository'
 import type { CalendarStorage } from './calendarRepository'
-import { calendarDateKey, isCalendarDate, parseCalendarEvent } from './calendarEvents'
+import { calendarDateKey, isCalendarDate, parseCalendarEvent, parseCalendarEvents } from './calendarEvents'
 import type { CalendarEvent } from './calendarEvents'
 
 function createCalendarStore(repository: CalendarStorage) {
@@ -31,7 +31,29 @@ function createCalendarStore(repository: CalendarStorage) {
       if (pendingReload) { pendingReload = false; void reload() }
     }
   }
+  /** Cada dashboard tiene su agenda (25-12): lo pendiente termina en la anterior y se lee la nueva. */
+  async function switchScope(scope: string | null, carry: boolean) {
+    await settled()
+    try { return await repository.openScope(scope, carry) }
+    finally { await reload(); await settled(); channel?.postMessage('changed') }
+  }
+  function settled() {
+    return new Promise<void>(resolve => {
+      if (!state.busy) { resolve(); return }
+      const stop = () => { if (!state.busy) { listeners.delete(stop); resolve() } }
+      listeners.add(stop)
+    })
+  }
   return {
+    switchScope,
+    parse: parseCalendarEvents,
+    saveBase: (scope: string, items: CalendarEvent[]) => repository.saveBase(scope, items),
+    async merge(run: (items: CalendarEvent[], base: CalendarEvent[]) => CalendarEvent[]) {
+      await settled()
+      const { items, changed } = await repository.merge(run)
+      if (changed) { await reload(); channel?.postMessage('changed') }
+      return items
+    },
     getSnapshot: () => state,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener) } },
     selectDate(selectedDate: string) {

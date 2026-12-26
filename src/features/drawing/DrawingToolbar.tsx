@@ -142,7 +142,8 @@ export type ExportFormat = 'svg' | 'png'
 export type ExportBackground = 'background' | 'grid' | 'none'
 export interface ExportOptions { format: ExportFormat; selection: boolean; background: ExportBackground }
 const FORMAT_OPTIONS = [{ value: 'png', label: 'PNG' }, { value: 'svg', label: 'SVG' }] as const
-// Exportar (Angie, 14-12): three fixed-width lists, «Guardar en» (only chooses the file) and the button that writes it.
+// Exportar (Angie, 14-12): three fixed-width lists, «Guardar en» and the button that writes the file.
+// «Guardar en» exports as soon as the file is chosen (Angie, 25-12): the browser leaves it empty until something is written.
 export function ExportTools({ blocked, canExportSelection, backgrounds = ['background', 'none', 'grid'], pickTarget, onExport }: {
   blocked: boolean; canExportSelection: boolean
   /** Fondo choices this surface can draw; the rest stay listed but disabled (the Plano has no map in the file). */
@@ -157,6 +158,7 @@ export function ExportTools({ blocked, canExportSelection, backgrounds = ['backg
   const [target, setTarget] = useState<SaveTarget | null>(null)
   const what = selection && canExportSelection ? 'selection' : 'all'
   const fondo = backgrounds.includes(background) ? background : backgrounds[0] ?? 'none'
+  const options: ExportOptions = { format, selection: what === 'selection', background: fondo }
   const place = target?.name ?? (pickTarget ? 'Sin elegir: Descargas' : 'Descargas')
   return <div className={styles.exportForm}>
     <div className={styles.exportRow}>
@@ -171,10 +173,10 @@ export function ExportTools({ blocked, canExportSelection, backgrounds = ['backg
       onValueChange={value => setBackground(value as ExportBackground)} />
     <InputGroup className={styles.exportWide}>
       <Input readOnly aria-label="Guardar en" title={place} value={place} disabled={blocked} />
-      <Button appearance="integrated" aria-label="Elegir dónde guardar" title={pickTarget ? 'Elegir dónde guardar' : 'Este navegador guarda en Descargas'}
-        disabled={blocked || !pickTarget} onClick={() => { void pickTarget?.(format).then(file => { if (file) setTarget(file) }) }}><FolderOpen /></Button>
+      <Button appearance="integrated" aria-label="Elegir dónde guardar" title={pickTarget ? 'Elegir dónde guardar y exportar' : 'Este navegador guarda en Descargas'}
+        disabled={blocked || !pickTarget} onClick={() => { void pickTarget?.(format).then(file => { if (file) { setTarget(file); onExport(options, file) } }) }}><FolderOpen /></Button>
     </InputGroup>
-    <Button disabled={blocked} aria-label="Exportar" title="Exportar" onClick={() => onExport({ format, selection: what === 'selection', background: fondo }, target)}><Download />Exportar</Button>
+    <Button disabled={blocked} aria-label="Exportar" title="Exportar" onClick={() => onExport(options, target)}><Download />Exportar</Button>
   </div>
 }
 

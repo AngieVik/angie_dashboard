@@ -21,6 +21,8 @@ import { moveBoardImage, resizeBoardImage } from './boardImageGeometry'
 import type { BoardImageLayout } from './boardImageGeometry'
 import { drawingHistory, recordDrawingEdit, replayDrawingEdit } from '../drawing/drawingHistory'
 import { createDraftStore } from '../drawing/draftStore'
+import { HeldPanel } from '../drawing/HeldPanel'
+import { useMoving } from '../drawing/useMoving'
 import { createGuideStore } from '../drawing/guideStore'
 import { figureData } from '../drawing/figureData'
 import { createPointStore } from '../drawing/penPoints'
@@ -28,7 +30,7 @@ import { ExportTools, ImportExportTools, DrawingToolbar, type DrawingTool, type 
 import { ObjectTools } from '../drawing/ObjectTools'
 import { InfoTools } from '../drawing/InfoTools'
 import { PinLookActions, PinNameField } from '../elements/PinEditor'
-import { boardSvg, canPickLocation, canvasMeasure, chooseSaveTarget, exportName, pictureToPng, pinIcons, saveExport, type SaveTarget } from './boardExport'
+import { boardSvg, canPickLocation, canvasMeasure, chooseSaveTarget, exportName, openExport, pictureToPng, pinIcons, saveExport, type SaveTarget } from './boardExport'
 import { DrawingPanel } from '../drawing/DrawingPanel'
 import type { Layers } from '../drawing/GroupTree'
 import { isLocked, stacked, unlockedOf, withoutLocked } from '../drawing/drawingOrder'
@@ -154,6 +156,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
   const { scale, navigationKey, fitContentRef } = useModuleZoom()
   const canvasKey = navigationKey ? navigationKey + '.canvas' : undefined
   const [view, setView] = useState(() => readNavigation(canvasKey))
+  const viewMoving = useMoving(view)
   // A Pizarra opened for the first time in this session shows 0,0 in the middle of the canvas.
   const centred = useRef(hasNavigation(canvasKey))
   useEffect(() => { writeNavigation(canvasKey, view) }, [canvasKey, view])
@@ -472,7 +475,8 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
       if (!picture) { notify('boardEdit', { detalle: textoNotificacion(onlySelection ? 'exportSelectionEmpty' : 'boardExportEmpty') }); return }
       const name = exportName(document.document.title, format)
       const blob = format === 'svg' ? new Blob([picture.svg], { type: 'image/svg+xml' }) : await pictureToPng(picture, family)
-      await saveExport(blob, name, target)
+      const nombre = await saveExport(blob, name, target)
+      notify('boardExported', { nombre, hora: new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) }, { action: { label: 'Abrir archivo', onClick: () => openExport(blob) } })
     } catch (error) { console.error('Exportar Pizarra', error); notify('boardEdit', { detalle: textoNotificacion('boardExportFailed') }) }
   }
   // Odd widths sit on half pixels so 1 px lines stay sharp.
@@ -610,7 +614,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
         </div>
       </div>
     </div>
-    {tools.panels.length > 0 && <DrawingPanel editTitle={figureName(board.shapes ?? [], selection)} close={tools.hide} container={workspace} width={tools.panelWidth} setWidth={tools.setPanelWidth} panels={tools.panels} blocked={blocked}
+    {tools.panels.length > 0 && <HeldPanel hold={viewMoving}><DrawingPanel editTitle={figureName(board.shapes ?? [], selection)} close={tools.hide} container={workspace} width={tools.panelWidth} setWidth={tools.setPanelWidth} panels={tools.panels} blocked={blocked}
       elements={document.elements} placed={placed} selection={tools.selection.length ? tools.selection : selectedId ? [selectedId] : []} select={id => { tools.select(null); onSelect?.(id) }} choose={selectDrawings}
       placing={state.mode === 'place'} cancelPlace={() => activate('select')}
       place={(id, client) => {
@@ -622,7 +626,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
       pins={(ids, visible) => apply(d => applyDocumentCommands(d, ids.map(id => doc => visible === null ? updateElement(doc, id, { position: null })
         : doc.elements.find(e => e.id === id)?.pinVisible === visible ? { document: doc, value: undefined, changed: false } : togglePinVisibility(doc, id))))}
       groups={board.groups ?? []} layers={board} saveLayers={patch => change(patch)} previewLayers={setLayerDraft} locked={board.locked} lock={lock} arrangeBeside={arrangeBeside}
-      members={[...drawingMembers(board), ...stacked(pins, board.stack, e => e.id).map(e => ({ id: e.id, name: e.name }))]}
+      members={[...drawingMembers(board), ...stacked(pins, board.stack, e => e.id).map(e => ({ id: e.id, name: e.name, kind: 'pin' as const }))]}
       editor={<><SelectionEditor pointStore={pointStore} ink={{ color: shownColor, width: shownWidth, opacity: shownOpacity, restyle }} selection={tools.selection} key={tools.selection.join() || (state.selectedNoteId ?? selectedId)} objects={board} selected={tools.selected ?? state.selectedNoteId} focusText={!!newLabel && newLabel === tools.selected} textFocused={() => setNewLabel(null)} pin={editPin}
         change={change} previewShapes={setShapeDraft} clear={() => selectDrawing(null)} flip={flipChosen} turn={turnChosen} arrange={arrange} lock={lock}
         crop={{ active: imageMode === 'crop', toggle: () => { activate('select'); setCroppedId(tools.selected); setImageMode(value => value === 'crop' ? 'move' : 'crop') } }}
@@ -639,7 +643,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
         exporting={<ExportTools blocked={blocked} canExportSelection={chosenIds.length > 0} pickTarget={canPickLocation() ? format => chooseSaveTarget(exportName(document.document.title, format)).catch(error => {
             console.error('Guardar en', error); notify('boardEdit', { detalle: textoNotificacion('saveTargetFailed') }); return null }) : undefined}
           onExport={(options, target) => { void exportBoard(options, target) }} />} />}
-      src={null} />}
+      src={null} /></HeldPanel>}
     </div>
   </div>
 }

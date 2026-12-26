@@ -1,5 +1,5 @@
 @layer components {
-  /* Fixed-size controls: they never follow the column width or their content. */
+  /* Controls of one size, whatever their content; they only shrink with a column narrower than them (Angie, 25-12). */
   .overlays {
     --overlay-field-width: calc(164px * var(--module-zoom, 1));
     --overlay-info-size: 15px;
@@ -12,7 +12,7 @@
     gap: var(--control-gap);
   }
 
-  .overlays [data-slot="select"] { width: var(--overlay-field-width); min-width: 0; }
+  .overlays [data-slot="select"] { width: 100%; max-width: var(--overlay-field-width); min-width: 0; }
 
   .title { padding-top: var(--control-gap); }
   .title:first-child { padding-top: 0; }
@@ -20,7 +20,7 @@
   /* Level slider at the left, spanning the three map rows. */
   .stack {
     display: grid;
-    grid-template-columns: var(--control-height) auto;
+    grid-template-columns: var(--control-height) minmax(0, calc(var(--overlay-field-width) + var(--control-gap) + var(--overlay-info-size)));
     grid-template-rows: repeat(3, auto);
     justify-content: start;
     column-gap: var(--control-gap);
@@ -29,7 +29,7 @@
 
   .stack > .level { grid-column: 1; grid-row: 1 / 4; }
   /* Caption above; selector and its book button below. */
-  .stack > .layer { grid-column: 2; grid-template-columns: var(--overlay-field-width) var(--overlay-info-size); align-items: center; }
+  .stack > .layer { grid-column: 2; grid-template-columns: minmax(0, var(--overlay-field-width)) var(--overlay-info-size); align-items: center; }
   .stack > .layer > .caption { grid-column: 1 / -1; }
 
   .caption { color: var(--color-text-secondary); }
@@ -37,7 +37,7 @@
   /* Opacity button, then its control and its book button. */
   .row {
     display: grid;
-    grid-template-columns: var(--control-height) var(--overlay-field-width) var(--overlay-info-size);
+    grid-template-columns: var(--control-height) minmax(0, var(--overlay-field-width)) var(--overlay-info-size);
     justify-content: start;
     align-items: center;
     gap: var(--control-gap);

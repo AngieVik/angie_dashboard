@@ -19,6 +19,8 @@ import type { MapNotice } from '../features/map/MapModule'
 import { getTimerStore } from '../features/clock/timerStore'
 import { getCalendarStore } from '../features/calendar/calendarStore'
 import { resetDrawingHistory } from '../features/drawing/drawingHistory'
+import { useDashboardData } from '../features/document/useDashboardData'
+import { useWorkFolderPermissionNotice } from '../features/document/useWorkFolderAccess'
 import { useBoardImage } from '../features/board/useBoardImage'
 import { DashboardGrid } from '../layout/DashboardGrid'
 import type { OpenModule } from '../layout/DashboardGrid'
@@ -105,6 +107,8 @@ export function App() {
     })
   }, [store, documentGeneration])
   const boardImage = useBoardImage(store)
+  useWorkFolderPermissionNotice(boardActive)
+  useDashboardData()
   const boardImageInput = useRef<HTMLInputElement>(null)
   useEffect(() => { void store.initialize(); return store.connectLocalAutosave() }, [store])
   const workspace = useRef<HTMLElement>(null)
@@ -474,7 +478,7 @@ export function App() {
               id === 'timeline' ? <TimelineModule key={documentGeneration} store={store} /> :
               id === 'reports' ? <ReportsModule key={documentGeneration} store={store} getTimerRecords={getTimerRecords} onNoticesChange={updateReportNotices} /> :
               id === 'clock' ? <ClockModule store={timers} /> :
-              id === 'calendar' ? <CalendarModule key={moduleRevisions.calendar ?? 0} store={calendar} /> :
+              id === 'calendar' ? <CalendarModule key={`${documentGeneration}.${moduleRevisions.calendar ?? 0}`} store={calendar} /> :
               id === 'coordinates' ? <CoordinatesModule generation={documentGeneration} selectedCoordinate={selectedCoordinate} onInputChange={rememberCoordinateInput} radar={{ active: radarActive, onToggle: toggleRadar }} /> :
               id === 'plan' ? <PlanModule key={`${documentGeneration}.${moduleRevisions.plan ?? 0}`} navigationKey={document.document.id} store={store} onNoticesChange={updateMapNotices}
                 selectedId={selectedId} onSelect={selectElement} onCoordinateSelect={selectCoordinate} /> :

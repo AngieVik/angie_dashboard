@@ -28,9 +28,9 @@ export function useBoardViewportGestures(view: BoardViewportState, size: Size, b
       const initial = current.current, config = settings.current
       // Each update uses the same view and screen-to-canvas ratio, even when
       // the two pointer events arrive separately or the zoom hits a limit.
-      return (ratio: number, translation: Position) => {
+      return (ratio: number, translation: Position, start: Position) => {
         if (surfaceRef.current !== node) return
-        const zoomed = zoomBoardAt(initial, initial.scale * ratio, { x: 0, y: 0 }, config.size, config.bounds)
+        const zoomed = zoomBoardAt(initial, initial.scale * ratio, { x: (start.x - rect.left) * config.size.width / rect.width, y: (start.y - rect.top) * config.size.height / rect.height }, config.size, config.bounds)
         apply(panBoard(zoomed, translation.x * config.size.width / rect.width,
           translation.y * config.size.height / rect.height, config.size, config.bounds))
       }

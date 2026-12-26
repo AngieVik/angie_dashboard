@@ -6,18 +6,20 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SliderButton } from '../elements/PinEditor'
 import type { DrawingGroup, DrawingObjects } from '@/domain/document/types'
+import type { DrawingMember, MemberKind } from './shapeGeometry'
 import { INPUT_BUDGETS } from '@/domain/input/inputBudgets'
 import styles from './drawing.module.css'
 
 export type Layers = Pick<DrawingObjects, 'groups' | 'hidden' | 'opacities'>
 /** Puts an object just over (or under) another one; with `test`, only says whether it can go there. */
 export type Layering = (id: string, target: string, over: boolean, test?: boolean) => boolean
-/** Name of the folder of the objects that are in no group. */
-export const LOOSE_FOLDER = 'layer_1'
+/** Folders of the objects that are in no group, one per kind (Angie, 25-12), from the kind drawn on top to the one at the bottom. */
+const KIND_FOLDERS: { kind: MemberKind; name: string }[] = [{ kind: 'pin', name: 'Pines' }, { kind: 'note', name: 'Notas' }, { kind: 'label', name: 'Etiquetas' },
+  { kind: 'stroke', name: 'Trazos' }, { kind: 'shape', name: 'Figuras y formas' }, { kind: 'image', name: 'Imágenes' }]
 
 interface Props {
   /** Objects in drawing order, from the bottom up (the tree shows them the other way round). */
-  groups: DrawingGroup[]; members: { id: string; name: string }[]
+  groups: DrawingGroup[]; members: DrawingMember[]
   hidden?: string[]; opacities?: DrawingObjects['opacities']; locked?: string[]
   selection: string[]; choose: (ids: string[]) => void
   save: (patch: Layers) => boolean
@@ -29,7 +31,8 @@ interface Props {
 }
 interface Folder { id: string; name: string; members: string[]; group?: DrawingGroup }
 
-// Grupos (Angie, 14-12): folders that fold, as the layers of a drawing program; the objects in no group go in «layer_1».
+// Grupos (Angie, 14-12): folders that fold, as the layers of a drawing program; the objects in no group go in the folder of
+// their kind, shown while it has any.
 // Eye, padlock and opacity at the right of each card, shown on hover (and always while they are not at rest).
 export function GroupTree(p: Props) {
   const [folded, setFolded] = useState<Set<string>>(() => new Set())
@@ -41,7 +44,7 @@ export function GroupTree(p: Props) {
   const place = new Map(p.members.map((m, i) => [m.id, i]))
   const topFirst = (ids: string[]) => [...ids].sort((a, b) => (place.get(b) ?? -1) - (place.get(a) ?? -1))
   const folders: Folder[] = [...p.groups.map(g => ({ id: g.id, name: g.name, members: topFirst(g.members.filter(id => names.has(id))), group: g })),
-    { id: LOOSE_FOLDER, name: LOOSE_FOLDER, members: topFirst(p.members.map(m => m.id).filter(id => !grouped.has(id))) }]
+    ...KIND_FOLDERS.map(({ kind, name }) => ({ id: kind, name, members: topFirst(p.members.filter(m => m.kind === kind && !grouped.has(m.id)).map(m => m.id)) })).filter(folder => folder.members.length)]
   const hidden = new Set(p.hidden ?? []), locked = new Set(p.locked ?? []), chosen = new Set(p.selection)
   const ownOpacity = (id: string) => p.opacities?.find(item => item.id === id)?.opacity ?? 1
 
@@ -124,6 +127,7 @@ export function GroupTree(p: Props) {
   }
 
   return <div className={styles.layerTree} role="tree" aria-label="Grupos">
+    {folders.length === 0 && <p className={styles.layerEmpty}>Vacío</p>}
     {folders.map(folder => {
       const open = !folded.has(folder.id), ids = folder.members, g = folder.group
       const shut = ids.length > 0 && ids.every(id => locked.has(id))

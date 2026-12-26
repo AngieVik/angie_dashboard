@@ -27,6 +27,21 @@ describe('unir puntos', () => {
 })
 
 describe('syncLinks', () => {
+  test('un nodo ya unido, soltado sobre otro nodo unido, se queda donde se soltó en cualquier orden', () => {
+    const A = line([{ x: 0, y: 0 }, { x: 50, y: 0 }]), B = line([{ x: 0, y: 0 }, { x: 0, y: 50 }])
+    const C = line([{ x: 200, y: 0 }, { x: 250, y: 0 }]), D = line([{ x: 200, y: 0 }, { x: 200, y: 50 }])
+    for (const order of [[A, B, C, D], [B, A, C, D], [C, D, B, A], [B, C, A, D]]) {
+      const before = link(link(order, { id: A.id, index: 0 }, { id: B.id, index: 0 }), { id: C.id, index: 0 }, { id: D.id, index: 0 })
+      const dropped = before.map(s => s.id === A.id ? { ...s, points: [{ x: 200, y: 0 }, s.points[1]] } : s)
+      const after = syncLinks(link(dropped, { id: A.id, index: 0 }, { id: C.id, index: 0 }), before)
+      for (const s of after) assert.deepEqual(s.points[0], { x: 200, y: 0 })
+    }
+  })
+  test('unir un punto de una circunferencia con otro nodo no lo suelta de ella', () => {
+    const a = line([{ x: 10, y: 0 }, { x: 50, y: 0 }], { nodes: ['n1', null] }), b = line([{ x: 10, y: 0 }, { x: 10, y: 50 }], { nodes: ['n2', null] })
+    const c = withRing(shape({ kind: 'ellipse', points: [{ x: 0, y: 0 }], radii: { x: 10, y: 10 } }), ['n1'])
+    assert.deepEqual(link([a, b, c], { id: a.id, index: 0 }, { id: b.id, index: 0 })[2].ring, ['n2'])
+  })
   test('el punto unido sigue al que se movió', () => {
     const a = line([{ x: 0, y: 0 }, { x: 10, y: 0 }], { nodes: [null, 'n'] }), b = line([{ x: 10, y: 0 }, { x: 10, y: 10 }], { nodes: ['n', null] })
     const moved = { ...a, points: [{ x: 0, y: 0 }, { x: 12, y: 3 }] }

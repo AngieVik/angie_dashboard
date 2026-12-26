@@ -38,6 +38,13 @@ export function parseCalendarEvent(value: unknown): CalendarEvent {
   return createCalendarEvent(item as unknown as CalendarEventInput, item.id)
 }
 
+export function parseCalendarEvents(value: unknown): CalendarEvent[] {
+  if (!Array.isArray(value)) throw new Error('Agenda guardada inválida.')
+  const events = value.map(parseCalendarEvent)
+  if (new Set(events.map(event => event.id)).size !== events.length) throw new Error('Agenda guardada inválida.')
+  return events
+}
+
 export function eventsOnDate(events: readonly CalendarEvent[], date: string) {
   return events.filter(event => event.startDate <= date && event.endDate >= date)
     .sort((a, b) => (a.time ?? '').localeCompare(b.time ?? '') || a.title.localeCompare(b.title, 'es') || a.id.localeCompare(b.id))

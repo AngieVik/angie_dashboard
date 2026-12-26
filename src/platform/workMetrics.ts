@@ -3,7 +3,7 @@
 type WorkMetric = 'document.edit' | 'document.budget' | 'document.capture' | 'document.validate' | 'document.stringify'
   | 'operations.timeline-index' | 'gpx.selection' | 'gpx.selection-batch'
   | 'gpx.fit-envelope' | 'gpx.fit-leaflet' | 'gpx.profile-read' | 'gpx.profile-paths'
-  | 'gpx.profile-selected' | 'gpx.profile-nearest' | 'gpx.stats'
+  | 'gpx.profile-selected' | 'gpx.profile-nearest' | 'gpx.stats' | 'gpx.slopes'
 
 export function startWorkMetric(name: WorkMetric) {
   const start = import.meta.env.DEV ? performance.now() : 0

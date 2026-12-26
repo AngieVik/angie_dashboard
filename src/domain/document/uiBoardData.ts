@@ -1,4 +1,5 @@
 import { createEmptyDocument } from './defaultDocument'
+import { numberDrawings } from './drawingNumbers'
 import { pinLookOf } from './pinLook'
 import type { AngieDocument, BoardStroke, DocumentElement, DocumentModuleId, DrawingGroup, DrawingLabel, DrawingObjects, DrawingShape, MapMarker,
   DrawingImage, MapGpxReference, PinLook, PlanPin, PlanStroke, Position, QuickNote, ReferencedBoardImage, TimelineEntry, UIBoardData, UIBoardDrawing, UIBoardImage, UIBoardPin, UIBoardQuickNote } from './types'
@@ -25,7 +26,7 @@ function captureItems<Source, Value>(items: Source[], previous: Source[] | undef
   return captured && next.length === captured.length && next.every((item, index) => item === captured[index]) ? captured : next
 }
 
-const DRAWING_KEYS = ['images', 'backgroundImage', 'strokes', 'shapes', 'labels', 'groups', 'locked', 'hidden', 'opacities', 'names', 'stack', 'pins'] as const
+const DRAWING_KEYS = ['images', 'backgroundImage', 'strokes', 'shapes', 'labels', 'groups', 'locked', 'hidden', 'opacities', 'names', 'numbers', 'stack', 'pins'] as const
 function sameDrawing(left: Partial<Record<typeof DRAWING_KEYS[number], unknown>> | undefined, right: typeof left): boolean {
   return left === right || !!left && !!right && DRAWING_KEYS.every(key => left[key] === right[key])
 }
@@ -104,6 +105,7 @@ function captureDrawing<Stroke>(current: DrawingSource<Stroke> | undefined, prev
     hidden: current?.hidden?.length ? captureItems(current.hidden, previous?.hidden, captured?.hidden, id => id) : undefined,
     opacities: current?.opacities?.length ? captureItems(current.opacities, previous?.opacities, captured?.opacities, item => ({ id: item.id, opacity: item.opacity })) : undefined,
     names: current?.names?.length ? captureItems(current.names, previous?.names, captured?.names, item => ({ id: item.id, name: item.name })) : undefined,
+    numbers: current?.numbers?.length ? captureItems(current.numbers, previous?.numbers, captured?.numbers, item => ({ id: item.id, number: item.number })) : undefined,
     stack: current?.stack?.length ? captureItems(current.stack, previous?.stack, captured?.stack, id => id) : undefined,
     pins: current?.pins?.length ? captureItems(current.pins, previous?.pins, captured?.pins, copyPlanPin) : undefined,
   }
@@ -172,8 +174,9 @@ function restoreDrawing<Stroke extends { id: string }>(data: UIBoardDrawing<Stro
   const locked = [...new Set(data?.locked ?? [])].filter(id => known.has(id)), stack = [...new Set(data?.stack ?? [])].filter(id => known.has(id))
   const hidden = [...new Set(data?.hidden ?? [])].filter(id => known.has(id)), opacities = (data?.opacities ?? []).filter(item => known.has(item.id)).map(item => ({ ...item }))
   const names = (data?.names ?? []).filter(item => known.has(item.id) && item.name.trim()).map(item => ({ ...item }))
+  const numbers = (data?.numbers ?? []).map(item => ({ ...item }))
   return { strokes, ...(images.length ? { images } : {}), ...(shapes.length ? { shapes } : {}), ...(labels.length ? { labels } : {}), ...(groups.length ? { groups } : {}), ...(locked.length ? { locked } : {}),
-    ...(hidden.length ? { hidden } : {}), ...(opacities.length ? { opacities } : {}), ...(names.length ? { names } : {}), ...(stack.length ? { stack } : {}) }
+    ...(hidden.length ? { hidden } : {}), ...(opacities.length ? { opacities } : {}), ...(names.length ? { names } : {}), ...(numbers.length ? { numbers } : {}), ...(stack.length ? { stack } : {}) }
 }
 
 export function openUIBoard(data: UIBoardData): AngieDocument {
@@ -205,5 +208,5 @@ export function openUIBoard(data: UIBoardData): AngieDocument {
     document.plan = { ...restoreDrawing(data.plan, new Set(elements), data.planQuickNotes ?? []), pins, quickNotes: restoreNotes(data.planQuickNotes ?? []) }
   }
   if (data.map?.markers.length || data.map?.gpx?.length) document.map = { markers: structuredClone(data.map.markers), gpx: structuredClone(data.map.gpx ?? []) }
-  return document
+  return numberDrawings(document)
 }

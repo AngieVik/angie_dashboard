@@ -281,13 +281,19 @@ export async function pictureToPng({ svg, width, height }: BoardPicture, family:
     return await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('png')), 'image/png'))
   } finally { URL.revokeObjectURL(url) }
 }
+/** «Abrir archivo» of the export notice: the picture in a new tab (a web app cannot open the folder it was saved in). */
+export function openExport(blob: Blob) {
+  const url = URL.createObjectURL(blob)
+  window.open(url, '_blank')
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
 /** A file chosen in «Guardar en»: its name (the browser never shows the folder) and where to write it. */
 export interface SaveTarget { name: string; createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }> }
 type SavePicker = (options: { suggestedName: string; types: { description: string; accept: Record<string, string[]> }[] }) => Promise<SaveTarget>
 const savePicker = () => (window as Window & { showSaveFilePicker?: SavePicker }).showSaveFilePicker
 /** Whether the browser can ask where to save a file (Chrome, Edge and Chrome for Android; elsewhere it goes to the downloads folder). */
 export const canPickLocation = () => typeof window !== 'undefined' && !!savePicker()
-/** «Guardar en»: the browser asks for the file's name and folder; nothing is written yet. Null when the person cancels. */
+/** «Guardar en»: the browser asks for the file's name and folder and leaves it empty: the export must follow. Null when the person cancels. */
 export async function chooseSaveTarget(name: string): Promise<SaveTarget | null> {
   const picker = savePicker()
   if (!picker) return null
@@ -299,11 +305,12 @@ export async function chooseSaveTarget(name: string): Promise<SaveTarget | null>
     throw error
   }
 }
-/** Exportar: into the chosen file (written again each time), or to the downloads folder without one. */
+/** Exportar: into the chosen file (written again each time), or to the downloads folder without one. Returns the file's name. */
 export async function saveExport(blob: Blob, name: string, target: SaveTarget | null) {
-  if (!target) { saveFile(blob, name); return }
+  if (!target) { saveFile(blob, name); return name }
   const writable = await target.createWritable()
   await writable.write(blob); await writable.close()
+  return target.name
 }
 export function saveFile(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob), anchor = document.createElement('a')

@@ -14,4 +14,5 @@
     pointer-events: none;
     white-space: nowrap;
   }
+  .base[data-touch='true'] { top: var(--zoom-feedback-y); left: var(--zoom-feedback-x); transform: translateX(-50%); }
 }

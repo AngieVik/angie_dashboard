@@ -20,7 +20,7 @@ export interface PlanLeg {
   state: PlanLegState
   /** Perfil del enrutador (paso 7), por ejemplo a pie o en bici. */
   profile?: string
-  /** Puntos intermedios, sin los dos puntos de control de los extremos. Una recta no lleva ninguno. */
+  /** Puntos intermedios, sin los dos puntos de control de los extremos. Una recta solo los lleva al corregir sus altitudes (paso 8). */
   points: GpxPoint[]
 }
 /** Tipo de ruta del enrutador (openrouteservice: recommended, fastest, shortest). */
@@ -126,7 +126,7 @@ export function readPlan(document: GpxDocument): TrackPlan | undefined {
     if (!leg) break
     const mode = leg.getAttribute('mode') as PlanLegMode, state = leg.getAttribute('state') as PlanLegState, count = Number(leg.getAttribute('points'))
     const profile = leg.getAttribute('profile')
-    if (!MODES.has(mode) || !STATES.has(state) || !Number.isInteger(count) || count < 0 || (mode === 'recta' && count > 0)) return undefined
+    if (!MODES.has(mode) || !STATES.has(state) || !Number.isInteger(count) || count < 0) return undefined
     const points = geometry.slice(index, index + count).map(({ latitude, longitude, elevation, time }) =>
       ({ latitude, longitude, ...(elevation !== undefined ? { elevation } : {}), ...(time ? { time } : {}) }))
     if (points.length !== count) return undefined

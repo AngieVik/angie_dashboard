@@ -13,6 +13,7 @@ import type { DocumentElement, DrawingGroup, Position } from '@/domain/document/
 import { ReportSelectionResize } from '../document/ReportSelectionResize'
 import type { Panel } from './DrawingToolbar'
 import { GroupTree, type Layering, type Layers } from './GroupTree'
+import type { DrawingMember } from './shapeGeometry'
 import styles from './drawing.module.css'
 
 interface Props {
@@ -29,7 +30,7 @@ interface Props {
   /** Pines (Angie, 15-12): the name field of each card, with its letter size, eye and contrast (PinNameField). */
   pinName?: (pin: DocumentElement) => ReactNode
   /** Grupos: groups, objects (pins, figures, strokes, labels and notes), hidden and translucent ones. */
-  groups: DrawingGroup[]; members: { id: string; name: string }[]; layers: Pick<Layers, 'hidden' | 'opacities'>
+  groups: DrawingGroup[]; members: DrawingMember[]; layers: Pick<Layers, 'hidden' | 'opacities'>
   saveLayers: (patch: Layers) => boolean; previewLayers: (patch: Layers | null) => void
   /** Locked objects of the surface, and lock or unlock (a card's padlock, or the whole folder). */
   locked?: string[]; lock?: (ids: string[], on: boolean) => void

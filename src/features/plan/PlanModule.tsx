@@ -28,7 +28,7 @@ import { createGuideStore } from '../drawing/guideStore'
 import { figureData } from '../drawing/figureData'
 import { createPointStore } from '../drawing/penPoints'
 import { ExportTools, ImportExportTools, DrawingToolbar, type DrawingTool, type ExportOptions } from '../drawing/DrawingToolbar'
-import { boardSvg, canPickLocation, canvasMeasure, chooseSaveTarget, exportName, pictureToPng, pinIcons, saveExport, type SaveTarget } from '../board/boardExport'
+import { boardSvg, canPickLocation, canvasMeasure, chooseSaveTarget, exportName, openExport, pictureToPng, pinIcons, saveExport, type SaveTarget } from '../board/boardExport'
 import { planPicture } from './planExport'
 import { ObjectTools } from '../drawing/ObjectTools'
 import { InfoTools } from '../drawing/InfoTools'
@@ -229,7 +229,9 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
         measure: canvasMeasure(), icons: await pinIcons(flat.elements) })
       if (!picture) { notify('planEdit', { detalle: textoNotificacion(onlySelection ? 'exportSelectionEmpty' : 'planExportEmpty') }, { id: noticeId }); return }
       const name = exportName(exportTitle, format)
-      await saveExport(format === 'svg' ? new Blob([picture.svg], { type: 'image/svg+xml' }) : await pictureToPng(picture, family), name, target)
+      const blob = format === 'svg' ? new Blob([picture.svg], { type: 'image/svg+xml' }) : await pictureToPng(picture, family)
+      const nombre = await saveExport(blob, name, target)
+      notify('planExported', { nombre, hora: new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) }, { id: noticeId, action: { label: 'Abrir archivo', onClick: () => openExport(blob) } })
     } catch (error) { console.error('Exportar Plano', error); notify('planEdit', { detalle: textoNotificacion('planExportFailed') }, { id: noticeId }) }
   }
   return <div className={`plan-module ${styles.base}`} data-mode={mode} onKeyDown={selectionKeys} style={{ '--selection-opacity': selectionOpacity / 100, ...canvasColorVars(settings.drawing.canvas) } as CSSProperties}>
@@ -284,7 +286,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
       pins={(ids, visible) => apply(d => applyDocumentCommands(d, ids.filter(id => visible === null || placed.get(id) !== visible).map(id =>
         doc => visible === null ? removePlanPin(doc, id) : togglePlanPin(doc, id))))}
       groups={plan.groups ?? []} layers={plan} saveLayers={patch => change(patch)} previewLayers={setLayerDraft} locked={plan.locked} lock={lock} arrangeBeside={arrangeBeside}
-      members={[...drawingMembers(plan), ...stacked(document.elements.filter(e => placed.has(e.id)), plan.stack, e => e.id).map(e => ({ id: e.id, name: e.name }))]}
+      members={[...drawingMembers(plan), ...stacked(document.elements.filter(e => placed.has(e.id)), plan.stack, e => e.id).map(e => ({ id: e.id, name: e.name, kind: 'pin' as const }))]}
       editor={<><SelectionEditor pointStore={pointStore} ink={{ color: shownColor, width: shownWidth, opacity: shownOpacity, restyle }} selection={tools.selection} key={tools.selection.join() || selectedId} objects={plan} selected={tools.selected} focusText={!!newLabel && newLabel === tools.selected} textFocused={() => setNewLabel(null)} pin={selected} clear={() => selectObject(null)}
         change={change} previewShapes={setShapeDraft} flip={flipChosen} turn={turnChosen} arrange={arrange} lock={lock}
         crop={{ active: imageMode === 'crop', toggle: () => { activate('select'); setCroppedId(tools.selected); setImageMode(value => value === 'crop' ? 'move' : 'crop') } }}

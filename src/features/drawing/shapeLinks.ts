@@ -40,6 +40,12 @@ export function sliceNodes(s: DrawingShape, from: number, to: number) { return s
 
 const same = (a: Position | undefined, b: Position | undefined) => !!a && !!b && Math.abs(a.x - b.x) < 1e-9 && Math.abs(a.y - b.y) < 1e-9
 
+/** Whether point `index` of `s` is somewhere else than before the edit (`was`; points put in or taken out move the numbers along). */
+export function pointMoved(was: DrawingShape | undefined, s: DrawingShape, index: number) {
+  if (!was) return true
+  const shift = Math.abs(s.points.length - was.points.length)
+  return !was.points.slice(Math.max(0, index - shift), index + shift + 1).some(q => same(q, s.points[index]))
+}
 /** After an edit: every unified point takes the place of the one that moved (any of them), and ids left with a single
  * point go away. `before` are the figures as they were; figures that do not change are returned as they are. */
 export function syncLinks(next: DrawingShape[], before: DrawingShape[]): DrawingShape[] {
@@ -62,8 +68,10 @@ export function syncLinks(next: DrawingShape[], before: DrawingShape[]): Drawing
     }
     const list = all.filter(({ index }) => index >= 0)
     if (list.length < 2) continue
-    // The point that moved (or, for a new link, the last one listed: the point dropped on the others).
-    const moved = list.find(({ shape, index }) => { const was = old.get(next[shape]!.id); return !was || nodeOf(was, index) !== id || !same(was.points[index], points[shape]![index]) })
+    // The point that moved leads. A point only joined now, still in its place, leads when none moved: before, one that came along
+    // with the dropped point took every point back to where it was (Angie, 25-12: «efecto repelente»).
+    const moved = list.find(({ shape, index }) => pointMoved(old.get(next[shape]!.id), next[shape]!, index))
+      ?? list.find(({ shape, index }) => nodeOf(old.get(next[shape]!.id)!, index) !== id)
     const at = moved ? points[moved.shape]![moved.index]! : points[list[0]!.shape]![list[0]!.index]!
     for (const { shape, index } of list) {
       if (same(points[shape]![index], at)) continue
@@ -83,6 +91,7 @@ export function link(shapes: DrawingShape[], a: { id: string; index: number }, b
   const merge = [nodeOf(sa, a.index), nodeOf(sb, b.index)].filter((n): n is string => !!n && n !== id)
   return shapes.map(s => {
     const own = s.points.map((_, i) => (s.id === a.id && i === a.index) || (s.id === b.id && i === b.index))
+    if (s.ring?.some(n => merge.includes(n))) s = withRing(s, s.ring.map(n => merge.includes(n) ? id : n))
     if (!own.some(Boolean) && !s.nodes?.some(n => n && merge.includes(n))) return s
     const nodes = s.points.map((_, i) => own[i] ? id : (n => n && merge.includes(n) ? id : n)(nodeOf(s, i)))
     return withNodes(s.kind === 'rectangle' ? { ...s, kind: 'polygon' } : s, nodes)

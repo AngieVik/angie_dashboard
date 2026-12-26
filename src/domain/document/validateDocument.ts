@@ -1,7 +1,5 @@
-import Ajv2020 from 'ajv/dist/2020.js'
-import addFormats from 'ajv-formats'
-import type { ErrorObject } from 'ajv'
-import schema from './schema/uiboard.schema.json'
+import validateUIBoardSchema from 'virtual:uiboard-validator'
+import type { ErrorObject, ValidateFunction } from 'ajv'
 import type { UIBoardData, ValidationIssue, ValidationResult } from './types'
 import { compareUtcDates } from './documentTime'
 import { checkDocumentBudget } from '../input/inputBudgets'
@@ -9,17 +7,8 @@ import { isTimelineEntryDeleted, isTimelineEntryCorrected, projectUnitStatus } f
 import { buildTimelineIndex, currentEntryIds } from '../operations/operationIndexes'
 import { customStatusLabelError } from '../operations/customStatusLabel'
 
-const ajv = new Ajv2020({
-  strict: true,
-  allErrors: false,
-  strictNumbers: true,
-  coerceTypes: false,
-  useDefaults: false,
-  removeAdditional: false,
-  ownProperties: true,
-})
-addFormats(ajv)
-const validateSchema = ajv.compile<UIBoardData>(schema)
+// Compiled from uiboard.schema.json when the app is built (vite.config.ts): compiling it here delayed every start.
+const validateSchema = validateUIBoardSchema as ValidateFunction<UIBoardData>
 
 // At most 3,619 displayed characters including the separators used by callers.
 const MAX_ISSUES = 20

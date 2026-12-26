@@ -1,4 +1,5 @@
 import { flattenCurve } from './curveGeometry'
+import { stacked } from './drawingOrder'
 import type { DrawingShape, DrawingObjects, Position } from '@/domain/document/types'
 
 export interface Projection {
@@ -227,18 +228,22 @@ export function objectOpacity(objects: DrawingObjects, id: string) {
 }
 
 export const shapeNames = { line: 'Polilínea', polygon: 'Polígono', rectangle: 'Rectángulo', ellipse: 'Circunferencia u óvalo', curve: 'Curva' }
-// Names of the Grupos panel: figures and strokes numbered, labels and notes with the start of their text.
+/** Kind of an object: the folder of Grupos it goes in while it is in no group. */
+export type MemberKind = 'pin' | 'note' | 'label' | 'stroke' | 'shape' | 'image'
+export interface DrawingMember { id: string; name: string; kind: MemberKind }
+// Names of the Grupos panel: figures and strokes with their own number (`numbers`), labels and notes with the start of their text.
 const excerpt = (text: string) => { const line = text.trim().split('\n')[0] ?? ''; return line.length > 24 ? line.slice(0, 23) + '…' : line }
 // An object's own name (Angie, 15-12: set in «Objetos y formas») goes before the one given by its kind.
-export function drawingMembers(objects: DrawingObjects & { strokes: { id: string; tool?: string }[]; quickNotes?: { id: string; title: string; text: string }[] }) {
+export function drawingMembers(objects: DrawingObjects & { strokes: { id: string; tool?: string }[]; quickNotes?: { id: string; title: string; text: string }[] }): DrawingMember[] {
   const own = new Map((objects.names ?? []).map(item => [item.id, item.name]))
-  return kindMembers(objects).map(member => ({ id: member.id, name: own.get(member.id) ?? member.name }))
+  return kindMembers(objects).map(member => ({ ...member, name: own.get(member.id) ?? member.name }))
 }
-function kindMembers(objects: DrawingObjects & { strokes: { id: string; tool?: string }[]; quickNotes?: { id: string; title: string; text: string }[] }) {
+function kindMembers(objects: DrawingObjects & { strokes: { id: string; tool?: string }[]; quickNotes?: { id: string; title: string; text: string }[] }): DrawingMember[] {
+  const saved = new Map(objects.numbers?.map(item => [item.id, item.number])), number = (id: string, i: number) => saved.get(id) ?? i + 1
   // Images first: they are drawn under everything else of the surface (24-12: they are in Grupos too).
-  return [...(objects.images ?? []).map((image, i) => ({ id: image.id, name: excerpt(image.source.name) ? 'Imagen «' + excerpt(image.source.name) + '»' : 'Imagen ' + (i + 1) })),
-    ...(objects.shapes ?? []).map((s, i) => ({ id: s.id, name: shapeNames[s.kind] + ' ' + (i + 1) })),
-    ...objects.strokes.filter(s => s.tool !== 'eraser').map((s, i) => ({ id: s.id, name: 'Trazo ' + (i + 1) })),
-    ...(objects.labels ?? []).map((l, i) => ({ id: l.id, name: excerpt(l.text) ? 'Etiqueta «' + excerpt(l.text) + '»' : 'Etiqueta ' + (i + 1) })),
-    ...(objects.quickNotes ?? []).map((n, i) => { const text = excerpt(n.title || n.text); return { id: n.id, name: text ? 'Nota «' + text + '»' : 'Nota ' + (i + 1) } })]
+  return [...(objects.images ?? []).map((image, i) => ({ id: image.id, kind: 'image' as const, name: excerpt(image.source.name) ? 'Imagen «' + excerpt(image.source.name) + '»' : 'Imagen ' + number(image.id, i) })),
+    ...(objects.shapes ?? []).map((s, i) => ({ id: s.id, kind: 'shape' as const, name: shapeNames[s.kind] + ' ' + number(s.id, i) })),
+    ...objects.strokes.filter(s => s.tool !== 'eraser').map((s, i) => ({ id: s.id, kind: 'stroke' as const, name: 'Trazo ' + number(s.id, i) })),
+    ...(objects.labels ?? []).map((l, i) => ({ id: l.id, kind: 'label' as const, name: excerpt(l.text) ? 'Etiqueta «' + excerpt(l.text) + '»' : 'Etiqueta ' + number(l.id, i) })),
+    ...stacked(objects.quickNotes ?? [], objects.stack, n => n.id).map((n, i) => { const text = excerpt(n.title || n.text); return { id: n.id, kind: 'note' as const, name: text ? 'Nota «' + text + '»' : 'Nota ' + number(n.id, i) } })]
 }

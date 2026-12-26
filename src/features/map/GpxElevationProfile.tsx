@@ -6,6 +6,7 @@ import { measureWork } from '../../platform/workMetrics'
 import type { GpxPoint, LoadedGpx } from './gpx'
 import type { GpxLocation } from './gpxMetrics'
 import { getGpxProfile, nearestProfileSample } from './gpxProfile'
+import { getGpxSlopes, SLOPE_WINDOW } from './gpxSlope'
 import { getGpxStats } from './gpxStats'
 import type { GpxTimeQuality } from './gpxStats'
 import type { GpxProfile, GpxProfileSample } from './gpxProfile'
@@ -51,6 +52,8 @@ function speedText(metersPerSecond: number, units: 'metric' | 'imperial') {
   return `${value.toLocaleString('es-ES', { maximumFractionDigits: 1 })} ${units === 'metric' ? 'km/h' : 'mph'}`
 }
 
+const slopeText = (value: number | undefined) => value === undefined ? undefined : `${value.toLocaleString('es-ES', { maximumFractionDigits: 1 })} %`
+
 /** Waypoints placed on the track: nearest profile sample and how far from it they are (flat approximation, enough for metres). */
 const NEAR_TRACK = 250
 interface PlacedWaypoint { point: GpxPoint; sample: GpxProfileSample; offsetMeters: number }
@@ -84,6 +87,7 @@ function ProfileContent({ file, selected, disabled, onSelect, onCopy }: {
   const distanceText = (value: number) => formatDistance(value, units)
   const profile = useMemo(() => measureWork('gpx.profile-read', () => getGpxProfile(file.data), { points: file.data.pointCount }), [file.data])
   const stats = useMemo(() => measureWork('gpx.stats', () => getGpxStats(file.data), { points: file.data.pointCount }), [file.data])
+  const slopes = useMemo(() => measureWork('gpx.slopes', () => getGpxSlopes(profile), { samples: profile.samples.length }), [profile])
   const waypoints = useMemo(() => placeWaypoints(profile, file.data.waypoints), [profile, file.data.waypoints])
   const time = stats.time
   const chart = useRef<SVGSVGElement>(null)
@@ -177,6 +181,9 @@ function ProfileContent({ file, selected, disabled, onSelect, onCopy }: {
       {cell('Máxima', elevationText(profile.maximum))}
       {cell('D+', elevationText(stats.ascent))}
       {cell('D−', elevationText(stats.descent))}
+      {cell('Pendiente', slopeText(slopes.values[selectedIndex]), `Media de los ${SLOPE_WINDOW} m alrededor del punto`)}
+      {cell('Subida máx.', slopeText(slopes.steepestClimb), `Tramo de ${SLOPE_WINDOW} m con más subida`)}
+      {cell('Bajada máx.', slopeText(slopes.steepestDescent), `Tramo de ${SLOPE_WINDOW} m con más bajada`)}
     </dl>{notes([profile.minimum === undefined && 'Sin alturas GPX', profile.missingPoints > 0 && `Tramos sin altura · ${profile.ascent === undefined ? 'sin datos de desnivel' : 'desniveles parciales'}`])}</>,
     tiempos: () => <><dl className="map-profile-cells">
       {cell('GPX', pointTime)}

@@ -22,8 +22,7 @@ const contentSecurityPolicy = [
   "object-src 'none'",
   "frame-ancestors 'none'",
   "form-action 'none'",
-  // Ajv compiles the bundled schema at runtime. unsafe-eval also permits tzf-wasm.
-  // Removing this exception requires generating standalone validators at build time.
+  // unsafe-eval permits tzf-wasm. The schema validator is compiled at build time (vite.config.ts).
   "script-src 'self' 'unsafe-eval'",
   "script-src-attr 'none'",
   // React/Leaflet geometry and the srcdoc reports use inline styles.

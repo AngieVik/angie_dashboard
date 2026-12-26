@@ -21,6 +21,7 @@ import type { MapNotice } from '../map/MapModule'
 import { formatTimelineDate, formatTimelineTime } from '../timeline/timelineCommands'
 import { createDashboardFile, listDashboards } from '@/platform/files/workFolder'
 import type { DashboardEntry, WorkDirectoryHandle } from '@/platform/files/workFolder'
+import { copyDashboardData } from '@/platform/files/dashboardData'
 import { listBackups } from '@/platform/files/workFolderBackups'
 import { copyResources, referencedResources } from '@/platform/files/dashboardResources'
 import type { BackupEntry } from '@/platform/files/workFolderBackups'
@@ -173,10 +174,11 @@ export function FileMenu({ store = getDocumentStore(), desktopViews }: { store?:
         const { name, file } = await createDashboardFile(root, `${entry.dashboard}_recuperado`)
         const handle = file as unknown as SaveFileHandle
         await writeTextFile(handle, text)
-        // Sus imágenes y tracks vienen del dashboard original, si sigue en la carpeta.
+        // Sus imágenes, tracks, agenda y temporizadores vienen del dashboard original, si sigue en la carpeta.
         try {
           const dashboards = await root.getDirectoryHandle('dashboards')
           await copyResources(await dashboards.getDirectoryHandle(entry.dashboard), await dashboards.getDirectoryHandle(name), referencedResources(JSON.parse(text)))
+          await copyDashboardData(await dashboards.getDirectoryHandle(entry.dashboard), await dashboards.getDirectoryHandle(name))
         } catch { /* Lo que falte se verá como «no disponible». */ }
         const opened = await store.loadDocument(await file.getFile() as DocumentFile, handle)
         if (opened) notify('backupRestored', { nombre: `«${entry.dashboard}»`, fecha: formatBackupDate(entry.date, settings.formats),

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { createEmptyDocument } from '../../domain/document/defaultDocument'
 import { documentNameError } from '../../domain/document/documentName'
+import { numberDrawings } from '../../domain/document/drawingNumbers'
 import { latestDocumentTime } from '../../domain/document/documentTime'
 import { captureUIBoard, openUIBoard, sameUIBoardContent } from '../../domain/document/uiBoardData'
 import { serializeDocument } from '../../domain/document/serializeDocument'
@@ -23,7 +24,8 @@ import { DEFAULT_REPORT_PAGE } from './reportPageOptions'
 import type { ReportPageOptions } from './reportPageOptions'
 import type { TimerRecord } from '../clock/timerTypes'
 import { measureWork } from '../../platform/workMetrics'
-import { createDashboardFile, dashboardFolderOf, nextDefaultDashboardName } from '../../platform/files/workFolder'
+import type { DashboardDataTarget } from './dashboardDataSync'
+import { createDashboardFile, DASHBOARDS_FOLDER, dashboardFolderOf, nextDefaultDashboardName } from '../../platform/files/workFolder'
 import { readImage, readTrack, referencedResources, storeImage, storeTrack } from '../../platform/files/dashboardResources'
 import type { WorkDirectoryHandle } from '../../platform/files/workFolder'
 import { getWorkFolderStore } from '../../storage/workFolderStore'
@@ -59,7 +61,7 @@ export interface DocumentSnapshot {
   fileName: string | null
 }
 interface GeneratedReport { report: ReturnType<typeof createDocumentReport> }
-interface StoreContext { platform: FilePlatform; now?: () => Date; workFolder?: Pick<WorkFolderStore, 'supported' | 'ensure' | 'pickAndAdopt' | 'getSnapshot' | 'readyFolder'>; sessions?: Pick<DashboardSessions, 'open' | 'close' | 'onChange' | 'whoSaved' | 'saved'> }
+interface StoreContext { platform: FilePlatform; now?: () => Date; workFolder?: Pick<WorkFolderStore, 'supported' | 'ensure' | 'pickAndAdopt' | 'check' | 'getSnapshot' | 'readyFolder' | 'subscribe'>; sessions?: Pick<DashboardSessions, 'open' | 'close' | 'onChange' | 'whoSaved' | 'saved'> }
 
 const RECOVERY_DELAY_MS = 1000
 const RECOVERY_MAX_WAIT_MS = 5000
@@ -139,6 +141,29 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
     }).catch(() => { /* Se reintenta en el siguiente cambio. */ })
   }
   setImageLoader(async id => { const folder = await dashboardFolder(); return folder ? readImage(folder, id) : null })
+  /** Dónde van la agenda y los temporizadores del dashboard abierto. Dos dashboards pueden llevar el mismo documento (Guardar como)
+   * y un nombre de carpeta puede volver a usarse: los distinguen la carpeta de trabajo, la del dashboard y el documento. */
+  async function dataTarget(): Promise<DashboardDataTarget | null> {
+    if (!state.active) return null
+    const id = state.document.document.id, file = fileHandle as unknown as WorkFileHandle | undefined
+    if (workFolder && file) {
+      if (workFolder.getSnapshot().status === 'checking') await workFolder.check()
+      const known = workFolder.getSnapshot().folder
+      const path = await known?.handle.resolve(file).catch(() => null)
+      if (known && path?.length === 3 && path[0] === DASHBOARDS_FOLDER) {
+        const root = workFolder.readyFolder()
+        return { scope: `f:${known.id}/${path[1]}/${id}`, folder: root && await dashboardFolderOf(root, file).catch(() => null) }
+      }
+    }
+    return { scope: 'd:' + id, folder: null }
+  }
+  /** Al recuperar el permiso de la carpeta con un UIBoard abierto: vuelve su registro de sesión y se guardan los originales pendientes. */
+  let folderStatus = workFolder?.getSnapshot().status
+  workFolder?.subscribe(() => {
+    const previous = folderStatus
+    folderStatus = workFolder.getSnapshot().status
+    if (previous === 'permission' && folderStatus === 'ready' && state.active) { openSession(fileHandle); syncResources() }
+  })
   /** Control de escritura, aparte del de concurrencia: una vez el archivo cambió fuera, Guardar queda bloqueado
    * hasta Guardar como, Cambiar nombre (copia independiente) o volver a abrirlo. Que otra sesión se cierre no lo levanta. */
   let writeBlock: { fileMessage: string; fileDetail: string } | null = null
@@ -256,7 +281,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
   }
   // Only the lists the UIBoard keeps: other changes (images, GPX, view) skip the capture.
   function sameDrawingLists(left: AngieDocument, right: AngieDocument) {
-    const keys = ['images', 'strokes', 'shapes', 'labels', 'groups', 'locked', 'hidden', 'opacities', 'names', 'stack'] as const
+    const keys = ['images', 'strokes', 'shapes', 'labels', 'groups', 'locked', 'hidden', 'opacities', 'names', 'numbers', 'stack'] as const
     return keys.every(key => left.board[key] === right.board[key] && left.plan?.[key] === right.plan?.[key])
       && left.board.backgroundImage === right.board.backgroundImage
       && left.plan?.pins === right.plan?.pins && left.map?.markers === right.map?.markers && left.map?.gpx === right.map?.gpx
@@ -289,7 +314,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
     if (!state.ready || !state.active || state.replacing) return false
     return measureWork('document.edit', () => {
       const result = command(state.document)
-      return !result.changed || commitDocument(result.document)
+      return !result.changed || commitDocument(numberDrawings(result.document, state.document))
     })
   }
   /** `copy`: Cambiar nombre con la escritura bloqueada; guarda una copia independiente en la carpeta de trabajo actual. */
@@ -357,6 +382,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
   return {
     getSnapshot: () => state,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener) } },
+    dataTarget,
     initialize() { return initialization ??= initialize() },
     applyDocumentCommand,
     getQuickNoteDraft(id: string, generation: number) {

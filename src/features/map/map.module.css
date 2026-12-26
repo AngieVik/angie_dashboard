@@ -49,27 +49,31 @@
   :where(.gpxPanel) :global(.map-file-details) dt { flex: none; color: var(--color-text-secondary); }
   :where(.gpxPanel) :global(.map-file-details) dd { margin: 0; min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
   /* Submenú «Crear tracks» (25-12): bajo las tarjetas, en el hueco de los datos del track. */
-  :where(.gpxPanel) :global(.map-track-menu) { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; overflow: auto; gap: var(--control-gap); padding: 2px 2px 0; border-top: 1px solid var(--color-border); font-size: var(--control-font-size); }
+  :where(.gpxPanel) :global(.map-track-menu) { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; flex: 0 1 auto; min-height: 0; overflow: auto; gap: var(--control-gap); padding: 2px 2px 0; border-top: 1px solid var(--color-border); font-size: var(--control-font-size); }
   :where(.gpxPanel) :global(.map-track-summary) { margin: 0; }
   :where(.gpxPanel) :global(.map-track-note) { color: var(--color-text-secondary); }
   :where(.gpxPanel) :global(.map-track-note):global(.map-draft-problem) { color: var(--color-warning); }
   :where(.gpxPanel) :global(.map-track-ranges), :where(.gpxPanel) :global(.map-track-waypoints) { display: flex; flex-direction: column; align-items: flex-start; gap: var(--control-gap); }
   :where(.gpxPanel) :global(.map-track-label) { color: var(--color-text-secondary); }
   :where(.gpxPanel) :global(.map-track-range), :where(.gpxPanel) :global(.map-track-waypoint) { display: flex; align-items: center; gap: var(--space-1); max-width: 100%; }
-  :where(.gpxPanel) :global(.map-track-number) { width: 5ch; flex: none; }
+  :where(.gpxPanel) :global(.map-track-number) { flex: 0 1 5ch; min-width: 0; width: 5ch; }
   :where(.gpxPanel) :global(.map-track-waypoint) input { min-width: 0; flex: 1 1 8ch; }
   /* Lists, cards and fields grow with the column up to a limit; the panel heading keeps the full width (Angie, 25-12). */
   .panel > :not(.panelHeading) { box-sizing: border-box; max-width: calc(var(--column-content-max-base) * var(--module-zoom, 1)); }
-  /* Range profile: one width for every option (the longest one), shrinking only if the column is narrower. */
-  :where(.gpxPanel) :global(.map-track-range) > :global(.map-track-range-profile) { flex: 0 1 auto !important; min-width: 0; }
+  /* Rangos y Tipo de ruta: todo el ancho disponible; encogen con la columna (Angie, 25-12). */
+  :where(.gpxPanel) :global(.map-track-range), :where(.gpxPanel) :global(.map-track-waypoint), :where(.gpxPanel) :global(.map-track-preference) { width: 100%; box-sizing: border-box; }
+  /* In a narrow column the profile, with its bin, moves to a second line instead of shrinking until it cannot be read. */
+  :where(.gpxPanel) :global(.map-track-range) { flex-wrap: wrap; }
+  :where(.gpxPanel) :global(.map-track-range) > :global(.map-track-range-profile) { flex: 1 1 calc(76px * var(--module-zoom, 1)); }
   :where(.gpxPanel) :global(.map-track-range) > button:last-child { flex: none; }
-  /* Sobre los puntos del track (25-12): enchufe al inicio, clavija al final, número en medio y A› ‹B del Puente. */
-  :global(.map-track-node-label) { position: relative; }
-  :global(.map-track-node-label) > span { position: absolute; left: 0; bottom: 8px; transform: translateX(-50%); display: flex; align-items: center; justify-content: center;
-    padding: 0 3px; border-radius: 3px; background: var(--color-field); color: var(--color-text); font-size: 11px; line-height: 15px; font-weight: 700; white-space: nowrap; box-shadow: 0 0 0 1px rgb(0 0 0 / 50%); }
-  :global(.map-track-node-label) > :global(.map-track-end) { width: 20px; height: 20px; padding: 1px; border-radius: 50%; box-sizing: border-box; }
+  /* Puntos del track (25-12): enchufe al inicio, clavija al final y número en medio hacen de punto, centrados en la línea;
+     A› y ‹B del Puente van encima del suyo. */
+  :global(.map-track-node-label) > span { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); display: flex; align-items: center; justify-content: center;
+    box-sizing: border-box; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; background: var(--color-field); color: var(--color-text); font-size: 9px; line-height: 1; font-weight: 700; white-space: nowrap; box-shadow: 0 0 0 1px rgb(0 0 0 / 50%); }
+  :global(.map-track-node-label) > :global(.map-track-end) { width: 20px; height: 20px; padding: 1px; border-radius: 50%; }
   :global(.map-track-node-label) > :global(.map-track-end) svg { width: 100%; height: 100%; }
-  :global(.map-track-node-label) > :global(.map-track-stamp) { background: var(--color-text); color: var(--color-field); font-size: 12px; }
+  :global(.map-track-node-label.is-chosen) > span { background: var(--color-text); color: var(--color-field); }
+  :global(.map-track-node-label.is-above) > span { top: -16px; height: 15px; border-radius: 3px; background: var(--color-text); color: var(--color-field); font-size: 12px; }
   :global(.map-track-data) { display: flex; flex-direction: column; gap: var(--control-gap); min-width: min(360px, 80vw); }
   :where(.base) :global(.map-draft-status) { position: absolute; z-index: 1000; left: 50%; bottom: 8px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; max-width: calc(100% - 16px); padding: 2px 6px; border: 1px solid var(--color-border); background: var(--color-module); font-size: var(--control-font-size); pointer-events: none; }
   :where(.base) :global(.map-draft-status) span { white-space: nowrap; }

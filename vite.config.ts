@@ -1,8 +1,36 @@
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import addFormats from 'ajv-formats'
+import Ajv2020 from 'ajv/dist/2020.js'
+import standaloneCode from 'ajv/dist/standalone/index.js'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import { codeInspectorPlugin } from 'code-inspector-plugin';
+
+// The UIBoard schema is compiled here, not in the browser, where it held up every start (measured 25-12: about 0,4 s on a slow device).
+const validatorId = 'virtual:uiboard-validator', schemaPath = fileURLToPath(new URL('./src/domain/document/schema/uiboard.schema.json', import.meta.url))
+function uiboardValidator(): Plugin {
+  return {
+    name: 'uiboard-validator',
+    resolveId: id => id === validatorId ? '\0' + validatorId : undefined,
+    load(id) {
+      if (id !== '\0' + validatorId) return
+      this.addWatchFile(schemaPath)
+      const ajv = new Ajv2020({ strict: true, allErrors: false, strictNumbers: true, coerceTypes: false, useDefaults: false, removeAdditional: false,
+        ownProperties: true, code: { source: true, esm: true } })
+      addFormats(ajv)
+      const imports: string[] = []
+      // Ajv writes its helpers as require(): they become imports. The dev server and the build wrap CommonJS differently, hence the check on default.
+      const code = standaloneCode(ajv, ajv.compile(JSON.parse(readFileSync(schemaPath, 'utf8')) as object)).replace(/require\("([^"]+)"\)/g, (_, path: string) => {
+        const n = imports.length
+        imports.push(`import * as module${n} from ${JSON.stringify(path)}\nconst helper${n} = module${n}.default?.__esModule ? module${n}.default : module${n}`)
+        return `helper${n}`
+      })
+      return imports.join('\n') + '\n' + code
+    },
+  }
+}
 
 export default defineConfig({
   resolve: {
@@ -16,6 +44,7 @@ export default defineConfig({
       editor: 'code', // Abre directamente en VS Code
     }),
     react(),
+    uiboardValidator(),
     VitePWA({
       registerType: 'prompt',
       workbox: {
@@ -54,6 +83,8 @@ export default defineConfig({
       },
     }),
   ],
+  // The document worker validates too.
+  worker: { plugins: () => [uiboardValidator()] },
   build: {
     rolldownOptions: {
       output: {

@@ -191,7 +191,7 @@ export function PlanDrawing({ navigationKey, mode, color, width, opacity = 1, fi
       node.removeEventListener('wheel', wheel)
     }
   }, [mapRef, navigationKey, active, blockedRef, mode, color, width, opacity, fixed, zoom, placeId])
-  return <div ref={surface} className={`plan-drawing ${styles.base}`} data-map-surface data-active={active} data-mode={mode} aria-hidden="true" onClick={event => event.stopPropagation()}>
+  return <div ref={surface} className={`plan-drawing ${styles.base}`} data-map-surface data-module-pinch data-active={active} data-mode={mode} aria-hidden="true" onClick={event => event.stopPropagation()}>
     {active && mode === 'pen' && <DrawingCursor diameter={width * zoom} color={color} />}
   </div>
 }

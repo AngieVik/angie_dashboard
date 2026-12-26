@@ -5,6 +5,7 @@ import { setGrabbing } from '@/components/iconCursors'
 import type { CSSProperties, PointerEvent, ReactNode, SVGAttributes } from 'react'
 import { CircleDashed, SquareDashedMousePointer, SquareDashedX, SquareDashedPlus, Crosshair } from 'lucide-react'
 import type { DrawingLabel, DrawingObjects, DrawingShape, Position } from '@/domain/document/types'
+import { touchPointer } from '@/platform/touchInput'
 import { INPUT_BUDGETS } from '@/domain/input/inputBudgets'
 import { figureSides } from './eraseInk'
 import { anchorPoints, withUnit, corners, distance, groupVisible as shownInGroups, objectOpacity, handles, midpoint, offset, outlinePoints, placePoints, screenPoints, shapeScale, squareEnd, turn, ellipseRing, angleSnap, cornerSnap, direction, squared, translated, turned, turnedShape, tiltedFrame, refitTilted, type Frame, type Projection } from './shapeGeometry'
@@ -86,7 +87,7 @@ export interface ShapeSurfaceProps {
   /** Datos geométricos (15-12): the soft lines of the chosen figure's data that «Objetos y formas» shows now. */
   guideStore?: GuideStore
 }
-type Drag = { id: number; start: Position; started: number; tolerance: number; initial?: DrawingShape; handle?: number; still?: boolean
+type Drag = { id: number; start: Position; started: number; tolerance: number; touch?: boolean; initial?: DrawingShape; handle?: number; still?: boolean
   /** Plumín: the chosen points that move together with the one dragged (it is one of them). */
   points?: PointRef[]
   /** Plumín: a segment not chosen, dragged: its two nodes become the chosen ones once it moves. */
@@ -316,7 +317,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
   // Triángulo: dragging draws a right one in the box (the right angle on its first node, legs along the box's sides), Ctrl: isosceles.
   const triangling = mode === 'triangle'
   // Compás (Angie, 24-12): a click puts the point (a sector of 60° opens to the pointer; Angie, 25-12), another one fixes the opening (its circle
-  // shows, faint) and, from there, dragging round the point draws the arc and letting go ends it (an editable curve; a whole
+  // shows, faint; clicking on the point or dragging from it changes it) and, from there, dragging round the point draws the arc and letting go ends it (an editable curve; a whole
   // turn makes a circle). Point and opening stay for the next arc; a click puts the point elsewhere with the same opening. A
   // right click goes one step back (drawing, opening, point) and Esc puts the compass away.
   const compassing = mode === 'compass'
@@ -557,6 +558,8 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
   // Compás: the opening in screen px at the point (it is kept in world units, so it holds when the view moves or zooms).
   const compassRadius = (c: Position) => (compass?.radius ?? 0) * projection.pixelsPerUnit(c)
   const compassAngle = (c: Position, p: Position) => Math.atan2(p.y - c.y, p.x - c.x)
+  // Pressing its point, once open, is changing the opening (Angie, 25-12), not an arc: a finger gets more room.
+  const onCompassPoint = (p: Position, touch = false) => Boolean(compass) && distance(screen(compass!.centre), p) <= Math.min(touch ? 20 : hitRadius, compassRadius(compass!.centre) / 2)
   function compassUp(current: Drag, p: Position, moved: boolean, shift: boolean) {
     if (!compass) {
       // Pressed on the point and let go elsewhere: point and opening in one go.
@@ -570,15 +573,21 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
       if (r <= hitRadius) cancel(); else setCompass({ ...compass, phase: 'ready', radius: r / projection.pixelsPerUnit(compass.centre) })
       return
     }
-    // A click with the opening fixed: the point goes there and the opening stays.
+    // A click with the opening fixed: on the point, it opens again; elsewhere, the point goes there and the opening stays.
+    if (compass.phase === 'ready' && !moved && onCompassPoint(p, current.touch)) { compassBack(); return }
     if (compass.phase === 'ready') { if (!moved) setCompass({ ...compass, centre: world(onGrid(p, shift)) }); return }
     const arc = compassArc(c, compassRadius(compass.centre), compass.from ?? 0, compass.sweep ?? 0)
     if (arc) create(arc)
     setCompass({ phase: 'ready', centre: compass.centre, radius: compass.radius })
   }
   // Dragging with the opening fixed draws: the pointer's turn round the point adds up (at most one whole turn).
-  function compassTurn(p: Position) {
+  function compassTurn(p: Position, shift: boolean) {
     const current = drag.current
+    // Dragged from the point, the opening follows the pointer and stays where it is let go.
+    if (compass && current && distance(current.start, p) > current.tolerance) {
+      if (compass.phase === 'opening') { setHover(onGrid(p, shift)); return }
+      if (compass.phase === 'ready' && onCompassPoint(current.start, current.touch)) { compassBack(); setHover(onGrid(p, shift)); return }
+    }
     if (!compass || compass.phase === 'opening' || !current || (compass.phase === 'ready' && distance(current.start, p) <= current.tolerance)) return
     const c = screen(compass.centre), from = compass.phase === 'ready' ? compassAngle(c, current.start) : compass.from ?? 0, angle = compassAngle(c, p)
     let delta = angle - (compass.phase === 'ready' ? from : compass.last ?? angle)
@@ -735,39 +744,51 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
     if (base && !joinable(base)) return null
     const own = base ? nodeOf(base, h) : null, n = base?.points.length ?? 0
     const near = !base ? [] : base.kind === 'polygon' ? [(h + n - 1) % n, h, (h + 1) % n] : [h - 1, h, h + 1]
+    // What moves along with the dragged point (joined to it, on this circumference or in contact) is still drawn where it was:
+    // it does not pull it, or it would take it back there. A point on a circumference only joins what is on it too.
+    const along = [...base?.ring ?? [], ...(base?.contacts ?? []).map(c => c.node)]
+    const carried = (s: DrawingShape) => s.id !== base?.id && along.some(node => s.nodes?.includes(node) || s.contacts?.some(c => c.node === node))
+    const follows = (s: DrawingShape, index: number) => own !== null && nodeOf(s, index) === own
+    const rail = own ? list.find(s => s.radii && s.id !== base?.id && s.ring?.includes(own)) : undefined
+    const reachable = (at: Position) => !rail || nearestOnRing(rail, at, projection).d <= 1
+    // A small circle is pulled by its centre from a quarter of its radius at most: put inside a figure, it stays inside
+    // (Angie, 25-12). The centres of other circles always pull it.
+    const pullFrom = base?.radii && h === 0 ? Math.min(radius, Math.min(base.radii.x, base.radii.y) * shapeScale(base, projection) / 4) : radius
     let best: LinkTarget | null = null, nearest = radius
-    const others = list.filter(s => joinable(s) && groupVisible(objects, s.id))
+    const others = list.filter(s => joinable(s) && groupVisible(objects, s.id) && !carried(s) && s.id !== rail?.id)
     for (const s of others) screenPoints(s, projection).forEach((q, index) => {
-      if ((s.kind === 'curve' && !isAnchor(index)) || (s.id === base?.id && near.includes(index)) || (own && nodeOf(s, index) === own)) return
+      if ((s.kind === 'curve' && !isAnchor(index)) || (s.id === base?.id && near.includes(index)) || follows(s, index) || !reachable(q)) return
       const d = distance(p, q)
-      if (d <= nearest) { nearest = d; best = { id: s.id, index, at: q, side: false } }
+      if (d <= nearest && (s.radii || d <= pullFrom)) { nearest = d; best = { id: s.id, index, at: q, side: false } }
     })
     // The points made on a circumference count as points.
     for (const s of others) if (s.radii && s.id !== base?.id) for (const q of markPoints(s, projection)) {
       const d = distance(p, q)
-      if (d <= nearest) { nearest = d; best = { id: s.id, index: -1, at: q, side: false, ring: true } }
+      if (d <= Math.min(nearest, pullFrom) && reachable(q)) { nearest = d; best = { id: s.id, index: -1, at: q, side: false, ring: true } }
     }
     if (best) return best
+    nearest = pullFrom
     // A circle joins by its centre (above) and anywhere on its circumference.
     for (const s of others) if (s.radii) {
       if (s.id === base?.id) continue
       const { at, d } = closestOnRing(s, p, projection)
-      if (d <= nearest) { nearest = d; best = { id: s.id, index: -1, at, side: false, ring: true } }
+      if (d <= nearest && reachable(at)) { nearest = d; best = { id: s.id, index: -1, at, side: false, ring: true } }
     }
     // A T goes on the straight sides of lines and polygons (not on curves).
     for (const s of others) if (!s.radii && s.kind !== 'curve') {
       const q = screenPoints(s, projection), sides = s.kind === 'line' ? q.length - 1 : q.length
       for (let i = 0; i < sides; i++) {
-        if (s.id === base?.id && (i === h || (i + 1) % q.length === h)) continue
+        if (s.id === base?.id && (i === h || (i + 1) % q.length === h) || follows(s, i) || follows(s, (i + 1) % q.length)) continue
         const a = q[i]!, b = q[(i + 1) % q.length]!, dx = b.x - a.x, dy = b.y - a.y
         const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1))), at = offset(a, dx * t, dy * t), d = distance(p, at)
-        if (d <= nearest) { nearest = d; best = { id: s.id, index: i, at: onMesh(a, b, at, p), side: true } }
+        if (d <= nearest && reachable(at)) { nearest = d; best = { id: s.id, index: i, at: rail ? at : onMesh(a, b, at, p), side: true } }
       }
     }
     // And on the segments of curves (Angie, 12-12): an anchor is put there when it joins.
     for (const s of others) if (s.kind === 'curve' && s.id !== base?.id) {
       const near = nearestOnCurve(screenPoints(s, projection), p)
-      if (near.k >= 0 && near.d <= nearest && near.t > 1e-3 && near.t < 1 - 1e-3) { nearest = near.d; best = { id: s.id, index: 3 * near.k, at: near.at, side: true, curve: { k: near.k, t: near.t } } }
+      if (near.k >= 0 && near.d <= nearest && near.t > 1e-3 && near.t < 1 - 1e-3 && reachable(near.at)
+        && !follows(s, 3 * near.k) && !follows(s, 3 * near.k + 3 < s.points.length ? 3 * near.k + 3 : 0)) { nearest = near.d; best = { id: s.id, index: 3 * near.k, at: near.at, side: true, curve: { k: near.k, t: near.t } } }
     }
     // A circle dragged by its centre touches another circle by the edge, outside or inside it.
     if (!best && base?.radii && h === 0) {
@@ -1163,7 +1184,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
     const sideChosen = sideEnds.length === 2 && sideEnds.every(k => chosenPoints.some(q => q.id === initial!.id && q.anchor === k))
     const sidePoints = sideEnds.length === 2 ? (sideChosen ? everyChosen() : sideEnds.map(anchor => ({ id: initial!.id, anchor }))) : undefined
     const current: Drag = { id: e.pointerId, start: p, points: together ?? sidePoints, taken: Boolean(sidePoints) && !sideChosen,
-      whole: Boolean(wholeTaken && moveSelection && shapes.every(s => !selection.includes(s.id) || chosenWhole(s))), origin: !grab || !initial ? onGrid(p, e.shiftKey) : undefined, started: performance.now(), tolerance: 4,
+      whole: Boolean(wholeTaken && moveSelection && shapes.every(s => !selection.includes(s.id) || chosenWhole(s))), origin: !grab || !initial ? onGrid(p, e.shiftKey) : undefined, started: performance.now(), tolerance: 4, touch: e.pointerType === 'touch',
       initial: grab ? initial : undefined, handle, mark, radius: radiusTaken, ends: !together && ends.length ? ends : undefined,
       // Pressing the line selects the figure and dragging it moves it; with the Polilínea tool a double click there adds a vertex.
       still: grab && handle === undefined && mark === undefined && !radiusTaken }
@@ -1963,7 +1984,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
   }
   return <>
     <svg ref={root} tabIndex={-1} aria-label="Figuras y etiquetas" className={styles.surface} data-drawing-surface data-tool={mode}
-      style={{ visibility: suspended ? 'hidden' : undefined, pointerEvents: creating ? 'auto' : 'none', cursor: Cursor && hover ? 'none' : unplugging ? (actionAt ? 'pointer' : 'default') : pointAt ? 'grab' : mode === 'label' && labelOver ? 'pointer' : creating && !held ? (mode === 'polyline' ? 'var(--cursor-tool-pen, default)' : 'crosshair') : undefined }} onPointerDown={down} onPointerUp={up}
+      style={{ pointerEvents: creating ? 'auto' : 'none', cursor: Cursor && hover ? 'none' : unplugging ? (actionAt ? 'pointer' : 'default') : pointAt ? 'grab' : mode === 'label' && labelOver ? 'pointer' : creating && !held ? (mode === 'polyline' ? 'var(--cursor-tool-pen, default)' : 'crosshair') : undefined }} onPointerDown={down} onPointerUp={up}
       onPointerMove={e => { const p = coords(e), current = drag.current, g = groupDrag.current
         shiftRef.current = e.shiftKey
         // A box being dragged for a quick note shows its outline.
@@ -2001,7 +2022,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
           }
         }
         lastPoint.current = p
-        if (compassing) compassTurn(p)
+        if (compassing) compassTurn(p, e.shiftKey)
         if (measureLabeling && e.pointerType !== 'touch') {
           const at = measureTarget(p)?.at ?? null; if (at?.x !== labelRing?.x || at?.y !== labelRing?.y) setLabelRing(at)
           if (mode === 'angleLabel') { const key = angleCandidates(p)?.key ?? ''; if (key !== angleCycle.key) setAngleCycle({ key, choice: 0 }) }
@@ -2024,6 +2045,8 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
         if (groupDrag.current?.id === e.pointerId) endGroupDrag(e, false)
         if (drag.current?.id === e.pointerId) { if (drag.current.whole) { setPointsMove(null); setGroupShift(null) } drag.current = null; setPreview(null); setHover(null) }
       }} onPointerCancel={e => { compassRest(); box.current = null; setMarquee(null); setGrabbing(false); if (groupDrag.current?.id === e.pointerId) endGroupDrag(e, false); drag.current = null; setPreview(null); setHover(null) }} onContextMenu={e => {
+        // A finger held while drawing is a slow tap, not a right click: what is drawn stays (Angie, 25-12).
+        if (touchPointer() && (compass || vertices.length || measure.points.length)) { e.preventDefault(); return }
         // While a line or a measure is being drawn the right click cancels it and the menu does not open; the Compás goes a step back.
         if (compass) { e.preventDefault(); compassBack(); return }
         // Etiqueta de ángulo: the next angle at that point (and no menu).

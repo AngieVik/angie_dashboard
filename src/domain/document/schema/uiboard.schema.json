@@ -178,6 +178,26 @@
             }
           }
         },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "number"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/uuid"
+              },
+              "number": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
         "stack": {
           "type": "array",
           "uniqueItems": true,
@@ -275,6 +295,26 @@
               "name": {
                 "type": "string",
                 "minLength": 1
+              }
+            }
+          }
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "number"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/uuid"
+              },
+              "number": {
+                "type": "integer",
+                "minimum": 1
               }
             }
           }

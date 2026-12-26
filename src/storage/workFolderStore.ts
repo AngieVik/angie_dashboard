@@ -70,7 +70,7 @@ export function createWorkFolderStore(storage: WorkFolderStorage, environment: E
     let permission: PermissionState = 'denied'
     try { permission = await folder.handle.requestPermission({ mode: 'readwrite' }) } catch { /* Se trata como no concedido. */ }
     if (permission !== 'granted') {
-      update({ status: 'permission', folder, message: { text: 'Permiso no concedido. Instalada, Angie recuerda el permiso sin preguntar.', alert: false } })
+      update({ status: 'permission', folder, message: { text: 'Permiso no concedido. En el PC, la app instalada lo recuerda; en Android, Chrome lo pide en cada visita.', alert: false } })
       return false
     }
     return verify(folder)
@@ -104,6 +104,14 @@ export function createWorkFolderStore(storage: WorkFolderStorage, environment: E
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener) } },
     supported: () => environment.supported(),
     check,
+    /** Al volver a la app: el navegador puede haber retirado el permiso en segundo plano (siempre en Android). */
+    async refresh() {
+      if (state.status !== 'ready' || state.busy || !state.folder) return
+      const folder = state.folder
+      let permission: PermissionState = 'prompt'
+      try { permission = await folder.handle.queryPermission({ mode: 'readwrite' }) } catch { /* Se trata como pendiente. */ }
+      if (permission !== 'granted' && state.status === 'ready' && !state.busy && state.folder === folder) update({ status: 'permission' })
+    },
     choose: () => busy(() => adopt(), null),
     grant: () => busy(async () => state.folder ? grant(state.folder) : false, false),
     forget: () => busy(async () => {

@@ -1,5 +1,6 @@
 import Dexie from 'dexie'
 import type { DexieOptions } from 'dexie'
+import { sameItems } from '../../platform/files/dashboardData'
 import type { TimerRecord } from './timerTypes'
 import { MAX_TIMER_SECONDS } from './timerEngine'
 import { checkDocumentBudget, checkTextBytes } from '../../domain/input/inputBudgets'
@@ -10,9 +11,15 @@ export interface InternalTimerRepository {
   saveTimers(timers: TimerRecord[]): Promise<void>
   exportRecoveryRecord(): Promise<string>
   resetCorruptTimers(timers: TimerRecord[]): Promise<void>
+  openScope(scope: string | null, carry: boolean): Promise<number>
+  mergeTimers(run: (items: TimerRecord[], base: TimerRecord[]) => TimerRecord[]): Promise<{ items: TimerRecord[]; changed: boolean }>
+  saveBase(scope: string, items: TimerRecord[]): Promise<void>
 }
 type TimerRevision = number | string
-interface LocalTimerRecord { key: string; timers: unknown; revision?: TimerRevision }
+/** Un registro por dashboard (25-12). `base`: lo último igual en la carpeta y en este navegador. */
+interface LocalTimerRecord { key: string; timers: unknown; revision?: TimerRevision; base?: unknown }
+/** Lista común de antes del 25-12: se pasa una vez al primer dashboard que se abre y queda intacta. */
+const LEGACY_KEY = 'active', ADOPTED_KEY = 'comun-pasada'
 interface RescuedTimerRecord { key: string; savedAt: string; record: LocalTimerRecord }
 const UUID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 export class TimerCorruptionError extends Error {
@@ -40,6 +47,7 @@ function createTimerDatabase(name = 'angie-dashboard-timers', options?: DexieOpt
 }
 export class TimerRepository implements InternalTimerRepository {
   private expectedRevision: TimerRevision | null = null
+  private key: string | null = null
   constructor(private readonly db: Dexie = createTimerDatabase()) {}
   // The store holds this short lock across read, commit and audio initiation.
   // Do not fall back to uncoordinated execution: a revision check alone cannot
@@ -49,27 +57,29 @@ export class TimerRepository implements InternalTimerRepository {
     return navigator.locks.request(`${this.db.name}:execution`, operation)
   }
   async loadTimers(): Promise<TimerRecord[]> {
+    if (this.key === null) { this.expectedRevision = null; return [] }
     if (!this.db.isOpen()) await this.db.open()
-    const record = await this.db.table<LocalTimerRecord, string>('timers').get('active')
+    const record = await this.db.table<LocalTimerRecord, string>('timers').get(this.key)
     const { timers, revision } = readRecord(record)
     this.expectedRevision = revision
     return timers
   }
   async saveTimers(timers: TimerRecord[]): Promise<void> {
-    const copy = structuredClone(validateTimers(timers))
+    const copy = structuredClone(validateTimers(timers)), key = this.key
+    if (key === null) { if (!copy.length) return; throw new Error('Abre un UIBoard para usar los temporizadores.') }
     if (!this.db.isOpen()) await this.db.open()
     const table = this.db.table<LocalTimerRecord, string>('timers')
     const nextRevision = crypto.randomUUID()
     await this.db.transaction('rw', table, async () => {
-      const current = await table.get('active')
+      const current = await table.get(key)
       const actual = readRecord(current).revision
       if (this.expectedRevision !== actual) throw new TimerConflictError()
-      await table.put({ key: 'active', timers: copy, revision: nextRevision })
+      await table.put({ ...current, key, timers: copy, revision: nextRevision })
     })
     this.expectedRevision = nextRevision
   }
   async exportRecoveryRecord(): Promise<string> {
-    const record = await this.db.table<LocalTimerRecord, string>('timers').get('active')
+    const record = await this.db.table<LocalTimerRecord, string>('timers').get(this.key ?? '')
     if (!record) throw new Error('El registro de temporizadores ya no está disponible. Reintenta la carga.')
     const issue = checkDocumentBudget(record)
     if (issue) throw new Error('El registro no se puede descargar como JSON dentro de los límites de entrada. El rescate local sigue disponible al restablecer.')
@@ -78,11 +88,12 @@ export class TimerRepository implements InternalTimerRepository {
     return text
   }
   async resetCorruptTimers(timers: TimerRecord[]): Promise<void> {
-    const copy = structuredClone(validateTimers(timers))
+    const copy = structuredClone(validateTimers(timers)), key = this.key
+    if (key === null) throw new TimerConflictError()
     const table = this.db.table<LocalTimerRecord, string>('timers')
     const revision = crypto.randomUUID()
     await this.db.transaction('rw', table, async () => {
-      const record = await table.get('active')
+      const record = await table.get(key)
       let corrupt = false
       try { readRecord(record) } catch (error) {
         if (!(error instanceof TimerCorruptionError)) throw error
@@ -94,13 +105,54 @@ export class TimerRepository implements InternalTimerRepository {
         key: `rescued:${crypto.randomUUID()}`, savedAt: new Date().toISOString(), record,
       })
       // Fresh tokens avoid reusing a revision held by another tab before reset.
-      await table.put({ key: 'active', timers: copy, revision })
+      await table.put({ key, timers: copy, revision })
     })
     this.expectedRevision = revision
   }
+  /** Pasa a los temporizadores de otro dashboard. `carry`: el documento cambió de sitio y se lleva los suyos. Devuelve cuántos recibe de la lista común de antes. */
+  async openScope(scope: string | null, carry: boolean): Promise<number> {
+    const previous = this.key, key = scope && 'dashboard:' + scope
+    this.key = key; this.expectedRevision = null
+    if (key === null) return 0
+    if (!this.db.isOpen()) await this.db.open()
+    const table = this.db.table<LocalTimerRecord, string>('timers')
+    return this.db.transaction('rw', table, async () => {
+      const add = async (from: string) => {
+        const incoming = readRecord(await table.get(from)).timers
+        if (!incoming.length) return 0
+        const current = await table.get(key), ids = new Set(incoming.map(timer => timer.id))
+        await table.put({ ...current, key, timers: [...readRecord(current).timers.filter(timer => !ids.has(timer.id)), ...incoming], revision: crypto.randomUUID() })
+        return incoming.length
+      }
+      if (carry && previous !== null) await add(previous)
+      if (await table.get(ADOPTED_KEY)) return 0
+      let adopted = 0
+      try { adopted = await add(LEGACY_KEY) } catch (error) { if (!(error instanceof TimerCorruptionError)) throw error }
+      await table.put({ key: ADOPTED_KEY, timers: [] })
+      return adopted
+    })
+  }
+  async mergeTimers(run: (items: TimerRecord[], base: TimerRecord[]) => TimerRecord[]) {
+    const key = this.key
+    if (key === null) throw new TimerConflictError()
+    const table = this.db.table<LocalTimerRecord, string>('timers')
+    return this.db.transaction('rw', table, async () => {
+      const record = await table.get(key), items = readRecord(record).timers
+      let base: TimerRecord[] = []
+      try { base = validateTimers(record?.base ?? []) } catch { /* Sin versión común se conserva todo. */ }
+      const next = validateTimers(run(items, base))
+      if (sameItems(items, next)) return { items: next, changed: false }
+      await table.put({ ...record, key, timers: next, revision: crypto.randomUUID() })
+      return { items: next, changed: true }
+    })
+  }
+  async saveBase(scope: string, items: TimerRecord[]) {
+    const table = this.db.table<LocalTimerRecord, string>('timers'), key = 'dashboard:' + scope
+    await this.db.transaction('rw', table, async () => { await table.put({ timers: [], revision: 0, ...await table.get(key), key, base: items }) })
+  }
 }
 
-function validateTimers(value: unknown): TimerRecord[] {
+export function validateTimers(value: unknown): TimerRecord[] {
   const invalid = () => { throw new Error('Datos internos de temporizadores inválidos') }
   if (!Array.isArray(value)) return invalid()
   const ids = new Set<string>()

@@ -74,6 +74,9 @@ export function draftDistance(points: readonly EditPoint[]) {
   return meters
 }
 
+/** HTML que hace de punto; con `above` va encima del punto, que se sigue viendo. */
+export interface NodeLabel { html: string; above?: boolean }
+
 const HIT_RADIUS = 10, SEGMENT_RADIUS = 8, CLICK_SLOP = 5, HISTORY = 50
 const OUTSIDE = '.map-zoom,.map-toolbar,.map-panel-toggles,.map-search-results,.leaflet-control,.map-draft-status'
 type Node = { path: number; index: number }
@@ -101,7 +104,7 @@ const undoStep = <T,>(state: EditorState<T>): EditorState<T> => state.history.le
 const redoStep = <T,>(state: EditorState<T>): EditorState<T> => state.future.length && state.value !== null
   ? { ...state, value: state.future.at(-1)!, future: state.future.slice(0, -1), history: [...state.history, state.value], selected: null } : state
 
-export function useTrackEditor<T>({ mapRef, areaRef, value: initial, model, color, exclusive = false, paused = false, onSave, onCancel, onPlace, onPick, placeOverLegs = false, nodeLabel }: {
+export function useTrackEditor<T>({ mapRef, areaRef, value: initial, model, color, exclusive = false, paused = false, onSave, onCancel, onPlace, onPick, placeOverLegs = false, nodeLabel, previewNext = false }: {
   mapRef: RefObject<L.Map | null>
   areaRef: RefObject<HTMLDivElement | null>
   /** null: sin edición. */
@@ -118,8 +121,10 @@ export function useTrackEditor<T>({ mapRef, areaRef, value: initial, model, colo
   onPick?: (path: number, index: number) => boolean
   /** true: el clic va a `onPlace` aunque caiga sobre un tramo (Waypoints no inserta puntos). */
   placeOverLegs?: boolean
-  /** HTML encima de un punto (icono de inicio y final, número, A› y ‹B del Puente); null: nada. */
-  nodeLabel?: (path: number, index: number, count: number) => string | null
+  /** Lo que se ve en lugar de la bolita de un punto (icono de inicio y final, número) o encima de ella (A› y ‹B del Puente). */
+  nodeLabel?: (path: number, index: number, count: number) => NodeLabel
+  /** Línea discontinua del último punto al ratón: por dónde irá el siguiente (herramienta Puntos de ruta). */
+  previewNext?: boolean
   /** «Desplazar vista»: el ratón mueve el mapa y no edita. */
   paused?: boolean
 }) {
@@ -129,7 +134,7 @@ export function useTrackEditor<T>({ mapRef, areaRef, value: initial, model, colo
   const active = value !== null
   const [view, setView] = useState(0)
   const [hidden, setHidden] = useState(false)
-  const layers = useRef<{ group: L.LayerGroup; lines: L.Polyline; pending: L.Polyline; marks: L.LayerGroup; nodes: L.LayerGroup; labels: L.LayerGroup; renderer: L.Renderer } | null>(null)
+  const layers = useRef<{ group: L.LayerGroup; lines: L.Polyline; pending: L.Polyline; preview: L.Polyline; marks: L.LayerGroup; nodes: L.LayerGroup; labels: L.LayerGroup; renderer: L.Renderer } | null>(null)
 
   useEffect(() => {
     const map = mapRef.current
@@ -140,12 +145,13 @@ export function useTrackEditor<T>({ mapRef, areaRef, value: initial, model, colo
     const group = L.layerGroup().addTo(map)
     const lines = L.polyline([], { renderer, pane: 'trackDraft', interactive: false, weight: 3 }).addTo(group)
     const pending = L.polyline([], { renderer, pane: 'trackDraft', interactive: false, weight: 3, dashArray: '2 7' }).addTo(group)
+    const preview = L.polyline([], { renderer, pane: 'trackDraft', interactive: false, weight: 2, opacity: .7, dashArray: '4 6' }).addTo(group)
     const marks = L.layerGroup().addTo(group)
     const nodes = L.layerGroup().addTo(group)
     const labelPane = map.getPane('trackDraftLabels') ?? map.createPane('trackDraftLabels')
     labelPane.style.zIndex = '460'; labelPane.style.pointerEvents = 'none'
     const labels = L.layerGroup().addTo(group)
-    layers.current = { group, lines, pending, marks, nodes, labels, renderer }
+    layers.current = { group, lines, pending, preview, marks, nodes, labels, renderer }
     const moved = () => setView(tick => tick + 1)
     map.on('moveend zoomend', moved)
     return () => { map.off('moveend zoomend', moved); group.remove(); layers.current = null }
@@ -166,13 +172,29 @@ export function useTrackEditor<T>({ mapRef, areaRef, value: initial, model, colo
     setHidden(nodes === null)
     for (const node of nodes ?? []) {
       const point = paths[node.path]![node.index]!, chosen = state.selected?.path === node.path && state.selected.index === node.index
-      L.circleMarker([point.latitude, point.longitude], { renderer: current.renderer, pane: 'trackDraft', interactive: false,
+      const label = nodeLabel?.(node.path, node.index, paths[node.path]!.length)
+      if (!label || label.above) L.circleMarker([point.latitude, point.longitude], { renderer: current.renderer, pane: 'trackDraft', interactive: false,
         radius: chosen ? 7 : model.maxVisible === Infinity ? 5 : 4, color, weight: 2, fillColor: chosen ? color : '#ffffff', fillOpacity: 1 }).addTo(current.nodes)
-      const html = nodeLabel?.(node.path, node.index, paths[node.path]!.length)
-      if (html) L.marker([point.latitude, point.longitude], { pane: 'trackDraftLabels', interactive: false, keyboard: false,
-        icon: L.divIcon({ className: 'map-track-node-label', html, iconSize: [0, 0] }) }).addTo(current.labels)
+      if (label) L.marker([point.latitude, point.longitude], { pane: 'trackDraftLabels', interactive: false, keyboard: false,
+        icon: L.divIcon({ className: 'map-track-node-label' + (label.above ? ' is-above' : '') + (chosen ? ' is-chosen' : ''), html: label.html, iconSize: [0, 0] }) }).addTo(current.labels)
     }
   }, [value, color, state.selected, model, mapRef, view, nodeLabel])
+
+  // Preview of the next stretch: drawn straight on its layer, without rendering the module at every mouse move.
+  const tail = previewNext && !paused && value !== null ? model.paths(value).at(-1)?.at(-1) ?? null : null
+  useEffect(() => {
+    const area = areaRef.current, map = mapRef.current
+    if (!tail || !area || !map) return
+    const clear = () => { layers.current?.preview.setLatLngs([]) }
+    const draw = (event: PointerEvent) => {
+      // A finger has no hover; over the buttons or while dragging there is no next point.
+      if (event.pointerType === 'touch' || event.buttons || (event.target as Element).closest(OUTSIDE)) { clear(); return }
+      const at = map.mouseEventToLatLng(event)
+      layers.current?.preview.setStyle({ color }).setLatLngs([[tail.latitude, tail.longitude], at])
+    }
+    area.addEventListener('pointermove', draw); area.addEventListener('pointerleave', clear)
+    return () => { area.removeEventListener('pointermove', draw); area.removeEventListener('pointerleave', clear); clear() }
+  }, [tail, areaRef, mapRef, color])
 
   const latest = useRef({ value, state, onSave, onCancel, onPlace, onPick, placeOverLegs })
   useEffect(() => { latest.current = { value, state, onSave, onCancel, onPlace, onPick, placeOverLegs } })
@@ -217,7 +239,9 @@ export function useTrackEditor<T>({ mapRef, areaRef, value: initial, model, colo
     }
     function swallow(event: MouseEvent) { event.stopPropagation(); event.preventDefault(); window.removeEventListener('click', swallow, true) }
     function pointerDown(event: PointerEvent) {
-      if (!event.isPrimary || event.button !== 0 || (event.target as Element).closest(OUTSIDE)) return
+      // A second finger moves the map: the first one no longer places a point.
+      if (!event.isPrimary) { if (down && !down.moved) down = null; return }
+      if (event.button !== 0 || (event.target as Element).closest(OUTSIDE)) return
       const node = nodeAt(event)
       down = { id: event.pointerId, x: event.clientX, y: event.clientY, node, moved: false, before: latest.current.value as T }
       // On a point the press is the editor's (the map does not pan); elsewhere a drag still pans the map (not in the Plano).

@@ -25,6 +25,11 @@ function findModuleNavigation(target: EventTarget | null, root: HTMLElement | nu
   return null
 }
 
+// Leaflet moves and zooms its own map. The Lápiz layer of the Plano covers it, so there two fingers go through the module.
+function leafletOwns(target: EventTarget | null) {
+  return target instanceof Element && Boolean(target.closest('[data-map-surface]')) && !target.closest('[data-module-pinch]')
+}
+
 export function useViewportGestures(state: ViewportState, size: Size, bounds: Size, onChange: (state: ViewportState) => void, element: RefObject<HTMLDivElement | null>, headerHeight = 0) {
   const pointers = useRef(new Map<number, Point>())
   const origin = useRef({ left: 0, top: 0 })
@@ -57,7 +62,7 @@ export function useViewportGestures(state: ViewportState, size: Size, bounds: Si
     if (!(event.target instanceof Node) || !element.current?.contains(event.target)) return
     // Leaflet owns gestures beginning on the map; dashboard gestures already
     // in progress still keep their cancellation rules when crossing it.
-    if (!pointers.current.size && event.target instanceof Element && event.target.closest('[data-map-surface]')) {
+    if (!pointers.current.size && leafletOwns(event.target)) {
       suppressClick.current = false
       return
     }
@@ -143,7 +148,7 @@ export function useViewportGestures(state: ViewportState, size: Size, bounds: Si
         const owner = moduleGesture.current
         if (!owner || moduleNavigationsRef.current.get(owner.navigation.element) !== owner.navigation) { gestureOwner.current = 'cancel'; return }
         // The window zoom never changes here; a module may use the pinch for its own content (Pizarra's canvas).
-        owner.update?.(next.distance / old.distance, translation)
+        owner.update?.(next.distance / old.distance, translation, { x: old.midpoint.x + origin.current.left, y: old.midpoint.y + origin.current.top })
         return
       }
       const settings = config.current
@@ -248,7 +253,7 @@ export function useViewportGestures(state: ViewportState, size: Size, bounds: Si
         if (event.target === event.currentTarget) end(event)
       },
       onTouchStartCapture: (event: ReactTouchEvent) => {
-        if (!pointers.current.size && !blockedRef.current && event.target instanceof Element && event.target.closest('[data-map-surface]')) return
+        if (!pointers.current.size && !blockedRef.current && leafletOwns(event.target)) return
         if (blockedRef.current || event.touches.length >= 2) event.stopPropagation()
         else nativeTouches.current = Array.from(event.nativeEvent.touches)
       },

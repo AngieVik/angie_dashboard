@@ -1,6 +1,6 @@
 import type { DrawingShape, Position } from '@/domain/document/types'
 import { distance, placePoints, screenPoints, shapeScale, translated, turn, type Projection } from './shapeGeometry'
-import { nodeOf, syncCompounds, syncLinks, withContacts } from './shapeLinks'
+import { nodeOf, pointMoved as hasMoved, syncCompounds, syncLinks, withContacts } from './shapeLinks'
 
 /**
  * Points unified on the circumference of a circle (DrawingShape.ring): the lines joined there keep their point on it.
@@ -59,7 +59,7 @@ export function syncRings(next: DrawingShape[], before: DrawingShape[], projecti
       // The joined points: in their place before the edit and now.
       const joined = list.flatMap(s => s.points.map((_, i) => ({ s, i })).filter(({ s, i }) => nodeOf(s, i) === node))
       if (!joined.length) continue
-      const pointMoved = joined.find(({ s, i }) => { const prior = old.get(s.id); return !prior || !same(prior.points[i], s.points[i]) })
+      const pointMoved = joined.find(({ s, i }) => hasMoved(old.get(s.id), s, i))
       let at: Position
       if (mark >= 0 && !pointMoved) {
         const from = ringPoint(was!, degrees(was!.marks![mark]!), projection), here = screenPoints(joined[0]!.s, projection)[joined[0]!.i]!

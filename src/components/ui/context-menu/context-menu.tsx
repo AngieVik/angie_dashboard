@@ -4,19 +4,17 @@ import { useContext, useEffect, useRef } from 'react'
 import { ContextMenu as Primitive } from 'radix-ui'
 import { Separator } from '@/components/ui/separator'
 import { OverlayPortalContext } from '@/layout/OverlayPortalContext'
+import { LONG_PRESS_MS, LONG_PRESS_SLOP } from '@/platform/longPress'
 import styles from '../dropdown-menu/dropdown-menu.module.css'
 
 export const ContextMenu = Primitive.Root
 
 const inField = (target: EventTarget | null) => target instanceof Element && Boolean(target.closest('input, textarea, [contenteditable="true"]'))
 
-/** Hold time and how far the finger may wander before a long press stops counting. */
-const HOLD_MS = 600, HOLD_SLOP = 10
-
 /**
  * Trigger with its own long press for finger and pen (Angie, 14-12). Radix's own one dropped the press at the least jitter
  * (title bar: never opened) and kept counting when another surface captured the pointer (desktop: opened while panning).
- * Here the press is followed on the window: moving more than 10px, lifting or cancelling stops it; after 600ms still,
+ * Here the press is followed on the window: moving more than 10px, lifting or cancelling stops it; after LONG_PRESS_MS still,
  * the menu opens where the finger is. The browser's own long-press menu is ignored on touch, so it opens only once.
  */
 export function ContextMenuTrigger({ onPointerDown, onContextMenu, disabled, ...props }: ComponentProps<typeof Primitive.Trigger>) {
@@ -37,7 +35,7 @@ export function ContextMenuTrigger({ onPointerDown, onContextMenu, disabled, ...
     const move = (e: PointerEvent) => {
       if (e.pointerId !== id) return
       at = { x: e.clientX, y: e.clientY }
-      if (Math.hypot(at.x - start.x, at.y - start.y) > HOLD_SLOP) stop()
+      if (Math.hypot(at.x - start.x, at.y - start.y) > LONG_PRESS_SLOP) stop()
     }
     // Windows sends its own press-and-hold menu when the finger lifts: it is ignored for a while after the press ends too.
     const end = (e: PointerEvent) => { if (e.pointerId === id) { touchedAt.current = Date.now(); stop() } }
@@ -54,7 +52,7 @@ export function ContextMenuTrigger({ onPointerDown, onContextMenu, disabled, ...
       synthetic.current = true
       target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: at.x, clientY: at.y, button: 2 }))
       synthetic.current = false
-    }, HOLD_MS)
+    }, LONG_PRESS_MS)
     function stop() {
       window.clearTimeout(timer)
       window.removeEventListener('pointermove', move, true)

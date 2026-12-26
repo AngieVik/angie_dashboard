@@ -3,6 +3,24 @@
 import type { NoticeLevel } from './noticePreferences'
 export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLevel[] }[] = [
   {
+    "text": "Abre un UIBoard para usar la agenda.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "Abre un UIBoard para usar los temporizadores.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "Agenda guardada inválida.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "Autoriza el acceso al archivo o utiliza Guardar como.",
     "levels": [
       "error"
@@ -484,6 +502,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "Fecha no válida.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "Formato desconocido.",
     "levels": [
       "error"
     ]
@@ -1054,6 +1078,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "Norte UTM: debe estar entre 0 y 10000000 m.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "openrouteservice no ha dado altitudes.",
     "levels": [
       "error"
     ]

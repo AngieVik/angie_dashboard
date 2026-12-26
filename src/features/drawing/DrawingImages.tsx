@@ -2,6 +2,7 @@ import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'reac
 import { createPortal } from 'react-dom'
 import type { DrawingImage, DrawingObjects, Position } from '@/domain/document/types'
 import { setGrabbing } from '@/components/iconCursors'
+import { useWorkFolderReady } from '../document/useWorkFolderAccess'
 import { loadBoardImage } from '../board/imageLoader'
 import { loadImageBlob, registerImage } from '@/storage/imageResources'
 import { groupVisible, objectOpacity, type Projection } from './shapeGeometry'
@@ -21,7 +22,16 @@ const corners = ['nw', 'ne', 'se', 'sw'] as const
 function ImagePixels({ source }: { source: DrawingImage['source'] }) {
   const element = useRef<HTMLImageElement>(null)
   const [missing, setMissing] = useState<DrawingImage['source'] | null>(null)
+  const folderReady = useWorkFolderReady(), lost = missing === source
+  // Al recuperar el permiso de la carpeta se vuelve a pedir la imagen que faltaba.
   useEffect(() => {
+    if (!lost || !folderReady || !source.resourceId) return
+    let active = true
+    void loadImageBlob(source.resourceId).then(blob => { if (blob && active) { pixels.set(source, blob); setMissing(null) } })
+    return () => { active = false }
+  }, [lost, folderReady, source])
+  useEffect(() => {
+    if (lost) return
     let url: string | null = null, active = true
     const show = (blob: Blob | null | undefined) => {
       const node = element.current
@@ -35,8 +45,8 @@ function ImagePixels({ source }: { source: DrawingImage['source'] }) {
     else if (source.resourceId) void loadImageBlob(source.resourceId).then(blob => { if (blob) pixels.set(source, blob); show(blob) })
     else show(null)
     return () => { active = false; if (url) URL.revokeObjectURL(url) }
-  }, [source])
-  if (missing === source) return <span className={styles.imageMissing} role="img" aria-label={`Imagen no disponible: ${source.name}`}>Imagen no disponible</span>
+  }, [source, lost])
+  if (lost) return <span className={styles.imageMissing} role="img" aria-label={`Imagen no disponible: ${source.name}`}>Imagen no disponible</span>
   return <img draggable={false} ref={element} alt={source.name}
     onLoad={e => { const { naturalWidth: w, naturalHeight: h } = e.currentTarget; if (w && h) naturalRatio.set(source, w / h) }} />
 }

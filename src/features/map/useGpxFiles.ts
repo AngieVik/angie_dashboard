@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useState, useSyncExternalStore }
 import type { MapGpxReference } from '../../domain/document/types'
 import type { DocumentStore } from '../document/documentStore'
 import type { LoadedGpx } from './gpx'
+import { useWorkFolderReady } from '../document/useWorkFolderAccess'
 import { GpxGeometryCache } from './gpxGeometryCache'
 import { readGpxFile } from './gpxFileAccess'
 import type { GpxAllowance } from './gpxBudget'
@@ -25,6 +26,7 @@ function cacheFor(store: DocumentStore, generation: number) {
 export function useGpxFiles(store: DocumentStore, generation: number, references: readonly MapGpxReference[]) {
   const cache = cacheFor(store, generation)
   const [consumer] = useState(() => ({}))
+  const folderReady = useWorkFolderReady()
   const revision = useSyncExternalStore(cache.subscribe, cache.snapshot)
   useLayoutEffect(() => { cache.setNeeds(consumer, references) }, [cache, consumer, references])
   useLayoutEffect(() => () => cache.release(consumer), [cache, consumer])
@@ -47,7 +49,11 @@ export function useGpxFiles(store: DocumentStore, generation: number, references
     const result = file ? (await readGpxFile(file, reference.fingerprint, false, { documentGeneration: generation, signal, allowance, getCached: fingerprint => cache.get(fingerprint) })).data : null
     return signal.aborted || store.getSnapshot().documentGeneration !== generation || store.getSnapshot().replacing ? null : result
   }, [cache, generation, store])
-  const loadGpx = useCallback((reference: MapGpxReference) => cache.load(consumer, reference, (signal, allowance) => readGeometry(reference, signal, allowance)), [cache, consumer, readGeometry])
+  // Nueva función al recuperar el permiso de la carpeta: el Mapa vuelve a pedir los tracks pendientes.
+  const loadGpx = useCallback((reference: MapGpxReference) => {
+    void folderReady
+    return cache.load(consumer, reference, (signal, allowance) => readGeometry(reference, signal, allowance))
+  }, [cache, consumer, readGeometry, folderReady])
   const withGpxFiles = useCallback(<T,>(needed: readonly MapGpxReference[], run: (files: LoadedGpx[]) => Promise<T>) => cache.withFiles(needed, readGeometry, run), [cache, readGeometry])
   const admitGpx = useCallback((loaded: Pick<LoadedGpx, 'fingerprint' | 'data'>[]) => cache.check(loaded), [cache])
   const withGpxAdmission = useCallback(<T,>(run: (allowance: GpxAllowance) => Promise<T>) => cache.withAdmission(run), [cache])

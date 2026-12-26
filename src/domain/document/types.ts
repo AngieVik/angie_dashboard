@@ -94,6 +94,8 @@ export interface DrawingLabel { id: string; text: string; point: Position; owner
 export interface DrawingGroup { id: string; name: string; visible: boolean; members: string[]; opacity?: number }
 /** Own name of a drawn object (figure, stroke, label or quick note), set in «Objetos y formas» (Angie, 15-12). */
 export interface DrawingName { id: string; name: string }
+/** Number of a drawn object («Polígono 3»…), given when it is made (Angie, 25-12). */
+export interface DrawingNumber { id: string; number: number }
 /** Opacity (0–1) of one object chosen in the Grupos panel. */
 export interface DrawingOpacity { id: string; opacity: number }
 export interface DrawingImage {
@@ -114,6 +116,8 @@ export interface DrawingObjects {
   opacities?: DrawingOpacity[]
   /** Own names of drawn objects (Grupos and «Objetos y formas» show them instead of «Polígono 3»…). */
   names?: DrawingName[]
+  /** Number of each drawn object among those of its kind: it stays the same when the order changes (drawingNumbers.ts). */
+  numbers?: DrawingNumber[]
   /** Drawing order of this surface's pins (element ids) and quick notes, from bottom to top; those not listed go below. */
   stack?: string[]
 }
@@ -227,7 +231,7 @@ export interface UIBoardImage {
   id: string; name: string; resourceId: string; corners: [Position, Position]; rotation: number; flipX: boolean; flipY: boolean
   crop: { left: number; top: number; right: number; bottom: number }
 }
-export interface UIBoardDrawing<Stroke> { images?: UIBoardImage[]; strokes?: Stroke[]; shapes?: DrawingShape[]; labels?: DrawingLabel[]; groups?: DrawingGroup[]; locked?: string[]; hidden?: string[]; opacities?: DrawingOpacity[]; names?: DrawingName[]; stack?: string[] }
+export interface UIBoardDrawing<Stroke> { images?: UIBoardImage[]; strokes?: Stroke[]; shapes?: DrawingShape[]; labels?: DrawingLabel[]; groups?: DrawingGroup[]; locked?: string[]; hidden?: string[]; opacities?: DrawingOpacity[]; names?: DrawingName[]; numbers?: DrawingNumber[]; stack?: string[] }
 
 /** The only file and recovery contract: drawings, pins, quick notes, markers and references to images and GPX (their originals live in the dashboard folder, 17-12). */
 export interface UIBoardData {

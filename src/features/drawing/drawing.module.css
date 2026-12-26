@@ -6,7 +6,7 @@
   .workspace { display: flex; flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
   .workspace > :global(.map-module) { flex: 1; min-width: 0; }
   .panel { flex: 1; min-width: 0; overflow: auto; overscroll-behavior: contain; padding: var(--control-gap); padding-inline-end: 0; border-inline-start: 1px solid var(--color-border); }
-  .panel section, .panel fieldset { display: grid; min-width: 0; gap: var(--space-1); margin-bottom: var(--space-2); }
+  .panel section, .panel fieldset { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: var(--space-1); margin-bottom: var(--space-2); }
   .panel input, .panel select { min-width: 0; max-width: 100%; }
   .panel section, .panel fieldset { max-width: calc(var(--column-content-max-base) * var(--module-zoom, 1)); }
   .row {
@@ -42,12 +42,12 @@
     .row:not([aria-pressed="true"], [data-selected]):hover { border-color: var(--color-row-hover-border); background: var(--color-row-hover); color: var(--color-row-hover-text); font-weight: var(--font-weight-row-hover); }
   }
   /* Exportar: one line per choice, the button last. */
-  .exportForm { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
+  .exportForm { display: flex; flex-direction: column; align-items: flex-start; max-width: 100%; gap: var(--space-1); }
   .subheading { color: var(--color-text-secondary); }
-  .exportRow { display: flex; gap: var(--control-gap); }
-  .exportList { flex: none; width: calc(80px * var(--module-zoom, 1)); }
+  .exportRow { display: flex; max-width: 100%; gap: var(--control-gap); }
+  .exportList { flex: 0 1 calc(80px * var(--module-zoom, 1)); min-width: 0; }
   /* Two lists and their gap. */
-  .exportWide { flex: none; width: calc(160px * var(--module-zoom, 1) + var(--control-gap)); }
+  .exportWide { flex: none; width: calc(160px * var(--module-zoom, 1) + var(--control-gap)); max-width: 100%; }
   .notes { position: absolute; inset: 0; pointer-events: none; z-index: 655; overflow: hidden; }
 }
 
@@ -122,12 +122,12 @@
   .snapOutline { stroke: var(--color-selection-guide); stroke-width: 3px; }
   .snapLine { stroke: var(--color-selection-guide-outline); stroke-width: 1.5px; }
   .vertexHandle { fill: var(--color-selection-handle); stroke: var(--color-selection-guide); stroke-width: 2px; filter: drop-shadow(0 0 1px var(--color-selection-guide-outline)); pointer-events: none; }
-  .objectEditor { display: grid; min-width: 0; gap: var(--control-gap); }
+  .objectEditor { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: var(--control-gap); }
   /* Buttons of one kind side by side, 1px apart (as in the toolbar groups). */
   .buttonGroup { display: flex; flex-wrap: wrap; gap: 1px; }
   /* Guiones and Marcadores: two lists side by side, fixed width, showing the chosen drawing. */
   .styleLists { display: flex; gap: var(--control-gap); }
-  .styleList { flex: none; width: calc(96px * var(--module-zoom, 1)); }
+  .styleList { flex: 0 1 calc(96px * var(--module-zoom, 1)); min-width: 0; }
   /* «Objetos y formas» (MeasureBlock, Angie 14-12): text lines of 15px with no space between them: «Tramos» (the list
      wraps; past three lines it scrolls), then «Total»/«Perímetro» and «Área» in one line. */
   .figureMeasures { display: grid; min-width: 0; line-height: 15px; }
@@ -180,7 +180,7 @@
   /* Grupos (14-12): tree of folders; each card is one fixed-height row, its icons keep their place. */
   /* Fixed height with its own scroll bar; the corner handle changes the height (Angie, 14-12). */
   /* Its own box (Angie, 14-12): darker than the column, sunk in by a light inset relief, vertical scroll bar always in view. */
-  .layerTree { display: flex; flex-direction: column; gap: 0; width: calc(222px * var(--module-zoom, 1)); height: calc(160px * var(--module-zoom, 1)); min-height: calc(50px * var(--module-zoom, 1));
+  .layerTree { display: flex; flex-direction: column; gap: 0; width: calc(222px * var(--module-zoom, 1)); max-width: 100%; height: calc(160px * var(--module-zoom, 1)); min-height: calc(50px * var(--module-zoom, 1));
     overflow-x: hidden; overflow-y: scroll; resize: vertical; padding: 1px; background: var(--color-background); border: 1px solid var(--color-border);
     border-radius: var(--radius-field); box-shadow: var(--shadow-button-active); }
   /* Fixed width (Angie, 24-12): only its height changes. */
@@ -231,12 +231,12 @@
   /* Plumín with Ctrl: faint guides (rays every 15°, the previous side's line, a circle of its length). */
   .rulerText { fill: var(--color-text-active); stroke: var(--color-background); stroke-width: 3px; paint-order: stroke; font: 600 12px var(--font-interface); text-anchor: middle; }
   .rulerText[data-total] { text-anchor: start; }
-  /* Fixed widths (Angie, 24-12), whatever the column's: the name of the chosen object and the one of each pin (with a narrower
-     picture, both fit in the 240px column). What does not fit in a narrower column is hidden, like the rest of it. */
-  .panel .objectTitle { flex: none; width: calc(180px * var(--module-zoom, 1)); max-width: none; }
-  .pinName { width: calc(152px * var(--module-zoom, 1)); }
+  /* The name of the chosen object and the one of each pin keep their width (Angie, 24-12) and shrink with a narrower column, down
+     to the point where it only shows icons (25-12). */
+  .panel .objectTitle { flex: none; width: calc(180px * var(--module-zoom, 1)); max-width: 100%; }
+  .pinName { width: calc(152px * var(--module-zoom, 1)); max-width: 100%; }
   .pinPick { --pin-thumbnail-width-base: 50px; }
-  .panel .idleEditor { display: grid; gap: var(--control-gap); margin: 0; padding: 0; border: 0; border-radius: 0; min-width: 0; }
+  .panel .idleEditor { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--control-gap); margin: 0; padding: 0; border: 0; border-radius: 0; min-width: 0; }
 }
 
 /* Plano labels are Leaflet tooltips: same look as the Pizarra ones. Overrides, like the rest of the Leaflet tweaks. */

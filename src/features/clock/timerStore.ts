@@ -1,6 +1,6 @@
 import { acknowledgeTimer, clearTimer, createTimer, deactivateTimer, MAX_TIMER_COUNT, pauseTimer, resetTimer, settleTimer, startTimer } from './timerEngine'
 import { AlarmController } from './alarmController'
-import { TimerConflictError, TimerCorruptionError, TimerRepository } from './timerRepository'
+import { TimerConflictError, TimerCorruptionError, TimerRepository, validateTimers } from './timerRepository'
 import type { InternalTimerRepository } from './timerRepository'
 import type { TimerKind, TimerRecord } from './timerTypes'
 import { TimerClock } from './timerClock'
@@ -217,12 +217,47 @@ function createTimerStore(repository: InternalTimerRepository, alarm: AlarmContr
     invalidate()
     if (state.ready) void refresh()
   }
+  /** Cada dashboard tiene sus temporizadores (25-12): lo pendiente termina en el anterior y se lee el nuevo. */
+  async function switchScope(scope: string | null, carry: boolean) {
+    let adopted = 0
+    await enqueue(async () => {
+      const generation = connectionGeneration
+      await repository.withLock(async () => {
+        if (dirty && !recoveryNeeded && !state.storageConflict) { try { await save(generation) } catch { /* Ya avisado; el registro guardado sigue ahí. */ } }
+        invalidate()
+        dirty = false; recoveryNeeded = false
+        replace([])
+        try { adopted = await repository.openScope(scope, carry) }
+        finally { await recover(generation, true) }
+      })
+    })
+    if (adopted) announceChange()
+    return adopted
+  }
+  /** Mezcla con el archivo de la carpeta. `null` si hay cambios sin confirmar en este navegador. */
+  async function merge(run: (items: TimerRecord[], base: TimerRecord[]) => TimerRecord[]) {
+    let merged: TimerRecord[] | null = null
+    await enqueue(async () => {
+      if (dirty || recoveryNeeded || state.storageConflict || state.storageUnavailable) return
+      const generation = connectionGeneration
+      await repository.withLock(async () => {
+        const { items, changed } = await repository.mergeTimers(run)
+        merged = items
+        if (changed) { await recover(generation); announceChange() }
+      })
+    })
+    return merged as TimerRecord[] | null
+  }
   function silenceLocally(id: string) {
     silenced.add(id)
     silence(id)
   }
   return {
     alarm,
+    switchScope,
+    merge,
+    saveBase: (scope: string, items: TimerRecord[]) => repository.saveBase(scope, items),
+    parse: (value: unknown) => validateTimers(value),
     getSnapshot: () => state,
     getTimeSnapshot: () => time,
     getReferenceSecond: () => Math.floor(time.civil / 1000) * 1000,

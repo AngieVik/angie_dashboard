@@ -6,6 +6,7 @@ import { GlobalErrorBoundary } from './app/recovery/GlobalErrorBoundary'
 import { TimerRuntime } from './features/clock/TimerRuntime'
 import { AccessibilityRuntime } from './features/settings/AccessibilityRuntime'
 import { installIconCursors } from './components/iconCursors'
+import { installLongPress } from './platform/longPress'
 import './styles/fonts.css'
 import './styles/tokens.css'
 import './styles/global.css'
@@ -16,6 +17,7 @@ import './styles/utilities.css'
 import './styles/print.css'
 
 installIconCursors()
+installLongPress()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useDocumentStore } from '../document/documentStore'
 import type { DocumentStore } from '../document/documentStore'
+import { useWorkFolderReady } from '../document/useWorkFolderAccess'
 import type { BoardImage } from './boardTypes'
 import { replaceBoard } from '../document/documentEdits'
 import { clampBoardImagePosition, initialImageLayout } from './boardImageGeometry'
@@ -23,6 +24,8 @@ export function useBoardImage(store: DocumentStore) {
   }, [])
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; resource.current?.image.dispose(); resource.current = null } }, [])
   const resourceId = saved?.resourceId
+  // Al recuperar el permiso de la carpeta se vuelve a pedir la imagen que faltaba.
+  const folderReady = useWorkFolderReady()
   useEffect(() => {
     if (resource.current?.generation === documentGeneration && resource.current.resourceId === resourceId) return
     const sequence = ++request.current
@@ -46,7 +49,7 @@ export function useBoardImage(store: DocumentStore) {
       }
     })
     return () => { active = false }
-  }, [resourceId, documentGeneration, store])
+  }, [resourceId, documentGeneration, store, folderReady])
   function clear() {
     const accepted = store.applyDocumentCommand(document => {
       const board = { ...document.board }

@@ -8,8 +8,8 @@
 }
 
 @layer overrides {
-  /* Fixed width like the Pines names (Angie, 24-12), whatever the column's; a narrower column hides the rest. */
-  :where(.base) :global(.map-marker-name) { flex: none; width: calc(152px * var(--module-zoom, 1)); user-select: text; }
+  /* Same width as the Pines names (Angie, 24-12); it only shrinks with a narrower column (25-12). */
+  :where(.base) :global(.map-marker-name) { flex: 0 1 calc(152px * var(--module-zoom, 1)); min-width: 0; user-select: text; }
   :where(.base) :global(.map-marker-name)[data-selected="true"] { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); font-weight: var(--font-weight-selected); }
 }
 
