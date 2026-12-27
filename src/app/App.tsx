@@ -2,6 +2,7 @@ import { lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { notify, toast, Toaster } from '@/components/ui/sonner'
 import { isAppError } from '@/features/notices/notificaciones'
 import { useSettings } from '@/features/settings/useSettings'
+import { useSettingsFolder } from '@/features/settings/useSettingsFolder'
 import { validateDesktopViewState } from '@/features/settings/savedDesktopViews'
 import type { DesktopViewState } from '@/features/settings/savedDesktopViews'
 import { AppHeader } from './AppHeader'
@@ -108,6 +109,7 @@ export function App() {
   const boardImage = useBoardImage(store)
   useWorkFolderPermissionNotice(boardActive)
   useDashboardData()
+  useSettingsFolder()
   const boardImageInput = useRef<HTMLInputElement>(null)
   useEffect(() => { void store.initialize(); return store.connectLocalAutosave() }, [store])
   const workspace = useRef<HTMLElement>(null)

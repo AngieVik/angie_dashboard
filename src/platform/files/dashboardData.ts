@@ -17,7 +17,7 @@ export class NewerDataError extends Error {
   constructor(name: string) { super(`«${name}» se guardó con una versión más nueva de Angie. Actualiza la app para usarlo.`); this.name = 'NewerDataError' }
 }
 
-function isNotFound(error: unknown) {
+export function isNotFound(error: unknown) {
   return typeof error === 'object' && error !== null && 'name' in error && (error.name === 'NotFoundError' || error.name === 'TypeMismatchError')
 }
 /** Contenido comparable de un elemento, sin depender del orden de sus campos. */
@@ -62,7 +62,7 @@ export async function readDataFile<T>(folder: WorkDirectoryHandle, name: string,
   } catch (error) { if (error instanceof NewerDataError) throw error; return { items: null, damaged: text } }
 }
 
-async function writeText(folder: WorkDirectoryHandle, name: string, text: string) {
+export async function writeText(folder: WorkDirectoryHandle, name: string, text: string) {
   const stream = await (await folder.getFileHandle(name, { create: true })).createWritable()
   try { await stream.write(text); await stream.close() }
   catch (error) { try { await stream.abort() } catch { /* Conserva el error original. */ } throw error }

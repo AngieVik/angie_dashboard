@@ -35,6 +35,8 @@ function createSettingsStore(repository: SettingsStorage, editing?: () => boolea
   function update(patch: Partial<typeof state>) { state = { ...state, ...patch }; refresh() }
   return {
     getSnapshot: () => shown,
+    /** Configuración está abierta: sus valores sin guardar son los que se ven. */
+    previewing: () => preview !== null,
     setPreview(settings: AppSettings | null) { if (settings !== preview) { preview = settings; refresh() } },
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener) } },
     async reload() {
@@ -177,5 +179,6 @@ export function createSettingsDraft(source: SettingsStore) {
     },
   }
 }
-let browserSettings: SettingsStore | undefined
-export function getSettingsStore() { browserSettings ??= createSettingsStore(new SettingsRepository()); return browserSettings }
+let browserSettings: SettingsStore | undefined, browserRepository: SettingsRepository | undefined
+export function getSettingsRepository() { return browserRepository ??= new SettingsRepository() }
+export function getSettingsStore() { browserSettings ??= createSettingsStore(getSettingsRepository()); return browserSettings }

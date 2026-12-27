@@ -1,4 +1,4 @@
-/** Enrutado (25-12): la clave de openrouteservice de quien usa la app. Se queda en este navegador, nunca en el UIBoard. */
+/** Enrutado (25-12): la clave de openrouteservice de quien usa la app. Se queda en este navegador, nunca en el UIBoard ni en la carpeta de trabajo. */
 export interface RoutingPreferences { orsKey: string }
 export const ORS_KEY_MAX = 200
 
