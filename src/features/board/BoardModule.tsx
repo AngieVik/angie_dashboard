@@ -629,10 +629,10 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
         if (position) place(id, position)
       }}
       retire={id => apply(d => updateElement(d, id, { position: null }))}
-      groups={board.groups ?? []} layers={board} saveLayers={patch => change(patch)} previewLayers={setLayerDraft} locked={board.locked} lock={lock} arrangeBeside={arrangeBeside}
+      groups={board.groups ?? []} layers={board} saveLayers={patch => change(patch)} previewLayers={setLayerDraft} locked={board.locked} lock={lock} arrange={arrange} noteId={state.selectedNoteId} arrangeBeside={arrangeBeside}
       members={[...drawingMembers(board), ...stacked(pins, board.stack, e => e.id).map(e => ({ id: e.id, name: e.name, kind: 'pin' as const }))]}
       editor={<><SelectionEditor surface="board" pointStore={pointStore} ink={{ color: shownColor, width: shownWidth, opacity: shownOpacity, restyle }} selection={tools.selection} key={tools.selection.join() || (state.selectedNoteId ?? selectedId)} objects={board} selected={tools.selected ?? state.selectedNoteId} focusText={!!newLabel && newLabel === tools.selected} textFocused={() => setNewLabel(null)} pin={editPin}
-        change={change} previewShapes={setShapeDraft} clear={() => selectDrawing(null)} flip={flipChosen} turn={turnChosen} arrange={arrange} lock={lock}
+        change={change} previewShapes={setShapeDraft} clear={() => selectDrawing(null)} flip={flipChosen} turn={turnChosen}
         crop={{ active: imageMode === 'crop', toggle: () => { activate('select'); setCroppedId(tools.selected); setImageMode(value => value === 'crop' ? 'move' : 'crop') } }}
         updatePin={patch => !!editPin && apply(d => updateElement(d, editPin.id, patch))} />
         {image && <><Button onClick={() => dispatch({ type: 'mode', mode: 'image' })}>Mover imagen de fondo</Button><Button onClick={imageSession.clear}>Retirar imagen de fondo</Button></>}</>}

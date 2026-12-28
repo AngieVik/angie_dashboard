@@ -51,7 +51,7 @@ const settingsSections = [
   { id: 'accessibility', label: 'Accesibilidad' },
   { id: 'views', label: 'Vistas' },
   { id: 'notices', label: 'Notificaciones', separatorBefore: true },
-  { id: 'magnet', label: 'Iman' },
+  { id: 'magnet', label: 'Imán' },
   { id: 'zoom', label: 'Zoom' },
   ...SETTINGS_MODULE_IDS
     .map((id, index) => ({ id, label: MODULE_REGISTRY[id].name, separatorBefore: index === 0 })),
@@ -192,7 +192,7 @@ export function SettingsDialog({ initialSection = 'general', onClose, onCloseFoc
             {id === 'plan' && <BearingSetting store={store} settings={snapshot} />}
             {(id === 'coordinates' || id === 'operations' || id === 'map' || id === 'board' || id === 'plan') && snapshot.error && <Button disabled={snapshot.loading || snapshot.saving} onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" />Recargar configuración</Button>}
           </section>)}
-          {section === 'magnet' && <section className={styles.panel} aria-label="Iman">
+          {section === 'magnet' && <section className={styles.panel} aria-label="Imán">
             <MagnetSettings store={store} />
             {snapshot.error && <Button disabled={snapshot.loading || snapshot.saving} onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" />Recargar configuración</Button>}
           </section>}

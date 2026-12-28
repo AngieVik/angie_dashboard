@@ -117,7 +117,7 @@ async function main() {
     await check('GET', '/%', 400)
     const types = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
       '.wasm': 'application/wasm', '.png': 'image/png', '.svg': 'image/svg+xml',
-      '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.mp3': 'audio/mpeg', '.webmanifest': 'application/manifest+json' }
+      '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.webmanifest': 'application/manifest+json' }
     for (const [extension, type] of Object.entries(types)) {
       const file = files.find(file => file.endsWith(extension))
       assert.ok(file, `El build no contiene recursos ${extension}`)

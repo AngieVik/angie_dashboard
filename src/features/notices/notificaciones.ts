@@ -240,6 +240,8 @@ export const DIALOGOS = {
   // Selección de opciones.
   settingsUnsaved: { tipo: 'seleccion', titulo: 'Cambios sin guardar', texto: 'Hay cambios sin guardar en Configuración.' },
   fileUnsaved: { tipo: 'seleccion', titulo: 'Cambios sin guardar', texto: 'Hay cambios sin guardar en {nombre}.' },
+  trackUnsaved: { tipo: 'seleccion', titulo: 'Cambios sin guardar', texto: 'Hay cambios sin guardar en el track.' },
+  trackUnsavedShort: { tipo: 'seleccion', titulo: 'Cambios sin guardar', texto: 'Hay cambios sin guardar en el track. Para guardarlo hacen falta al menos dos puntos.' },
   fileOpen: { tipo: 'seleccion', titulo: 'Abrir UIBoard', accion: 'Abrir explorador' },
   fileBackups: { tipo: 'seleccion', titulo: 'Abrir copia de seguridad' },
   // Confirmación.

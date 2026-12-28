@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { focusField, touchPointer } from '@/platform/touchInput'
 import type { ChangeEvent, CSSProperties, PointerEvent, ReactNode } from 'react'
-import { ArrowRightLeft, Astroid, Bridge, ChartLine, Combine, Copy, PanelRightClose, PanelRightOpen, Download, Earth, Eye, EyeOff, FileDatabase, FolderOpen, Flag, Hand, Milestone, Minus, Mountain, PencilLine, Plus, Redo, Road, Route, RouteArrowRight, ScissorsLineDashed, Search, Spline, Trash, Undo, Waypoints, X } from 'lucide-react'
+import { ArrowRightLeft, Astroid, Bridge, ChartLine, Combine, Copy, PanelRightClose, PanelRightOpen, Download, Earth, Eye, EyeOff, FileDatabase, FolderOpen, Flag, Hand, Milestone, Minus, Mountain, PencilLine, Plus, Redo, Road, Route, RouteArrowRight, Save, ScissorsLineDashed, Search, Spline, Trash, Undo, Waypoints, X } from 'lucide-react'
 import { useValidationNotice } from '@/hooks/useValidationNotice'
 import * as L from 'leaflet'
 import { useSettings } from '../settings/useSettings'
@@ -35,7 +35,7 @@ import { budgetIssue, checkGpxPointTotal, INPUT_BUDGETS, InputBudgetError } from
 import { parseCoordinate } from '../coordinates/parseCoordinate'
 import { toGeographic } from '../coordinates/convertCoordinate'
 import type { GeographicCoordinate } from '../coordinates/coordinateTypes'
-import { useViewportInteraction } from '../../layout/ViewportContext'
+import { useViewportInteraction, type ModuleGesture } from '../../layout/ViewportContext'
 import { useModuleZoom } from '../../layout/ModuleZoomContext'
 import { PK_INTERVALS } from './gpx'
 import type { GpxPoint, LoadedGpx } from './gpx'
@@ -68,12 +68,14 @@ import { selectClosestGpx } from './gpxSelectionClient'
 import type { GpxLocation } from './gpxMetrics'
 import { MAX_MAP_LATITUDE, readMapView, stackOpacities, writeMapView, type MapStack } from './mapNavigation'
 import { MAP_BACKGROUNDS, type MapSource } from './mapBackgrounds'
+import { keepTilesOnZoom } from './steadyTiles'
 import type { MapBackground } from './mapBackgrounds'
-import type { MapDocument, MapGpxReference, MapMarker, Position } from '../../domain/document/types'
+import type { MapDocument, MapGpxReference, MapMarker } from '../../domain/document/types'
 import type { DocumentStore } from '../document/documentStore'
 import { useDocumentStore } from '../document/documentStore'
 import { replaceMap } from '../document/documentEdits'
 import { drawingHistory, recordDrawingEdit, replayDrawingEdit } from '../drawing/drawingHistory'
+import { TrackUnsavedDialog } from './TrackUnsavedDialog'
 import { WaypointList } from './WaypointList'
 import { gpxWithWaypoints, newWaypoint, planWithWaypoints } from './gpxWaypoints'
 import { MapMarkers } from './MapMarkers'
@@ -176,6 +178,12 @@ export interface MapNotice {
   onOpenGpx: () => void
 }
 
+/** What Leaflet's own pinch uses to follow the fingers: no public method moves the map without closing the movement each time. */
+type PinchMap = L.Map & {
+  _moveStart: (zoomChanged: boolean, noMoveStart: boolean) => void
+  _move: (center: L.LatLng, zoom: number, data: { pinch: boolean; round: boolean }) => void
+}
+
 type StackRole = 'base' | 'overlay' | 'underlay'
 class BlankTiles extends L.GridLayer {
   protected createTile() { return Object.assign(document.createElement('div'), { className: 'map-tile-blank' }) }
@@ -194,7 +202,7 @@ function stackTiles(map: L.Map, id: MapBackground, zIndex: number, report: (fail
   report(false)
   tiles.on('tileerror', event => { failures.add((event as L.TileErrorEvent).tile); report(true) })
   tiles.on('tileload tileunload', event => { failures.delete((event as L.TileEvent).tile as HTMLImageElement); report(failures.size > 0) })
-  return tiles.addTo(map)
+  return keepTilesOnZoom(tiles).addTo(map)
 }
 
 /** Plan: markers and GPX open as sections of the drawing column instead of the map's own side panels. */
@@ -224,13 +232,15 @@ function createdInfo(document: GpxDocument): CreatedTrackInfo {
     ...(track?.type ? { type: track.type } : {}), ...(document.metadata.time ? { time: document.metadata.time } : {}) }
 }
 
-export function MapModule({ contextItems, navigationKey, store, overlay, srcPanel, column, toolMode, markersInteractive = true, onCoordinateSelect, onNoticesChange, noticeSource = 'map', claimsClick, onTrackHistory, location }: {
+export function MapModule({ contextItems, navigationKey, store, overlay, srcPanel, column, toolMode, onToolMode, markersInteractive = true, onCoordinateSelect, onNoticesChange, noticeSource = 'map', claimsClick, onTrackHistory, location }: {
   navigationKey: string
   store: DocumentStore
   srcPanel?: HTMLElement | null
   column?: MapColumn
   /** Plan: its current drawing tool; changing it cancels placing a marker. */
   toolMode?: string
+  /** Plan: back to the tool it had, when the change is cancelled to keep editing a track. */
+  onToolMode?: (mode: string) => void
   markersInteractive?: boolean
   overlay?: ReactNode
   onCoordinateSelect?: (point: GeographicCoordinate) => void
@@ -334,14 +344,15 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
   }
   // Datos del track (modal); saveAfter: se abrió al guardar un track sin nombre.
   const [trackData, setTrackData] = useState<{ info: CreatedTrackInfo; saveAfter: boolean } | null>(null)
+  // Salir de la edición de un track con cambios sin guardar (su herramienta, otra del Plano o colocar un marcador): se pregunta antes.
+  const [trackLeaving, setTrackLeaving] = useState<'track' | 'tool' | 'marker' | null>(null)
   // Placing a marker: the next click on the map drops it; Esc, another tool or closing the panel cancels.
   const [placing, setPlacing] = useState(false), [placingTool, setPlacingTool] = useState(toolMode)
-  if (placingTool !== toolMode) { setPlacingTool(toolMode); if (placing) setPlacing(false); if (editing) setEditing(null) }
   if (placing && (!markersOpen || blocked)) setPlacing(false)
   const mapArea = useRef<HTMLDivElement>(null), moduleRoot = useRef<HTMLDivElement>(null)
   const trackNameInput = useRef<HTMLInputElement>(null)
   if (editing && placing) setEditing(null)
-  if (!editing && (trackTool || bridgeStart !== null || routingProblems.length || elevationNote || trackData)) { setElevationNote(null); setTrackTool(null); setBridgeStart(null); setRoutingProblems([]); setTrackData(null) }
+  if (!editing && (trackTool || bridgeStart !== null || routingProblems.length || elevationNote || trackData || trackLeaving)) { setTrackLeaving(null); setElevationNote(null); setTrackTool(null); setBridgeStart(null); setRoutingProblems([]); setTrackData(null) }
   const middlePan = useRef<{ id: number; x: number; y: number } | null>(null)
   const [selectedMarkerId, setSelectedMarkerId] = useState<string | null>(null)
   const [gpxOwnOpen, setGpxOpen] = useState(false), [selectedGpxId, setSelectedGpxId] = useState<string | null>(null)
@@ -875,23 +886,32 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     return () => { window.removeEventListener('pointerup', release, true); window.removeEventListener('pointercancel', release, true); pointers.clear() }
   }, [blockedRef])
 
-  // Plano: the drawing surface covers the map, so two fingers on it reach the map from here, with any tool (as in the Pizarra).
+  // Plano: two fingers move and zoom the map from here with any tool, wherever they land (as in the Pizarra).
   useLayoutEffect(() => {
     if (!beginGestureRef) return
     const begin = () => {
-      let anchor: L.LatLng | undefined
-      const map = mapRef.current, node = map?.getContainer(), rect = node?.getBoundingClientRect()
+      let anchor: L.LatLng | undefined, view: { center: L.LatLng; zoom: number } | null = null, frame = 0
+      const map = mapRef.current as PinchMap | null, node = map?.getContainer(), rect = node?.getBoundingClientRect()
       if (!map || !node || !rect?.width || !rect.height) return null
       const zoom = map.getZoom(), ratio = node.offsetWidth / rect.width, middle = map.getSize().divideBy(2)
-      return (scale: number, translation: Position, start: Position) => {
+      map.stop()
+      const update: ModuleGesture = (scale, translation, start) => {
         if (mapRef.current !== map) return
         const from = L.point((start.x - rect.left) * ratio, (start.y - rect.top) * ratio), to = from.add([translation.x * ratio, translation.y * ratio])
         anchor ??= map.containerPointToLatLng(from)
-        const snap = map.options.zoomSnap || 1, wanted = Math.round(map.getScaleZoom(scale, zoom) / snap) * snap
-        const next = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), wanted))
+        const next = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), map.getScaleZoom(scale, zoom)))
+        if (!view) map._moveStart(true, false)
         // What was between the fingers stays there.
-        map.setView(map.unproject(map.project(anchor, next).subtract(to).add(middle), next), next, { animate: false })
+        view = { center: map.unproject(map.project(anchor, next).subtract(to).add(middle), next), zoom: next }
+        // Once per frame and without steps, as Leaflet does with its own pinch in the Mapa.
+        cancelAnimationFrame(frame)
+        frame = requestAnimationFrame(() => { if (view && mapRef.current === map) map._move(view.center, view.zoom, { pinch: true, round: false }) })
       }
+      update.end = () => {
+        cancelAnimationFrame(frame)
+        if (view && mapRef.current === map) map.setView(view.center, view.zoom, { animate: false })
+      }
+      return update
     }
     beginGestureRef.current = begin
     return () => { if (beginGestureRef.current === begin) beginGestureRef.current = null }
@@ -1043,12 +1063,32 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     if (index === count - 1) return { html: `<span class="map-track-end">${PLUG_SVG}</span>` }
     return { html: `<span class="map-track-number-label">${index + 1}</span>` }
   }
+  // Con un cuadro abierto, el teclado es suyo: Esc o Enter no descartan ni guardan la edición de debajo.
+  const editorPaused = viewOnly || trackWork === 'guardar' || trackLeaving !== null || trackData !== null
   const planEditor = useTrackEditor({ mapRef, areaRef: mapArea, value: editing?.kind === 'plan' ? editing.plan : null, model: PLAN_MODEL, color: editColor, exclusive: Boolean(column),
-    paused: viewOnly || trackWork === 'guardar', onSave: () => { void saveTrack() }, onCancel: () => setEditing(null), onPlace: placeOnPlan, onPick: pickOnPlan,
+    paused: editorPaused, onSave: () => { void saveTrack() }, onCancel: () => setEditing(null), onPlace: placeOnPlan, onPick: pickOnPlan,
     placingMarks: trackTool === 'waypoint', ignoreMarks: trackTool === 'puente', nodeLabel, previewNext: trackTool === 'ruta' })
   const gpxEditor = useTrackEditor({ mapRef, areaRef: mapArea, value: editing?.kind === 'gpx' ? editing.document : null, model: GPX_MODEL, color: editColor, exclusive: Boolean(column),
-    paused: viewOnly || trackWork === 'guardar', onSave: () => { void saveTrack() }, onCancel: () => setEditing(null), onPlace: placeOnGpx, placingMarks: trackTool === 'waypoint' })
+    paused: editorPaused, onSave: () => { void saveTrack() }, onCancel: () => setEditing(null), onPlace: placeOnGpx, placingMarks: trackTool === 'waypoint' })
   const editor = editing?.kind === 'gpx' ? gpxEditor : planEditor
+  // Una ruta creada desde un GPX ya trae puntos: también es trabajo sin guardar.
+  const trackUnsaved = editing !== null && (editor.changed || (editing.kind === 'plan' && Boolean(editing.infoChanged)) || (creating && editor.pointCount > 0))
+  const trackSavable = editing !== null && (!creating || editor.pointCount >= 2)
+  /** Volver a pulsar «Crear track» o «Editar track»: guardar es cosa del botón Guardar. */
+  function leaveTrack() { if (trackUnsaved) setTrackLeaving('track'); else setEditing(null) }
+  // Another tool of the Plano: `placingTool` keeps the previous one until it is known whether the edition ends.
+  if (placingTool !== toolMode && !trackLeaving) {
+    if (trackUnsaved && trackWork !== 'guardar') setTrackLeaving('tool')
+    else { setPlacingTool(toolMode); if (placing) setPlacing(false); if (editing && trackWork !== 'guardar') setEditing(null) }
+  }
+  function togglePlacing() {
+    if (trackUnsaved && !placing) { if (trackWork !== 'guardar') setTrackLeaving('marker'); return }
+    setViewOnly(false); setPlacing(value => !value)
+  }
+  function cancelLeaving() {
+    if (trackLeaving === 'tool' && placingTool !== undefined) onToolMode?.(placingTool)
+    setTrackLeaving(null)
+  }
   // openrouteservice's credit while one of its routes is on the map (a visible routed track, or one being made or edited).
   const routedOnMap = files.some(file => file.visible && Boolean(file.data.info?.routedLegs))
     || Boolean(editing?.kind === 'plan' && planEditor.value?.legs.some(leg => leg.mode === 'enrutado'))
@@ -1169,7 +1209,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     if (current.kind === 'plan' && current.id === null) {
       // Un track nuevo entra como un GPX más (se guarda en tracks/ y Ctrl+Z lo quita); sin nombre, primero los Datos.
       const plan = planEditor.value!, data = info ?? current.info
-      if (plan.controlPoints.length < 2) { setEditing(null); return }
+      if (plan.controlPoints.length < 2) { if (!trackUnsaved) setEditing(null); return }
       if (!data.name?.trim()) { setTrackData({ info: data, saveAfter: true }); return }
       const text = createdTrackGpx(plan, { ...data, time: new Date().toISOString() })
       const file = new File([text], data.name.trim().replace(/[\\/:*?"<>|]/g, '_') + '.gpx', { type: 'application/gpx+xml', lastModified: Date.now() })
@@ -1469,8 +1509,10 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
   })
   function touchStart(event: PointerEvent<HTMLDivElement>) {
     if (!touches.current.size) { cancelledTouch.current = false; suppressSelection.current = false }
-    if (event.pointerType !== 'touch') return
+    if (event.pointerType === 'mouse') return
     touches.current.add(event.pointerId)
+    // Plano: with the Selector one finger selects and the map stays still; the hand moves it (Angie, 28-12).
+    if (toolMode === 'select' && !editing) mapRef.current?.dragging.disable()
     if (touches.current.size >= 2) { suppressSelection.current = true; mapRef.current?.dragging.disable() }
     if (touches.current.size >= 3) {
       cancelledTouch.current = true; mapRef.current?.touchZoom.disable()
@@ -1575,6 +1617,8 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
         </AlertDialogForm>
       </FileDialogContent>
     </AlertDialog>}
+    {trackLeaving && editing && <TrackUnsavedDialog savable={trackSavable} busy={routingTrack} onSave={() => { setPlacingTool(toolMode); setTrackLeaving(null); void saveTrack() }}
+      onDiscard={() => { setEditing(null); if (trackLeaving === 'marker') { setViewOnly(false); setPlacing(true) } }} onCancel={cancelLeaving} />}
     <input ref={inputFile} type="file" accept=".gpx,application/gpx+xml" multiple hidden onChange={event => { void loadFiles(event) }} />
     <div ref={workspaceRef} className="map-workspace">
       {/* Middle button: always pans the map, with any tool and over pins, notes and drawing layers. */}
@@ -1624,7 +1668,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
             </Button></li>)}
           </ul>
         </div>}
-        <div ref={canvas} className="map-canvas" data-map-surface role="region" aria-label={'Mapa: ' + MAP_BACKGROUNDS[background].name}
+        <div ref={canvas} className="map-canvas" data-map-surface data-module-pinch={toolMode ? '' : undefined} role="region" aria-label={'Mapa: ' + MAP_BACKGROUNDS[background].name}
           onPointerDownCapture={touchStart}
           onPointerMoveCapture={event => { if (cancelledTouch.current) event.stopPropagation() }}
           onTouchMoveCapture={event => { if (cancelledTouch.current) event.stopPropagation() }} />
@@ -1651,8 +1695,10 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
             </InputGroup>
           </form>
           {mapPreferences.zoomLevel.shown === 'always' && <output className="map-zoom-level" title={'Nivel de zoom ' + mapZoom.toLocaleString('es-ES')}>{Math.round(mapZoom)}</output>}
-          <Button aria-label="Acercar mapa" disabled={blocked} onClick={() => mapRef.current?.zoomIn()}><Plus aria-hidden="true" /></Button>
-          <Button aria-label="Alejar mapa" disabled={blocked} onClick={() => mapRef.current?.zoomOut()}><Minus aria-hidden="true" /></Button>
+          {mapPreferences.zoomButtons.visible && <>
+            <Button aria-label="Acercar mapa" disabled={blocked} onClick={() => mapRef.current?.zoomIn()}><Plus aria-hidden="true" /></Button>
+            <Button aria-label="Alejar mapa" disabled={blocked} onClick={() => mapRef.current?.zoomOut()}><Minus aria-hidden="true" /></Button>
+          </>}
           <div ref={scaleHost} className="map-scale" data-hidden={mapPreferences.scale.shown === 'never' || mapPreferences.scale.shown === 'use' && !zooming || undefined} />
         </div>
         {mapPreferences.zoomLevel.shown === 'use' && zooming && <output className="map-zoom-center">{Math.round(mapZoom)}</output>}
@@ -1703,11 +1749,13 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
         {/* GPX panel (Angie, 24-12): track tools under the heading; each card has its eye, colour, PK and Retirar on the right.
             Abrir and Exportar went to «Importar y exportar»; Centrar is gone (it may come back in the right-click menu). */}
         <div className={`${styles.panelActions} map-file-actions`} role="group" aria-label={activeFile ? 'Herramientas de ' + activeFile.name : 'Herramientas GPX'}>
-          <Button className={styles.panelTool} aria-label={creating ? 'Guardar el track nuevo' : 'Crear track'} title={creating ? 'Guardar (Enter)' : 'Crear track'} aria-pressed={creating}
-            disabled={blocked || busy || routingTrack || (editing !== null && !creating)} onClick={() => { if (creating) void saveTrack(); else startCreating() }}><Spline aria-hidden="true" /></Button>
-          <Button className={styles.panelTool} aria-label={editing && !creating ? 'Guardar la edición' : activeFile ? 'Editar ' + activeFile.name : 'Editar track'} title={editing && !creating ? 'Guardar (Enter)' : 'Editar track'}
+          <Button className={styles.panelTool} aria-label={creating ? 'Salir de la edición' : 'Crear track'} title={creating ? 'Salir de la edición' : 'Crear track'} aria-pressed={creating}
+            disabled={blocked || busy || routingTrack || (editing !== null && !creating)} onClick={() => { if (creating) leaveTrack(); else startCreating() }}><Spline aria-hidden="true" /></Button>
+          <Button className={styles.panelTool} aria-label={editing && !creating ? 'Salir de la edición' : activeFile ? 'Editar ' + activeFile.name : 'Editar track'} title={editing && !creating ? 'Salir de la edición' : 'Editar track'}
             aria-pressed={editing !== null && !creating} disabled={blocked || busy || routingTrack || creating || (!editing && !selectedFile?.data.lines.length)}
-            onClick={() => { if (editing) void saveTrack(); else void startEditing() }}><PencilLine aria-hidden="true" /></Button>
+            onClick={() => { if (editing) leaveTrack(); else void startEditing() }}><PencilLine aria-hidden="true" /></Button>
+          <Button className={styles.panelTool} aria-label="Guardar track" title="Guardar track (Enter)" aria-busy={trackWork === 'guardar' || undefined}
+            disabled={blocked || busy || routingTrack || !trackSavable} onClick={() => { void saveTrack() }}><Save aria-hidden="true" /></Button>
           <Button className={styles.panelTool} aria-label="Crear ruta desde este GPX" title="Crear ruta desde este GPX"
             disabled={blocked || busy || editing !== null || !selectedFile?.data.lines.length || Boolean(selectedFile.data.info?.controlPoints)} onClick={() => { void startRouteFromGpx() }}><Waypoints aria-hidden="true" /></Button>
           <Button className={styles.panelTool} aria-label={profileOpen ? 'Cerrar Perfil GPX' : 'Abrir Perfil GPX'} title="Perfil GPX" aria-pressed={profileOpen}
@@ -1756,7 +1804,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
       </aside>
       </>)}
       {inColumn(hosts?.markers, <MapMarkers mapRef={mapRef} navigationKey={navigationKey} markers={markers} blocked={blocked} blockedRef={blockedRef} suppressSelection={suppressSelection}
-        menuId={markersMenuId} open={markersOpen} selectedId={selectedMarkerId} interactive={markersInteractive} placing={placing} onPlace={() => { setViewOnly(false); setPlacing(value => !value) }} onClose={closeMarkers}
+        menuId={markersMenuId} open={markersOpen} selectedId={selectedMarkerId} interactive={markersInteractive} placing={placing} onPlace={togglePlacing} onClose={closeMarkers}
         onEdit={editMarker} onRemove={removeMarker} onSelect={selectMarker} onCenter={centerMarker} />)}
       </div>
     </div>

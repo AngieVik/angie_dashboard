@@ -62,4 +62,13 @@ const server = createServer(async (request, response) => {
     stream.pipe(response)
   } catch { if (!response.headersSent) response.writeHead(400); response.end() }
 })
+server.on('error', error => {
+  const reason = error.code === 'EACCES'
+    ? `el sistema no permite usar el puerto ${port}; puede que Windows lo tenga reservado. Consulta «Puerto reservado» en docs/OPERATIONS.md.`
+    : error.code === 'EADDRINUSE'
+      ? `el puerto ${port} ya está en uso. Puede que la app ya esté abierta en otra terminal.`
+      : error.message
+  process.stderr.write(`No se ha podido arrancar: ${reason}\n`)
+  process.exitCode = 1
+})
 server.listen(port, host, () => { process.stdout.write(`Angie: http://${host}:${server.address().port}\n`) })

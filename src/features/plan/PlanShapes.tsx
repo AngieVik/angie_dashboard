@@ -6,7 +6,7 @@ import { MAX_MAP_LATITUDE } from '../map/mapNavigation'
 import { unwrapLongitude } from '../map/longitudeGeometry'
 import { useMapSurface } from '../map/MapSurfaceContext'
 import { ShapeSurface, type ShapeSurfaceProps } from '../drawing/ShapeSurface'
-import { liveLabel } from '../drawing/figureMeasure'
+import { liveLabel, rulerLook } from '../drawing/figureMeasure'
 import { ellipseRing, ghostOpacity, groupVisible, objectOpacity, outlinePoints, placePoints, screenPoints, shapeScale, type Placed, type Projection } from '../drawing/shapeGeometry'
 import { fromPlanInk, planInk } from './planInk'
 import { arrowHeads, dashPattern, fillable, loopRings, trimmedForArrows } from '../drawing/shapeStyle'
@@ -190,11 +190,14 @@ export function PlanShapes(props: Omit<ShapeSurfaceProps, 'projection' | 'native
         const content = document.createElement('span')
         content.textContent = label.text
         const interactive = mode === 'select' && !suspended && !locked?.includes(label.id)
-        const rulerLabel = saved.measure !== undefined && shapes?.some(s => s.id === saved.owner && s.ruler)
-        const tip = L.tooltip({ permanent: true, interactive, className: rulerLabel ? 'drawing-label drawing-ruler-label' : 'drawing-label' }).setContent(content).setLatLng(latlng(label.point)).addTo(group)
+        const look = rulerLook(label, shapes ?? [])
+        // Always on the same side of its point, as in the Pizarra (drawing.module.css): Leaflet's «auto» puts it on the left or on
+        // the right by the half of the map it is in, so it jumped when dropped across the middle (Angie, 28-12).
+        const tip = L.tooltip({ permanent: true, interactive, direction: look === 'side' || look === 'centre' ? 'center' : 'right', className: look ? 'drawing-label drawing-ruler-label' : 'drawing-label' }).setContent(content).setLatLng(latlng(label.point)).addTo(group)
         const node = tip.getElement()
         if (node) {
           node.dataset.drawingLabel = label.id
+          if (look) node.dataset.ruler = look
           if (label.size) node.style.setProperty('--label-size', label.size + 'px')
           const shown = objectOpacity(props.objects, label.id)
           if (shown < 1) node.style.opacity = String(shown)

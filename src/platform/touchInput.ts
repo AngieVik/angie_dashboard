@@ -8,6 +8,13 @@ if (typeof window !== 'undefined') window.addEventListener('pointerdown', event 
 /** Whether the last press was a finger or a pen. */
 export function touchPointer() { return last === 'touch' || last === 'pen' }
 
+/**
+ * Whether a movement shows what a press would do (nodes, figures, magnets). A finger only moves while it touches, so a movement
+ * with nothing pressed comes from a mouse, or from a pen held near the screen, also in a browser that reports them as `touch` (Angie, 28-12).
+ * Only for `pointermove`: the other events of a finger may come with no button.
+ */
+export function hovers(event: { pointerType: string; buttons: number }) { return event.pointerType !== 'touch' || event.buttons === 0 }
+
 /** Puts the focus in a text field only when it was not reached by touch (no keyboard pops up by itself). */
 export function focusField(field: HTMLElement | null | undefined, options?: FocusOptions) {
   if (field && !touchPointer()) field.focus(options)

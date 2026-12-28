@@ -209,6 +209,7 @@
   --surface-map-scale: var(--palette-gray-08-alpha-85);
   --surface-map-control: var(--palette-gray-08-alpha-85);
   --surface-map-zoom-level: var(--surface-map-control);
+  --surface-map-zoom-buttons: var(--surface-map-control);
   --surface-map-search: var(--surface-map-control);
   --color-map-control-text: var(--palette-gray-96);
   /* Hospital sign on the map: white H on blue, like the road sign. */

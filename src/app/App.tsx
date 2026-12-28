@@ -31,7 +31,8 @@ import { ZoomFeedback } from '../layout/ZoomFeedback'
 import { getWorkspaceBounds } from '../layout/adaptiveLayout'
 import type { ModuleId, ModuleLayout } from '../layout/layoutTypes'
 import { clamp, fit, resizeViewport, zoomAt } from '../layout/viewportMath'
-import { readNavigation, readReloadZoom, writeNavigation, writeReloadZoom } from '../layout/navigationStorage'
+import { readNavigation, readReloadZoom, restoreReloadModuleZooms, writeNavigation, writeReloadZoom } from '../layout/navigationStorage'
+import { setModuleZoomDocument } from '../layout/moduleZoomStore'
 
 const moduleFactories = {
   board: () => lazy(() => import('../features/board/BoardModule').then(module => ({ default: module.BoardModule }))),
@@ -119,13 +120,15 @@ export function App() {
     const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
     return navigation?.type === 'reload'
   })
-  const recoveredZoom = !initialModulesApplied && refreshRecovery && boardActive ? readReloadZoom(document.document.id) : null
+  const recoveringReload = !initialModulesApplied && refreshRecovery && boardActive
+  const recoveredZoom = recoveringReload ? readReloadZoom(document.document.id) : null
   const [viewport, setViewport] = useState(() => {
     const size = { width: window.innerWidth, height: window.innerHeight }
     return { size, layoutSize: size, state: fit(size), measured: false }
   })
   const [navigationGeneration, setNavigationGeneration] = useState(-1)
   if (navigationGeneration !== documentGeneration) {
+    if (recoveringReload) restoreReloadModuleZooms(document.document.id)
     const navigation = readNavigation(document.document.id + '.dashboard')
     const state = recoveredZoom === null ? navigation : { ...navigation, scale: recoveredZoom }
     setViewport(previous => ({ ...previous, state, measured: true }))
@@ -137,6 +140,11 @@ export function App() {
       writeReloadZoom(document.document.id, viewport.state.scale)
     }
   }, [boardActive, navigationGeneration, documentGeneration, document.document.id, viewport.state])
+  // Opening another UIBoard forgets the zooms: documentGeneration makes Configuración read them again.
+  useEffect(() => {
+    setModuleZoomDocument(ready && boardActive && !replacing ? document.document.id : null)
+    return () => setModuleZoomDocument(null)
+  }, [ready, boardActive, replacing, documentGeneration, document.document.id])
   const [modules, setModules] = useState<OpenModule[]>([])
   const [modulesGeneration, setModulesGeneration] = useState(-1)
   const preferences = useSettings()

@@ -40,7 +40,7 @@ export function MapSettings({ store, settings }: { store: SettingsStore; setting
   function save<Key extends keyof MapPreferences>(key: Key, patch: Partial<MapPreferences[Key]>) {
     if (!disabled) void store.updateMap({ ...map, [key]: { ...map[key], ...patch } })
   }
-  const surface = (key: 'accuracy' | 'zoomLevel' | 'scale' | 'search', title: string, token: string, minimum = 0) => {
+  const surface = (key: 'accuracy' | 'zoomLevel' | 'zoomButtons' | 'scale' | 'search', title: string, token: string, minimum = 0) => {
     const value: MapControlSurface = map[key]
     return <>
       <ColorButton title={title} color={value.color ?? tokenColor(token)} disabled={disabled} apply={color => save(key, { color })} />
@@ -64,6 +64,11 @@ export function MapSettings({ store, settings }: { store: SettingsStore; setting
       {surface('accuracy', 'Color de la precisión', '--color-map-accuracy', 5)}
     </Row>
     <Row title="Nivel de zoom">{shown('zoomLevel', 'Nivel de zoom')}{surface('zoomLevel', 'Fondo del nivel de zoom', '--color-module')}</Row>
+    <Row title="Botones de zoom">
+      <Select sizeToOptions aria-label="Botones de zoom" disabled={disabled} value={map.zoomButtons.visible ? 'visible' : 'hidden'}
+        options={[{ value: 'visible', label: 'Visible' }, { value: 'hidden', label: 'Oculto' }]} onValueChange={value => save('zoomButtons', { visible: value === 'visible' })} />
+      {surface('zoomButtons', 'Fondo de los botones de zoom', '--color-module')}
+    </Row>
     <Row title="Escala">
       {shown('scale', 'Escala')}{surface('scale', 'Fondo de la escala', '--color-module')}
       <NumberField label="Tamaño de la escala" value={map.scale.size} factor={1} disabled={disabled}

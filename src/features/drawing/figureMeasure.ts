@@ -118,6 +118,14 @@ export function liveLabel(label: DrawingLabel, shapes: DrawingShape[], projectio
   const meters = ruler.length(side[0], side[1]), text = ruler.format?.(meters) ?? formatLength(meters, ruler.units)
   return { ...label, text: prefixed(shape, 'l = ', text), point: shifted(projection.screen({ x: (side[0].x + side[1].x) / 2, y: (side[0].y + side[1].y) / 2 }), label, projection) }
 }
+/** How a label of a Lápiz regla figure is drawn, in the measure's letter: over its side, after the last point (total) or centred
+ * (closed). None for the other labels, nor for one with a background. */
+export type RulerLook = 'side' | 'total' | 'centre'
+export function rulerLook(label: DrawingLabel, shapes: DrawingShape[]): RulerLook | undefined {
+  const owner = label.measure !== undefined && !label.background && label.owner ? shapes.find(s => s.id === label.owner) : undefined
+  if (!owner?.ruler) return undefined
+  return label.measure !== 'figure' ? 'side' : owner.kind === 'polygon' ? 'centre' : 'total'
+}
 /** Which labels can go where (Angie, 24-12): an angle to another vertex, a side's to another side, S and P to closed figures, L to
  * open ones. The tool that makes each kind. */
 export type MeasureLabelTool = 'areaLabel' | 'perimeterLabel' | 'lengthLabel' | 'sideLabel' | 'angleLabel'

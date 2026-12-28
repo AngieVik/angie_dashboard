@@ -239,8 +239,8 @@ export function useTrackEditor<T>({ mapRef, areaRef, value: initial, model, colo
     if (!tail || !area || !map) return
     const clear = () => { layers.current?.preview.setLatLngs([]) }
     const draw = (event: PointerEvent) => {
-      // A finger has no hover; over the buttons or while dragging there is no next point.
-      if (event.pointerType === 'touch' || event.buttons || (event.target as Element).closest(OUTSIDE)) { clear(); return }
+      // A finger always moves pressed; over the buttons or while dragging there is no next point.
+      if (event.buttons || (event.target as Element).closest(OUTSIDE)) { clear(); return }
       const at = map.mouseEventToLatLng(event)
       layers.current?.preview.setStyle({ color }).setLatLngs([[tail.latitude, tail.longitude], at])
     }
@@ -310,7 +310,7 @@ export function useTrackEditor<T>({ mapRef, areaRef, value: initial, model, colo
     // Encima de un punto, la mano abierta (o el dedo del Puente); lo pone map.module.css.
     function hover(event: PointerEvent) {
       const value = latest.current.value
-      if (event.pointerType === 'touch' || event.buttons || value === null) return
+      if (event.buttons || value === null) return
       const mouse = map!.mouseEventToContainerPoint(event), paths = model.paths(value), marks = model.marks(value)
       const over = !(event.target as Element).closest(OUTSIDE) && shown.current.some(node => {
         const isMark = node.path === MARK_PATH, point = isMark ? marks[node.index] : paths[node.path]?.[node.index]

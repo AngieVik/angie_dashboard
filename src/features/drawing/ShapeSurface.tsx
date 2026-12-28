@@ -7,7 +7,7 @@ import { lastLabelStyle } from './labelStyle'
 import type { CSSProperties, PointerEvent, ReactNode, SVGAttributes } from 'react'
 import { CircleDashed } from 'lucide-react'
 import type { DrawingLabel, DrawingObjects, DrawingShape, Position } from '@/domain/document/types'
-import { touchPointer } from '@/platform/touchInput'
+import { hovers, touchPointer } from '@/platform/touchInput'
 import { INPUT_BUDGETS } from '@/domain/input/inputBudgets'
 import { figureSides } from './eraseInk'
 import { anchorPoints, withUnit, corners, distance, groupVisible as shownInGroups, objectOpacity, handles, midpoint, offset, outlinePoints, placePoints, screenPoints, shapeScale, squareEnd, turn, ellipseRing, angleSnap, cornerSnap, direction, squared, translated, turned, turnedShape, tiltedFrame, refitTilted, type Frame, type Projection } from './shapeGeometry'
@@ -20,10 +20,11 @@ import { heapedNodes, nodeKind, selectionStroke, type NodeKind } from './nodeGeo
 import { cutPoint, nearestOnPolyline } from './scissors'
 import type { InkPath } from './inkGeometry'
 import { eraserBox, rectangleHits } from './rectangleErase'
+import { labelTargets } from './labelTargets'
 import { keepTouching, labelMargin, touchedOwner, type Box } from './labelPlacement'
 import { formatBearing, formatLength, type Ruler } from './measure'
 import { useGuides, type GuideStore } from './guideStore'
-import { describeFigure, labelTool, liveLabel, syncRulerLabels, type MeasureLabelTool } from './figureMeasure'
+import { describeFigure, labelTool, liveLabel, rulerLook, syncRulerLabels, type MeasureLabelTool, type RulerLook } from './figureMeasure'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { closestOnRing, contactPoints, markPoints, nearestOnRing, ringAngle, ringPoint, syncFigures, syncRings, tangentTarget, touch } from './shapeRing'
 import { arrowHeads, dashCap, dashPattern, fillable, loopsPath, trimmedForArrows } from './shapeStyle'
@@ -179,8 +180,8 @@ const axisLock = (start: Position, p: Position): Position => {
 
 function LabelText({ label: l, at, selected, ghost = false, ruler, ...props }: { label: DrawingLabel; at: Position; selected: boolean; ghost?: boolean
   /** The measure label of a Lápiz regla figure: in the measure's letter, over its side, or after its last point (total). */
-  ruler?: 'side' | 'total' | 'centre' } & SVGAttributes<SVGTextElement> & { 'data-drawing-label'?: string }) {
-  if (ruler && !l.background) return <text {...props} x={at.x + (ruler === 'total' ? 8 : 0)} y={at.y + (ruler === 'side' ? -6 : ruler === 'total' ? 16 : 0)} className={styles.rulerText}
+  ruler?: RulerLook } & SVGAttributes<SVGTextElement> & { 'data-drawing-label'?: string }) {
+  if (ruler) return <text {...props} x={at.x + (ruler === 'total' ? 8 : 0)} y={at.y + (ruler === 'side' ? -6 : ruler === 'total' ? 16 : 0)} className={styles.rulerText}
     data-total={ruler === 'total' || undefined} data-selected={selected} style={{ fill: l.color, fontSize: l.size && l.size + 'px' }}>{l.text}</text>
   const filter = 'label-background-' + l.id + (ghost ? '-ghost' : '')
   return <>{l.background && <filter id={filter} x="-0.1" y="-0.15" width="1.2" height="1.3">
@@ -260,6 +261,8 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
   const setMarker = (at: Position | null, segment?: string) => setMarkerAt(at ? { at, segment } : null)
   // Where a circle drawn by its diameter started: its point shows while it is drawn, as the centre does by radius.
   const [origin, setOrigin] = useState<Position | null>(null)
+  // Plumín: where empty space is being pressed, marked at once (Angie, 28-12: something to see while the pen or the finger is down).
+  const [pressAt, setPressAt] = useState<Position | null>(null)
   // While drawing a line: where each new point was joined (by vertex).
   const [vertexLinks, setVertexLinks] = useState<(VertexLink | null)[]>([])
   // Curva Bézier being drawn: the handles of each anchor (world; the anchors are `vertices`), and the handle being pulled out
@@ -525,8 +528,10 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
       const p = coords(e)
       if (!drag.moved && distance(drag.start, p) <= 4) return
       drag.moved = true; drag.node.style.opacity = '0'
-      const { at, ring } = place(drag, p)
-      setLabelDrag({ label: drag.label, at, ring })
+      // Shown as it will be left (a side's or an angle's goes to its place there), so it does not jump when dropped (Angie, 28-12).
+      const { at, owner, ring, patch } = place(drag, p), { projection, shownLabel } = latest.current
+      const next = { ...drag.label, point: projection.world(at), owner, ...patch }, shown = shownLabel(next) ?? next
+      setLabelDrag({ label: shown, at: projection.screen(shown.point), ring })
     }
     function up(e: globalThis.PointerEvent) {
       if (!drag || e.pointerId !== drag.id) return
@@ -1034,11 +1039,6 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
   }
   const lengthText = (meters: number) => ruler ? ruler.format?.(meters) ?? formatLength(meters, ruler.units) : ''
   const sideText = (a: Position, b: Position) => ruler ? lengthText(ruler.length(a, b)) + (ruler.bearing ? ' · ' + formatBearing(ruler.bearing(a, b), ruler.magnetic) : '') : ''
-  // How a label of a Lápiz regla figure is drawn (none for other labels).
-  function rulerLook(l: DrawingLabel): 'side' | 'total' | 'centre' | undefined {
-    if (l.measure === undefined || !l.owner || !shapes.find(s => s.id === l.owner)?.ruler) return undefined
-    return l.measure !== 'figure' ? 'side' : shapes.find(s => s.id === l.owner)!.kind === 'polygon' ? 'centre' : 'total'
-  }
   // Ctrl while drawing a side (Angie, 14-12: it trembled and jumped): the point is only pulled to the rays every 15° from the
   // last point, the previous side's line and its length when it is within 8 px (nothing is drawn); away from them it follows
   // the pointer freely. It also lines up with the first point's x or y.
@@ -1123,7 +1123,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
   function down(e: PointerEvent<SVGSVGElement>) {
     // With the figure menu open, a press elsewhere on the canvas only closes it (the menu cannot see it: drawing tools keep the pointer).
     if (menu) { e.preventDefault(); setMenu(null); return }
-    if (suspended || !e.isPrimary) { drag.current = null; setPreview(null); setHover(null); return }
+    if (suspended || !e.isPrimary) { box.current = null; setMarquee(null); setPressAt(null); drag.current = null; setPreview(null); setHover(null); return }
     setTouchInput(e.pointerType === 'touch')
     if (e.button !== 0) return
     // A press right after a release, on the same spot, is the button bouncing (a worn mouse), not a click: ignored.
@@ -1162,7 +1162,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
       // Mayús + click on a stroke of the Lápiz adds it to the selection or takes it out.
       const stroke = (e.shiftKey) ? strokeNear(p, hitRadius) : undefined
       if (stroke) { selectMany(selection.includes(stroke.id) ? selection.filter(item => item !== stroke.id) : [...selection, stroke.id]); return }
-      box.current = { id: e.pointerId, start: p, additive: e.shiftKey }; e.currentTarget.setPointerCapture(e.pointerId); return
+      box.current = { id: e.pointerId, start: p, additive: e.shiftKey }; if (!e.shiftKey && !marker) setPressAt(p); e.currentTarget.setPointerCapture(e.pointerId); return
     }
     // Geometry tools: a press starts another figure (the one just made is no longer chosen). The Plumín only gets here to draw.
     if ((held || geometric && !vertices.length) && !initial) { select(null); pointStore?.set([]) }
@@ -1686,7 +1686,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
     setGrabbing(false)
     if (box.current?.id === e.pointerId) {
       const current = box.current, p = coords(e)
-      box.current = null; setMarquee(null)
+      box.current = null; setMarquee(null); setPressAt(null)
       if (distance(current.start, p) > 4) {
         const area = eraserBox(current.start, p)
         // Plumín: only the nodes it takes (Mayús adds them).
@@ -1896,6 +1896,10 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
       hit={!draft && !locked.has(s.id) && (shapeEditing || mode === 'label' || (pointsMode && pointsFigure(s)))} ghost={!draft && ghost.has(s.id)} bare={filledByCompound(s, fills)} />
   }
   const active = preview ?? selectedShape
+  // Etiquetas: the places where the chosen kind fits; worked out once per change of the drawing or the view, not at each pointer move.
+  const targets = useMemo(() => mode === 'label' || measureLabeling ? labelTargets(mode, {
+    shapes: (objects.shapes ?? []).filter(s => shownInGroups(objects, s.id) && !(objects.locked ?? []).includes(s.id)),
+    labels: objects.labels ?? [], ink: ink.filter(path => shownInGroups(objects, path.id)) }, projection) : [], [mode, measureLabeling, objects, ink, projection])
   // While a point or a figure moves, the figures unified with it follow.
   const moves = pointsMove ?? (preview ? [preview] : []), movedIds = new Set(moves.map(s => s.id))
   const linked = moves.length ? syncFigures(shapes.map(s => moves.find(m => m.id === s.id) ?? s), shapes, projection).filter((s, i) => s !== shapes[i] && !movedIds.has(s.id)) : []
@@ -1952,8 +1956,8 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
     screenPoints(c, projection).flatMap((at, index) => c.kind !== 'curve' || isAnchor(index) ? [{ id: c.id, index, at, node: nodeOf(c, index), width: c.width, angle: endAngle(c, index, projection) }] : []))),
   [shownShapes, objects, projection])
   const heaped = (id: string, index: number, at: Position) => { const e = heap.get(id + ':' + index); return e && distance(e.from, at) < .5 ? e.to : at }
-  // Plumín (Angie, 28-12): only those of what is being worked on (chosen, or with chosen or moving nodes); with nothing chosen, none.
-  const worked = useCallback((id: string) => mode !== 'polyline' || selection.includes(id) || movingIds.has(id) || chosenPoints.some(p => p.id === id), [mode, selection, movingIds, chosenPoints])
+  // Every tool (Angie, 28-12): only those of what is being worked on (chosen, or with chosen or moving nodes); with nothing chosen, none.
+  const worked = useCallback((id: string) => selection.includes(id) || movingIds.has(id) || chosenPoints.some(p => p.id === id), [selection, movingIds, chosenPoints])
   const allPoints = useMemo(() => shownShapes.filter(c => groupVisible(objects, c.id) && worked(c.id) && !(!movingIds.has(c.id) && ghostSet.has(c.id))).flatMap(c => {
     const q = screenPoints(c, projection), own = c.id === activeId && ownHidden ? [] : q.map((_, i) => i).filter(i => c.kind !== 'curve' || isAnchor(i))
     const place = (index: number) => { const at = q[index]!, e = heap.get(c.id + ':' + index); return e && distance(e.from, at) < .5 ? e.to : at }
@@ -2052,7 +2056,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
         // A box being dragged for a quick note shows its outline.
         if (pick && pickBox && current?.id === e.pointerId) { if (distance(current.start, p) > current.tolerance) setMarquee(eraserBox(current.start, p)); return }
         if (restrict(e) !== ctrlHeld) setCtrlHeld(restrict(e))
-        if (box.current?.id === e.pointerId) { if (distance(box.current.start, p) > 4) setMarquee(eraserBox(box.current.start, p)) }
+        if (box.current?.id === e.pointerId) { if (distance(box.current.start, p) > 4) { setPressAt(null); setMarquee(eraserBox(box.current.start, p)) } }
         else if (g?.id === e.pointerId) { e.stopPropagation(); const gm = gridMove(meshPoints(), g.start, p, e.shiftKey, restrict(e)), q = gm?.p ?? p; setSnap(gm?.at ?? null); setGroupShift({ x: q.x - g.start.x, y: q.y - g.start.y }) }
         else if (current?.id === e.pointerId) {
           current.alt = e.altKey
@@ -2087,16 +2091,16 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
         }
         lastPoint.current = p
         if (compassing) compassTurn(p, e.shiftKey)
-        if (measureLabeling && e.pointerType !== 'touch') {
+        if (measureLabeling && hovers(e)) {
           const at = measureTarget(p)?.at ?? null; if (at?.x !== labelRing?.x || at?.y !== labelRing?.y) setLabelRing(at)
           if (mode === 'angleLabel') { const key = angleCandidates(p)?.key ?? ''; if (key !== angleCycle.key) setAngleCycle({ key, choice: 0 }) }
         }
-        if (mode === 'label' && e.pointerType !== 'touch') {
+        if (mode === 'label' && hovers(e)) {
           const id = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-shape]')?.getAttribute('data-shape'), owner = id ? shapes.find(s => s.id === id) : undefined
           const at = owner ? cutPoint(owner, p, projection).at : null
           if (at?.x !== labelRing?.x || at?.y !== labelRing?.y) setLabelRing(at)
         }
-        if (creating && e.pointerType !== 'touch') {
+        if (creating && hovers(e)) {
           if (touchInput) setTouchInput(false)
           const over = current ? null : handleNear(p)
           if (!current?.grip && (over?.shape.id !== overHandle?.id || over?.handle !== overHandle?.index)) setOverHandle(over && { id: over.shape.id, index: over.handle })
@@ -2110,7 +2114,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
         setGrabbing(false)
         if (groupDrag.current?.id === e.pointerId) endGroupDrag(e, false)
         if (drag.current?.id === e.pointerId) { if (drag.current.whole) { setPointsMove(null); setGroupShift(null) } drag.current = null; setPreview(null); setHover(null) }
-      }} onPointerCancel={e => { compassRest(); box.current = null; setMarquee(null); setGrabbing(false); if (groupDrag.current?.id === e.pointerId) endGroupDrag(e, false); drag.current = null; setPreview(null); setHover(null) }} onContextMenu={e => {
+      }} onPointerCancel={e => { compassRest(); box.current = null; setMarquee(null); setPressAt(null); setGrabbing(false); if (groupDrag.current?.id === e.pointerId) endGroupDrag(e, false); drag.current = null; setPreview(null); setHover(null) }} onContextMenu={e => {
         // A finger held while drawing is a slow tap, not a right click: what is drawn stays (Angie, 25-12).
         if (touchPointer() && (compass || vertices.length || measure.points.length)) { e.preventDefault(); return }
         // While a line or a measure is being drawn the right click cancels it and the menu does not open; the Compás goes a step back.
@@ -2182,6 +2186,11 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
         if ((e.key === 'Enter' || e.key === ' ') && vertices.length >= 2) { e.preventDefault(); finish('line') }
         if (e.key === 'Enter' && measuring && measure.points.length >= 2) { e.preventDefault(); keepMeasure(false) }
       }} onKeyUp={e => { if (e.key === 'Control' || e.key === 'Meta') { shiftPreview(false); setCtrlHeld(false); if (measuring && lastPoint.current) setHover(measurePoint(lastPoint.current, shiftRef.current, false)) } if (e.key === 'Alt') e.preventDefault() }}>
+      {/* Etiquetas: where the chosen kind fits (Angie, 28-12), under the figures. Two bands, a dark edge and the guides' colour, so it shows on any map. */}
+      {(targets.length > 0 || mode === 'label') && <g className={styles.labelTargets} pointerEvents="none">{[2, 0].map(edge => <Fragment key={edge}>
+        {targets.map(t => <path key={t.width} data-edge={edge || undefined} d={t.d} strokeWidth={t.width + edge} />)}
+        {mode === 'label' && pinOutlines.map(pin => <polygon key={pin.id} data-edge={edge || undefined} strokeWidth={5 + edge} points={pin.points.map(q => q.x + ',' + q.y).join(' ')} />)}
+      </Fragment>)}</g>}
       {shapes.filter(s => shownInGroups(objects, s.id)).flatMap(s => {
         const parts = [...(native ? [] : fills.filter(f => f.first === s.id).map(f =>
           <path key={'fill-' + f.id} d={ringsPath(f.rings)} fill={f.fill} fillOpacity={f.opacity} fillRule="evenodd" pointerEvents="none" />)), graphic(s)]
@@ -2257,16 +2266,15 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
           <rect className={styles.vertexTarget} x={drawn.x - hitRadius} y={drawn.y - hitRadius} width={hitRadius * 2} height={hitRadius * 2} fill="transparent" />
         </g>
       })}
-      {/* With the shapes, Conexión or the Goma, every point of the canvas shows (with the Plumín, those of what is chosen): vertices,
-          centres of circles and points made on circumferences (those of the figure being edited show as its handles). */}
+      {/* With the tools that draw or change figures, the points of what is chosen show: vertices, centres of circles and points made on circumferences (those of the figure being edited show as its handles). */}
       {/* The two ends of an open line that lie on one place without being unified show as half points, so a cut or a separation is seen at once. */}
       {selectionLines}
       {lineOver && curving && pointsMode && !vertices.length && !preview && lineMark(lineOver)}
-      {(pointTool || measuring || unplugging || mode === 'eraser') && allPoints}
+      {(pointTool || compassing || measuring || unplugging || mode === 'eraser') && allPoints}
       {!native && labels.flatMap(l => { const shown = liveLabel(l, shapes, projection, ruler); return shown ? [shown] : [] }).filter(l => shownInGroups(objects, l.id) && (!l.owner || (shownInGroups(objects, l.owner) && ownerVisible?.(l.owner) !== false))).map(l =>
         <g key={l.id} opacity={objectOpacity(objects, l.id) < 1 ? objectOpacity(objects, l.id) : undefined}>
-          <LabelText label={l} at={screen(l.point)} selected={selected === l.id} data-drawing-label={l.id} pointerEvents={editing && !locked.has(l.id) ? 'bounding-box' : 'none'} ruler={rulerLook(l)} /></g>)}
-      {labelDrag && <LabelText label={labelDrag.label} at={labelDrag.at} selected={false} ghost pointerEvents="none" />}
+          <LabelText label={l} at={screen(l.point)} selected={selected === l.id} data-drawing-label={l.id} pointerEvents={editing && !locked.has(l.id) ? 'bounding-box' : 'none'} ruler={rulerLook(l, shapes)} /></g>)}
+      {labelDrag && <LabelText label={labelDrag.label} at={labelDrag.at} selected={false} ghost ruler={rulerLook(labelDrag.label, shapes)} pointerEvents="none" />}
       {origin && preview && mode === 'circle' && <circle cx={origin.x} cy={origin.y} r={5} fill={color} stroke="white" strokeWidth={2} className={styles.anchorDot} pointerEvents="none" />}
       {hasPointDraft && hover && <circle cx={hover.x} cy={hover.y} r={4} fill={color} stroke="white" strokeWidth={2} className={styles.anchorDot} pointerEvents="none" />}
       {measuring && measure.points.length > 0 && (() => {
@@ -2320,7 +2328,11 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
       {mode === 'angleLabel' && hover && angleHint && <text className={styles.rulerText} x={angleHint.x} y={angleHint.y} pointerEvents="none">{angleHint.text}</text>}
       {pointedEnd && <polyline className={styles.endGuide} points={pointedEnd.path.map(q => q.x + ',' + q.y).join(' ')} />}
       {ring && <SnapRing at={ring} />}
-      {marker && curving && !vertices.length && <CircleDashed className={styles.cursorIcon} x={marker.x - 7} y={marker.y - 7} width={14} height={14} pointerEvents="none" />}
+      {/* The marker; while a line is drawn and no pointer is near (finger), the point it goes on from. */}
+      {(() => {
+        const last = vertices.at(-1), at = !curving ? null : last ? (hover || pulling ? null : screen(last)) : pressAt ?? marker
+        return at && <CircleDashed className={styles.cursorIcon} x={at.x - 7} y={at.y - 7} width={14} height={14} pointerEvents="none" />
+      })()}
     </svg>
     {drawsLine && !suspended && <DrawingCursor diameter={width} color={color} off={Boolean(pullNear)} exclude=".board-pin,.quick-note,.plan-pin" />}
     {menu && (() => {

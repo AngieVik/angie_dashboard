@@ -25,7 +25,8 @@ function findModuleNavigation(target: EventTarget | null, root: HTMLElement | nu
   return null
 }
 
-// Leaflet moves and zooms its own map. The Lápiz layer of the Plano covers it, so there two fingers go through the module.
+// Leaflet moves and zooms the Mapa. In the Plano (`data-module-pinch`) figures, pins and drawing layers lie over the map, so two fingers
+// go through the module there: the same gesture wherever each finger lands, and what the first one had started is dropped.
 function leafletOwns(target: EventTarget | null) {
   return target instanceof Element && Boolean(target.closest('[data-map-surface]')) && !target.closest('[data-module-pinch]')
 }
@@ -53,6 +54,10 @@ export function useViewportGestures(state: ViewportState, size: Size, bounds: Si
   function pair() {
     const [a, b] = [...pointers.current.values()]
     return a && b ? { midpoint: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, distance: Math.hypot(a.x - b.x, a.y - b.y) } : null
+  }
+  function endModuleGesture() {
+    if (gestureOwner.current === 'module') moduleGesture.current?.update?.end?.()
+    gestureOwner.current = 'cancel'
   }
   function point(event: PointerEvent): Point {
     return { x: event.clientX - origin.current.left, y: event.clientY - origin.current.top }
@@ -100,7 +105,7 @@ export function useViewportGestures(state: ViewportState, size: Size, bounds: Si
         moduleGesture.current = navigation ? { navigation, update: navigation.beginGesture?.() ?? null } : null
         gestureOwner.current = navigation ? 'module' : 'main'
       } else {
-        gestureOwner.current = 'cancel'
+        endModuleGesture()
       }
       previous.current = pair()
       event.preventDefault(); event.stopPropagation()
@@ -165,7 +170,7 @@ export function useViewportGestures(state: ViewportState, size: Size, bounds: Si
     pointers.current.delete(event.pointerId)
     if (blockedRef.current) { event.preventDefault(); event.stopPropagation() }
     previous.current = pair()
-    if (pointers.current.size < 2 && blockedRef.current) gestureOwner.current = 'cancel'
+    if (pointers.current.size < 2 && blockedRef.current) endModuleGesture()
     if (!pointers.current.size) {
       blockedRef.current = false; setBlocked(false); gestureOwner.current = null
       initialNavigation.current = null; moduleGesture.current = null

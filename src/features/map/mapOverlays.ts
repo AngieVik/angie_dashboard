@@ -3,6 +3,7 @@ import type { MapOverlay } from '@/domain/document/types'
 import { PNOA_INFORMATION } from './mapBackgrounds'
 import { UtmGrid } from './utmGrid'
 import { PointsLayer } from './mapPoints'
+import { keepTilesOnZoom } from './steadyTiles'
 import { credits, MITECO_CREDIT as MITECO, OPENAEDMAP_CREDIT, OSM_CREDIT, SCNE_CREDIT as IGN, TRAILS_CREDIT } from './mapAttributionText'
 
 const TRAILS = credits(OSM_CREDIT, TRAILS_CREDIT)
@@ -71,11 +72,11 @@ export function overlayLayer(map: L.Map, source: MapOverlay): L.Layer & { setOpa
   pane.style.zIndex = '350'
   pane.style.pointerEvents = 'none'
   const options = { pane: paneName, opacity: source.opacity / 100, maxZoom: 19, minZoom: source.minZoom, attribution: source.attribution }
-  if (source.type !== 'WMS') return L.tileLayer(tileTemplate(source), options)
+  if (source.type !== 'WMS') return keepTilesOnZoom(L.tileLayer(tileTemplate(source), options))
   const endpoint = new URL(source.url)
   for (const key of [...endpoint.searchParams.keys()]) {
     if (/^(request|version|layers?|styles?|service|crs|srs|bbox|width|height|format|transparent)$/i.test(key)) endpoint.searchParams.delete(key)
   }
-  return L.tileLayer.wms(endpoint.href, { ...options, crs: L.CRS.EPSG3857, layers: source.layer, styles: source.style || '',
-    transparent: true, format: source.format || 'image/png', version: source.version ?? '1.3.0' })
+  return keepTilesOnZoom(L.tileLayer.wms(endpoint.href, { ...options, crs: L.CRS.EPSG3857, layers: source.layer, styles: source.style || '',
+    transparent: true, format: source.format || 'image/png', version: source.version ?? '1.3.0' }))
 }

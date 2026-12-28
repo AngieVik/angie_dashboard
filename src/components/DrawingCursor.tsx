@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
+import { hovers } from '@/platform/touchInput'
 import styles from './DrawingCursor.module.css'
 
 export function DrawingCursor({ diameter, color, exclude, off = false, children }: {
@@ -16,7 +17,7 @@ export function DrawingCursor({ diameter, color, exclude, off = false, children 
     if (!cursor || !surface) return
     const hide = () => { cursor.hidden = true }
     const track = (event: PointerEvent) => {
-      if (event.pointerType === 'touch' || (exclude && event.target instanceof Element && event.target.closest(exclude))) {
+      if ((event.type === 'pointermove' ? !hovers(event) : event.pointerType === 'touch') || (exclude && event.target instanceof Element && event.target.closest(exclude))) {
         hide()
         return
       }

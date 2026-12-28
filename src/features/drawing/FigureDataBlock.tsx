@@ -27,7 +27,7 @@ export function FigureDataBlock({ data, guides }: { data: FigureData | null; gui
           ...section.rows.map(row => {
             const key = row.key, active = Boolean(row.guides?.length) && (all || key === (hover ?? pinned))
             return <tr key={section.title + key} data-active={active || undefined} data-guide={row.guides?.length ? true : undefined}
-              onPointerEnter={e => { if (e.pointerType === 'mouse' && row.guides?.length) setHover(key) }} onPointerLeave={() => setHover(null)}
+              onPointerEnter={e => { if (e.pointerType !== 'touch' && row.guides?.length) setHover(key) }} onPointerLeave={() => setHover(null)}
               onClick={() => { if (row.guides?.length) setPinned(value => value === key ? null : key) }}>
               <th scope="row">{row.label}</th><td className={styles.measureRest}>{withPoint(row.value) || '—'}</td></tr>
           })])}

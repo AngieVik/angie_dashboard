@@ -8,7 +8,8 @@
     font-family: var(--font-interface);
   }
 
-  .map-canvas { background: var(--color-map-background); }
+  /* The app handles every finger gesture on the map, also while Leaflet's drag is off. */
+  .map-canvas { background: var(--color-map-background); touch-action: none; }
   /* Night map: the grey IGN map inverted. Black map: local tiles, no requests. */
   .map-canvas .map-tiles-night { filter: invert(1) contrast(1.15); }
   .map-canvas .map-tile-blank { background: var(--color-map-night); }

@@ -1,7 +1,7 @@
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useOutsideDismiss } from '@/hooks/useOutsideDismiss'
-import { Check, Download, Flag, Group, Info, MapPin, MapPinOff, Pin, Route, Shapes, SquarePi, type LucideIcon } from 'lucide-react'
+import { BringToFront, Check, Download, Flag, Group, HardDriveDownload, HardDriveUpload, Info, LockKeyhole, LockKeyholeOpen, MapPin, MapPinOff, Pin, Route, SendToBack, Shapes, SquarePi, type LucideIcon } from 'lucide-react'
 
 // Each group's icon, the same as its button in the bar (shown instead of the title when the column is narrow).
 const panelIcons: Record<Panel, LucideIcon> = { resources: Pin, groups: Group, geometry: Shapes, info: Info, export: Download, src: SquarePi, markers: Flag, gpx: Route }
@@ -13,6 +13,7 @@ import type { DocumentElement, DrawingGroup, Position } from '@/domain/document/
 import { ReportSelectionResize } from '../document/ReportSelectionResize'
 import type { Panel } from './DrawingToolbar'
 import { GroupTree, type Layering, type Layers } from './GroupTree'
+import type { OrderMove } from './drawingOrder'
 import type { DrawingMember } from './shapeGeometry'
 import styles from './drawing.module.css'
 
@@ -33,6 +34,10 @@ interface Props {
   saveLayers: (patch: Layers) => boolean; previewLayers: (patch: Layers | null) => void
   /** Locked objects of the surface, and lock or unlock (a card's padlock, or the whole folder). */
   locked?: string[]; lock?: (ids: string[], on: boolean) => void
+  /** Grupos: order of the chosen objects, each among those of its kind. */
+  arrange: (ids: string[], move: OrderMove) => void
+  /** The quick note chosen on the surface, which is not in `selection`. */
+  noteId?: string | null
   /** Grupos: a card dropped just over or under another one (`test`: whether it can go there). */
   arrangeBeside: Layering
   editor: ReactNode; src: ReactNode; blocked: boolean
@@ -59,6 +64,19 @@ const inField = (target: EventTarget) => target instanceof Element && Boolean(ta
 // Narrowest column (10-12): only a limit, so it can be narrowed for a moment; what does not fit is hidden.
 const panelMinimum = 40
 
+// Posicionamiento, at the top of Grupos (Angie, 28-12; before, in «Objetos y formas»): order (figures, strokes and labels in their
+// lists; pins among pins and notes among notes) and lock of what is chosen. Always in view, disabled with nothing chosen.
+function ArrangeTools({ ids, locked = [], arrange, lock, blocked }: { ids: string[] } & Pick<Props, 'locked' | 'arrange' | 'lock' | 'blocked'>) {
+  const shut = ids.length > 0 && ids.every(id => locked.includes(id)), disabled = blocked || !ids.length
+  const button = (move: OrderMove, text: string, Icon: LucideIcon) => <Button aria-label={text} title={text} disabled={disabled} onClick={() => arrange(ids, move)}><Icon /></Button>
+  return <div className={styles.buttonGroup} role="group" aria-label="Posicionamiento">
+    {button('front', 'Traer al frente', BringToFront)}{button('up', 'Elevar', HardDriveUpload)}{button('down', 'Bajar', HardDriveDownload)}{button('back', 'Bajar al fondo', SendToBack)}
+    {/* One button: the closed padlock (locked) opens it, the open one (unlocked) closes it. Nothing else is hidden. */}
+    <Button aria-label={shut ? 'Desbloquear' : 'Bloquear'} title={shut ? 'Desbloquear' : 'Bloquear'} aria-pressed={shut} disabled={disabled || !lock}
+      onClick={() => lock?.(ids, !shut)}>{shut ? <LockKeyhole /> : <LockKeyholeOpen />}</Button>
+  </div>
+}
+
 export function DrawingPanel({ srcSection, markersSection, gpxSection, ...p }: Props) {
   const id = useId()
   // Multiple selection from the list: «Seleccionar varias» in the right-click menu or Mayús/Ctrl + click; it also shows when
@@ -71,6 +89,8 @@ export function DrawingPanel({ srcSection, markersSection, gpxSection, ...p }: P
   const resourceIds = new Set(p.elements.map(e => e.id))
   const selection = p.selection.filter(key => resourceIds.has(key))
   const selectedIds = new Set(selection)
+  const listed = new Set(p.members.map(member => member.id))
+  const arranged = (p.selection.length ? p.selection : p.noteId ? [p.noteId] : []).filter(key => listed.has(key))
   const single = selection.length === 1 ? selection[0] : undefined
   const listing = multi || selection.length > 1
   useOutsideDismiss(aside, listing, () => { setMulti(false); if (selection.length > 1) p.choose([]) })
@@ -90,6 +110,7 @@ export function DrawingPanel({ srcSection, markersSection, gpxSection, ...p }: P
       {/* Información (Angie, 15-12): only data, right after it. */}
       {p.panels.includes('info') && <section aria-label="Información">{heading('Información', 'info')}{p.info}</section>}
       {p.panels.includes('groups') && <section aria-label="Grupos">{heading('Grupos', 'groups')}
+        <ArrangeTools ids={arranged} locked={p.locked} arrange={p.arrange} lock={p.lock} blocked={p.blocked} />
         <GroupTree groups={p.groups} members={p.members} hidden={p.layers.hidden} opacities={p.layers.opacities} locked={p.locked} selection={p.selection} choose={p.choose}
           save={p.saveLayers} preview={p.previewLayers} lock={p.lock} beside={p.arrangeBeside} blocked={p.blocked} />
       </section>}

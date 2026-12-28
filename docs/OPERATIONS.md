@@ -54,7 +54,7 @@ Con `dist/` compilado, `npm start` sirve la app en [http://127.0.0.1:4180](http:
 | `HOST` | `127.0.0.1` | Interfaz de escucha. |
 | `PORT` | `4180` | Entero de 1 a 65535, o `0` para que el sistema elija uno libre. |
 
-En PowerShell: `$env:PORT = '4181'` antes de iniciar. El servidor habla HTTP; el alojamiento público aporta HTTPS. `npm run check:server` comprueba sus cabeceras y rutas.
+En PowerShell: `$env:PORT = '5180'` antes de iniciar. Los datos del navegador van ligados a la dirección con su puerto: en otro puerto la app sale vacía y los datos siguen en el original. El servidor habla HTTP; el alojamiento público aporta HTTPS. `npm run check:server` comprueba sus cabeceras y rutas.
 
 ## Publicar, actualizar o revertir
 
@@ -76,6 +76,7 @@ La PWA deja la actualización en espera mientras haya pestañas de la versión a
 | Instalación o comprobación fallida | Anota el primer error (archivo y línea) y las versiones; contrasta `package.json` y el lock antes de tocar dependencias. |
 | Falta el build | `npm run build` y después `npm start`. |
 | Puerto ocupado | Otro `PORT` para la compilación o `npm run dev -- --port 5174` en desarrollo. |
+| Puerto reservado (`EACCES`) | Comprueba con `netsh interface ipv4 show excludedportrange protocol=tcp` si el puerto cae en un intervalo reservado, y con `netsh interface ipv4 show dynamicport tcp` si el rango dinámico empieza por debajo de 49152, que es lo normal. |
 | `ERR_SSL_PROTOCOL_ERROR` en la tablet | El servidor de ese puerto habla HTTP: usa `npm run dev:tablet` y [su dirección](#abrir-la-app-en-la-tablet). |
 | Descarga iniciada | Comprueba que el archivo llegó antes de cerrar. |
 | Copia local no disponible o en conflicto | Guarda la sesión en archivo y usa la recuperación del centro de avisos. |

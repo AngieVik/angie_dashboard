@@ -135,7 +135,7 @@
   :where(.base) :global(.map-search-results) strong { font-size: var(--font-size-title); }
   :where(.base) :global(.map-panel-toggles) [data-slot="button"]:not(:hover:enabled, :active:enabled, [aria-pressed="true"]) { background: var(--color-module); }
   /* Floating map controls: translucent dark background and light icons. */
-  :where(.base) :global(.map-zoom) [data-slot="button"]:not(:hover:enabled, :active:enabled, [aria-pressed="true"], :global(.map-coordinate-action)) { background: var(--surface-map-control); }
+  :where(.base) :global(.map-zoom) [data-slot="button"]:not(:hover:enabled, :active:enabled, [aria-pressed="true"], :global(.map-coordinate-action)) { background: var(--surface-map-zoom-buttons); }
   :where(.base) :global(.map-zoom) [data-slot="button"] { color: var(--color-map-control-text); }
 }
 

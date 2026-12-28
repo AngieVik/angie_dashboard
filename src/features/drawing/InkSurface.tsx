@@ -10,6 +10,7 @@ import { anchorAt, anchorIndex, anchorsOf, usePoints, type PointStore } from './
 import { cutPartners, cutPoint, cutPolyline, cutShape, nearestOnPolyline } from './scissors'
 import { distance, ellipseRing, groupVisible, outlinePoints, shapeScale, offset, direction, placePoints, refitTilted, screenPoints, tiltedFrame, translated, turned, type Frame, type Projection } from './shapeGeometry'
 import { setGrabbing } from '@/components/iconCursors'
+import { hovers } from '@/platform/touchInput'
 import { RotateHandle, ScaleFrame, SelectionBox, type Turn } from './SelectionBox'
 import { NodeDot, SnapRing } from './nodeMarks'
 import { endTowards, looseEnds, type LooseEnd } from './junction'
@@ -402,7 +403,7 @@ export function InkSurface({ mode, eraserWidth, projection, paths, objects, sele
         if (drag.near && (drag.moved || distance(drag.start, p) > 4)) { drag.moved = true; setPointer(null); preview(detached(drag.near, delta)); return }
       }
       if (cutting) {
-        if (e.pointerType === 'touch') return
+        if (!hovers(e)) return
         const p = point(e), first = !nextPointer.current
         nextPointer.current = p
         if (first) requestAnimationFrame(() => { setPointer(nextPointer.current); nextPointer.current = null })

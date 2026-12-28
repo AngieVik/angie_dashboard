@@ -3,12 +3,12 @@ import { tokenColor } from '@/styles/tokenColors'
 import { translucent } from '../drawing/canvasColors'
 import { defaultMapPreferences, type MapPreferences } from '../settings/mapPreferences'
 
-const SURFACES = { zoomLevel: '--surface-map-zoom-level', scale: '--surface-map-scale', search: '--surface-map-search' } as const
+const SURFACES = { zoomLevel: '--surface-map-zoom-level', zoomButtons: '--surface-map-zoom-buttons', scale: '--surface-map-scale', search: '--surface-map-search' } as const
 
 /** Colores y medidas de los controles del mapa elegidos en Configuración, como variables CSS (solo lo que cambia del tema). */
 export function mapControlVars(map: MapPreferences): CSSProperties {
   const base = defaultMapPreferences(), vars: Record<string, string | number> = { '--map-scale-text': Math.max(1, Math.min(2, map.scale.size / base.scale.size)) }
-  for (const key of ['zoomLevel', 'scale', 'search'] as const) {
+  for (const key of ['zoomLevel', 'zoomButtons', 'scale', 'search'] as const) {
     const { color, opacity } = map[key]
     if (color !== null || opacity !== base[key].opacity) vars[SURFACES[key]] = translucent(color ?? tokenColor('--color-module'), opacity)
   }

@@ -250,7 +250,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
       if (blockedRef.current || event.shiftKey || target.closest('input, textarea, button')) return
       if (target.closest('.map-marker')) tools.show('markers')
     }}>
-    <MapModule location={location} contextItems={mapItems} srcPanel={srcPanel} column={column} toolMode={mode} markersInteractive={mode === 'select'} navigationKey={'plan.' + navigationKey} store={store} onCoordinateSelect={onCoordinateSelect} onNoticesChange={onNoticesChange} noticeSource="plan" onTrackHistory={setTrackHistory} claimsClick={() => mode === 'select' || chosenAtPress.current || chosen.current()} overlay={<>
+    <MapModule location={location} contextItems={mapItems} srcPanel={srcPanel} column={column} toolMode={mode} onToolMode={previous => setMode(previous as PlanMode)} markersInteractive={mode === 'select'} navigationKey={'plan.' + navigationKey} store={store} onCoordinateSelect={onCoordinateSelect} onNoticesChange={onNoticesChange} noticeSource="plan" onTrackHistory={setTrackHistory} claimsClick={() => mode === 'select' || chosenAtPress.current || chosen.current()} overlay={<>
       <PlanPins navigationKey={navigationKey} elements={shownElements} pins={visiblePins} locked={plan.locked} mode={mode} selected={selection} moving={moving}
         onSelect={choosePin} onMove={(id, point) => apply(document => placePlanPin(document, id, point, newPin))}
         onNameMove={(id, nameOffset) => apply(document => updatePlanPin(document, id, { nameOffset }))}
@@ -290,10 +290,10 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
         if (point && apply(d => placePlanPin(d, id, { latitude: point.y, longitude: point.x }, newPin))) setMode('select')
       }}
       retire={id => apply(d => removePlanPin(d, id))}
-      groups={plan.groups ?? []} layers={plan} saveLayers={patch => change(patch)} previewLayers={setLayerDraft} locked={plan.locked} lock={lock} arrangeBeside={arrangeBeside}
+      groups={plan.groups ?? []} layers={plan} saveLayers={patch => change(patch)} previewLayers={setLayerDraft} locked={plan.locked} lock={lock} arrange={arrange} arrangeBeside={arrangeBeside}
       members={[...drawingMembers(plan), ...stacked(document.elements.filter(e => placed.has(e.id)), plan.stack, e => e.id).map(e => ({ id: e.id, name: e.name, kind: 'pin' as const }))]}
       editor={<><SelectionEditor surface="plan" pointStore={pointStore} ink={{ color: shownColor, width: shownWidth, opacity: shownOpacity, restyle }} selection={tools.selection} key={tools.selection.join() || selectedId} objects={plan} selected={tools.selected} focusText={!!newLabel && newLabel === tools.selected} textFocused={() => setNewLabel(null)} pin={selected} clear={() => selectObject(null)}
-        change={change} previewShapes={setShapeDraft} flip={flipChosen} turn={turnChosen} arrange={arrange} lock={lock}
+        change={change} previewShapes={setShapeDraft} flip={flipChosen} turn={turnChosen}
         crop={{ active: imageMode === 'crop', toggle: () => { activate('select'); setCroppedId(tools.selected); setImageMode(value => value === 'crop' ? 'move' : 'crop') } }}
         updatePin={patch => !!selected && apply(d => updatePlanPin(d, selected.id, patch))} /></>}
       pinName={element => { const pin = planElements.find(item => item.id === element.id) ?? element
