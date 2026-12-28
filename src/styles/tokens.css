@@ -10,7 +10,6 @@
   --palette-gray-84: #D6D6D6;
   --palette-gray-96: #F5F5F5;
   /* Transparencias de la paleta. */
-  --palette-gray-55-alpha-50: color-mix(in srgb, var(--palette-gray-55) 50%, transparent);
   --palette-gray-60-alpha-10: color-mix(in srgb, var(--palette-gray-60) 10%, transparent);
   --palette-gray-60-alpha-25: color-mix(in srgb, var(--palette-gray-60) 25%, transparent);
   --palette-gray-60-alpha-60: color-mix(in srgb, var(--palette-gray-60) 60%, transparent);
@@ -109,9 +108,6 @@
   /* Datos geométricos: soft sky-blue lines of the chosen figure (Configuración › Color de guías, default at 70 %). */
   --color-canvas-guide: #7FCBF5;
   --color-selection-handle: var(--palette-gray-60);
-  /* Dibujo, Plumín: tiradores de curva (línea y extremo). */
-  --color-curve-handle: #0000FF;
-  --color-curve-handle-point: #E00000;
   /* Seleccionado único: filas, tarjetas, opciones, botones activos y día del Calendario. */
   --color-selected: var(--palette-gray-16);
   --color-selected-text: var(--palette-gray-96);
@@ -129,13 +125,11 @@
   /* Campos de texto: sin borde visible (Angie, 28-12); conserva su sitio para no cambiar de tamaño y vuelve con alto contraste. */
   --color-input-border: transparent;
   --color-hover-border: var(--palette-gray-60);
-  --color-tag: var(--palette-gray-55);
   --color-text: var(--palette-gray-84);
   --color-text-active: var(--palette-gray-96);
   --color-text-secondary: var(--palette-gray-55);
   --color-clock-offset: var(--palette-gray-55);
   --color-credit: var(--palette-gray-55);
-  --color-accent-neutral: var(--palette-gray-55-alpha-50);
   /* Alarmas, errores, avisos, hoy en el Calendario y localizar: blanco, peso 600 y su icono, sin color. */
   --color-warning: var(--palette-gray-96);
   --font-weight-warning: 600;

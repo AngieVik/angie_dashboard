@@ -52,7 +52,7 @@ Alarma de temporizador: cifra en `--color-warning` y peso de aviso, campana junt
 | Texto / secundario                 | `--color-text` / `--color-text-secondary`                 |
 | Título de ventana / ventana activa | `--color-module-title` / `--color-text`                   |
 | Créditos y licencias               | `--color-credit`                                          |
-| Acento                             | `--color-accent`; neutro `--color-accent-neutral`     |
+| Acento                             | `--color-accent`                                          |
 | Seleccionado                       | `--color-selected`, `--color-selected-text`, `--color-selected-border`, `--font-weight-selected` |
 | Hover de filas y opciones          | `--color-row-hover`, `--color-row-hover-text`, `--color-row-hover-border`, `--font-weight-row-hover` |
 | Foco, hover de botones, objeto seleccionado en lienzo o mapa | `--color-selection-border`, `--color-hover-border` |

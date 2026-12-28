@@ -91,11 +91,8 @@
   :global(.map-track-data) { display: flex; flex-direction: column; gap: var(--control-gap); min-width: min(360px, 80vw); }
   :where(.base) :global(.map-draft-status) { position: absolute; z-index: 1000; left: 50%; bottom: 8px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; max-width: calc(100% - 16px); padding: 2px 6px; border: 1px solid var(--color-border); background: var(--color-module); font-size: var(--control-font-size); pointer-events: none; }
   :where(.base) :global(.map-draft-status) span { white-space: nowrap; }
-  :where(.base) :global(.map-draft-actions) { display: flex; gap: 4px; margin-top: 2px; pointer-events: auto; }
-  :where(.base) :global(.map-draft-actions) button { gap: 4px; white-space: nowrap; }
   :where(.base) :global(.map-draft-status) small { text-align: center; color: var(--color-text-secondary); font-size: var(--font-size-technical); }
   :where(.base) :global(.map-draft-status) small:global(.map-draft-problem) { color: var(--color-warning); }
-  :where(.base) :global(.map-draft-routing) { align-self: center; color: var(--color-text-secondary); }
   :where(.pkPopover) :global(.map-pk-heading) { display: flex; align-items: center; gap: var(--space-2); font-size: var(--control-font-size); }
   :where(.pkPopover) :global(.map-pk-heading) output { margin-left: auto; font-family: var(--font-interface); }
   :where(.pkPopover) :global(.map-pk-steps) { display: flex; justify-content: space-between; color: var(--color-text-secondary); font-family: var(--font-interface); font-size: var(--font-size-technical); }
@@ -106,7 +103,6 @@
   :where(.base) :global(.map-track-info) dd { margin: 0; font-family: var(--font-interface); overflow-wrap: anywhere; }
   :where(.base) :global(.map-track-info) dd a { color: inherit; }
   :where(.base) :global(.map-track-info) dd a:is(:hover, :focus-visible) { color: var(--color-text-active); }
-  :where(.base) :global(.map-profile-controls) { display: flex; flex: none; min-width: 0; margin-top: auto; padding: 1px 2px; border-top: 1px solid var(--color-border); background: var(--surface-toolbar); }
   .colorControl input[type="color"] { position: absolute; inset: 0; width: var(--control-height); min-width: 0; height: var(--control-height); min-height: 0; padding: 0; opacity: 0; pointer-events: none; }
 }
 

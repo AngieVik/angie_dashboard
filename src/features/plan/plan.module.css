@@ -1,8 +1,5 @@
 @layer components {
   .base { display: flex; flex-direction: column; height: 100%; min-width: 0; min-height: 0; overflow: hidden; }
-  :where(.base) :global(.plan-tools) { display: flex; flex: none; flex-wrap: nowrap; align-items: center; min-width: max-content; gap: 2px; }
-  :where(.base) :global(.plan-resources) { flex: 1 0 auto; }
-  :where(.base) :global(.plan-resource-select) { flex: 1; width: 14ch; max-width: 26ch; }
   :where(.base) :global(.plan-profile) { display: flex; flex-direction: column; flex: none; min-width: 0; max-height: 65%; }
   :where(.base) :global(.plan-profile):empty { display: none; }
   /* The host caps the height; the profile inside does not cap it again. */
