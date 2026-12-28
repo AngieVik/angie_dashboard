@@ -14,13 +14,11 @@ import { tokenColor } from '@/styles/tokenColors'
 import { BOARD_SCALE_MAX, BOARD_SCALE_MIN, GRID_CADENCES, GRID_OPACITY_MIN, GRID_SPACING_MAX, GRID_SPACING_MIN, GRID_TEXT_MAX, GRID_TEXT_MIN, GRID_UNITS, GRID_WIDTH_MAX, GRID_WIDTH_MIN,
   SELECTION_OPACITY_MIN, type BoardGrid, type CanvasColors, type GridCadence, type GridUnit } from './drawingPreferences'
 import { CANVAS_TOKENS } from '../drawing/canvasColors'
-import type { SettingsStore } from './settingsStore'
+import { blocked, type SettingsSnapshot as Snapshot, type SettingsStore } from './settingsStore'
 import { PIN_SIZE_BOUNDS, type SizeLimits } from '../elements/pinSize'
 import type { PinPreferences, PinSurface } from './pinPreferences'
 import styles from './settings.module.css'
 
-type Snapshot = ReturnType<SettingsStore['getSnapshot']>
-const blocked = (settings: Snapshot) => !settings.ready || settings.loading || settings.saving
 
 // Button that opens a slider to its right (opacity: overlay icon and translucent panel; width: line icon; size: letter icon).
 function SliderButton({ title, value, min, max, step, unit, icon: Icon, opacity = false, disabled, onChange }: {
@@ -53,11 +51,11 @@ function SliderButton({ title, value, min, max, step, unit, icon: Icon, opacity 
     </PopoverContent>
   </Popover>
 }
-const OpacityButton = ({ title, value, min, disabled, onChange }: { title: string; value: number; min: number; disabled: boolean; onChange: (value: number) => void }) =>
+export const OpacityButton = ({ title, value, min, disabled, onChange }: { title: string; value: number; min: number; disabled: boolean; onChange: (value: number) => void }) =>
   <SliderButton title={title} icon={OpacityIcon} opacity min={min} max={100} step={5} unit=" %" value={value} disabled={disabled} onChange={onChange} />
 
 // Colour button.
-function ColorButton({ title, color, disabled, apply }: { title: string; color: string; disabled: boolean; apply: (color: string) => void }) {
+export function ColorButton({ title, color, disabled, apply }: { title: string; color: string; disabled: boolean; apply: (color: string) => void }) {
   const [open, setOpen] = useState(false)
   return <Popover open={open && !disabled} onOpenChange={setOpen}>
     <PopoverTrigger asChild><Button disabled={disabled} aria-label={title} title={title}><InkPaletteIcon color={color} icon={PaintBucket} /></Button></PopoverTrigger>
@@ -67,8 +65,8 @@ function ColorButton({ title, color, disabled, apply }: { title: string; color: 
   </Popover>
 }
 
-const Row = ({ title, children }: { title: string; children: ReactNode }) => <div className={styles.settingRow}><span>{title}</span>{children}</div>
-const Shown = ({ title, checked, disabled, change }: { title: string; checked: boolean; disabled: boolean; change: (checked: boolean) => void }) =>
+export const Row = ({ title, children }: { title: string; children: ReactNode }) => <div className={styles.settingRow}><span>{title}</span>{children}</div>
+export const Shown = ({ title, checked, disabled, change }: { title: string; checked: boolean; disabled: boolean; change: (checked: boolean) => void }) =>
   <Checkbox aria-label={title} title={title} checked={checked} disabled={disabled} onCheckedChange={value => change(value === true)} />
 
 // Opacity of the selection mark of Pizarra or Plano operativo.
@@ -216,7 +214,7 @@ export function BoardUnitSetting({ store, settings }: { store: SettingsStore; se
 }
 
 // Number field in a unit: every valid value applies while typing; leaving the field or Esc drops an invalid draft.
-function NumberField({ label, value, factor, disabled, valid, save }: {
+export function NumberField({ label, value, factor, disabled, valid, save }: {
   label: string; value: number; factor: number; disabled: boolean; valid: (value: number) => boolean; save: (value: number) => void
 }) {
   const [draft, setDraft] = useState<string | null>(null)

@@ -128,6 +128,9 @@ function createSettingsStore(repository: SettingsStorage, editing?: () => boolea
     async updateDrawing(drawing: AppSettings['drawing']) {
       return this.save({ ...state.settings, drawing }, state.revision)
     },
+    async updateMap(map: AppSettings['map']) {
+      return this.save({ ...state.settings, map }, state.revision)
+    },
     async saveDesktopView(name: string, desktop: DesktopViewState) {
       if (!state.ready || state.loading || state.saving) return null
       const id = crypto.randomUUID()
@@ -137,6 +140,9 @@ function createSettingsStore(repository: SettingsStorage, editing?: () => boolea
   }
 }
 export type SettingsStore = ReturnType<typeof createSettingsStore>
+export type SettingsSnapshot = ReturnType<SettingsStore['getSnapshot']>
+/** The controls of Configuración wait while the settings load or save. */
+export const blocked = (settings: SettingsSnapshot) => !settings.ready || settings.loading || settings.saving
 
 // Reuse validation and editing operations without writing preferences until Save.
 export function createSettingsDraft(source: SettingsStore) {

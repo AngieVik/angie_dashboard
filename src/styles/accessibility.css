@@ -9,6 +9,7 @@
   --color-border: var(--palette-gray-60);
   --color-frame-border: var(--palette-gray-96);
   --color-field-border: var(--palette-gray-96);
+  --color-input-border: var(--palette-gray-96);
   --color-accent: var(--palette-gray-96);
   --color-selection-border: var(--palette-gray-96);
   --color-hover-border: var(--palette-gray-96);
@@ -23,6 +24,8 @@
   --color-row-hover-border: var(--palette-gray-96);
   --color-selected-border: var(--palette-gray-96);
   --shadow-field-focus: none;
+  --field-focus-outline: var(--focus-width) solid var(--focus-color);
+  --field-focus-fill: none;
   --color-map-background: var(--color-module);
   --surface-map-attribution: var(--color-module);
   --surface-map-scale: var(--color-module);
@@ -58,7 +61,17 @@
     outline-offset: calc(-1 * var(--focus-width));
     box-shadow: var(--shadow-field-focus);
   }
+  /* Text fields: the field where you type gets lighter, without a frame; a field with buttons does it whole. */
+  :is(textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])):focus-visible,
+  [data-slot="input-group"]:has(> [data-slot="input"]:focus-visible) {
+    outline: var(--field-focus-outline);
+    outline-offset: calc(-1 * var(--focus-width));
+    box-shadow: none;
+    background-image: var(--field-focus-fill);
+  }
+  [data-slot="input-group"] > [data-slot="input"]:focus-visible { outline: 0; background-image: none; }
   @media (forced-colors: active) {
     :focus-visible, [data-focus-proxy]:has(> :focus-visible) { outline-color: Highlight; box-shadow: none; }
+    :is(textarea, input):focus-visible { outline: var(--focus-width) solid Highlight; }
   }
 }

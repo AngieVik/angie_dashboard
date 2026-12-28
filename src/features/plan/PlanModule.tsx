@@ -109,6 +109,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
     // Opacity from the Grupos panel, only to draw them.
     .map(s => { const shown = objectOpacity(plan, s.id); return shown < 1 ? { ...s, strokeOpacity: (s.strokeOpacity ?? 1) * shown } : s }), [plan, blocked, mode, inkPreview])
   const history = drawingHistory(store, 'plan')
+  const [located, setLocated] = useState(false), location = { shown: located, show: setLocated }
   const [trackHistory, setTrackHistory] = useState<TrackHistory | null>(null)
   const noticeId = navigationKey + '-plan-notice'
   const mounted = useRef(false)
@@ -240,7 +241,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
     } catch (error) { console.error('Exportar Plano', error); notify('planExportFailed', {}, { id: noticeId }) }
   }
   return <div className={`plan-module ${styles.base}`} data-mode={mode} onKeyDown={selectionKeys} style={{ '--selection-opacity': selectionOpacity / 100, ...canvasColorVars(settings.drawing.canvas) } as CSSProperties}>
-    <DrawingToolbar module="plan" mode={mode} fixed={shownFixed} onFixed={chooseUnit} panels={tools.panels} toggle={tools.toggle} toggleColumn={tools.toggleColumn} onMode={chooseTool} replay={replay}
+    <DrawingToolbar module="plan" location={location} mode={mode} fixed={shownFixed} onFixed={chooseUnit} panels={tools.panels} toggle={tools.toggle} toggleColumn={tools.toggleColumn} onMode={chooseTool} replay={replay}
       canUndo={trackHistory ? trackHistory.canUndo : !!history.undo.length} canRedo={trackHistory ? trackHistory.canRedo : !!history.redo.length} color={shownColor} width={shownWidth} opacity={shownOpacity} blocked={blocked} onWidth={width => restyle({ width })} onColor={color => restyle({ color })} onOpacity={strokeOpacity => restyle({ strokeOpacity })} />
     <div className={drawingStyles.workspace} ref={workspace}>
     {/* Double click no longer opens Edición (Angie, 14-12); on a marker it still opens its list (Marcadores). */}
@@ -249,7 +250,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
       if (blockedRef.current || event.shiftKey || target.closest('input, textarea, button')) return
       if (target.closest('.map-marker')) tools.show('markers')
     }}>
-    <MapModule contextItems={mapItems} srcPanel={srcPanel} column={column} toolMode={mode} markersInteractive={mode === 'select'} navigationKey={'plan.' + navigationKey} store={store} onCoordinateSelect={onCoordinateSelect} onNoticesChange={onNoticesChange} noticeSource="plan" onTrackHistory={setTrackHistory} claimsClick={() => mode === 'select' || chosenAtPress.current || chosen.current()} overlay={<>
+    <MapModule location={location} contextItems={mapItems} srcPanel={srcPanel} column={column} toolMode={mode} markersInteractive={mode === 'select'} navigationKey={'plan.' + navigationKey} store={store} onCoordinateSelect={onCoordinateSelect} onNoticesChange={onNoticesChange} noticeSource="plan" onTrackHistory={setTrackHistory} claimsClick={() => mode === 'select' || chosenAtPress.current || chosen.current()} overlay={<>
       <PlanPins navigationKey={navigationKey} elements={shownElements} pins={visiblePins} locked={plan.locked} mode={mode} selected={selection} moving={moving}
         onSelect={choosePin} onMove={(id, point) => apply(document => placePlanPin(document, id, point, newPin))}
         onNameMove={(id, nameOffset) => apply(document => updatePlanPin(document, id, { nameOffset }))}
@@ -291,7 +292,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
       retire={id => apply(d => removePlanPin(d, id))}
       groups={plan.groups ?? []} layers={plan} saveLayers={patch => change(patch)} previewLayers={setLayerDraft} locked={plan.locked} lock={lock} arrangeBeside={arrangeBeside}
       members={[...drawingMembers(plan), ...stacked(document.elements.filter(e => placed.has(e.id)), plan.stack, e => e.id).map(e => ({ id: e.id, name: e.name, kind: 'pin' as const }))]}
-      editor={<><SelectionEditor pointStore={pointStore} ink={{ color: shownColor, width: shownWidth, opacity: shownOpacity, restyle }} selection={tools.selection} key={tools.selection.join() || selectedId} objects={plan} selected={tools.selected} focusText={!!newLabel && newLabel === tools.selected} textFocused={() => setNewLabel(null)} pin={selected} clear={() => selectObject(null)}
+      editor={<><SelectionEditor surface="plan" pointStore={pointStore} ink={{ color: shownColor, width: shownWidth, opacity: shownOpacity, restyle }} selection={tools.selection} key={tools.selection.join() || selectedId} objects={plan} selected={tools.selected} focusText={!!newLabel && newLabel === tools.selected} textFocused={() => setNewLabel(null)} pin={selected} clear={() => selectObject(null)}
         change={change} previewShapes={setShapeDraft} flip={flipChosen} turn={turnChosen} arrange={arrange} lock={lock}
         crop={{ active: imageMode === 'crop', toggle: () => { activate('select'); setCroppedId(tools.selected); setImageMode(value => value === 'crop' ? 'move' : 'crop') } }}
         updatePin={patch => !!selected && apply(d => updatePlanPin(d, selected.id, patch))} /></>}

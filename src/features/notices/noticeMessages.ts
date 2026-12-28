@@ -513,6 +513,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "La configuración del Mapa no es válida.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "La copia de seguridad no está completa.",
     "levels": [
       "error"

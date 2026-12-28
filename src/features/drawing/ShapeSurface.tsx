@@ -1,8 +1,9 @@
-import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { tokenColor } from '@/styles/tokenColors'
 import { removeDrawingReferences } from '@/domain/document/drawingReferences'
 import { setGrabbing } from '@/components/iconCursors'
 import { DrawingCursor } from '@/components/DrawingCursor'
+import { lastLabelStyle } from './labelStyle'
 import type { CSSProperties, PointerEvent, ReactNode, SVGAttributes } from 'react'
 import { CircleDashed } from 'lucide-react'
 import type { DrawingLabel, DrawingObjects, DrawingShape, Position } from '@/domain/document/types'
@@ -232,6 +233,8 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
   const [touchInput, setTouchInput] = useState(false)
   const [overHandle, setOverHandle] = useState<{ id: string; index: number } | null>(null)
   const [hover, setHover] = useState<Position | null>(null)
+  // Plumín: what a click on the line under the pointer would choose (`side`: that segment; without it, the whole object).
+  const [lineOver, setLineOver] = useState<{ id: string; side?: number } | null>(null)
   // Etiqueta: the pointer is over something the label sticks to (a figure, a pin or a stroke).
   // Etiqueta: where on the figure under the pointer a new label would stick, marked like a magnet.
   const [labelRing, setLabelRing] = useState<Position | null>(null)
@@ -716,6 +719,29 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
     const { index } = sideAt(base, p), n = figureAnchors(base).anchors.length
     return index < 0 ? [] : [index, (index + 1) % n]
   }
+  // Plumín: the line a click at `p` would choose: a segment, a whole circle or compound path or, with Mayús, a stroke of the Lápiz.
+  // Not on a node (its ring marks it) nor while a line is being drawn.
+  function lineAt(target: Element, p: Position, shift: boolean): { id: string; side?: number } | null {
+    if (!curving || !pointsMode || vertices.length || grabbableNear(p, hitRadius)) return null
+    const id = target.closest('[data-shape]')?.getAttribute('data-shape'), shape = id ? shapes.find(s => s.id === id && !locked.has(s.id)) : undefined
+    if (!shape) { const stroke = shift ? strokeNear(p, hitRadius) : undefined; return stroke ? { id: stroke.id } : null }
+    if (shape.radii || (!shift && compoundOf(shapes, shape.id).size > 1)) return { id: shape.id }
+    const { index } = sideAt(shape, p)
+    return index < 0 ? null : { id: shape.id, side: index }
+  }
+  // That line marked as the Goma marks its own, in the selection colour of Configuración (Angie, 28-12).
+  function lineMark({ id, side }: { id: string; side?: number }) {
+    const list = (points: Position[]) => points.map(q => q.x + ',' + q.y).join(' ')
+    const stroke = ink.find(path => path.id === id)
+    if (stroke) return <polyline className={styles.selectedLine} style={selectionStroke(stroke.width)} points={list(screenPoints(stroke, projection))} />
+    const members = side === undefined ? compoundOf(shapes, id) : new Set([id])
+    return shapes.filter(s => members.has(s.id)).map(s => {
+      const points = side !== undefined ? figureSides(s, projection)[side] : s.radii ? ellipseRing(s, projection) : outlinePoints(s, projection)
+      if (!points) return null
+      return side === undefined && (s.radii || !isOpen(s)) ? <polygon key={s.id} className={styles.selectedLine} style={selectionStroke(s.width)} points={list(points)} />
+        : <polyline key={s.id} className={styles.selectedLine} style={selectionStroke(s.width)} points={list(points)} />
+    })
+  }
   // A turned ellipse reaches beyond its handles.
   function extent(shape: DrawingShape) { return shape.radii && shape.rotation ? ellipseRing(shape, projection, 24) : undefined }
   // Only the Polilínea tool shows and edits the points of lines and polygons.
@@ -1104,7 +1130,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
     if (performance.now() - lastRelease.current.time < BOUNCE_MS && distance(coords(e), lastRelease.current.at) < 6) {
       e.preventDefault(); e.stopPropagation(); bounced.current = true; return
     }
-    lastPoint.current = coords(e)
+    lastPoint.current = coords(e); setLineOver(null)
     // «Desconectar»: a click separates the unified point under it.
     if (unplugging) {
       e.preventDefault(); e.stopPropagation()
@@ -1199,7 +1225,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
       // Pressing the line selects the figure and dragging it moves it; with the Polilínea tool a double click there adds a vertex.
       still: grab && handle === undefined && mark === undefined && !radiusTaken }
     drag.current = current
-    if (pulled) setOverHandle({ id: pulled.shape.id, index: pulled.handle }); else if (current.initial && !nodeTaken(current)) setGrabbing(true)
+    if (pulled) setOverHandle({ id: pulled.shape.id, index: pulled.handle }); else if (current.initial && !pointsMode) setGrabbing(true)
     clearTimeout(holdTimer.current)
     e.currentTarget.setPointerCapture(e.pointerId)
   }
@@ -1813,7 +1839,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
       const t = measureTarget(p)
       const kind = mode === 'areaLabel' ? 'area' as const : mode === 'perimeterLabel' ? 'perimeter' as const : 'length' as const
       if (!t || labels.some(l => l.owner === t.owner && (t.side !== undefined ? l.measure === t.side : t.vertex !== undefined ? l.angle === t.vertex && Boolean(l.angleOuter) === Boolean(t.outer) : l.measure === kind))) return
-      const made: DrawingLabel = { id: crypto.randomUUID(), text: '', owner: t.owner, point: world(t.at), ...(t.side !== undefined ? { measure: t.side } : t.vertex !== undefined ? { angle: t.vertex, ...(t.outer ? { angleOuter: true } : {}) } : { measure: kind }) }
+      const made: DrawingLabel = { ...lastLabelStyle(native ? 'plan' : 'board'), id: crypto.randomUUID(), text: '', owner: t.owner, point: world(t.at), ...(t.side !== undefined ? { measure: t.side } : t.vertex !== undefined ? { angle: t.vertex, ...(t.outer ? { angleOuter: true } : {}) } : { measure: kind }) }
       const shown = liveLabel(made, shapes, projection, ruler)
       // Made, it is chosen with the Selector, ready to move or edit (Angie, 25-12).
       if (shown && change({ labels: [...labels, { ...made, text: shown.text, point: shown.point }] })) { select(made.id); onLabel?.(made.id) }
@@ -1823,7 +1849,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
       const target = document.elementFromPoint(e.clientX, e.clientY)
       const owner = target?.closest('[data-shape]')?.getAttribute('data-shape') ?? anchorAt?.(at)
       const id = crypto.randomUUID()
-      if (change({ labels: [...labels, { id, text: 'Etiqueta', point: at, owner }] })) { select(id); onLabel?.(id) }
+      if (change({ labels: [...labels, { ...lastLabelStyle(native ? 'plan' : 'board'), id, text: 'Etiqueta', point: at, owner }] })) { select(id); onLabel?.(id) }
       return
     }
     if (polygoning && vertices.length) {
@@ -1926,14 +1952,16 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
     screenPoints(c, projection).flatMap((at, index) => c.kind !== 'curve' || isAnchor(index) ? [{ id: c.id, index, at, node: nodeOf(c, index), width: c.width, angle: endAngle(c, index, projection) }] : []))),
   [shownShapes, objects, projection])
   const heaped = (id: string, index: number, at: Position) => { const e = heap.get(id + ':' + index); return e && distance(e.from, at) < .5 ? e.to : at }
-  const allPoints = useMemo(() => shownShapes.filter(c => groupVisible(objects, c.id) && !(!movingIds.has(c.id) && ghostSet.has(c.id))).flatMap(c => {
+  // Plumín (Angie, 28-12): only those of what is being worked on (chosen, or with chosen or moving nodes); with nothing chosen, none.
+  const worked = useCallback((id: string) => mode !== 'polyline' || selection.includes(id) || movingIds.has(id) || chosenPoints.some(p => p.id === id), [mode, selection, movingIds, chosenPoints])
+  const allPoints = useMemo(() => shownShapes.filter(c => groupVisible(objects, c.id) && worked(c.id) && !(!movingIds.has(c.id) && ghostSet.has(c.id))).flatMap(c => {
     const q = screenPoints(c, projection), own = c.id === activeId && ownHidden ? [] : q.map((_, i) => i).filter(i => c.kind !== 'curve' || isAnchor(i))
     const place = (index: number) => { const at = q[index]!, e = heap.get(c.id + ':' + index); return e && distance(e.from, at) < .5 ? e.to : at }
     return [...own.map((index, k) => ({ at: place(index), kind: nodeKind(c, k) })),
       ...[...(c.id === activeId && activeMarksHidden ? [] : markPoints(c, projection)), ...contactPoints(c, projection)].map(at => ({ at, kind: 'circle' as const }))]
       .map(({ at, kind }, i) => <PointDot key={c.id + '-point-' + i} at={at} color={c.color} width={c.width} kind={kind}
         big={i < own.length && (chosenPoints.some(p => p.id === c.id && p.anchor === i) || (!nodeTool && selection.includes(c.id) && !chosenPoints.some(p => p.id === c.id)))} />)
-  }), [shownShapes, objects, projection, ghostSet, movingIds, activeId, ownHidden, activeMarksHidden, heap, chosenPoints, selection, nodeTool])
+  }), [shownShapes, objects, projection, ghostSet, movingIds, activeId, ownHidden, activeMarksHidden, heap, chosenPoints, selection, nodeTool, worked])
   // Selected whole: red line along the figure. With chosen nodes: red dashes on each segment between two chosen nodes.
   const selectionLines = useMemo(() => shownShapes.filter(c => selection.includes(c.id) && groupVisible(objects, c.id) && !(!movingIds.has(c.id) && ghostSet.has(c.id))).map(c => {
     const mine = new Set(chosenPoints.filter(q => q.id === c.id).map(q => q.anchor))
@@ -2018,7 +2046,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
   }
   return <>
     <svg ref={root} tabIndex={-1} aria-label="Figuras y etiquetas" className={styles.surface} data-drawing-surface data-tool={mode} data-over-handle={pullNear?.side}
-      style={{ pointerEvents: creating ? 'auto' : 'none', cursor: unplugging ? 'var(--cursor-dot, crosshair)' : pointAt ? 'grab' : creating ? `var(--cursor-tool-${toolCursor}, crosshair)` : undefined }} onPointerDown={down} onPointerUp={up}
+      style={{ pointerEvents: creating ? 'auto' : 'none', cursor: unplugging ? 'var(--cursor-dot, crosshair)' : creating ? `var(--cursor-tool-${toolCursor}, crosshair)` : undefined }} onPointerDown={down} onPointerUp={up}
       onPointerMove={e => { const p = coords(e), current = drag.current, g = groupDrag.current
         shiftRef.current = e.shiftKey
         // A box being dragged for a quick note shows its outline.
@@ -2028,7 +2056,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
         else if (g?.id === e.pointerId) { e.stopPropagation(); const gm = gridMove(meshPoints(), g.start, p, e.shiftKey, restrict(e)), q = gm?.p ?? p; setSnap(gm?.at ?? null); setGroupShift({ x: q.x - g.start.x, y: q.y - g.start.y }) }
         else if (current?.id === e.pointerId) {
           current.alt = e.altKey
-          if (current.initial && !current.grip && nodeTaken(current) && distance(current.start, p) > current.tolerance) setGrabbing(true, true)
+          if (current.initial && !current.grip && (pointsMode || nodeTaken(current)) && distance(current.start, p) > current.tolerance) setGrabbing(true, nodeTaken(current))
           // The drag takes the node of the line it goes along.
           if (current.ends && distance(current.start, p) > current.tolerance) {
             const end = endTowards(current.ends, p, current.start), figure = shapes.find(s => s.id === end?.id)
@@ -2072,11 +2100,13 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
           if (touchInput) setTouchInput(false)
           const over = current ? null : handleNear(p)
           if (!current?.grip && (over?.shape.id !== overHandle?.id || over?.handle !== overHandle?.index)) setOverHandle(over && { id: over.shape.id, index: over.handle })
+          const line = current || box.current || groupDrag.current || over ? null : lineAt(e.target as Element, p, e.shiftKey)
+          if (line?.id !== lineOver?.id || line?.side !== lineOver?.side) setLineOver(line)
           setMagnetAt(drawMagnet(p, e.shiftKey, false, e.shiftKey))
           setHover(measuring ? measurePoint(p, e.shiftKey, restrict(e)) : restrict(e) && mode === 'polyline' && vertices.length ? restricted(p)
             : drawMagnet(p, e.shiftKey, !(pointsMode && (over || grabbableNear(p, hitRadius))), e.shiftKey) ?? p)
         }
-      }} onPointerLeave={() => { setHover(null); setOverHandle(null); setLabelRing(null) }} onLostPointerCapture={e => {
+      }} onPointerLeave={() => { setHover(null); setLineOver(null); setOverHandle(null); setLabelRing(null) }} onLostPointerCapture={e => {
         setGrabbing(false)
         if (groupDrag.current?.id === e.pointerId) endGroupDrag(e, false)
         if (drag.current?.id === e.pointerId) { if (drag.current.whole) { setPointsMove(null); setGroupShift(null) } drag.current = null; setPreview(null); setHover(null) }
@@ -2227,10 +2257,11 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
           <rect className={styles.vertexTarget} x={drawn.x - hitRadius} y={drawn.y - hitRadius} width={hitRadius * 2} height={hitRadius * 2} fill="transparent" />
         </g>
       })}
-      {/* With Plumín, Circunferencia, Conexión or the Goma, every point of the canvas shows: vertices,
+      {/* With the shapes, Conexión or the Goma, every point of the canvas shows (with the Plumín, those of what is chosen): vertices,
           centres of circles and points made on circumferences (those of the figure being edited show as its handles). */}
       {/* The two ends of an open line that lie on one place without being unified show as half points, so a cut or a separation is seen at once. */}
       {selectionLines}
+      {lineOver && curving && pointsMode && !vertices.length && !preview && lineMark(lineOver)}
       {(pointTool || measuring || unplugging || mode === 'eraser') && allPoints}
       {!native && labels.flatMap(l => { const shown = liveLabel(l, shapes, projection, ruler); return shown ? [shown] : [] }).filter(l => shownInGroups(objects, l.id) && (!l.owner || (shownInGroups(objects, l.owner) && ownerVisible?.(l.owner) !== false))).map(l =>
         <g key={l.id} opacity={objectOpacity(objects, l.id) < 1 ? objectOpacity(objects, l.id) : undefined}>
@@ -2291,7 +2322,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
       {ring && <SnapRing at={ring} />}
       {marker && curving && !vertices.length && <CircleDashed className={styles.cursorIcon} x={marker.x - 7} y={marker.y - 7} width={14} height={14} pointerEvents="none" />}
     </svg>
-    {drawsLine && !suspended && <DrawingCursor diameter={width} color={color} off={Boolean(pointAt || pullNear)} exclude=".board-pin,.quick-note,.plan-pin,[data-shape],[data-rotate],[data-resize]" />}
+    {drawsLine && !suspended && <DrawingCursor diameter={width} color={color} off={Boolean(pullNear)} exclude=".board-pin,.quick-note,.plan-pin" />}
     {menu && (() => {
       const chosen = shapes.filter(item => menu.ids.includes(item.id)), style = shapes.find(item => item.id === menu.id)
       const close = () => setMenu(null), free = !menu.locked, act = (run: () => void) => () => { run(); close() }

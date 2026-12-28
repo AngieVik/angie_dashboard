@@ -20,6 +20,7 @@ import { ZoomSettings } from './ZoomSettings'
 import { CoordinateSettings } from './CoordinateSettings'
 import { ModuleZoomSetting } from './ModuleZoomSetting'
 import { OperationsSettings } from './OperationsSettings'
+import { MapSettings } from './MapSettings'
 import { RoutingSettings } from './RoutingSettings'
 import { BearingSetting, BoardBackgroundSetting, CanvasColorsSetting, BoardGridSetting, BoardScaleSetting, BoardUnitSetting, PinSetting, SelectionOpacitySetting } from './DrawingSettings'
 import { SavedViewsSettings } from './SavedViewsSettings'
@@ -179,6 +180,7 @@ export function SettingsDialog({ initialSection = 'general', onClose, onCloseFoc
             <ModuleZoomSetting id={id} />
             {id === 'coordinates' && <CoordinateSettings store={store} />}
             {id === 'operations' && <OperationsSettings store={store} />}
+            {id === 'map' && <MapSettings store={store} settings={snapshot} />}
             {id === 'map' && <RoutingSettings store={store} />}
             {id === 'board' && <BoardBackgroundSetting store={store} settings={snapshot} />}
             {id === 'board' && <BoardScaleSetting store={store} settings={snapshot} />}

@@ -12,7 +12,7 @@ export const MODULE_REGISTRY = {
   operations: { name: 'Operativo', initial: [150, 30], minimum: [27, 27], baseHeight: 'minimum-content', compactInPlace: true, remembersSize: true, sizeMode: 'specific' },
   coordinates: { name: 'Coordenadas', initial: [400, 30], minimum: [27, 27], baseHeight: 'minimum-content', compactInPlace: true, remembersSize: true, sizeMode: 'standard' },
   map: { name: 'Mapa', initial: [400, 420], minimum: [27, 27], baseHeight: 'fixed', remembersSize: true, sizeMode: 'specific' },
-  plan: { name: 'Plano operativo', initial: [500, 420], minimum: [27, 27], baseHeight: 'fixed', remembersSize: true, sizeMode: 'specific' },
+  plan: { name: 'Plano operativo', initial: [510, 420], minimum: [27, 27], baseHeight: 'fixed', remembersSize: true, sizeMode: 'specific' },
   clock: { name: 'Reloj', initial: [240, 30], minimum: [27, 27], baseHeight: 'minimum-content', compactInPlace: true, autoHeightLimit: MODULE_AUTO_HEIGHT_LIMIT, remembersSize: true, sizeMode: 'editable' },
   calendar: { name: 'Calendario', initial: [150, 30], minimum: [27, 27], baseHeight: 'minimum-content', remembersSize: true, sizeMode: 'specific' },
   calculator: { name: 'Calculadora', initial: [150, 30], minimum: [27, 27], baseHeight: 'minimum-content', compactInPlace: true, remembersSize: true, sizeMode: 'standard' },

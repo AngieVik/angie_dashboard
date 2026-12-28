@@ -13,3 +13,8 @@
 @layer overrides {
   :where(.base) :global(.quick-note-text) { height: 100%; min-height: 0; padding: var(--space-2) 26px var(--space-1) 5px; border: 0; border-radius: 0; background: transparent; color: var(--color-quick-note-text); text-align: left; line-height: 1.25; white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; resize: none; cursor: text; }
 }
+
+/* The paper keeps its colour while writing (same layer as the global field focus). */
+@layer utilities {
+  .base :global(.quick-note-text):focus-visible { background-image: none; }
+}

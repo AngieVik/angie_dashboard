@@ -74,11 +74,11 @@ export function validateDrawingPreferences(value: unknown): DrawingPreferences {
 }
 
 type Fields = Record<string, unknown>
-const isObject = (value: unknown): value is Fields => !!value && typeof value === 'object' && !Array.isArray(value)
-const hex = (c: unknown): c is string | null => c === null || (typeof c === 'string' && /^#[0-9A-F]{6}$/i.test(c))
-const whole = (n: unknown, min: number, max: number): n is number => typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max
+export const isObject = (value: unknown): value is Fields => !!value && typeof value === 'object' && !Array.isArray(value)
+export const hex = (c: unknown): c is string | null => c === null || (typeof c === 'string' && /^#[0-9A-F]{6}$/i.test(c))
+export const whole = (n: unknown, min: number, max: number): n is number => typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max
 // Missing fields (older configurations) take their default; wrong ones make the whole configuration invalid.
-function field<T>(source: Fields, key: string, fallback: T, valid: (value: unknown) => value is T): T | undefined {
+export function field<T>(source: Fields, key: string, fallback: T, valid: (value: unknown) => value is T): T | undefined {
   if (!(key in source)) return fallback
   return valid(source[key]) ? source[key] : undefined
 }

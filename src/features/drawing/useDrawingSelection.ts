@@ -213,9 +213,10 @@ export function useDrawingSelection<S extends Stroke>(surface: DrawingSelectionS
 
   // The unit buttons show and convert the selected figures, strokes and pins (none pressed when they differ);
   // with nothing selected they show and change the user's choice.
-  const chosen = mode === 'select' ? selection : ['polyline', 'square', 'triangle', 'pentagon', 'hexagon', 'octagon', 'circle'].includes(mode) && tools.selected ? [tools.selected] : []
+  // With the Plumín and the shapes too, all that is marked, one or several (Angie, 28-12).
+  const chosen = ['select', 'polyline', 'square', 'triangle', 'pentagon', 'hexagon', 'octagon', 'circle'].includes(mode) ? selection : []
   const chosenShapes = objects.shapes?.filter(s => chosen.includes(s.id)) ?? []
-  const chosenStrokes = mode === 'select' ? objects.strokes.filter(s => chosen.includes(s.id) && surface.styled(s)) : []
+  const chosenStrokes = objects.strokes.filter(s => chosen.includes(s.id) && surface.styled(s))
   const chosenPins = mode === 'select' ? selectedPins : []
   const units = [...chosenShapes.map(isFixed), ...chosenStrokes.map(s => Boolean(surface.ink(s).anchor)), ...chosenPins.map(pin => pin.fixed)]
   const shownFixed = !units.length ? tools.fixed : units.every(Boolean) ? true : units.some(Boolean) ? null : false

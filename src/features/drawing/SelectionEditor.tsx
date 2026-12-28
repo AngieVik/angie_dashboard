@@ -19,6 +19,7 @@ import { INPUT_BUDGETS } from '@/domain/input/inputBudgets'
 import { DrawingColorPicker } from './DrawingColorPicker'
 import { useRef, useState } from 'react'
 import styles from './drawing.module.css'
+import { rememberLabelStyle, type LabelSurface } from './labelStyle'
 import { tokenColor } from '@/styles/tokenColors'
 
 // Default label size, the same as the interface text.
@@ -43,7 +44,7 @@ function ObjectTitle({ name, placeholder, limit, rename, focus = false, focused 
 }
 
 // Figures and strokes are edited on the canvas and with the toolbar; this panel keeps notes, labels and pins.
-export function SelectionEditor<S extends { id: string }>({ objects, selected, selection = [], pin, updatePin, clear, change, previewShapes, flip, turn, crop, arrange, lock, focusText = false, ink, pointStore, textFocused }: {
+export function SelectionEditor<S extends { id: string }>({ surface, objects, selected, selection = [], pin, updatePin, clear, change, previewShapes, flip, turn, crop, arrange, lock, focusText = false, ink, pointStore, textFocused }: {
   objects: DrawingObjects & { strokes: S[]; quickNotes?: QuickNote[] }; selected: string | null; selection?: string[]; pin?: DocumentElement
   updatePin: (patch: ElementPatch) => boolean; clear: () => void
   change: (patch: Partial<DrawingObjects & { strokes: S[]; quickNotes: QuickNote[] }>) => boolean
@@ -58,6 +59,8 @@ export function SelectionEditor<S extends { id: string }>({ objects, selected, s
   /** Order of figures, strokes and labels, and lock or unlock of any object. */
   arrange?: (ids: string[], move: OrderMove) => void
   lock?: (ids: string[], on: boolean) => void
+  /** Where the objects are: each surface remembers the style of its last label. */
+  surface: LabelSurface
   /** A label that was just created: its text is ready to type. */
   focusText?: boolean; textFocused?: () => void
   /** Line colour and width (1–50 px) of the selected figures and strokes, as the toolbar sets them. */
@@ -155,7 +158,7 @@ export function SelectionEditor<S extends { id: string }>({ objects, selected, s
     {idleMold && <fieldset disabled className={styles.idleEditor}>{idleMold}</fieldset>}{flipButtons}{arrangeRow([pin.id])}
     <fieldset disabled className={styles.idleEditor} aria-label="Color y grosor"><ShapeStyleEditor shapes={allShapes} chosen={[]} ink={inkRow} change={() => false} preview={() => {}} /></fieldset></div>
   function restyleLabel(patch: Partial<DrawingLabel>) {
-    change({ labels: objects.labels?.map(l => l === label ? { ...l, ...patch } : l) })
+    if (change({ labels: objects.labels?.map(l => l === label ? { ...l, ...patch } : l) }) && label) rememberLabelStyle(surface, { ...label, ...patch }, patch)
   }
   function remove() {
     if (label) { if (change({ labels: objects.labels?.filter(l => l !== label) })) clear(); return }

@@ -63,8 +63,9 @@
   .drawingOption > div:first-child { align-self: stretch; }
   /* Title on the left, its control on the right (buttons line up in one column). */
   .settingRow { display: flex; align-items: center; gap: var(--control-gap); margin-bottom: var(--section-gap); }
-  .settingRow > span:first-child { flex: none; min-width: 18ch; white-space: nowrap; }
+  .settingRow > span:first-child { flex: none; min-width: 19ch; white-space: nowrap; }
   .settingRow > input, .gridSpacing input { flex: none; width: 9ch; }
+  .permissionState { min-width: 0; color: var(--color-text-secondary); }
   .gridSpacing { display: flex; align-items: center; gap: var(--control-gap); margin-right: var(--section-gap); }
   .unitSwitch { display: flex; flex: none; gap: 1px; }
   .settingSeparator { width: 100%; margin: 0 0 var(--section-gap); border: 0; border-top: 1px solid var(--color-border); }

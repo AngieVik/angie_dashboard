@@ -126,6 +126,8 @@
   --color-pressed: var(--palette-gray-16);
   --color-field: var(--palette-gray-04);
   --color-field-border: var(--palette-gray-20);
+  /* Campos de texto: sin borde visible (Angie, 28-12); conserva su sitio para no cambiar de tamaño y vuelve con alto contraste. */
+  --color-input-border: transparent;
   --color-hover-border: var(--palette-gray-60);
   --color-tag: var(--palette-gray-55);
   --color-text: var(--palette-gray-84);
@@ -185,6 +187,10 @@
   --color-map-flag-outline: var(--palette-gray-08);
   --color-map-selection-pin: var(--palette-gray-20);
   --color-map-selection-pin-edge: var(--palette-gray-96);
+  /* Ubicación del dispositivo: punto, su borde y círculo del margen de error. */
+  --color-map-location: var(--palette-gray-96);
+  --color-map-location-edge: var(--palette-gray-08);
+  --color-map-accuracy: var(--palette-gray-55);
   /* Cruz del ancla del pin (Pizarra y Plano). */
   --filter-anchor-mark: drop-shadow(0 0 1px var(--palette-black));
   /* Highlight of a module (double click on its header icon) and of a ringing timer: blinking white layer and glow. */
@@ -202,9 +208,14 @@
   --surface-inset: var(--palette-gray-08);
   --focus-color: var(--palette-gray-60-alpha-60);
   --focus-width: 2px;
+  /* Campo de texto donde se escribe: el fondo se aclara, sin marco (Angie, 28-12). En alto contraste, el contorno común. */
+  --field-focus-outline: 0;
+  --field-focus-fill: linear-gradient(var(--palette-gray-60-alpha-25), var(--palette-gray-60-alpha-25));
   --surface-map-attribution: var(--palette-gray-08-alpha-90);
   --surface-map-scale: var(--palette-gray-08-alpha-85);
   --surface-map-control: var(--palette-gray-08-alpha-85);
+  --surface-map-zoom-level: var(--surface-map-control);
+  --surface-map-search: var(--surface-map-control);
   --color-map-control-text: var(--palette-gray-96);
   /* Hospital sign on the map: white H on blue, like the road sign. */
   --color-poi-hospital: var(--palette-blue);

@@ -161,8 +161,6 @@ export function PlanDrawing({ navigationKey, mode, color, width, opacity = 1, fi
     }
     function lost(event: globalThis.PointerEvent) { if (gesture?.pointerId === event.pointerId) cancel() }
     function key(event: KeyboardEvent) { if (event.key === 'Escape') cancel() }
-    // The drawing layer covers the map: the wheel always zooms the map underneath.
-    function wheel(event: WheelEvent) { event.preventDefault(); event.stopPropagation(); map!.getContainer().dispatchEvent(new WheelEvent('wheel', event)) }
     document.addEventListener('pointerdown', track, true)
     document.addEventListener('pointerup', release, true)
     document.addEventListener('pointercancel', release, true)
@@ -174,7 +172,6 @@ export function PlanDrawing({ navigationKey, mode, color, width, opacity = 1, fi
     node.addEventListener('pointerup', up)
     node.addEventListener('pointercancel', lost)
     node.addEventListener('lostpointercapture', lost)
-    node.addEventListener('wheel', wheel, { passive: false })
     return () => {
       cancel()
       document.removeEventListener('pointerdown', track, true)
@@ -188,7 +185,6 @@ export function PlanDrawing({ navigationKey, mode, color, width, opacity = 1, fi
       node.removeEventListener('pointerup', up)
       node.removeEventListener('pointercancel', lost)
       node.removeEventListener('lostpointercapture', lost)
-      node.removeEventListener('wheel', wheel)
     }
   }, [mapRef, navigationKey, active, blockedRef, mode, color, width, opacity, fixed, zoom, placeId])
   return <div ref={surface} className={`plan-drawing ${styles.base}`} data-map-surface data-module-pinch data-active={active} data-mode={mode} aria-hidden="true" onClick={event => event.stopPropagation()}>

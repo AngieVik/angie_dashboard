@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { Circle, Hand, Shapes, Earth, SplinePointer, Undo, Redo, Pencil, PencilRuler, Eraser, ImagePlus, Pin, Group, SquarePi, Flag, Route, PanelRightClose, PanelRightOpen, Unplug, Grid3x3, Slice, Square, Triangle, Pentagon, Hexagon, Octagon, DraftingCompass, Download, FolderOpen, Info } from 'lucide-react'
+import { PersonEllipse } from '@/components/PersonEllipseIcon'
 import { LabelTagAngle, LabelTagArea, LabelTagLength, LabelTagPerimeter, LabelTagSide, LabelTagText } from '@/components/labelTagIcons'
 import { Select } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
@@ -56,6 +57,8 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
   toggleColumn?: () => void
   /** Pizarra: «Imán a la malla» (new and dragged points go to the mesh lines near them). */
   gridSnap?: boolean; onGridSnap?: (on: boolean) => void
+  /** Plano: whether the device's location is shown on the map. */
+  location?: { shown: boolean; show: (shown: boolean) => void }
   /** Pizarra: canvas zoom shown as a percentage with its slider. */
   zoom?: { scale: number; min: number; max: number; logarithmic?: boolean; onChange: (scale: number) => void }
 }) {
@@ -100,6 +103,8 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
       <Button data-board-mode={cursor} aria-label={cursorTool.name} aria-pressed={cursorActive} disabled={props.blocked}
         title={cursorTool.name}
         onClick={chooseCursor}><CursorIcon /></Button>
+      {props.location && <Button aria-label={props.location.shown ? 'Ocultar ubicación' : 'Ver ubicación'} title={props.location.shown ? 'Ocultar ubicación' : 'Ver ubicación'} aria-pressed={props.location.shown}
+        disabled={props.blocked} onClick={() => props.location?.show(!props.location.shown)}><PersonEllipse /></Button>}
     </div>
     <div className={styles.toolGroup} role="group" aria-label="Dibujar">
       {/* Cuadro, Circunferencia and Regla live in «Objetos y formas». */}

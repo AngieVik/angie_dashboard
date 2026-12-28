@@ -42,5 +42,5 @@
 
 /* Same layer as the global focus ring, which it replaces: the UTM ED50 row looks like the other rows (the caret shows where you type). */
 @layer utilities {
-  .base :global(.coordinates-ed50):focus-visible { outline: 0; box-shadow: none; }
+  .base :global(.coordinates-ed50):focus-visible { outline: 0; background-image: none; }
 }

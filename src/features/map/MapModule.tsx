@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { focusField, touchPointer } from '@/platform/touchInput'
 import type { ChangeEvent, CSSProperties, PointerEvent, ReactNode } from 'react'
-import { ArrowRightLeft, Astroid, Bridge, ChartLine, Combine, Copy, PanelRightClose, PanelRightOpen, Crosshair, Download, Earth, Eye, EyeOff, FileDatabase, FolderOpen, Flag, Hand, Milestone, Minus, Mountain, PencilLine, Plus, Redo, Road, Route, RouteArrowRight, ScissorsLineDashed, Search, Spline, Trash, Undo, Waypoints, X } from 'lucide-react'
+import { ArrowRightLeft, Astroid, Bridge, ChartLine, Combine, Copy, PanelRightClose, PanelRightOpen, Download, Earth, Eye, EyeOff, FileDatabase, FolderOpen, Flag, Hand, Milestone, Minus, Mountain, PencilLine, Plus, Redo, Road, Route, RouteArrowRight, ScissorsLineDashed, Search, Spline, Trash, Undo, Waypoints, X } from 'lucide-react'
 import { useValidationNotice } from '@/hooks/useValidationNotice'
 import * as L from 'leaflet'
 import { useSettings } from '../settings/useSettings'
 import { useReducedMotion } from '../settings/useAccessibilityPreferences'
 import { formatDistance, formatElevation, formatInstant } from '@/platform/formatting'
 import { trackPointCursor } from '@/components/iconCursors'
+import { PersonEllipse } from '@/components/PersonEllipseIcon'
+import { useRecentChange } from '@/hooks/useRecentChange'
 import { Button } from '@/components/ui/button'
 import { TitleClose } from '@/components/ui/title-close'
 import { Select } from '@/components/ui/select'
@@ -31,8 +33,8 @@ import { copyText } from '../../platform/clipboard'
 import { measureWork } from '../../platform/workMetrics'
 import { budgetIssue, checkGpxPointTotal, INPUT_BUDGETS, InputBudgetError } from '../../domain/input/inputBudgets'
 import { parseCoordinate } from '../coordinates/parseCoordinate'
-import { convertCoordinate, toGeographic } from '../coordinates/convertCoordinate'
-import type { CoordinateFormat, GeographicCoordinate } from '../coordinates/coordinateTypes'
+import { toGeographic } from '../coordinates/convertCoordinate'
+import type { GeographicCoordinate } from '../coordinates/coordinateTypes'
 import { useViewportInteraction } from '../../layout/ViewportContext'
 import { useModuleZoom } from '../../layout/ModuleZoomContext'
 import { PK_INTERVALS } from './gpx'
@@ -81,6 +83,8 @@ import { composeAttribution, ORS_CREDIT, OSM_CREDIT } from './mapAttributionText
 import { classifyMapQuery } from './mapSearch'
 import type { MapPlace } from './mapSearch'
 import { useMapSearch } from './useMapSearch'
+import { useDeviceLocation } from './useDeviceLocation'
+import { mapControlVars } from './mapControlStyle'
 import { GpxLayers } from './gpxLayers'
 import { coordinateNearLongitude, geographicEnvelope, longitudeShift } from './longitudeGeometry'
 import type { GeographicBounds } from './longitudeGeometry'
@@ -94,6 +98,8 @@ import { escapeAvailable } from '@/layout/escapeKey'
 import { gpxColors } from '@/styles/tokenColors'
 const gpxColor = (index: number) => { const colors = gpxColors(); return colors[index % colors.length]! }
 const randomGpxColor = () => gpxColor(Math.floor(Math.random() * gpxColors().length))
+
+const coordinateText = (point: GeographicCoordinate) => `${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}`
 
 interface MapSelection extends GeographicCoordinate { gpx?: { fileId: string; location: GpxLocation }; poi?: { source: string; point: MapPoint } }
 // The outer tip is (9, 26), matching the marker's geographic anchor.
@@ -218,7 +224,7 @@ function createdInfo(document: GpxDocument): CreatedTrackInfo {
     ...(track?.type ? { type: track.type } : {}), ...(document.metadata.time ? { time: document.metadata.time } : {}) }
 }
 
-export function MapModule({ contextItems, navigationKey, store, overlay, srcPanel, column, toolMode, markersInteractive = true, onCoordinateSelect, onNoticesChange, noticeSource = 'map', claimsClick, onTrackHistory }: {
+export function MapModule({ contextItems, navigationKey, store, overlay, srcPanel, column, toolMode, markersInteractive = true, onCoordinateSelect, onNoticesChange, noticeSource = 'map', claimsClick, onTrackHistory, location }: {
   navigationKey: string
   store: DocumentStore
   srcPanel?: HTMLElement | null
@@ -232,6 +238,8 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
   noticeSource?: 'map' | 'plan'
   /** Plan: true when a click on the map only takes its selection away (then no location is marked). */
   claimsClick?: () => boolean
+  /** Plan: whether the device's location is shown (its button is in the Plano's toolbar). */
+  location?: { shown: boolean; show: (shown: boolean) => void }
   /** Plan: while a track is drawn or edited, its undo and redo (the Plano's Deshacer/Rehacer act on them); null otherwise. */
   onTrackHistory?: (history: TrackHistory | null) => void
   /** Plan: receives the options of the map's context menu at a client point (its drawing surface shows them with its own). */
@@ -247,9 +255,8 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
   const markers = currentDocument.map?.markers ?? EMPTY_MARKERS
   const { files, onFilesChange, loadGpx, admitGpx, withGpxAdmission, getGpxGeometry } = useGpxFiles(store, documentGeneration, references)
   const canvas = useRef<HTMLDivElement>(null), inputFile = useRef<HTMLInputElement>(null)
-  const coordinatesTrigger = useRef<HTMLButtonElement>(null)
+  const searchForm = useRef<HTMLFormElement>(null), searchButton = useRef<HTMLButtonElement>(null)
   const searchInput = useRef<HTMLInputElement>(null)
-  const coordinatesMenuId = useId()
   const markersTrigger = useRef<HTMLButtonElement>(null)
   const markersMenuId = useId()
   const gpxTrigger = useRef<HTMLButtonElement>(null)
@@ -261,7 +268,6 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
   const reducedMotion = useReducedMotion(preferences.settings.accessibility.motion)
   const currentFiles = useRef(files)
   const publishFiles = useRef(onFilesChange)
-  const currentFormat = useRef<CoordinateFormat>('DD')
   const selection = useRef<L.Marker | null>(null)
   const request = useRef<{ revision: number; reading: boolean; controller?: AbortController }>({ revision: 0, reading: false })
   const relinkTarget = useRef<string | null>(null)
@@ -286,7 +292,14 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     setSelected(point)
     publishCoordinate.current?.(point)
   }
-  const [coordinatesOpen, setCoordinatesOpen] = useState(false)
+  // Barra de búsqueda (28-12): siempre a la vista o, si en Configuración está colapsada, solo su lupa hasta que se pulsa.
+  const mapPreferences = preferences.settings.map
+  const [searchExpanded, setSearchExpanded] = useState(false)
+  const searchShown = !mapPreferences.search.collapsed || searchExpanded
+  // Ubicación del dispositivo (28-12): cada ventana, con su botón.
+  const [ownLocated, setOwnLocated] = useState(false)
+  const located = location?.shown ?? ownLocated, showLocation = location?.show ?? setOwnLocated
+  const ownMove = useRef(false)
   const [markersOwnOpen, setMarkersOpen] = useState(false)
   const markersOpen = column ? Boolean(column.markers) : markersOwnOpen
   // Crear y editar tracks: declared here because changing the Plano's tool also ends them.
@@ -413,6 +426,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
   const [profileOpen, setProfileOpen] = useState(false)
   const [mapZoom, setMapZoom] = useState(() => readMapView(navigationKey).zoom)
   const scaleHost = useRef<HTMLDivElement>(null)
+  const zooming = useRecentChange(mapZoom, 1200)
   const [stack, setStack] = useState<MapStack>(() => {
     const { background, overlayMap, underlayMap, mapLevel } = readMapView(navigationKey)
     return { background, overlayMap, underlayMap, mapLevel }
@@ -420,8 +434,9 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
   const { background, overlayMap, underlayMap } = stack
   const opacities = stackOpacities(stack)
   const baseTiles = useRef<L.GridLayer | null>(null), overlayTiles = useRef<L.GridLayer | null>(null)
-  const [format, setFormat] = useState<CoordinateFormat>('DD')
   const noticeId = navigationKey + '-map-notice'
+  useDeviceLocation({ mapRef, areaRef: mapArea, mapKey: navigationKey + '|' + documentGeneration, zoom: mapZoom, active: located, onStop: () => showLocation(false),
+    preferences: mapPreferences, units: formats.units, blockedRef, ownMove, noticeId: navigationKey + '-map-location' })
   const cancelImport = useCallback(() => {
     request.current.revision++; request.current.controller?.abort(); request.current.controller = undefined
     request.current.reading = false; setBusy(false)
@@ -479,11 +494,9 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
   function selectMarker(marker: MapMarker) {
     if (blockedRef.current) return
     resetSearch()
-    const formatted = convertCoordinate({ ...marker, format: 'DD' }, format)
     selectCoordinate({ latitude: marker.latitude, longitude: marker.longitude })
     setSelectedMarkerId(marker.id)
-    if (formatted.ok) setInput(formatted.text)
-    else { setFormat('DD'); setInput(`${marker.latitude.toFixed(6)}, ${marker.longitude.toFixed(6)}`) }
+    setInput(coordinateText(marker))
   }
   function centerMarker(marker: MapMarker) {
     if (blockedRef.current) return
@@ -535,9 +548,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     resetSearch(); setError(null)
     selectCoordinate({ ...sample.point, gpx: { fileId, location: { point: sample.point, distanceMeters: sample.distanceMeters, offsetMeters: 0, displayLongitude: sample.displayLongitude } } })
     setSelectedGpxId(fileId); setSelectedMarkerId(null)
-    const formatted = convertCoordinate({ ...sample.point, format: 'DD' }, format)
-    if (formatted.ok) setInput(formatted.text)
-    else { setFormat('DD'); setInput(`${sample.point.latitude.toFixed(6)}, ${sample.point.longitude.toFixed(6)}`) }
+    setInput(coordinateText(sample.point))
     // The view stays put (Angie 24-12): only the marker moves along the track while the profile is dragged.
   }
   /** true: ha entrado al menos un archivo. Con `newTrack`, el archivo es un track creado en la app y un fallo se avisa como guardado. */
@@ -638,8 +649,8 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
 
   useLayoutEffect(() => {
     if (currentFiles.current !== files) cancelGpxSelection()
-    currentFiles.current = files; currentFormat.current = format; publishFiles.current = onFilesChange
-  }, [files, format, onFilesChange, cancelGpxSelection])
+    currentFiles.current = files; publishFiles.current = onFilesChange
+  }, [files, onFilesChange, cancelGpxSelection])
 
   useEffect(() => {
     if (blocked || busy) return
@@ -708,9 +719,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
         // A click off the tracks keeps the chosen track (Angie, 25-12): only another track or a second click on its card changes it.
         if (snapped && nearest) setSelectedGpxId(nearest.fileId)
         setSelectedMarkerId(null)
-        const formatted = convertCoordinate({ ...point, format: 'DD' }, currentFormat.current)
-        if (formatted.ok) setInput(formatted.text)
-        else { currentFormat.current = 'DD'; setFormat('DD'); setInput(`${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}`) }
+        setInput(coordinateText(point))
       }).catch(() => {
         if (isCurrent()) notify('gpxPoint', {}, { id: noticeId })
       }).finally(() => { if (gpxSelection.current === controller) gpxSelection.current = null })
@@ -732,8 +741,11 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
         const rect = node.getBoundingClientRect(), width = node.clientWidth, previous = edges
         edges = { left: rect.left, right: rect.right, width }
         map.invalidateSize({ pan: false })
-        if (previous && width !== previous.width && Math.abs(rect.right - previous.right) < 1 && Math.abs(rect.left - previous.left) >= 1)
+        if (previous && width !== previous.width && Math.abs(rect.right - previous.right) < 1 && Math.abs(rect.left - previous.left) >= 1) {
+          ownMove.current = true
           map.panBy([previous.width - width, 0], { animate: false })
+          ownMove.current = false
+        }
       })
     })
     observer.observe(node)
@@ -767,6 +779,22 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     return () => { area.removeEventListener('pointerdown', down, true); document.removeEventListener('keydown', escape, true) }
   })
 
+  // The wheel zooms the map with any tool (Angie, 28-12): the Plano's drawing layers and notes lie over it and would keep the wheel.
+  useEffect(() => {
+    const area = mapArea.current
+    if (!area) return
+    function wheel(event: WheelEvent) {
+      const map = mapRef.current
+      if (!map || event.ctrlKey || !(event.target instanceof Element) || !event.target.closest('svg[data-drawing-surface],[data-ink-surface],.plan-drawing,.quick-note')
+        || map.getContainer().contains(event.target)) return
+      event.preventDefault(); event.stopPropagation()
+      // Not while something is being drawn or dragged with a button down.
+      if (!event.buttons) map.getContainer().dispatchEvent(new WheelEvent('wheel', event))
+    }
+    area.addEventListener('wheel', wheel, { passive: false })
+    return () => area.removeEventListener('wheel', wheel)
+  }, [])
+
   // Leaflet keeps building the attribution from the active layers; it is shown in the bottom bar instead.
   const [attribution, setAttribution] = useState('')
   useEffect(() => {
@@ -793,11 +821,11 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     const map = mapRef.current
     if (!map) return
     // The bar grows with the window zoom (Leaflet's default 100 px) and still measures a round distance.
-    const control = L.control.scale({ maxWidth: Math.round(100 * moduleZoom), metric: formats.units === 'metric', imperial: formats.units === 'imperial' }).addTo(map)
+    const control = L.control.scale({ maxWidth: Math.round(mapPreferences.scale.size * moduleZoom), metric: formats.units === 'metric', imperial: formats.units === 'imperial' }).addTo(map)
     // Leaflet keeps updating the scale; it is shown under the zoom buttons.
     scaleHost.current?.append(control.getContainer()!)
     return () => { control.remove() }
-  }, [formats.units, navigationKey, documentGeneration, moduleZoom])
+  }, [formats.units, navigationKey, documentGeneration, moduleZoom, mapPreferences.scale.size])
 
   const reportTiles = useCallback((role: StackRole) => (failing: boolean) =>
     setTileErrors(current => current[role] === failing ? current : { ...current, [role]: failing }), [])
@@ -917,10 +945,24 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     if (!parsed.ok) { setError(parsed.error); return }
     const coordinate = toGeographic(parsed.coordinate)
     if (Math.abs(coordinate.latitude) > MAX_MAP_LATITUDE) { setError('El mapa solo admite latitudes entre −85,05° y 85,05°.'); return }
-    const formatted = convertCoordinate(parsed.coordinate, format)
-    setError(null); setInput(formatted.ok ? formatted.text : parsed.normalizedInput); selectCoordinate(coordinate); setSelectedMarkerId(null)
-    if (!formatted.ok) setFormat(parsed.coordinate.format)
+    // Se queda en el formato en que se ha escrito (28-12: sin selector de tipo).
+    setError(null); setInput(parsed.normalizedInput); selectCoordinate(coordinate); setSelectedMarkerId(null)
     mapRef.current?.panTo([coordinate.latitude, coordinate.longitude], { animate: false })
+  }
+  // Colapsada: se recoge al pulsar fuera de ella y de sus resultados.
+  useEffect(() => {
+    if (!searchExpanded) return
+    const outside = (event: globalThis.PointerEvent) => {
+      if (!(event.target instanceof Element) || searchForm.current?.contains(event.target) || event.target.closest('.map-search-results')) return
+      setSearchExpanded(false)
+    }
+    document.addEventListener('pointerdown', outside, true)
+    return () => document.removeEventListener('pointerdown', outside, true)
+  }, [searchExpanded])
+  function submitSearch() {
+    if (!searchShown) { setSearchExpanded(true); requestAnimationFrame(() => { searchInput.current?.focus(); searchInput.current?.select() }) }
+    else if (mapPreferences.search.collapsed && !input.trim()) setSearchExpanded(false)
+    else searchMap()
   }
   function searchMap() {
     if (blockedRef.current) return
@@ -935,9 +977,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     if (blockedRef.current) return
     resetSearch(); setError(null)
     const point = { latitude: place.latitude, longitude: place.longitude }
-    const formatted = convertCoordinate({ ...point, format: 'DD' }, format)
-    if (formatted.ok) setInput(formatted.text)
-    else { setFormat('DD'); setInput(`${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}`) }
+    setInput(coordinateText(point))
     selectCoordinate(point); setSelectedMarkerId(null)
     mapRef.current?.panTo([point.latitude, point.longitude], { animate: false })
     focusField(searchInput.current)
@@ -1404,8 +1444,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
   // Right click (or long press): what can be done at that point of the map, or with the marker under it.
   const [mapMenu, setMapMenu] = useState<{ x: number; y: number; items: MapMenuItem[] } | null>(null)
   async function copyPoint(point: GeographicCoordinate) {
-    const formatted = convertCoordinate({ ...point, format: 'DD' }, format)
-    const text = formatted.ok ? formatted.text : `${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}`
+    const text = coordinateText(point)
     if (!(await copyText(text))) { notify('mapCopy', {}, { id: noticeId }); return }
     notify('copied', {}, { description: text, id: noticeId })
   }
@@ -1470,7 +1509,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     }
   }
   const inColumn = (host: HTMLElement | null | undefined, node: ReactNode) => host ? createPortal(node, host) : node
-  return <div ref={moduleRoot} data-slot="map-module" className={`${styles.base} map-module`} data-coordinates-open={coordinatesOpen} aria-busy={busy}
+  return <div ref={moduleRoot} data-slot="map-module" className={`${styles.base} map-module`} aria-busy={busy} style={mapControlVars(mapPreferences)}
     onPointerDownCapture={event => { lastPointedMap = event.currentTarget }}>
     <MapAttribution html={attribution} slot={statusSlot} disabled={blocked} />
     {own && <div className={`map-toolbar-top ${toolbarStyles.base} ${drawingStyles.toolbar}`} role="toolbar" aria-label="Herramientas del Mapa"
@@ -1484,6 +1523,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
           onClick={() => { if (editing) editor.redo(); else replayMap('redo') }}><Redo aria-hidden="true" /></Button>
         {/* Desplazar vista (Angie, 25-12): mientras está puesta, el ratón solo mueve el mapa (no pone ni mueve puntos). */}
         <Button aria-label="Desplazar vista" title="Desplazar vista" aria-pressed={viewOnly} disabled={blocked} onClick={toggleViewOnly}><Hand aria-hidden="true" /></Button>
+        <Button aria-label={located ? 'Ocultar ubicación' : 'Ver ubicación'} title={located ? 'Ocultar ubicación' : 'Ver ubicación'} aria-pressed={located} disabled={blocked} onClick={() => showLocation(!located)}><PersonEllipse aria-hidden="true" /></Button>
       </div>
       <div className={`${drawingStyles.toolGroup} ${drawingStyles.panelGroup}`} role="group" aria-label="Paneles">
         <Button disabled={blocked} aria-label="MapEngine" title="MapEngine" aria-pressed={overlaysOpen} onClick={() => setOverlaysOpen(!overlaysOpen)}><Earth aria-hidden="true" /></Button>
@@ -1573,32 +1613,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
           <DropdownMenuTrigger asChild><span aria-hidden="true" className={styles.menuAnchor} style={{ left: mapMenu.x, top: mapMenu.y }} /></DropdownMenuTrigger>
           <DropdownMenuContent aria-label="Mapa">{mapMenu.items.map(item => <DropdownMenuItem key={item.key} onSelect={item.run}>{item.label}</DropdownMenuItem>)}</DropdownMenuContent>
         </DropdownMenu>}
-        {/* Floating search bar, shown from the crosshair button beside the zoom controls. */}
-        <div className="map-toolbar" hidden={!coordinatesOpen}>
-          <form id={coordinatesMenuId} aria-label="Buscar en el mapa" onSubmit={event => { event.preventDefault(); searchMap() }} onKeyDown={event => {
-            if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); resetSearch(); setCoordinatesOpen(false); coordinatesTrigger.current?.focus() }
-          }}>
-            <InputGroup className="map-coordinate-field">
-              <Select className="map-coordinate-format" aria-label="Formato de coordenadas del mapa" value={format} disabled={blocked} onValueChange={value => {
-                const next = value as CoordinateFormat
-                cancelGpxSelection(); selectionRevision.current++; setFormat(next)
-                const parsed = parseCoordinate(input)
-                if (parsed.ok) {
-                  const formatted = convertCoordinate(parsed.coordinate, next)
-                  if (formatted.ok) { setInput(formatted.text); setError(null) }
-                  else setError(formatted.error)
-                }
-              }} options={(['DD', 'DMS', 'DMM', 'UTM'] as const).map(value => ({ value, label: value }))} />
-              <Input ref={searchInput} className="map-coordinate-input" aria-label="Lugar, dirección o coordenadas" aria-invalid={Boolean(error)} placeholder="Lugar, dirección o coordenadas" value={input} disabled={blocked} spellCheck={false} autoComplete="off"
-                onChange={event => { cancelGpxSelection(); resetSearch(); selectionRevision.current++; setInput(event.target.value); setError(null) }} />
-              <Button appearance="integrated" type="submit" className="map-coordinate-action" aria-label="Buscar" aria-busy={searchState.status === 'loading'} disabled={blocked || !input.trim() || searchState.status === 'loading'}><Search aria-hidden="true" /></Button>
-              <Button appearance="integrated" type="button" className="map-coordinate-action" aria-label="Copiar coordenadas del punto" disabled={blocked || !canCopy} onClick={() => { void copyCoordinate() }}>
-                <Copy aria-hidden="true" />
-              </Button>
-            </InputGroup>
-          </form>
-        </div>
-        {coordinatesOpen && searchState.status === 'results' && <div className="map-search-results" aria-label="Búsqueda de lugares" onKeyDown={event => {
+        {searchShown && searchState.status === 'results' && <div className="map-search-results" aria-label="Búsqueda de lugares" onKeyDown={event => {
           if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); resetSearch(); searchInput.current?.focus() }
         }}>
           <p className="map-notice" role="status">{searchState.places.length === 1 ? '1 coincidencia' : `${searchState.places.length} coincidencias`}</p>
@@ -1615,13 +1630,32 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
           onTouchMoveCapture={event => { if (cancelledTouch.current) event.stopPropagation() }} />
         {overlay && <MapSurfaceContext.Provider value={{ mapRef, suppressSelection }}>{overlay}</MapSurfaceContext.Provider>}
         <div className="map-zoom" role="group" aria-label="Controles del mapa">
-          <Button ref={coordinatesTrigger} aria-label="Buscador y coordenadas" aria-expanded={coordinatesOpen}
-            aria-controls={coordinatesMenuId} aria-pressed={coordinatesOpen} disabled={blocked} onClick={() => { resetSearch(); setCoordinatesOpen(open => !open) }}><Crosshair aria-hidden="true" /></Button>
-          <output className="map-zoom-level" title={'Nivel de zoom ' + mapZoom.toLocaleString('es-ES')}>{Math.round(mapZoom)}</output>
+          {/* Buscador, primero de la columna (28-12): la lupa busca y, colapsada, abre la barra. */}
+          <form ref={searchForm} className="map-toolbar" aria-label="Buscar en el mapa" data-collapsed={!searchShown || undefined}
+            onSubmit={event => { event.preventDefault(); if (!blocked) submitSearch() }} onKeyDown={event => {
+              if (event.key !== 'Escape') return
+              event.preventDefault(); event.stopPropagation(); resetSearch()
+              if (mapPreferences.search.collapsed) { setSearchExpanded(false); searchButton.current?.focus() }
+            }}>
+            <InputGroup className="map-coordinate-field">
+              <Button ref={searchButton} appearance="integrated" type="submit" className="map-coordinate-action" aria-label={searchShown ? 'Buscar' : 'Abrir buscador'} title={searchShown ? 'Buscar' : 'Abrir buscador'}
+                aria-expanded={mapPreferences.search.collapsed ? searchShown : undefined} aria-busy={searchState.status === 'loading'}
+                disabled={blocked || searchState.status === 'loading' || !mapPreferences.search.collapsed && !input.trim()}><Search aria-hidden="true" /></Button>
+              {searchShown && <>
+                <Input ref={searchInput} className="map-coordinate-input" aria-label="Lugar, dirección o coordenadas" title="Lugar, dirección o coordenadas" aria-invalid={Boolean(error)} value={input} disabled={blocked} spellCheck={false} autoComplete="off"
+                  onChange={event => { cancelGpxSelection(); resetSearch(); selectionRevision.current++; setInput(event.target.value); setError(null) }} />
+                <Button appearance="integrated" type="button" className="map-coordinate-action" aria-label="Copiar coordenadas del punto" title="Copiar coordenadas" disabled={blocked || !canCopy} onClick={() => { void copyCoordinate() }}>
+                  <Copy aria-hidden="true" />
+                </Button>
+              </>}
+            </InputGroup>
+          </form>
+          {mapPreferences.zoomLevel.shown === 'always' && <output className="map-zoom-level" title={'Nivel de zoom ' + mapZoom.toLocaleString('es-ES')}>{Math.round(mapZoom)}</output>}
           <Button aria-label="Acercar mapa" disabled={blocked} onClick={() => mapRef.current?.zoomIn()}><Plus aria-hidden="true" /></Button>
           <Button aria-label="Alejar mapa" disabled={blocked} onClick={() => mapRef.current?.zoomOut()}><Minus aria-hidden="true" /></Button>
-          <div ref={scaleHost} className="map-scale" />
+          <div ref={scaleHost} className="map-scale" data-hidden={mapPreferences.scale.shown === 'never' || mapPreferences.scale.shown === 'use' && !zooming || undefined} />
         </div>
+        {mapPreferences.zoomLevel.shown === 'use' && zooming && <output className="map-zoom-center">{Math.round(mapZoom)}</output>}
       </div>
       {own && columnOpen && <>
         <ReportSelectionResize container={workspaceRef} value={columnWidth} onChange={setColumnWidth} controls={columnId} disabled={blocked} label="Cambiar ancho de la columna" keep={40} pixels />

@@ -46,7 +46,8 @@ Alarma de temporizador: cifra en `--color-warning` y peso de aviso, campana junt
 | Escritorio / ventana / campo       | `--color-background` / `--color-module` / `--color-field` |
 | Barra de título / herramientas     | `--surface-header` / `--surface-toolbar`                  |
 | Botón / botón al pasar             | `--surface-button` / `--surface-button-hover`             |
-| Borde de campo / separadores       | `--color-field-border` / `--color-border`                 |
+| Borde de listas y casillas / separadores | `--color-field-border` / `--color-border`           |
+| Borde de campo de texto            | `--color-input-border` (transparente; visible en alto contraste) |
 | Borde de ventana                   | `--color-frame-border`                                    |
 | Texto / secundario                 | `--color-text` / `--color-text-secondary`                 |
 | Título de ventana / ventana activa | `--color-module-title` / `--color-text`                   |
@@ -72,8 +73,8 @@ Una regla para todos los controles:
 - **Pasar el ratón por un botón**: `--surface-button-hover`, borde `--color-hover-border`.
 - **Pasar el ratón por una fila, tarjeta u opción**: tokens `--color-row-hover*`.
 - **Seleccionado** (filas, tarjetas, opciones, botones activos y día del Calendario): un único estilo, tokens `--color-selected*`.
-- **Foco**: el de los campos: borde gris claro (`--color-selection-border`) y brillo `--shadow-field-focus`.
-- **Marcado** (checkbox, radio): como el foco, con la marca en `--color-check-mark`.
+- **Foco**: contorno gris claro (`--focus-color`) y brillo `--shadow-field-focus`. En los campos de texto, sin marco: el fondo se aclara (`--field-focus-fill`); en alto contraste, el contorno.
+- **Marcado** (checkbox, radio): brillo del foco, con la marca en `--color-check-mark`.
 - **Mantener pulsado** un botón: `--color-pressed`.
 - Sin brillo interior de 1 px arriba en ningún elemento.
 
