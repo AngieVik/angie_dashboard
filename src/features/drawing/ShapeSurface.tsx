@@ -17,14 +17,14 @@ import { HandleMark, NodeDot, SnapRing } from './nodeMarks'
 import { endTowards, joinAt, looseEnds, separateAt, type LooseEnd } from './junction'
 import { centroid, cleanOutline } from './figureData'
 import { heapedNodes, nodeKind, selectionStroke, type NodeKind } from './nodeGeometry'
-import { cutPoint, nearestOnPolyline } from './scissors'
+import { nearestOnPolyline } from './scissors'
 import type { InkPath } from './inkGeometry'
 import { eraserBox, rectangleHits } from './rectangleErase'
-import { labelTargets } from './labelTargets'
-import { keepTouching, labelMargin, touchedOwner, type Box } from './labelPlacement'
+import { angleMargin, anglesAt, insideRing, labelTarget, placeLabel, sameTarget, targetLine, type LabelTarget } from './labelTargets'
+import { keepNear, keepTouching, outline, touchedOwner, type Box } from './labelPlacement'
 import { formatBearing, formatLength, type Ruler } from './measure'
 import { useGuides, type GuideStore } from './guideStore'
-import { describeFigure, labelTool, liveLabel, rulerLook, syncRulerLabels, type MeasureLabelTool, type RulerLook } from './figureMeasure'
+import { labelTool, liveLabel, rulerLook, syncRulerLabels, vertexFrame, type MeasureLabelTool, type RulerLook } from './figureMeasure'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { closestOnRing, contactPoints, markPoints, nearestOnRing, ringAngle, ringPoint, syncFigures, syncRings, tangentTarget, touch } from './shapeRing'
 import { arrowHeads, dashCap, dashPattern, fillable, loopsPath, trimmedForArrows } from './shapeStyle'
@@ -205,18 +205,6 @@ function useSteadyProjection(projection: Projection) {
 // The last tool of each store of chosen points (see the effect that keeps or drops them).
 const lastToolOf = new WeakMap<PointStore, string>()
 
-// Point in polygon (even-odd).
-const insideRing = (ring: Position[], p: Position) => ring.reduce((into, a, i) => {
-  const b = ring[(i + 1) % ring.length]!
-  return (a.y > p.y) !== (b.y > p.y) && p.x < a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x) ? !into : into
-}, false)
-// Distance in px from p to the segment a–b.
-function segmentDistance(p: Position, a: Position, b: Position) {
-  const dx = b.x - a.x, dy = b.y - a.y, length = dx * dx + dy * dy
-  const t = length ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length)) : 0
-  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy)
-}
-
 // The direction in which the line of an end leaves it.
 function endAngle(c: DrawingShape, index: number, projection: Projection) {
   const q = outlinePoints(c, projection), last = index > 0
@@ -236,12 +224,11 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
   const [hover, setHover] = useState<Position | null>(null)
   // Plumín: what a click on the line under the pointer would choose (`side`: that segment; without it, the whole object).
   const [lineOver, setLineOver] = useState<{ id: string; side?: number } | null>(null)
-  // Etiqueta: the pointer is over something the label sticks to (a figure, a pin or a stroke).
-  // Etiqueta: where on the figure under the pointer a new label would stick, marked like a magnet.
-  const [labelRing, setLabelRing] = useState<Position | null>(null)
-  // Etiqueta de ángulo (Angie, 24-12): where several angles meet at a point (vertices of figures joined there, inside or outside)
-  // the right click goes through them; `key` is the point, so another point starts again from the first.
-  const [angleCycle, setAngleCycle] = useState<{ key: string; choice: number }>({ key: '', choice: 0 })
+  // Etiquetas: where the pointer is, to mark what a label put there takes its data from (`loose`: with Mayús a text label sticks to nothing).
+  const [labelPoint, setLabelPoint] = useState<{ at: Position; loose: boolean } | null>(null)
+  // Etiqueta de ángulo (Angie, 24-12): where several figures are joined at a vertex, the right click goes through them. It holds
+  // while the pointer stays by that vertex.
+  const [angleChoice, setAngleChoice] = useState<LabelTarget | null>(null)
   // Mayús held (it turns the Imán a la malla off while another pull acts).
   const shiftRef = useRef(false)
   // Ctrl held (Plumín: its guides show while a line is being drawn).
@@ -364,9 +351,9 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
   const [turning, setTurning] = useState<Turn | null>(null)
   const pinOutlines = pins?.(projection) ?? []
   const shownLabel = (l: DrawingLabel) => liveLabel(l, shapes, projection, ruler)
-  const latest = useRef({ shownLabel, objects, ink, projection, selection, select, selectMany, change, anchorAt, pinOutlines, clipboard, emptyItems, measureTarget })
-  useLayoutEffect(() => { latest.current = { shownLabel, objects, ink, projection, selection, select, selectMany, change, anchorAt, pinOutlines, clipboard, emptyItems, measureTarget } })
-  const [labelDrag, setLabelDrag] = useState<{ label: DrawingLabel; at: Position; ring: Position | null } | null>(null)
+  const latest = useRef({ shownLabel, objects, ink, projection, selection, select, selectMany, change, anchorAt, pinOutlines, clipboard, emptyItems, labelled })
+  useLayoutEffect(() => { latest.current = { shownLabel, objects, ink, projection, selection, select, selectMany, change, anchorAt, pinOutlines, clipboard, emptyItems, labelled } })
+  const [labelDrag, setLabelDrag] = useState<{ label: DrawingLabel; at: Position; mark: Pick<LabelTarget, 'owner' | 'side' | 'vertex'> | null } | null>(null)
   // With the selection tool, dragging on empty space draws a box that selects what its edge
   // or inside touches by the line; Mayús adds to the selection. A click on empty space deselects.
   useEffect(() => {
@@ -469,43 +456,42 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
     return () => area.removeEventListener('contextmenu', context, true)
   }, [editing, suspended, lock])
   // With the selection tool a label is dragged. A loose label sticks to the figure or stroke its box touches
-  // when dropped (or to a pin under it). A stuck label moves around its owner but keeps touching it;
+  // when dropped (or to a pin under it; with Mayús, to nothing). A stuck label moves around its owner but keeps touching it;
   // only «Soltar de la figura» frees it.
   useEffect(() => {
     const area = root.current?.parentElement
     if (!editing || suspended || !area) return
     let drag: { id: number; label: DrawingLabel; start: Position; node: HTMLElement | SVGElement; moved: boolean; box: Box } | null = null
     // Where the label goes for this pointer position, and what it sticks to.
-    function place(current: NonNullable<typeof drag>, p: Position): { at: Position; owner?: string; ring: Position | null; patch?: Partial<DrawingLabel> } {
-      const { objects, ink, projection, anchorAt, measureTarget } = latest.current
+    function place(current: NonNullable<typeof drag>, p: Position, loose: boolean): { at: Position; owner?: string; mark: Pick<LabelTarget, 'owner' | 'side' | 'vertex'> | null; patch?: Partial<DrawingLabel> } {
+      const { objects, ink, projection, anchorAt, labelled } = latest.current
       let at = offset(projection.screen(current.label.point), p.x - current.start.x, p.y - current.start.y)
       const box = (a: Position) => ({ left: a.x + current.box.left, right: a.x + current.box.right, top: a.y + current.box.top, bottom: a.y + current.box.bottom })
-      // A measuring label (Angie, 24-12) only goes to a place of its kind under the pointer: an angle to a vertex, a side's to a side,
-      // S and P to a closed figure, L to an open one.
+      // A measuring label goes where it is taken, within reach of what it measures (Angie, 29-12). Pointing at the line (or the
+      // vertex) of another of its kind, or away from its own and within reach of another, it passes to that one.
       const tool: MeasureLabelTool | null = labelTool(current.label)
-      if (tool) {
-        const target = measureTarget(p, tool)
-        if (target) {
-          const { owner, angle, measure } = current.label, own = target.owner === owner && (target.vertex ?? target.side) === (angle ?? measure)
-          const patch: Partial<DrawingLabel> = target.vertex !== undefined ? { angle: target.vertex, shift: undefined } : target.side !== undefined ? { measure: target.side, shift: undefined } : {}
-          if (tool !== 'angleLabel' && tool !== 'sideLabel') return { at, owner: target.owner, ring: target.at, patch }
-          if (!own) return { at: target.at, owner: target.owner, ring: target.at, patch }
-        }
-        // On its own side or vertex, or away from any: it stays a little apart from its place (Angie, 25-12).
-        if (tool === 'angleLabel' || tool === 'sideLabel') {
-          const was = current.label.shift ?? { x: 0, y: 0 }, home = offset(projection.screen(current.label.point), -was.x, -was.y)
-          const d = distance(home, at), k = d > labelMargin ? labelMargin / d : 1, shift = { x: (at.x - home.x) * k, y: (at.y - home.y) * k }
-          return { at: offset(home, shift.x, shift.y), owner: current.label.owner, ring: null, patch: { shift } }
-        }
+      const own = tool && objects.shapes?.find(s => s.id === current.label.owner)
+      if (tool && own) {
+        const figures = labelled(), { angle, measure } = current.label
+        const mine: LabelTarget = { owner: own.id, near: false, ...(angle !== undefined ? { vertex: angle } : typeof measure === 'number' ? { side: measure } : {}) }
+        const over = labelTarget(tool, figures, p, projection, own.id), other = over && !sameTarget(over, mine) ? over : null
+        const line = targetLine(own, mine, projection), whole = mine.side === undefined && mine.vertex === undefined
+        const inside = tool !== 'lengthLabel' && whole && insideRing(outline(own, projection), p)
+        const kept = inside ? null : mine.vertex !== undefined ? keepNear([vertexFrame(own, mine.vertex, projection)?.at ?? p], box(at), angleMargin) : keepNear(line, box(at))
+        const away = Boolean(kept && (kept.shift.x || kept.shift.y)), target = other && (other.near || away) ? other : mine
+        if (target === mine && kept) at = offset(at, kept.shift.x, kept.shift.y)
+        const shape = target === mine ? own : figures.find(s => s.id === target.owner)!
+        return { at, owner: shape.id, mark: target, patch: placeLabel(tool, target, shape, at, p, projection) }
       }
       const owner = current.label.owner
       if (owner) {
         const kept = keepTouching(owner, box(at), objects, ink, projection)
         if (kept) at = offset(at, kept.shift.x, kept.shift.y)
-        return { at, owner, ring: kept?.point ?? null }
+        return { at, owner, mark: { owner } }
       }
-      const touched = touchedOwner(box(at), objects, ink, projection), b = box(at)
-      return { at, owner: touched?.id ?? anchorAt?.(projection.world({ x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 })), ring: touched?.point ?? null }
+      if (loose) return { at, mark: null }
+      const b = box(at), touched = touchedOwner(b, objects, ink, projection)?.id ?? anchorAt?.(projection.world({ x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 }))
+      return { at, owner: touched, mark: touched ? { owner: touched } : null }
     }
     function down(e: globalThis.PointerEvent) {
       // On the Plano the figures' layer lies above the labels, so look under the pointer.
@@ -529,9 +515,9 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
       if (!drag.moved && distance(drag.start, p) <= 4) return
       drag.moved = true; drag.node.style.opacity = '0'
       // Shown as it will be left (a side's or an angle's goes to its place there), so it does not jump when dropped (Angie, 28-12).
-      const { at, owner, ring, patch } = place(drag, p), { projection, shownLabel } = latest.current
+      const { at, owner, mark, patch } = place(drag, p, e.shiftKey), { projection, shownLabel } = latest.current
       const next = { ...drag.label, point: projection.world(at), owner, ...patch }, shown = shownLabel(next) ?? next
-      setLabelDrag({ label: shown, at: projection.screen(shown.point), ring })
+      setLabelDrag({ label: shown, at: projection.screen(shown.point), mark })
     }
     function up(e: globalThis.PointerEvent) {
       if (!drag || e.pointerId !== drag.id) return
@@ -541,7 +527,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
       window.addEventListener('click', swallow, true)
       setTimeout(() => window.removeEventListener('click', swallow, true))
       if (!current.moved) return
-      const { objects, projection, change } = latest.current, { at, owner, patch } = place(current, p)
+      const { objects, projection, change } = latest.current, { at, owner, patch } = place(current, p, e.shiftKey)
       const point = projection.world(at)
       change({ labels: objects.labels?.map(l => l.id === current.label.id ? { ...l, point, owner, ...patch } : l) })
     }
@@ -1289,53 +1275,37 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
     }
     return best?.shape
   }
-  // Etiqueta de tramo / de ángulo: the side (its middle) or the vertex with two sides of a figure under the pointer (not circles
-  // nor curves), as liveLabel counts them. Perímetro / Área: any figure under the pointer, by its line or, closed, inside it.
-  // Superficie and Perímetro: a closed figure (or circle) by its line or inside it; Longitud: an open one by its line (Angie, 24-12).
-  /** The angles that can be labelled at the vertex nearest to `p`: each vertex there (several figures may meet), inside and outside. */
-  function angleCandidates(p: Position) {
-    const found: { owner: string; vertex: number; at: Position }[] = []
-    for (const s of shapes) {
-      if (locked.has(s.id) || !groupVisible(objects, s.id) || s.radii || s.kind === 'curve') continue
-      const q = outlinePoints(s, projection), closed = !isOpen(s)
-      if (q.length < 3) continue
-      q.forEach((v, i) => { if ((closed || (i > 0 && i < q.length - 1)) && distance(p, v) <= hitRadius) found.push({ owner: s.id, vertex: i, at: v }) })
-    }
-    if (!found.length) return null
-    const nearest = found.reduce((a, b) => distance(p, b.at) < distance(p, a.at) ? b : a)
-    const here = found.filter(c => distance(c.at, nearest.at) <= 1.5)
-    return { key: here.map(c => c.owner + ':' + c.vertex).join('|'), list: here.flatMap(c => [{ ...c, outer: false }, { ...c, outer: true }]) }
+  // Etiquetas de medida: the figures that can give their data (locked and hidden ones cannot).
+  function labelled() { return shapes.filter(s => groupVisible(objects, s.id)) }
+  /** The figure, side or angle a new measuring label at `p` takes its data from (labelTargets.ts); for an angle, the one the right
+   * click chose at that point. */
+  function newTarget(p: Position): LabelTarget | null {
+    // Where figures lie one over another, those that already have their S, P or L leave the place to the next one.
+    const kind = mode === 'areaLabel' ? 'area' : mode === 'perimeterLabel' ? 'perimeter' : mode === 'lengthLabel' ? 'length' : null
+    const done = new Set(kind ? labels.filter(l => l.measure === kind).map(l => l.owner) : [])
+    const target = labelTarget(mode as MeasureLabelTool, labelled().filter(s => !done.has(s.id)), p, projection)
+    return target && angleChoice && anglesAt(target, shapes, projection).some(t => sameTarget(t, angleChoice)) ? { ...angleChoice, near: target.near } : target
   }
-  function measureTarget(p: Position, tool: string = mode): { owner: string; side?: number; vertex?: number; outer?: boolean; at: Position } | null {
-    if (tool === 'angleLabel') {
-      const options = angleCandidates(p)
-      if (!options) return null
-      return options.list[(options.key === angleCycle.key ? angleCycle.choice : 0) % options.list.length]!
-    }
-    if (tool === 'areaLabel' || tool === 'perimeterLabel' || tool === 'lengthLabel') {
-      const open = tool === 'lengthLabel', fits = (item: DrawingShape) => !locked.has(item.id) && groupVisible(objects, item.id) && open === (!item.radii && isOpen(item))
-      const near = shapeNear(p, hitRadius), shown = shapes.filter(fits)
-      const s = near && fits(near) ? near : open ? undefined : shown.findLast(item => insideRing(item.radii ? ellipseRing(item, projection) : outlinePoints(item, projection), p))
-      const measured = s && ruler && describeFigure(s, projection, ruler)
-      // S at the centre, L after the last point; P where its line was pointed at or, from inside, just outside its nearest side
-      // (Angie, 25-12: it fell on S).
-      if (!measured || tool !== 'perimeterLabel') return measured ? { owner: s.id, at: screen(measured.at) } : null
-      if (near === s) return { owner: s.id, at: p }
-      const q = nearestOnPolyline(s.radii ? ellipseRing(s, projection) : outlinePoints(s, projection), true, p).at, d = distance(p, q)
-      return { owner: s.id, at: d < .5 ? q : offset(q, (q.x - p.x) / d * 14, (q.y - p.y) / d * 14) }
-    }
-    let best: { owner: string; side?: number; vertex?: number; at: Position } | null = null, nearest = hitRadius
-    for (const s of shapes) {
-      if (locked.has(s.id) || !groupVisible(objects, s.id) || s.radii || s.kind === 'curve') continue
-      const q = outlinePoints(s, projection), closed = !isOpen(s)
-      if (tool === 'angleLabel') q.forEach((v, i) => {
-        const d = distance(p, v)
-        if ((closed || (i > 0 && i < q.length - 1)) && q.length >= 3 && d <= nearest) { nearest = d; best = { owner: s.id, vertex: i, at: v } }
-      })
-      else { const ends = closed ? [...q, q[0]!] : q
-        for (let i = 0; i + 1 < ends.length; i++) { const d = segmentDistance(p, ends[i]!, ends[i + 1]!); if (d <= nearest) { nearest = d; best = { owner: s.id, side: i, at: midpoint(ends[i]!, ends[i + 1]!) } } } }
-    }
-    return best
+  /** The label a click at `p` makes: where it is put, with the data of its target. Null out of reach, or when that measure has its label. */
+  function newMeasureLabel(p: Position): { label: DrawingLabel; target: LabelTarget } | null {
+    const target = measureLabeling && ruler ? newTarget(p) : null, owner = target && shapes.find(s => s.id === target.owner)
+    if (!owner) return null
+    const made: DrawingLabel = { ...lastLabelStyle(native ? 'plan' : 'board'), id: 'new-label', text: '', owner: owner.id, point: world(p), ...placeLabel(mode as MeasureLabelTool, target, owner, p, p, projection) }
+    if (labels.some(l => l.owner === made.owner && l.measure === made.measure && l.angle === made.angle && Boolean(l.angleOuter) === Boolean(made.angleOuter))) return null
+    const label = liveLabel(made, shapes, projection, ruler)
+    return label && { label, target }
+  }
+  /** What a new text label at `p` sticks to: the figure or stroke whose line it is on, or a pin (Mayús: nothing, it stays loose). */
+  function textOwner(p: Position, loose: boolean) {
+    if (loose) return undefined
+    const free = (id: string) => !locked.has(id)
+    return touchedOwner({ left: p.x, right: p.x, top: p.y, bottom: p.y }, { ...objects, shapes: shapes.filter(s => free(s.id)) }, ink.filter(path => free(path.id) && groupVisible(objects, path.id)), projection)?.id ?? anchorAt?.(world(p))
+  }
+  // The figure, side, angle, stroke or pin a label takes its data from or sticks to, marked as the Selector does (Angie, 29-12).
+  function labelMark({ owner, side, vertex }: Pick<LabelTarget, 'owner' | 'side' | 'vertex'>) {
+    const s = shapes.find(item => item.id === owner), stroke = ink.find(path => path.id === owner), pin = pinOutlines.find(item => item.id === owner)
+    const points = s ? targetLine(s, { side, vertex }, projection) : stroke ? screenPoints(stroke, projection) : pin && [...pin.points, pin.points[0]!]
+    return points && <polyline className={styles.selectedLine} style={selectionStroke((s ?? stroke)?.width ?? 1)} points={points.map(q => q.x + ',' + q.y).join(' ')} />
   }
   function arrowTip(s: DrawingShape, p: Position) {
     if (!s.arrows || !isOpen(s)) return null
@@ -1680,7 +1650,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
   }
   function up(e: PointerEvent<SVGSVGElement>) {
     if (bounced.current) { bounced.current = false; e.stopPropagation(); return }
-    // Etiqueta de ángulo: the right click only changes the angle shown; the preview stays where it is.
+    // Etiqueta de ángulo: the right click only changes the figure whose angle shows; the preview stays where it is.
     if (e.button === 2 && mode === 'angleLabel') return
     if (e.button === 0) lastRelease.current = { time: performance.now(), at: coords(e) }
     setGrabbing(false)
@@ -1836,18 +1806,13 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
     if (curving && !startHere) { addAnchor(current, p, moved, e.altKey, e.shiftKey, radius, restrict(e)); return }
     const at = world(p)
     if (measureLabeling) {
-      const t = measureTarget(p)
-      const kind = mode === 'areaLabel' ? 'area' as const : mode === 'perimeterLabel' ? 'perimeter' as const : 'length' as const
-      if (!t || labels.some(l => l.owner === t.owner && (t.side !== undefined ? l.measure === t.side : t.vertex !== undefined ? l.angle === t.vertex && Boolean(l.angleOuter) === Boolean(t.outer) : l.measure === kind))) return
-      const made: DrawingLabel = { ...lastLabelStyle(native ? 'plan' : 'board'), id: crypto.randomUUID(), text: '', owner: t.owner, point: world(t.at), ...(t.side !== undefined ? { measure: t.side } : t.vertex !== undefined ? { angle: t.vertex, ...(t.outer ? { angleOuter: true } : {}) } : { measure: kind }) }
-      const shown = liveLabel(made, shapes, projection, ruler)
+      const made = newMeasureLabel(p), id = crypto.randomUUID()
       // Made, it is chosen with the Selector, ready to move or edit (Angie, 25-12).
-      if (shown && change({ labels: [...labels, { ...made, text: shown.text, point: shown.point }] })) { select(made.id); onLabel?.(made.id) }
+      if (made && change({ labels: [...labels, { ...made.label, id }] })) { select(id); onLabel?.(id) }
       return
     }
     if (mode === 'label') {
-      const target = document.elementFromPoint(e.clientX, e.clientY)
-      const owner = target?.closest('[data-shape]')?.getAttribute('data-shape') ?? anchorAt?.(at)
+      const owner = textOwner(p, e.shiftKey)
       const id = crypto.randomUUID()
       if (change({ labels: [...labels, { ...lastLabelStyle(native ? 'plan' : 'board'), id, text: 'Etiqueta', point: at, owner }] })) { select(id); onLabel?.(id) }
       return
@@ -1893,13 +1858,9 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
   }
   function graphic(s: DrawingShape, draft = false) {
     return <ShapeGraphic key={(draft ? 'draft-' : '') + s.id} shape={s} projection={projection} show={!native || draft}
-      hit={!draft && !locked.has(s.id) && (shapeEditing || mode === 'label' || (pointsMode && pointsFigure(s)))} ghost={!draft && ghost.has(s.id)} bare={filledByCompound(s, fills)} />
+      hit={!draft && !locked.has(s.id) && (shapeEditing || (pointsMode && pointsFigure(s)))} ghost={!draft && ghost.has(s.id)} bare={filledByCompound(s, fills)} />
   }
   const active = preview ?? selectedShape
-  // Etiquetas: the places where the chosen kind fits; worked out once per change of the drawing or the view, not at each pointer move.
-  const targets = useMemo(() => mode === 'label' || measureLabeling ? labelTargets(mode, {
-    shapes: (objects.shapes ?? []).filter(s => shownInGroups(objects, s.id) && !(objects.locked ?? []).includes(s.id)),
-    labels: objects.labels ?? [], ink: ink.filter(path => shownInGroups(objects, path.id)) }, projection) : [], [mode, measureLabeling, objects, ink, projection])
   // While a point or a figure moves, the figures unified with it follow.
   const moves = pointsMove ?? (preview ? [preview] : []), movedIds = new Set(moves.map(s => s.id))
   const linked = moves.length ? syncFigures(shapes.map(s => moves.find(m => m.id === s.id) ?? s), shapes, projection).filter((s, i) => s !== shapes[i] && !movedIds.has(s.id)) : []
@@ -2023,16 +1984,13 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
   // Where several nodes lie apart, the line whose node a press would take (Angie, 24-12).
   const pointedEnd = linesMode && pointNear && hover ? endTowards(looseEnds(shapes, hover, hitRadius, projection, usable), hover) : null
   // The mesh comes last: points and other pulls show (and act) first.
-  // What the angle label would show (and where), so the right click shows which angle is chosen.
-  const angleHint = (() => {
-    if (mode !== 'angleLabel' || !hover) return null
-    const t = measureTarget(hover)
-    if (!t || t.vertex === undefined) return null
-    const shown = liveLabel({ id: '', text: '', owner: t.owner, point: world(t.at), angle: t.vertex, ...(t.outer ? { angleOuter: true } : {}) }, shapes, projection, ruler)
-    return shown && { ...screen(shown.point), text: shown.text }
-  })()
+  // Etiquetas: what a click here would take its data from, and the label it would make (the angle shows its value, so the side of the
+  // vertex and the right click are seen).
+  const hinted = labelPoint && measureLabeling ? newMeasureLabel(labelPoint.at) : null
+  const textOn = labelPoint && mode === 'label' ? textOwner(labelPoint.at, labelPoint.loose) : undefined
+  const labelSource = labelDrag ? labelDrag.mark : hinted?.target ?? (textOn ? { owner: textOn } : null)
   // Handles have no ring: their cursor already shows them.
-  const ring = pullNear ? null : snap ?? labelDrag?.ring ?? ((mode === 'label' || measureLabeling) && hover ? labelRing : null) ?? actionAt ?? (hover && !(ctrlHeld && curving && vertices.length) && magnetAt) ?? pointAt
+  const ring = pullNear ? null : snap ?? actionAt ?? (hover && !(ctrlHeld && curving && vertices.length) && magnetAt) ?? pointAt
   // Punto y forma (Angie, 26-12): the tool's icon beside a dot; the tools that draw a line show the dot with its width and colour (DrawingCursor).
   const drawsLine = mode === 'polyline' || curving || geometric || compassing
   const toolCursor = pick ? (tool === 'note' ? 'note' : 'pin') : mode === 'polyline' && overFirst && vertices.length === 1 ? 'line-discard' : mode === 'polyline' && (overLast || overFirst) ? 'line-end' : tool
@@ -2091,14 +2049,9 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
         }
         lastPoint.current = p
         if (compassing) compassTurn(p, e.shiftKey)
-        if (measureLabeling && hovers(e)) {
-          const at = measureTarget(p)?.at ?? null; if (at?.x !== labelRing?.x || at?.y !== labelRing?.y) setLabelRing(at)
-          if (mode === 'angleLabel') { const key = angleCandidates(p)?.key ?? ''; if (key !== angleCycle.key) setAngleCycle({ key, choice: 0 }) }
-        }
-        if (mode === 'label' && hovers(e)) {
-          const id = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-shape]')?.getAttribute('data-shape'), owner = id ? shapes.find(s => s.id === id) : undefined
-          const at = owner ? cutPoint(owner, p, projection).at : null
-          if (at?.x !== labelRing?.x || at?.y !== labelRing?.y) setLabelRing(at)
+        if ((mode === 'label' || measureLabeling) && hovers(e)) {
+          setLabelPoint({ at: p, loose: e.shiftKey })
+          if (angleChoice) { const over = labelTarget('angleLabel', labelled(), p, projection); if (!over || !anglesAt(over, shapes, projection).some(t => sameTarget(t, angleChoice))) setAngleChoice(null) }
         }
         if (creating && hovers(e)) {
           if (touchInput) setTouchInput(false)
@@ -2110,7 +2063,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
           setHover(measuring ? measurePoint(p, e.shiftKey, restrict(e)) : restrict(e) && mode === 'polyline' && vertices.length ? restricted(p)
             : drawMagnet(p, e.shiftKey, !(pointsMode && (over || grabbableNear(p, hitRadius))), e.shiftKey) ?? p)
         }
-      }} onPointerLeave={() => { setHover(null); setLineOver(null); setOverHandle(null); setLabelRing(null) }} onLostPointerCapture={e => {
+      }} onPointerLeave={() => { setHover(null); setLineOver(null); setOverHandle(null); setLabelPoint(null) }} onLostPointerCapture={e => {
         setGrabbing(false)
         if (groupDrag.current?.id === e.pointerId) endGroupDrag(e, false)
         if (drag.current?.id === e.pointerId) { if (drag.current.whole) { setPointsMove(null); setGroupShift(null) } drag.current = null; setPreview(null); setHover(null) }
@@ -2119,11 +2072,11 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
         if (touchPointer() && (compass || vertices.length || measure.points.length)) { e.preventDefault(); return }
         // While a line or a measure is being drawn the right click cancels it and the menu does not open; the Compás goes a step back.
         if (compass) { e.preventDefault(); compassBack(); return }
-        // Etiqueta de ángulo: the next angle at that point (and no menu).
+        // Etiqueta de ángulo: the angle of the next figure joined at that vertex (and no menu).
         if (mode === 'angleLabel') {
           e.preventDefault(); e.stopPropagation()
-          const options = angleCandidates(coords(e))
-          if (options && options.list.length > 1) setAngleCycle(current => ({ key: options.key, choice: current.key === options.key ? current.choice + 1 : 1 }))
+          const target = newTarget(coords(e)), options = target ? anglesAt(target, labelled(), projection) : []
+          if (target && options.length > 1) setAngleChoice(options[(options.findIndex(t => sameTarget(t, target)) + 1) % options.length]!)
           return
         }
         if (vertices.length || measure.points.length) { e.preventDefault(); cancel(); return }
@@ -2186,11 +2139,6 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
         if ((e.key === 'Enter' || e.key === ' ') && vertices.length >= 2) { e.preventDefault(); finish('line') }
         if (e.key === 'Enter' && measuring && measure.points.length >= 2) { e.preventDefault(); keepMeasure(false) }
       }} onKeyUp={e => { if (e.key === 'Control' || e.key === 'Meta') { shiftPreview(false); setCtrlHeld(false); if (measuring && lastPoint.current) setHover(measurePoint(lastPoint.current, shiftRef.current, false)) } if (e.key === 'Alt') e.preventDefault() }}>
-      {/* Etiquetas: where the chosen kind fits (Angie, 28-12), under the figures. Two bands, a dark edge and the guides' colour, so it shows on any map. */}
-      {(targets.length > 0 || mode === 'label') && <g className={styles.labelTargets} pointerEvents="none">{[2, 0].map(edge => <Fragment key={edge}>
-        {targets.map(t => <path key={t.width} data-edge={edge || undefined} d={t.d} strokeWidth={t.width + edge} />)}
-        {mode === 'label' && pinOutlines.map(pin => <polygon key={pin.id} data-edge={edge || undefined} strokeWidth={5 + edge} points={pin.points.map(q => q.x + ',' + q.y).join(' ')} />)}
-      </Fragment>)}</g>}
       {shapes.filter(s => shownInGroups(objects, s.id)).flatMap(s => {
         const parts = [...(native ? [] : fills.filter(f => f.first === s.id).map(f =>
           <path key={'fill-' + f.id} d={ringsPath(f.rings)} fill={f.fill} fillOpacity={f.opacity} fillRule="evenodd" pointerEvents="none" />)), graphic(s)]
@@ -2269,6 +2217,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
       {/* With the tools that draw or change figures, the points of what is chosen show: vertices, centres of circles and points made on circumferences (those of the figure being edited show as its handles). */}
       {/* The two ends of an open line that lie on one place without being unified show as half points, so a cut or a separation is seen at once. */}
       {selectionLines}
+      {labelSource && labelMark(labelSource)}
       {lineOver && curving && pointsMode && !vertices.length && !preview && lineMark(lineOver)}
       {(pointTool || compassing || measuring || unplugging || mode === 'eraser') && allPoints}
       {!native && labels.flatMap(l => { const shown = liveLabel(l, shapes, projection, ruler); return shown ? [shown] : [] }).filter(l => shownInGroups(objects, l.id) && (!l.owner || (shownInGroups(objects, l.owner) && ownerVisible?.(l.owner) !== false))).map(l =>
@@ -2325,7 +2274,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
         const item = pointsMove?.find(s => s.id === q.id) ?? shapes.find(s => s.id === q.id), at = item && (pointsMove?.includes(item) || !ghost.has(item.id)) ? screenPoints(item, projection)[anchorIndex(item, q.anchor)] : undefined
         return at && <PointDot key={'chosen-' + q.id + '-' + q.anchor} at={heaped(item!.id, anchorIndex(item!, q.anchor), at)} color={item!.color} width={item!.width} big kind={nodeKind(item!, q.anchor)} />
       })}
-      {mode === 'angleLabel' && hover && angleHint && <text className={styles.rulerText} x={angleHint.x} y={angleHint.y} pointerEvents="none">{angleHint.text}</text>}
+      {mode === 'angleLabel' && hinted && <LabelText label={hinted.label} at={screen(hinted.label.point)} selected={false} ghost pointerEvents="none" />}
       {pointedEnd && <polyline className={styles.endGuide} points={pointedEnd.path.map(q => q.x + ',' + q.y).join(' ')} />}
       {ring && <SnapRing at={ring} />}
       {/* The marker; while a line is drawn and no pointer is near (finger), the point it goes on from. */}

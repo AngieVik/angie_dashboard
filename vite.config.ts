@@ -32,6 +32,21 @@ function uiboardValidator(): Plugin {
   }
 }
 
+// Tells one deploy from another. It goes in index.html, not in the code, so an update only downloads the files that changed;
+// version.json, outside the service worker's cache, says which version is published.
+const appVersion = new Date().toISOString().replace(/\.\d+/, '')
+function appVersionFile(): Plugin {
+  const json = JSON.stringify({ version: appVersion })
+  return {
+    name: 'app-version',
+    transformIndexHtml: () => [{ tag: 'meta', attrs: { name: 'app-version', content: appVersion }, injectTo: 'head' }],
+    configureServer(server) {
+      server.middlewares.use('/version.json', (_request, response) => { response.setHeader('Content-Type', 'application/json'); response.end(json) })
+    },
+    generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: json }) },
+  }
+}
+
 export default defineConfig({
   resolve: {
     alias: {
@@ -45,10 +60,11 @@ export default defineConfig({
     }),
     react(),
     uiboardValidator(),
+    appVersionFile(),
     VitePWA({
       registerType: 'prompt',
       workbox: {
-        // Aplaza las actualizaciones hasta que se cierren todos los clientes del trabajador activo.
+        // La versión nueva espera a Archivo › Actualizar (features/update) o a que se cierren todas las ventanas.
         skipWaiting: false,
         // Controla también la primera instalación; el hecho de reclamarla no elimina el tiempo de espera.
         clientsClaim: true,

@@ -9,8 +9,8 @@ const touchMargin = 8
 /** How far, in screen pixels, a stuck label can go from its owner (Angie, 25-12: room to place it). */
 export const labelMargin = 40
 
-// The line of a figure, closed when the figure is, in screen pixels.
-function outline(shape: DrawingShape, projection: Projection): Position[] {
+/** The line of a figure, closed when the figure is, in screen pixels. */
+export function outline(shape: DrawingShape, projection: Projection): Position[] {
   const points = outlinePoints(shape, projection)
   if (shape.radii) {
     const ring = ellipseRing(shape, projection)
@@ -49,10 +49,14 @@ export function touchedOwner(box: Box, objects: DrawingObjects, ink: InkPath[], 
 /** How far the box must move to stay by its owner, and where it touches. Null when the owner has no line here. */
 export function keepTouching(owner: string, box: Box, objects: DrawingObjects, ink: InkPath[], projection: Projection) {
   const line = lines(objects, ink, projection).find(item => item.id === owner)?.line
-  const hit = line && nearest(line, box)
+  return line ? keepNear(line, box) : null
+}
+/** The same with a line (or a single point) and how far from it the box may be. */
+export function keepNear(line: Position[], box: Box, margin = labelMargin) {
+  const hit = nearest(line, box)
   if (!hit) return null
-  if (hit.distance <= labelMargin) return { shift: { x: 0, y: 0 }, point: hit.point }
+  if (hit.distance <= margin) return { shift: { x: 0, y: 0 }, point: hit.point }
   const q = hit.point, b = { x: Math.max(box.left, Math.min(box.right, q.x)), y: Math.max(box.top, Math.min(box.bottom, q.y)) }
-  const k = (hit.distance - labelMargin) / hit.distance
+  const k = (hit.distance - margin) / hit.distance
   return { shift: { x: (q.x - b.x) * k, y: (q.y - b.y) * k }, point: q }
 }

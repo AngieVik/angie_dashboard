@@ -62,11 +62,14 @@ export interface DocumentSnapshot {
   fileDetail: string | null
   fileName: string | null
 }
+/** What reloading the page would lose of the open UIBoard. */
+export type ReloadLoss = 'busy' | 'board' | 'note' | 'resources'
 interface GeneratedReport { report: ReturnType<typeof createDocumentReport> }
 interface StoreContext { platform: FilePlatform; now?: () => Date; workFolder?: Pick<WorkFolderStore, 'supported' | 'ensure' | 'pickAndAdopt' | 'check' | 'getSnapshot' | 'readyFolder' | 'subscribe'>; sessions?: Pick<DashboardSessions, 'open' | 'close' | 'onChange' | 'whoSaved' | 'saved'> }
 
 const RECOVERY_DELAY_MS = 1000
 const RECOVERY_MAX_WAIT_MS = 5000
+const RELOAD_BUSY_WAIT_MS = 10_000
 
 function createDocumentStore(repository: UIBoardRecovery, context: StoreContext) {
   let state: DocumentSnapshot = {
@@ -83,6 +86,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
   let initialization: Promise<void> | undefined
   let pendingRead: AbortController | null = null
   let recoveryPending = false
+  let reloadAllowed = false
   let recoverySave: Promise<boolean> | null = null
   let recoveryTimer: ReturnType<typeof setTimeout> | undefined
   let recoveryDeadline: ReturnType<typeof setTimeout> | undefined
@@ -523,6 +527,22 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
       recoveryPending = true; await flushLocalSave()
     },
     flushLocalSave,
+    /** Leaves the local copy and the originals of the folder up to date before a reload and says what would still be lost. */
+    async prepareReload(): Promise<ReloadLoss[]> {
+      const deadline = Date.now() + RELOAD_BUSY_WAIT_MS
+      while ((state.fileBusy || state.replacing) && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 100))
+      const losses: ReloadLoss[] = state.fileBusy || state.replacing ? ['busy'] : []
+      if (!state.active || !data) return losses
+      if (!await flushLocalSave() && state.fileDirty) losses.push('board')
+      if (quickNoteDrafts.size) losses.push('note')
+      syncResources(); await resourceQueue
+      const used = referencedResources(data)
+      if ([...used.images.keys()].some(id => imageBlob(id) && !storedResources.has('i:' + id))
+        || [...used.tracks.keys()].some(id => gpxResource(id) && !storedResources.has('t:' + id))) losses.push('resources')
+      return losses
+    },
+    /** The person has already accepted the reload: the browser does not ask again. */
+    allowReload() { reloadAllowed = true },
     async readGpx(reference: MapGpxReference) {
       const generation = state.documentGeneration
       try {
@@ -563,7 +583,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
       const flush = () => { void flushLocalSave() }
       const visibility = () => { if (document.visibilityState === 'hidden') flush() }
       const beforeUnload = (event: BeforeUnloadEvent) => {
-        if (state.active && (state.fileDirty || state.fileBusy || state.autosaveUnavailable || recoveryPending || recoverySave)) {
+        if (!reloadAllowed && state.active && (state.fileDirty || state.fileBusy || state.autosaveUnavailable || recoveryPending || recoverySave)) {
           flush(); event.preventDefault(); event.returnValue = ''
         }
       }

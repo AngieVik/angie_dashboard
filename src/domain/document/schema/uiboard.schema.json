@@ -1250,6 +1250,11 @@
         "angleOuter": {
           "type": "boolean"
         },
+        "along": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
         "shift": {
           "$ref": "#/$defs/position"
         }

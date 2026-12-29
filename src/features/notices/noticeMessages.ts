@@ -915,6 +915,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "redundant",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "Resultado fuera de rango.",
     "levels": [
       "error"
@@ -987,6 +993,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "timeout",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "timerAudioBlocked",
     "levels": [
       "error"
@@ -1036,6 +1048,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "UTM solo admite latitudes entre -80° y 84°.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "version",
     "levels": [
       "error"
     ]

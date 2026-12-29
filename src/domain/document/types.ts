@@ -88,7 +88,9 @@ export interface DrawingLabel { id: string; text: string; point: Position; owner
   angle?: number
   /** 24-12: the outer side of that angle (360° minus it), on the other side of its vertex. */
   angleOuter?: boolean
-  /** 25-12: how far, in screen px, the user moved a side's or an angle's label from its place. */
+  /** 29-12: where along its side a side's label is, from its first node (0) to the other (1); without it, in the middle. */
+  along?: number
+  /** 25-12: how far, in screen px, a side's or an angle's label is from its place. */
   shift?: Position }
 // opacity: 0–1 for the whole group (Grupos panel); without it, opaque.
 export interface DrawingGroup { id: string; name: string; visible: boolean; members: string[]; opacity?: number }

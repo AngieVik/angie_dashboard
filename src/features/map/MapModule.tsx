@@ -76,6 +76,7 @@ import { useDocumentStore } from '../document/documentStore'
 import { replaceMap } from '../document/documentEdits'
 import { drawingHistory, recordDrawingEdit, replayDrawingEdit } from '../drawing/drawingHistory'
 import { TrackUnsavedDialog } from './TrackUnsavedDialog'
+import { useUnsavedWork } from '@/platform/unsavedWork'
 import { WaypointList } from './WaypointList'
 import { gpxWithWaypoints, newWaypoint, planWithWaypoints } from './gpxWaypoints'
 import { MapMarkers } from './MapMarkers'
@@ -1073,6 +1074,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
   const editor = editing?.kind === 'gpx' ? gpxEditor : planEditor
   // Una ruta creada desde un GPX ya trae puntos: también es trabajo sin guardar.
   const trackUnsaved = editing !== null && (editor.changed || (editing.kind === 'plan' && Boolean(editing.infoChanged)) || (creating && editor.pointCount > 0))
+  useUnsavedWork('track', trackUnsaved)
   const trackSavable = editing !== null && (!creating || editor.pointCount >= 2)
   /** Volver a pulsar «Crear track» o «Editar track»: guardar es cosa del botón Guardar. */
   function leaveTrack() { if (trackUnsaved) setTrackLeaving('track'); else setEditing(null) }

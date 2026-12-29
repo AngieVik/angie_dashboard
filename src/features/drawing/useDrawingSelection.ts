@@ -14,6 +14,7 @@ import { flippedImage, imageOutline, movedImage, turnedImage } from './imageFram
 import type { DrawingImage } from '@/domain/document/types'
 import { groupVisible } from './shapeGeometry'
 import { copyObjects, drawingClipboard, nextPaste, pasteObjects, setDrawingClipboard, type DrawingClip } from './drawingClipboard'
+import { followFigure } from './labelTargets'
 
 /** A pin shown on the surface: where it is (in the surface's coordinates) and whether its size is in screen px. */
 export interface SelectionPin { id: string; at: Position; fixed: boolean }
@@ -261,7 +262,11 @@ export function useDrawingSelection<S extends Stroke>(surface: DrawingSelectionS
       shapes: objects.shapes?.map(s => ids.has(s.id) ? change.shape(s, projection) : s),
       strokes: objects.strokes.map(s => ids.has(s.id) ? surface.withInk(s, change.ink(surface.ink(s), projection)) : s),
       ...(objects.images?.some(image => ids.has(image.id)) ? { images: objects.images.map(image => ids.has(image.id) ? change.image(image, projection) : image) } : {}),
-      labels: objects.labels?.map(l => l.owner && ids.has(l.owner) ? { ...l, point: projection.world(change.point(projection.screen(l.point))) } : l),
+      labels: objects.labels?.map(l => {
+        if (!l.owner || !ids.has(l.owner)) return l
+        const owner = objects.shapes?.find(s => s.id === l.owner)
+        return { ...l, point: projection.world(change.point(projection.screen(l.point))), ...(owner ? followFigure(l, owner, change.shape(owner, projection), change.point, projection) : {}) }
+      }),
     }), ...selectedPins.map(pin => surface.placePin(pin.id, projection.world(change.point(projection.screen(pin.at))))),
       ...(change.pin && selection.length === 1 && selectedPins[0] ? [surface.pinLook(selectedPins[0].id, change.pin)] : [])]))
   }

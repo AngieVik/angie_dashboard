@@ -81,8 +81,6 @@
   /* System cursors: open hand on what is moved, nodes too (Angie, 13-12: only the open hand on figures), closed hand while held
      (turn arcs: Angie's turning arrows; frame handles: her resize cursors, SelectionBox). */
   :is(.shapeHit, .ink [data-ink], .groupMember, .image, .label[data-drawing-label], :global(.leaflet-tooltip.drawing-label)) { cursor: grab; }
-  /* Etiqueta: its cursor stays over what the label sticks to (the ring shows where). */
-  .surface[data-tool="label"] .shapeHit { cursor: inherit; }
   /* Plumín: its cursor stays over figures and nodes, as with the other tools; the ring marks the node a press takes (Angie, 28-12). */
   .surface[data-tool="polyline"] :is(.shapeHit, .vertexTarget) { cursor: inherit; }
   .vertexTarget { cursor: grab; }
@@ -124,9 +122,6 @@
   .turnArcOutline { stroke: var(--color-selection-guide); stroke-width: 4px; stroke-linecap: round; }
   .turnArcLine { stroke: var(--color-selection-guide-outline); stroke-width: 2px; stroke-linecap: round; }
   .turnArcHit { stroke: transparent; stroke-width: 8px; pointer-events: stroke; }
-  /* Etiquetas: soft border round the places where the chosen kind fits, in the guides' colour. */
-  .labelTargets { fill: none; stroke: var(--color-canvas-guide); stroke-linecap: round; stroke-linejoin: round; opacity: .45; }
-  .labelTargets [data-edge] { stroke: var(--color-selection-guide-outline); }
   .snapRing { fill: none; }
   .snapOutline { stroke: var(--color-selection-guide); stroke-width: 3px; }
   .snapLine { stroke: var(--color-selection-guide-outline); stroke-width: 1.5px; }

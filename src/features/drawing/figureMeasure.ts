@@ -62,21 +62,37 @@ export function syncRulerLabels(shapes: DrawingShape[], before: DrawingShape[], 
 /** The place of a side's or an angle's label on screen, with what the user moved it from there, in the world. */
 const shifted = (at: Position, label: DrawingLabel, projection: Projection) => projection.world({ x: at.x + (label.shift?.x ?? 0), y: at.y + (label.shift?.y ?? 0) })
 
-/** Etiqueta de ángulo (Angie, 15-12): the angle at its vertex (under 180°), inside it along the line that halves it.
- * Null when that vertex no longer has two sides. */
-function angleLabel(label: DrawingLabel, shape: DrawingShape, projection: Projection): DrawingLabel | null {
-  if (shape.radii || shape.kind === 'curve' || label.angle === undefined) return null
-  const q = outlinePoints(shape, projection), closed = !isOpen(shape), i = label.angle, n = q.length
+/** The angle at a vertex with two sides, on screen: where it is, its degrees (180 at most) and the unit line that halves it.
+ * Null for circles, curves, the ends of a line and a vertex that is no longer there. */
+export interface VertexFrame { at: Position; degrees: number; inner: Position }
+export function vertexFrame(shape: DrawingShape, i: number, projection: Projection): VertexFrame | null {
+  if (shape.radii || shape.kind === 'curve') return null
+  const q = outlinePoints(shape, projection), closed = !isOpen(shape), n = q.length
   if (i >= n || (!closed && (i === 0 || i === n - 1)) || n < 3) return null
   const a = q[(i - 1 + n) % n]!, b = q[i]!, c = q[(i + 1) % n]!, degrees = vertexAngle(a, b, c)
   if (degrees === null) return null
   const unit = (p: Position) => { const d = Math.hypot(p.x - b.x, p.y - b.y) || 1; return { x: (p.x - b.x) / d, y: (p.y - b.y) / d } }
   const u = unit(a), v = unit(c), half = Math.hypot(u.x + v.x, u.y + v.y)
-  const inner = half > 1e-6 ? { x: (u.x + v.x) / half, y: (u.y + v.y) / half } : { x: -u.y, y: u.x }
-  // The outer side (24-12): what is left to 360°, on the other side of the vertex.
-  const dir = label.angleOuter ? { x: -inner.x, y: -inner.y } : inner
-  const text = (label.angleOuter ? 360 - degrees : degrees).toLocaleString('es-ES', { maximumFractionDigits: 1 }) + '°'
-  return { ...label, text, point: shifted({ x: b.x + dir.x * 18, y: b.y + dir.y * 18 }, label, projection) }
+  return { at: b, degrees, inner: half > 1e-6 ? { x: (u.x + v.x) / half, y: (u.y + v.y) / half } : { x: -u.y, y: u.x } }
+}
+/** Whether a screen point lies on the outer side of an angle (the one over 180°). */
+export function outerSide({ at, degrees, inner }: VertexFrame, p: Position) {
+  const d = Math.hypot(p.x - at.x, p.y - at.y)
+  return d > 0 && ((p.x - at.x) * inner.x + (p.y - at.y) * inner.y) / d < Math.cos(degrees / 2 * Math.PI / 180)
+}
+/** Where an angle's label goes by itself: along the line that halves it, inside or (24-12) on the other side of the vertex. */
+export function angleHome({ at, inner }: VertexFrame, outer: boolean): Position {
+  const k = outer ? -18 : 18
+  return { x: at.x + inner.x * k, y: at.y + inner.y * k }
+}
+
+/** Etiqueta de ángulo (Angie, 15-12): the angle at its vertex (under 180°) or, on the outer side, what is left to 360°.
+ * Null when that vertex no longer has two sides. */
+function angleLabel(label: DrawingLabel, shape: DrawingShape, projection: Projection): DrawingLabel | null {
+  const frame = label.angle === undefined ? null : vertexFrame(shape, label.angle, projection)
+  if (!frame) return null
+  const text = (label.angleOuter ? 360 - frame.degrees : frame.degrees).toLocaleString('es-ES', { maximumFractionDigits: 1 }) + '°'
+  return { ...label, text, point: shifted(angleHome(frame, Boolean(label.angleOuter)), label, projection) }
 }
 
 /** A side of a figure in world points (the closing one included), for the labels that measure it. */
@@ -116,7 +132,9 @@ export function liveLabel(label: DrawingLabel, shapes: DrawingShape[], projectio
   const side = sideOf(shape, projection, label.measure)
   if (!side) return null
   const meters = ruler.length(side[0], side[1]), text = ruler.format?.(meters) ?? formatLength(meters, ruler.units)
-  return { ...label, text: prefixed(shape, 'l = ', text), point: shifted(projection.screen({ x: (side[0].x + side[1].x) / 2, y: (side[0].y + side[1].y) / 2 }), label, projection) }
+  // Along its side (Angie, 29-12), in the middle when nobody moved it.
+  const a = projection.screen(side[0]), b = projection.screen(side[1]), t = label.along ?? .5
+  return { ...label, text: prefixed(shape, 'l = ', text), point: shifted({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, label, projection) }
 }
 /** How a label of a Lápiz regla figure is drawn, in the measure's letter: over its side, after the last point (total) or centred
  * (closed). None for the other labels, nor for one with a background. */

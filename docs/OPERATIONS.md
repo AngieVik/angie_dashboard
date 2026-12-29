@@ -67,7 +67,7 @@ El alojamiento actual es Netlify: proyecto [angie-dashboard](https://app.netlify
 
 Para revertir, abre el deploy anterior correcto en Netlify y usa **Publish deploy** (reutiliza ese artefacto; **Retry deploy** reconstruye y puede dar otro). Revertir el código conserva los datos del usuario, que viven en su navegador y en sus archivos.
 
-La PWA deja la actualización en espera mientras haya pestañas de la versión anterior: guarda el UIBoard, cierra todas las ventanas de la app y vuelve a abrirla.
+Para pasar un equipo a la versión publicada, pulsa **Archivo › Actualizar**; recargar no basta. Al pie de ese menú está la versión: fecha y hora de compilación del deploy, distinta en cada uno. Las versiones anteriores al 29-12-2026 no tienen el botón: cierra todas las ventanas de la app y vuelve a abrirla.
 
 ## Resolución de problemas
 
@@ -76,12 +76,12 @@ La PWA deja la actualización en espera mientras haya pestañas de la versión a
 | Instalación o comprobación fallida | Anota el primer error (archivo y línea) y las versiones; contrasta `package.json` y el lock antes de tocar dependencias. |
 | Falta el build | `npm run build` y después `npm start`. |
 | Puerto ocupado | Otro `PORT` para la compilación o `npm run dev -- --port 5174` en desarrollo. |
-| Puerto reservado (`EACCES`) | Comprueba con `netsh interface ipv4 show excludedportrange protocol=tcp` si el puerto cae en un intervalo reservado, y con `netsh interface ipv4 show dynamicport tcp` si el rango dinámico empieza por debajo de 49152, que es lo normal. |
+| Puerto reservado (`EACCES`) | Comprueba con `netsh interface ipv4 show excludedportrange protocol=tcp` si el puerto cae en un intervalo reservado, y con `netsh interface ipv4 show dynamicport tcp` si el rango dinámico empieza por debajo de 49152, que es lo normal. Si empieza por debajo, ejecuta en PowerShell como administrador `netsh int ipv4 set dynamicport tcp start=49152 num=16384` y elige **Reiniciar** (Apagar no basta con el inicio rápido activado). |
 | `ERR_SSL_PROTOCOL_ERROR` en la tablet | El servidor de ese puerto habla HTTP: usa `npm run dev:tablet` y [su dirección](#abrir-la-app-en-la-tablet). |
 | Descarga iniciada | Comprueba que el archivo llegó antes de cerrar. |
 | Copia local no disponible o en conflicto | Guarda la sesión en archivo y usa la recuperación del centro de avisos. |
 | Módulo fallido | Reintenta; antes de recargar, guarda los datos. En un fallo global usa «Descargar copia recuperable». |
 | Cartografía ausente | Comprueba conexión, servicio externo y avisos de Mapa o Plano. |
-| Versión anterior tras publicar | Cierra todas las pestañas de la app y vuelve a abrirla. |
+| Versión anterior tras publicar | **Archivo › Actualizar**. Si falla, cierra todas las ventanas de la app y vuelve a abrirla. |
 
 Para investigar más, reúne pasos reproducibles con datos ficticios y el mensaje mínimo; los diagnósticos por área están en [la guía de scripts](guia_scripts.md).

@@ -27,6 +27,7 @@ import { SavedViewsSettings } from './SavedViewsSettings'
 import type { DesktopViewsController } from './savedDesktopViews'
 import { SETTINGS_MODULE_IDS } from './settingsModuleOrder'
 import { timeZoneOptions } from '@/platform/timeZones'
+import { useUnsavedWork } from '@/platform/unsavedWork'
 import { notify, toast } from '@/components/ui/sonner'
 import { useValidationNotice } from '@/hooks/useValidationNotice'
 import { FileDialogContent } from '../document/FileDialog'
@@ -85,6 +86,7 @@ export function SettingsDialog({ initialSection = 'general', onClose, onCloseFoc
       || !settingsEqual(location, createLocationDraft(saved.location)))
   }
   const dirty = hasChanges()
+  useUnsavedWork('settings', dirty)
   const exitActions = useRef({ save: () => {}, close: () => {} })
   const noticeId = useId()
   useEffect(() => { void store.reload() }, [store])

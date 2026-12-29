@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { ClipboardPen, ClipboardList, ClipboardCheck, ClipboardPlus, ClipboardX, Settings } from 'lucide-react'
+import { ClipboardPen, ClipboardList, ClipboardCheck, ClipboardPlus, ClipboardX, RefreshCw, Settings } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverTrigger } from '@/components/ui/popover'
 import { notify, toast } from '@/components/ui/sonner'
 import { useSettings } from '../settings/useSettings'
+import { useAppUpdate } from '../update/useAppUpdate'
 import { noticeHistoryStore } from '../notices/noticeHistoryStore'
 import { noticeEnabled, noticeText } from '../notices/noticePreferences'
 import type { NoticeId } from '../notices/noticePreferences'
@@ -61,6 +62,7 @@ export function FileMenu({ store = getDocumentStore(), desktopViews }: { store?:
   const { active, ready, fileBusy, document } = snapshot
   const { settings } = useSettings()
   const labels = saveLabels(snapshot, settings.formats)
+  const appUpdate = useAppUpdate(store, settings.formats)
   const trigger = useRef<HTMLButtonElement>(null), input = useRef<HTMLInputElement>(null), nameInput = useRef<HTMLInputElement>(null)
   const [naming, setNaming] = useState<Naming | null>(null)
   const [name, setName] = useState('')
@@ -216,10 +218,14 @@ export function FileMenu({ store = getDocumentStore(), desktopViews }: { store?:
           <MenubarItem disabled={!active || fileBusy} onSelect={() => setClosing(true)} icon={<ClipboardX aria-hidden="true" />}>Cerrar UIBoard</MenubarItem>
           <MenubarSeparator />
           <MenubarItem disabled={fileBusy} onSelect={() => setConfiguration('general')} icon={<Settings aria-hidden="true" />}>Configuración</MenubarItem>
+          <MenubarItem onSelect={() => { void appUpdate.update() }} icon={<RefreshCw aria-hidden="true" />}>Actualizar</MenubarItem>
           {active && <><MenubarSeparator /><div role="status" className={styles.saveDetails}><span>{labels.local}</span><span>{labels.file}</span>{snapshot.fileName && <strong>{snapshot.fileName.replace(/(?:\.uiboard)?\.json$/i, '')}</strong>}{labels.download && <span>{labels.download}</span>}</div></>}
+          <MenubarSeparator />
+          <div className={styles.saveDetails}>Versión {appUpdate.version}</div>
         </MenubarGroup>
       </MenubarContent>
     </MenubarMenu>
+    {appUpdate.dialog}
     {configuration && <LazySurface load={loadSettingsDialog} name="Configuración" onClose={closeConfiguration} onCloseFocus={() => trigger.current?.focus()}
       componentProps={{ initialSection: configuration, onClose: closeConfiguration, onCloseFocus: () => trigger.current?.focus(), desktopViews }} />}
     {(naming || pending || closing || dashboards || inUse || backups) && <LazySurface load={loadFileMenuDialogs} name="Archivo" onClose={cancelFileDialogs} onCloseFocus={() => trigger.current?.focus()}

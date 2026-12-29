@@ -59,7 +59,7 @@ function copyPlanStroke(stroke: PlanStroke): PlanStroke {
   return stroke.anchor ? { ...common, anchor: copyGeo(stroke.anchor), points: stroke.points.map(copyPosition) } : { ...common, points: stroke.points.map(copyGeo) }
 }
 const copyLabel = (label: DrawingLabel): DrawingLabel => ({ id: label.id, text: label.text, point: copyPosition(label.point),
-  ...optional({ owner: label.owner, size: label.size, color: label.color, background: label.background, backgroundOpacity: label.backgroundOpacity, measure: label.measure, angle: label.angle, angleOuter: label.angleOuter, shift: label.shift && copyPosition(label.shift) }) })
+  ...optional({ owner: label.owner, size: label.size, color: label.color, background: label.background, backgroundOpacity: label.backgroundOpacity, measure: label.measure, angle: label.angle, angleOuter: label.angleOuter, along: label.along, shift: label.shift && copyPosition(label.shift) }) })
 const copyGroup = (group: DrawingGroup): DrawingGroup => ({ id: group.id, name: group.name, visible: group.visible, members: [...group.members], ...optional({ opacity: group.opacity }) })
 const copyLook = (look: PinLook): PinLook => ({ size: look.size, unit: look.unit, ...optional({ rotation: look.rotation, flipX: look.flipX, opacity: look.opacity,
   nameFontSize: look.nameFontSize, nameHidden: look.nameHidden, nameOffset: look.nameOffset && copyPosition(look.nameOffset),
