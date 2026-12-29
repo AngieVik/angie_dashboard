@@ -10,8 +10,9 @@
 
   .radarActions { display: flex; flex: none; align-items: center; gap: var(--control-gap); margin-left: auto; }
   .solarTools { display: contents; }
-  .arithmetic { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-  .screen { flex: none; min-width: 0; margin-inline: 1px; border: 1px solid var(--color-input-border); border-radius: var(--radius-field); background: var(--color-field); font-size: var(--field-font-size); }
+  /* Black screen and key pad, each inside a 6px frame of the toolbar gray; the keys have no border and black between them, and are square from the narrowest window up to the opening size (Angie, 29-12). */
+  .arithmetic { display: flex; flex: 1; flex-direction: column; min-height: 0; container-type: inline-size; --calculator-key: min(32.5px * var(--module-zoom, 1), (100cqi - 2 * var(--space-2) - 3 * var(--card-list-gap)) / 4); padding-top: 1px; background: var(--surface-toolbar); }
+  .screen { flex: none; min-width: 0; margin: 0 var(--space-2); border: 1px solid var(--color-input-border); border-radius: var(--radius-field); background: var(--color-field); font-size: var(--field-font-size); }
   .entry { display: flex; align-items: center; min-width: 0; height: calc(var(--field-height) - 2px); overflow: clip; }
   .historyExpression { flex: 1 1 60%; min-width: 0; overflow-x: auto; white-space: nowrap; color: var(--color-text-secondary); }
   /* History rows: 25px with 15px text lines and no separators, so every row measures the same. */
@@ -20,19 +21,21 @@
   .historyRow { display: flex; align-items: center; gap: var(--control-gap); height: var(--field-height); padding: 0 calc(var(--field-padding-base) * var(--module-zoom, 1)); }
   .historyExpression { opacity: .65; }
   .historyResult { flex: 1 1 40%; min-width: 0; overflow-x: auto; text-align: right; white-space: nowrap; color: var(--color-text-secondary); }
-  :where(.base) :global(.calculator-keypad) { container-type: size; display: grid; flex: 1; min-height: calc(6 * var(--control-height)); grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(6, minmax(0, 1fr)); gap: 0; }
+  :where(.base) :global(.calculator-keypad) { container-type: size; display: grid; flex: 1; min-height: calc(6 * var(--calculator-key) + 5 * var(--card-list-gap)); margin: var(--space-2); background: var(--color-field); grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(6, minmax(0, 1fr)); gap: var(--card-list-gap); }
   :where(.base) :global(.calculator-keypad) :global(.calculator-equals) { grid-column: span 2; }
 }
 
 @layer overrides {
   .entry [data-slot="input"] { flex: 1 1 40%; width: 0; min-width: 0; height: 100%; min-height: 0; border: 0; background: transparent; text-align: right; }
-  .base :global(.calculator-keypad) [data-slot="button"] { width: 100%; height: 100%; min-height: 0; min-width: 0; --control-font-size: calc(24px * var(--module-zoom, 1)); --button-label-height: auto; padding: 1px var(--space-1); font-variant-numeric: tabular-nums; overflow: hidden; }
+  .base :global(.calculator-keypad) [data-slot="button"] { width: 100%; height: 100%; min-height: 0; min-width: 0; --control-font-size: calc(24px * var(--module-zoom, 1)); --button-label-height: auto; padding: 1px var(--space-1); font-variant-numeric: tabular-nums; overflow: hidden; border-color: var(--color-input-border); box-shadow: none; }
+  .base :global(.calculator-keypad) [data-slot="button"]:not(:hover, :active) { background: var(--color-field); }
   .base :global(.calculator-keypad) [data-slot="button"][aria-pressed="true"] { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); font-weight: var(--font-weight-selected); }
 
-  :global(.module-frame)[data-fitting] .base :global(.calculator-keypad) { flex: none; container-type: normal; grid-template-rows: repeat(6, var(--control-height)); }
+  :global(.module-frame)[data-fitting] .base :global(.calculator-keypad) { flex: none; container-type: normal; grid-template-rows: repeat(6, var(--calculator-key)); }
+  :global(.module-scaled-content)[data-measuring="minimum-width"] .arithmetic { container-type: normal; }
   :global(.module-scaled-content)[data-measuring="minimum-width"] .base :global(.calculator-keypad) { container-type: normal; grid-template-columns: repeat(4, minmax(min-content, 1fr)); }
   :global(.module-scaled-content)[data-measuring="true"] .arithmetic { flex: none; }
-  :global(.module-scaled-content)[data-measuring="true"] .base :global(.calculator-keypad) { container-type: normal; flex: none; grid-template-rows: repeat(6, minmax(var(--control-height), auto)); }
+  :global(.module-scaled-content)[data-measuring="true"] .base :global(.calculator-keypad) { container-type: normal; flex: none; grid-template-rows: repeat(6, minmax(var(--calculator-key), auto)); }
 }
 
 /* The screen is the field: it takes the focus look of every input, not the inner input (same layer as the global focus ring). */

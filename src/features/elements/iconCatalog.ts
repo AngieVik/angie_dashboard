@@ -1,6 +1,8 @@
 import type { AssetId, PinShape } from '../../domain/document/types'
 type VisualClass = 'Horizontal' | 'Vertical' | 'Cuadrado'
-interface IconEntry { id: AssetId; name: string; path: string; visualClass: VisualClass; isUnit: boolean }
+interface IconEntry { id: AssetId; name: string; path: string; visualClass: VisualClass; isUnit: boolean
+  /** All black: its thumbnail is shown light, or it would be lost on the dark window (the pin stays black). */
+  dark?: boolean }
 const ICON_BOXES = {
   Horizontal: { width: 150, height: 100 },
   Vertical: { width: 100, height: 150 },
@@ -29,7 +31,7 @@ export const ICON_CATALOG: Record<AssetId, IconEntry> = {
   backpack: { id: 'backpack', name: 'Mochila', path: '/assets/pins/elementos/icon_mochila.svg', visualClass: 'Cuadrado', isUnit: false },
   noEntry: { id: 'noEntry', name: 'Prohibido el paso', path: '/assets/pins/elementos/icon_prohibido_paso.svg', visualClass: 'Cuadrado', isUnit: false },
   commandPost: { id: 'commandPost', name: 'Puesto de mando', path: '/assets/pins/elementos/icon_puesto_mando.svg', visualClass: 'Horizontal', isUnit: false },
-  meetingPoint: { id: 'meetingPoint', name: 'Punto de encuentro', path: '/assets/pins/elementos/icon_punto_encuentro.svg', visualClass: 'Cuadrado', isUnit: false },
+  meetingPoint: { id: 'meetingPoint', name: 'Punto de encuentro', path: '/assets/pins/elementos/icon_punto_encuentro.svg', visualClass: 'Cuadrado', isUnit: false, dark: true },
 }
 
 export function getIconIds(isUnit: boolean): AssetId[] {

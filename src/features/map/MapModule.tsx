@@ -1763,7 +1763,6 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
           <Button className={styles.panelTool} aria-label={profileOpen ? 'Cerrar Perfil GPX' : 'Abrir Perfil GPX'} title="Perfil GPX" aria-pressed={profileOpen}
             disabled={blocked || !profileFile?.data.lines.length} onClick={() => setProfileOpen(value => !value)}><ChartLine aria-hidden="true" /></Button>
         </div>
-        {!references.length && <p className="map-notice">No hay archivos GPX.</p>}
         <ul className="map-files" aria-label="Archivos GPX del mapa">
           {references.map(file => {
             const loaded = files.some(item => item.id === file.id)

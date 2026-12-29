@@ -13,7 +13,7 @@ export function clampPinPosition(position: Position, _visual: ElementVisual) {
   // The Pizarra spreads in every direction from its 0,0 (no firm upper-left origin): any finite place is valid.
   return { x: position.x, y: position.y }
 }
-export const PIN_TEXT_REQUIRED = 'Escribe el texto del pin.'
+const PIN_TEXT_REQUIRED = 'Escribe el texto del pin.'
 function normalizeVisual(visual: ElementVisual): ElementVisual {
   if (visual.rotation !== undefined && (!Number.isFinite(visual.rotation) || visual.rotation < 0 || visual.rotation > 360)) throw new Error('El giro debe estar entre 0 y 360 grados.')
   if (visual.flipX !== undefined && typeof visual.flipX !== 'boolean') throw new Error('La inversión debe ser un valor booleano.')
@@ -118,17 +118,7 @@ export function duplicateElement(document: AngieDocument, id: string) {
 }
 export function updateElements(document: AngieDocument, ids: readonly string[], patch: ElementBatchPatch) {
   let next = document
-  for (const id of ids) {
-    const element = findElement(next, id)
-    const { visual, ...common } = patch
-    if (!visual) { next = updateElement(next, id, common).document; continue }
-    const { icon, ...changes } = visual
-    const current = element.visual
-    const representation = icon ?? (current.type === 'asset' ? { type: 'asset', assetId: current.assetId } as const : { type: 'emoji', value: current.value } as const)
-    next = updateElement(next, id, { ...common, visual: { ...representation, size: current.size, unit: current.unit,
-      ...(current.rotation === undefined ? {} : { rotation: current.rotation }),
-      ...(current.flipX === undefined ? {} : { flipX: current.flipX }), ...(current.opacity === undefined ? {} : { opacity: current.opacity }), ...changes } }).document
-  }
+  for (const id of ids) next = updateElement(next, id, patch).document
   return commandResult(document, next)
 }
 export function deleteElement(document: AngieDocument, id: string) {

@@ -257,7 +257,7 @@ function ProfileContent({ file, selected, disabled, onSelect, onCopy }: {
         </g>)}
         <path d={`M${left} ${top}V${bottom}H${right}`} className="map-profile-axis" />
         <text x={left} y={13 * scale}>Altitud GPX ({units === 'metric' ? 'm' : 'ft'})</text>
-        {xTicks.map((tick, index) => <text key={index} x={x(tick)} y={bottom + 14 * scale} textAnchor="middle">{distanceInUnits(tick, units).toLocaleString('es-ES', { maximumFractionDigits: 2 })}</text>)}
+        {xTicks.map((tick, index) => <text key={index} x={x(tick)} y={bottom + 14 * scale} textAnchor={index > 0 && index === xTicks.length - 1 ? 'end' : 'middle'}>{distanceInUnits(tick, units).toLocaleString('es-ES', { maximumFractionDigits: 2 })}</text>)}
         <text x={left + width / 2} y={size.height - 3 * scale} textAnchor="middle">Distancia ({units === 'metric' ? 'km' : 'mi'})</text>
         <path d={paths.cuts} className="map-profile-cut" />
         <path d={paths.trace} className="map-profile-trace" stroke={file.color} />

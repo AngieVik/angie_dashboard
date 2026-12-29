@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
@@ -20,7 +21,7 @@ import type { GeographicCoordinate } from './coordinateTypes'
 import styles from './coordinates.module.css'
 import toolbarStyles from '@/layout/moduleToolbar.module.css'
 import { useSettings } from '../settings/useSettings'
-import { COORDINATE_ROW_INFO } from '../settings/coordinatePreferences'
+import { COORDINATE_ROW_INFO, placeCoordinateRows } from '../settings/coordinatePreferences'
 import type { CoordinateRow } from '../settings/coordinatePreferences'
 import { lookupMunicipality } from './municipality'
 import { convergenceText, declinationMonth, declinationText, lookupElevation, mtnFields, useMtnSheets, useRemoteValue, utmZone, type MtnField } from './coordinateReference'
@@ -36,6 +37,10 @@ function Credit({ text, link = IGN_SITE, after }: { text?: string; link?: { href
   return <>{text && text + ' '}<a href={link.href} target="_blank" rel="noopener noreferrer" onClick={stop} onKeyDown={stop}>{link.label}</a>{after && ' ' + after}</>
 }
 const WMM_LINK = { href: 'https://www.ncei.noaa.gov/products/world-magnetic-model', label: 'WMM2025' }
+
+// Width from which the results go in two columns without cutting their data or credits, in em so it follows the text size and the module zoom.
+// The opening size (650px, less its borders) has to reach it.
+const TWO_COLUMNS_WIDTH = 49.5
 
 export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputChange, radar }: { generation?: number; selectedCoordinate?: GeographicCoordinate; onInputChange?: (input: string, point: GeographicCoordinate | null) => void; radar: RadarControl }) {
   const id = useId(), revision = useRef(0)
@@ -223,8 +228,24 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
       credit: 'MDT05 CC-BY 4.0' })
   // Order and visibility chosen in Configuración › Coordenadas.
   const shown = settings.coordinates.rows.filter(row => row.visible).flatMap(({ id }) => rows.filter(row => row.format === id))
+  const places = placeCoordinateRows(shown.map(row => row.format))
+  const placeProps = (row: CoordinateRow) => {
+    const place = places.get(row)!
+    return { 'data-column': place.column, 'data-half': place.half, style: { '--coordinates-line': place.line } as CSSProperties }
+  }
   // Context menu of the results: clicking a value already copies it, so the menu only opens links and selects/copies text.
   const resultsRef = useRef<HTMLDListElement>(null)
+  // One or two columns by the width available. An attribute, not a container query: «Ajustar al contenido» measures without containers and must keep the columns.
+  useLayoutEffect(() => {
+    const list = resultsRef.current, base = list?.parentElement, field = base?.querySelector('.coordinates-input')
+    if (!list || !base || !field) return
+    const sync = () => list.toggleAttribute('data-two-columns', base.clientWidth >= TWO_COLUMNS_WIDTH * parseFloat(getComputedStyle(base).fontSize))
+    sync()
+    // The field's width follows the module zoom, which changes the text size and not the module's width.
+    const observer = new ResizeObserver(sync)
+    observer.observe(base); observer.observe(field)
+    return () => observer.disconnect()
+  }, [])
   const [selectedText, setSelectedText] = useState('')
   function selectAllResults() {
     const list = resultsRef.current, selection = window.getSelection()
@@ -250,7 +271,7 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
     </form>
     <dl ref={resultsRef} className="coordinates-results">
       {shown.map(row => {
-        if (row.format === 'UTM ED50') return <div key={row.format}>
+        if (row.format === 'UTM ED50') return <div key={row.format} {...placeProps(row.format)}>
           <dt title={COORDINATE_ROW_INFO[row.format].help}><label htmlFor={id + '-ed50'}>{COORDINATE_ROW_INFO[row.format].label}</label></dt>
           <dd className="technical-data">
             {/* Empty field: the current point in ED50 shows as its placeholder (grey); typing converts the other way. */}
@@ -267,7 +288,7 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
           if (!open) return
           const selection = window.getSelection(), list = resultsRef.current
           setSelectedText(selection && list && !selection.isCollapsed && list.contains(selection.anchorNode) ? selection.toString() : '')
-        }}><ContextMenuTrigger asChild disabled={blocked}><div>
+        }}><ContextMenuTrigger asChild disabled={blocked}><div {...placeProps(row.format)}>
           {/* Help on the name. The value shows its full text only when it is cut («…») or abbreviated (Maps, OsmAnd);
               MTN rows list the other overlapping sheets. */}
           <dt title={COORDINATE_ROW_INFO[row.format].help}>{COORDINATE_ROW_INFO[row.format].label}</dt>

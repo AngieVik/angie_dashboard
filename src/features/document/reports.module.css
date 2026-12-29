@@ -1,32 +1,42 @@
 @layer components {
   .base { --report-selection-width: 42cqi; display: flex; flex-direction: column; height: 100%; min-width: 0; min-height: 240px; }
   .toolbar { flex: none; }
-  .workspace { display: grid; isolation: isolate; grid-template-columns: var(--report-selection-width) 1px minmax(0, 1fr); flex: 1; min-height: 0; }
+  /* The column's groups and the first sheet of the preview start at the same height. */
+  .workspace { padding-top: 2px; background: var(--surface-toolbar); display: grid; isolation: isolate; grid-template-columns: var(--report-selection-width) 1px minmax(0, 1fr); flex: 1; min-height: 0; }
   .workspace[data-selection-open="false"] { grid-template-columns: 0 0 minmax(0, 1fr); }
   .selectionSlot { position: relative; height: 100%; min-width: 0; min-height: 0; }
-  .selectionBody { display: flex; flex-direction: column; gap: var(--space-2); padding: 2px; container: report-selection / inline-size; }
+  .selectionBody { display: flex; flex-direction: column; gap: var(--space-2); padding: 0 2px 2px; container: report-selection / inline-size; }
   .selectionBody > * { flex-shrink: 0; }
   .fields { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: var(--space-1); }
   .selectionSheet .fields label { min-width: 0; }
   @container report-selection (min-width: 20em) { .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @container report-selection (min-width: 30em) { .fields { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   .workspace[data-selection-open="false"] .resizeHandle { display: none; }
-  .selectionSheet :global(.reports-sections) { display: flex; flex-direction: column; gap: var(--space-2); }
-  .selectionSheet fieldset { min-width: 0; margin: 0; padding: 2px; border: 1px solid var(--color-border); }
-  .selectionSheet legend { padding-inline: 2px; }
+  .selectionSheet :global(.reports-sections) { display: flex; flex-direction: column; gap: var(--card-list-gap); }
+  .selectionSheet fieldset { min-width: 0; margin: 0; padding: 2px; border: 1px solid var(--color-input-border); background: var(--color-field); }
+  /* Floated, the title sits inside its group instead of on the edge. */
+  .selectionSheet legend { float: left; width: 100%; padding: 0; font-weight: 600; }
+  .selectionSheet legend + * { clear: both; }
   .selectionSheet label { display: flex; align-items: center; gap: var(--space-2); margin: 3px 0; overflow-wrap: anywhere; }
   .selectionSheet label:has(> [data-slot="checkbox"]) { gap: var(--control-gap); }
-  .selectionSheet legend label { margin: 0; font-weight: 600; }
   .pageControls { display: flex; align-items: center; gap: var(--control-gap); margin-inline-start: auto; }
-  .preview { display: flex; flex-direction: column; position: relative; height: 100%; min-width: 0; min-height: 0; background: var(--color-module); }
-  .preview iframe { display: block; flex: 1; width: 100%; height: 100%; min-height: 0; border: 0; background: white; }
+  /* Placed by hand: with the column closed the handle is not laid out and the preview would fall in its empty track. */
+  .preview { grid-column: 3; display: flex; flex-direction: column; position: relative; height: 100%; min-width: 0; min-height: 0; background: var(--color-field); }
+  .preview iframe { display: block; flex: 1; width: 100%; height: 100%; min-height: 0; border: 0; background: var(--color-field); }
   .preview iframe[hidden] { display: none; }
   .empty { display: grid; place-items: center; flex: 1; margin: 0; padding: 2px; text-align: center; color: var(--color-text-secondary); }
 }
 
 @layer overrides {
   /* A nonmodal Sheet shares the module's columns; preserve its width while closed. */
-  .selectionSheet[data-side="left"] { position: absolute; inset: 0; width: var(--report-selection-width); max-height: 100%; padding: 0; gap: 0; box-shadow: none; }
-  .selectionSheet [data-slot="sheet-header"] { padding-inline-end: 0; }
+  .selectionSheet[data-side="left"] { position: absolute; inset: 0; width: var(--report-selection-width); max-height: 100%; padding: 0; gap: 0; border-width: 0 1px 0 0; border-color: var(--color-input-border); background: var(--surface-toolbar); box-shadow: none; }
   .selectionSheet[data-state="closed"] { visibility: hidden; pointer-events: none; animation: none; }
+}
+
+/* The bar takes its space only when there is something to scroll. */
+:global(.app-shell) .workspace .selectionBody[data-slot="sheet-body"] { scrollbar-gutter: auto; }
+
+/* Same layer as the global focus ring: the column takes the focus on opening, without a frame; high contrast keeps it. */
+@layer utilities {
+  .selectionSheet:focus-visible { outline: var(--field-focus-outline); box-shadow: none; }
 }

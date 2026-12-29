@@ -2,7 +2,7 @@ import { Ambulance, Calculator, CalendarDays, ClipboardList, Clock3, FileText, I
 import type { ModuleId, Size } from './layoutTypes'
 
 export type ModuleSizeMode = 'standard' | 'editable' | 'feed' | 'specific'
-interface ModuleDefinition { name: string; initial: readonly [number, number]; minimum: readonly [number, number]; baseHeight: 'minimum-content' | 'fixed'; autoHeightLimit?: number; compactInPlace?: boolean; remembersSize?: boolean; sizeMode: ModuleSizeMode }
+interface ModuleDefinition { name: string; initial: readonly [number, number]; minimum: readonly [number, number]; baseHeight: 'minimum-content' | 'fixed'; collapsedWidth?: number; autoHeightLimit?: number; compactInPlace?: boolean; remembersSize?: boolean; sizeMode: ModuleSizeMode }
 const MODULE_AUTO_HEIGHT_LIMIT = 500
 export const MODULE_REGISTRY = {
   board: { name: 'Pizarra', initial: [400, 420], minimum: [27, 27], baseHeight: 'fixed', remembersSize: true, sizeMode: 'specific' },
@@ -10,7 +10,7 @@ export const MODULE_REGISTRY = {
   dotations: { name: 'Dotaciones', initial: [150, 30], minimum: [27, 27], baseHeight: 'minimum-content', compactInPlace: true, autoHeightLimit: MODULE_AUTO_HEIGHT_LIMIT, sizeMode: 'editable' },
   information: { name: 'Información', initial: [240, 30], minimum: [27, 27], baseHeight: 'minimum-content', compactInPlace: true, autoHeightLimit: MODULE_AUTO_HEIGHT_LIMIT, sizeMode: 'feed' },
   operations: { name: 'Operativo', initial: [150, 30], minimum: [27, 27], baseHeight: 'minimum-content', compactInPlace: true, remembersSize: true, sizeMode: 'specific' },
-  coordinates: { name: 'Coordenadas', initial: [400, 30], minimum: [27, 27], baseHeight: 'minimum-content', compactInPlace: true, remembersSize: true, sizeMode: 'standard' },
+  coordinates: { name: 'Coordenadas', initial: [650, 30], collapsedWidth: 400, minimum: [27, 27], baseHeight: 'minimum-content', compactInPlace: true, remembersSize: true, sizeMode: 'standard' },
   map: { name: 'Mapa', initial: [400, 420], minimum: [27, 27], baseHeight: 'fixed', remembersSize: true, sizeMode: 'specific' },
   plan: { name: 'Plano operativo', initial: [510, 420], minimum: [27, 27], baseHeight: 'fixed', remembersSize: true, sizeMode: 'specific' },
   clock: { name: 'Reloj', initial: [240, 30], minimum: [27, 27], baseHeight: 'minimum-content', compactInPlace: true, autoHeightLimit: MODULE_AUTO_HEIGHT_LIMIT, remembersSize: true, sizeMode: 'editable' },
@@ -50,8 +50,10 @@ export function moduleCompactsInPlace(id?: ModuleId): boolean {
   return definition?.compactInPlace === true
 }
 
+// The collapsed bar is as wide as the opening size unless the module sets its own (Coordenadas opens in two columns).
 export function moduleCollapsedWidth(id?: ModuleId): number {
-  return id ? MODULE_REGISTRY[id].initial[0] : 200
+  const definition: ModuleDefinition | undefined = id ? MODULE_REGISTRY[id] : undefined
+  return definition ? definition.collapsedWidth ?? definition.initial[0] : 200
 }
 
 export const MODULE_ICONS = { board: PanelsTopLeft, elements: Package, dotations: Ambulance, information: Info, operations: Radio, coordinates: MapPin, map: Map, plan: MapPinned, clock: Clock3, calendar: CalendarDays, calculator: Calculator, notebook: NotebookPen, timeline: ClipboardList, reports: FileText }

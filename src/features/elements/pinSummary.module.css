@@ -32,6 +32,8 @@
     object-position: center;
   }
 
+  .image[data-dark] { filter: invert(1); }
+
   .emoji {
     display: grid;
     place-items: center;

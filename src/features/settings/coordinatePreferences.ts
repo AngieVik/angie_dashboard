@@ -1,6 +1,10 @@
-/** Result rows of the Coordinates module, in their default order. */
-export const COORDINATE_ROWS = ['DD', 'DMS', 'DMM', 'UTM', 'UTM ED50', 'MGRS', 'Plus Code', 'Maps', 'OsmAnd', 'Huso UTM', 'Sistema geodésico', 'EPSG', 'Declinación', 'Convergencia', 'MTN50', 'MTN25', 'Municipio', 'Altitud'] as const
+/** Result rows of the Coordinates module, in their default order (Angie, 29-12): the formats, then the data of the place. */
+export const COORDINATE_ROWS = ['DD', 'DMS', 'DMM', 'UTM', 'MGRS', 'Plus Code', 'Maps', 'OsmAnd', 'Municipio', 'Altitud', 'Declinación', 'Convergencia', 'Huso UTM', 'Sistema geodésico', 'EPSG', 'UTM ED50', 'MTN50', 'MTN25'] as const
 export type CoordinateRow = typeof COORDINATE_ROWS[number]
+// Default order until 29-12. Settings saved with it were never reordered by hand, so they take the current one.
+const PREVIOUS_ROWS: readonly CoordinateRow[] = ['DD', 'DMS', 'DMM', 'UTM', 'UTM ED50', 'MGRS', 'Plus Code', 'Maps', 'OsmAnd', 'Huso UTM', 'Sistema geodésico', 'EPSG', 'Declinación', 'Convergencia', 'MTN50', 'MTN25', 'Municipio', 'Altitud']
+/** Short rows that share a line when they are next to each other. */
+const PAIRED_ROWS: readonly (readonly CoordinateRow[])[] = [['Declinación', 'Convergencia'], ['Sistema geodésico', 'EPSG']]
 /** Shown name and help (on the name) of each row; the ids above stay the saved keys. */
 export const COORDINATE_ROW_INFO: Record<CoordinateRow, { label: string; help: string }> = {
   'DD': { label: 'DD · GD', help: 'Grados decimales' },
@@ -45,5 +49,25 @@ export function validateCoordinatePreferences(value: unknown): CoordinatePrefere
     const previous = index > 0 ? rows.findIndex(item => item.id === COORDINATE_ROWS[index - 1]) : -1
     rows.splice(previous + 1, 0, { id, visible: true })
   })
+  if (rows.length === PREVIOUS_ROWS.length && rows.every((row, index) => row.id === PREVIOUS_ROWS[index]))
+    rows.sort((a, b) => COORDINATE_ROWS.indexOf(a.id) - COORDINATE_ROWS.indexOf(b.id))
   return { rows }
+}
+
+/** Place of a shown row: its line, the column it goes to when there are two, and its half of the line when it shares it. */
+export interface CoordinatePlace { line: number; column: 'left' | 'right'; half?: 'start' | 'end' }
+
+/** Shown rows laid out in lines: the first half of the lines on the left, the rest on the right. */
+export function placeCoordinateRows(shown: readonly CoordinateRow[]): Map<CoordinateRow, CoordinatePlace> {
+  const lines: CoordinateRow[][] = []
+  for (const id of shown) {
+    const last = lines.at(-1)
+    if (last?.length === 1 && PAIRED_ROWS.some(pair => pair.includes(id) && pair.includes(last[0]!))) last.push(id)
+    else lines.push([id])
+  }
+  const left = Math.ceil(lines.length / 2)
+  return new Map(lines.flatMap((line, index) => line.map((id, position): [CoordinateRow, CoordinatePlace] => [id, {
+    line: index < left ? index + 1 : index - left + 1, column: index < left ? 'left' : 'right',
+    half: line.length === 1 ? undefined : position === 0 ? 'start' : 'end',
+  }])))
 }

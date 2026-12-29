@@ -1,4 +1,4 @@
-import type { AssetId, DocumentElement, ElementVisual, Position } from '../../domain/document/types'
+import type { DocumentElement, ElementVisual, Position } from '../../domain/document/types'
 
 export interface CreateElementInput {
   name: string
@@ -14,8 +14,4 @@ export interface CreateElementInput {
 }
 export type ElementPatch = Partial<Pick<DocumentElement, 'name' | 'visual' | 'information' | 'position' | 'nameFontSize' | 'nameHidden' | 'nameOffset' | 'nameColor' | 'pinAnchor'>>
 
-export type ElementBatchPatch = Partial<Pick<DocumentElement, 'nameFontSize' | 'nameHidden' | 'nameColor' | 'pinAnchor'>> & {
-  visual?: Partial<Pick<ElementVisual, 'size' | 'unit' | 'rotation' | 'flipX'>> & {
-    icon?: { type: 'asset'; assetId: AssetId } | { type: 'emoji'; value: string }
-  }
-}
+export type ElementBatchPatch = Partial<Pick<DocumentElement, 'nameFontSize' | 'nameHidden' | 'nameColor' | 'pinAnchor'>>

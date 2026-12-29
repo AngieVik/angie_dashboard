@@ -16,7 +16,6 @@
   --palette-gray-08-alpha-85: color-mix(in srgb, var(--palette-gray-08) 85%, transparent);
   --palette-gray-08-alpha-90: color-mix(in srgb, var(--palette-gray-08) 90%, transparent);
   --palette-gray-96-alpha-2: color-mix(in srgb, var(--palette-gray-96) 2%, transparent);
-  --palette-gray-96-alpha-45: color-mix(in srgb, var(--palette-gray-96) 45%, transparent);
   /* Sombras: negro puro con transparencia. */
   --palette-black-alpha-35: rgb(0 0 0 / 35%);
   --palette-black-alpha-45: rgb(0 0 0 / 45%);
@@ -111,7 +110,8 @@
   /* Seleccionado único: filas, tarjetas, opciones, botones activos y día del Calendario. */
   --color-selected: var(--palette-gray-16);
   --color-selected-text: var(--palette-gray-96);
-  --color-selected-border: var(--palette-gray-60);
+  /* No border on the chosen one (Angie, 29-12): background, colour and weight; it comes back with high contrast. */
+  --color-selected-border: transparent;
   --font-weight-selected: 600;
   /* Hover de filas, tarjetas y opciones de lista (los botones siguen con su hover). */
   --color-row-hover: var(--palette-gray-12);
@@ -125,6 +125,8 @@
   /* Campos de texto: sin borde visible (Angie, 28-12); conserva su sitio para no cambiar de tamaño y vuelve con alto contraste. */
   --color-input-border: transparent;
   --color-hover-border: var(--palette-gray-60);
+  /* Icon buttons, on or under the pointer: no border (Angie, 29-12); it comes back with high contrast. */
+  --color-icon-state-border: transparent;
   --color-text: var(--palette-gray-84);
   --color-text-active: var(--palette-gray-96);
   --color-text-secondary: var(--palette-gray-55);
@@ -164,7 +166,6 @@
 
   /* Cabecera, menú y paneles de sliders del mapa. */
   --shadow-header: 0 3px 12px var(--palette-black-alpha-45);
-  --shadow-menu-hover: 0 0 7px var(--palette-gray-96-alpha-45);
   --color-slider-panel-start: var(--palette-gray-12);
   --color-slider-panel-end: var(--palette-gray-08);
   /* Nota rápida: pósit amarillo. */

@@ -1,8 +1,8 @@
 @layer components {
-  .base { display: flex; flex-direction: column; flex: 0 1 auto; min-width: 0; min-height: 0; max-height: 65%; border-top: 1px solid var(--color-border); font-size: var(--control-font-size); }
+  .base { display: flex; flex-direction: column; flex: 0 1 auto; min-width: 0; min-height: 0; max-height: 65%; border-top: 1px solid var(--color-border); background: var(--surface-toolbar); font-size: var(--control-font-size); }
   :where(.base) :global(.map-profile-body) { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 1px 2px; }
   :where(.base) :global(.map-profile-resize) { flex: none; height: 5px; margin-top: -3px; cursor: row-resize; touch-action: none; }
-  :where(.base) :global(.map-profile-resize):hover, :where(.base) :global(.map-profile-resize):focus-visible { background: var(--color-selected-border); }
+  :where(.base) :global(.map-profile-resize):hover, :where(.base) :global(.map-profile-resize):focus-visible { background: var(--color-accent); }
   :where(.base) :global(.map-profile-tabs) { display: flex; gap: 2px; margin-top: 2px; }
   :where(.base) :global(.map-profile-tabs) > button { display: flex; flex: 1 1 0; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; height: var(--control-height); padding: 0 6px; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: transparent; color: var(--color-text-secondary); font: inherit; cursor: pointer; }
   :where(.base) :global(.map-profile-tabs) > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

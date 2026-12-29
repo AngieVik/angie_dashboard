@@ -1,5 +1,5 @@
 @layer components {
-  .base { display: flex; flex-direction: column; gap: var(--space-2); height: 100%; min-height: 0; min-width: 0; padding: 2px; overflow: auto; container: agenda / size; }
+  .base { display: flex; flex-direction: column; gap: var(--card-list-gap); height: 100%; min-height: 0; min-width: 0; padding: 2px; overflow: auto; background: var(--surface-toolbar); container: agenda / size; }
   .toolbar { grid-area: toolbar; display: flex; flex: none; flex-wrap: nowrap; align-items: center; justify-content: center; gap: var(--control-gap); min-width: max-content; }
   .selectedDate { --calendar-date-padding: calc(2 * var(--field-padding-base) * var(--module-zoom, 1)); display: grid; flex: none; }
   /* The visible date text sets the width; the native input only fills it. */
@@ -13,7 +13,7 @@
   .views, .actions { display: flex; flex: none; align-items: center; }
   .views { grid-area: navigation; justify-content: center; min-width: max-content; }
   .actions { gap: var(--control-gap); }
-  .layout { --calendar-agenda-position: below; display: grid; flex: 1 0 auto; grid-template-areas: "toolbar" "navigation" "dates" "agenda"; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(min-content, 1fr) auto; gap: var(--space-2); min-height: min-content; min-width: 0; }
+  .layout { --calendar-agenda-position: below; display: grid; flex: 1 0 auto; grid-template-areas: "toolbar" "navigation" "dates" "agenda"; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(min-content, 1fr) auto; gap: var(--card-list-gap) var(--space-2); min-height: min-content; min-width: 0; }
   .layout[data-events-open="false"] { grid-template-areas: "toolbar" "navigation" "dates"; grid-template-rows: auto auto minmax(min-content, 1fr); }
   .dates { grid-area: dates; display: flex; min-width: 0; min-height: 0; overflow: auto; }
   .dates :global(.rdp-root) { --rdp-accent-color: var(--color-accent); display: flex; flex: 1; min-width: calc(140px * var(--module-zoom, 1)); min-height: calc(150px * var(--module-zoom, 1)); }
@@ -27,33 +27,46 @@
   .day { position: relative; }
   .dots { position: absolute; bottom: 1px; left: 50%; display: flex; gap: 2px; transform: translateX(-50%); }
   .dots i { width: 3px; height: 3px; border-radius: 50%; }
-  .week { display: grid; flex: 1; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; width: 100%; min-width: calc(140px * var(--module-zoom, 1)); min-height: calc(140px * var(--module-zoom, 1)); }
-  .week .weekDay { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 1px; min-width: 0; height: auto; padding: var(--space-1) 2px; overflow: hidden; text-align: center; }
-  .weekDay > span:first-child { font-size: var(--font-size-technical); text-transform: none; }
-  .weekDay time { font-size: var(--font-size-title); }
-  .weekDay[data-today="true"] time { color: var(--color-warning); font-weight: var(--font-weight-warning); }
-  .weekEvent { min-width: 0; overflow: hidden; border-bottom: 2px solid; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-technical); }
+  /* Week: one line per day, as in Registro. */
+  .week { display: flex; flex: 1; flex-direction: column; width: 100%; min-width: calc(140px * var(--module-zoom, 1)); min-height: calc(141px * var(--module-zoom, 1)); border-top: 1px solid var(--color-border); }
+  .weekRow { display: flex; flex: 1; align-items: stretch; min-width: 0; min-height: calc(20px * var(--module-zoom, 1)); border-bottom: 1px solid var(--color-border); }
+  .weekDay time { width: 2ch; text-align: center; font-variant-numeric: tabular-nums; }
+  .weekInitial { width: 1.4ch; text-align: center; }
+  /* Room for three dots, always reserved: they separate the day from its events. */
+  .weekDots { display: flex; justify-content: center; gap: 1px; width: 14px; }
+  .weekDots i { width: 4px; height: 4px; border-radius: 50%; }
+  .weekEvents > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .agenda { grid-area: agenda; display: flex; flex-direction: column; align-self: start; justify-self: start; gap: var(--space-1); width: max-content; height: max-content; min-width: max-content; }
   .agenda > * { flex-shrink: 0; }
   .agenda[hidden] { display: none; }
   .agendaHeader { display: flex; flex: none; align-items: center; min-height: var(--control-height); justify-content: space-between; gap: var(--space-1); }
   .agendaHeader h3 { flex: none; min-width: max-content; margin: 0; white-space: nowrap; text-transform: none; font-weight: 500; }
-  .agendaHeader h3::first-letter, .weekDay > span:first-child::first-letter { text-transform: uppercase; }
+  .agendaHeader h3::first-letter { text-transform: uppercase; }
   .newEvent { flex: none; justify-content: flex-start; align-self: stretch; margin-top: var(--space-1); color: var(--color-text-secondary); }
   .events { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
   .event { display: flex; flex: none; align-items: center; gap: var(--control-gap); min-width: 0; border-left: 3px solid; padding: calc(var(--field-padding-base) * var(--module-zoom, 1)); }
   .eventText { display: flex; flex: 1; flex-direction: column; min-width: max-content; gap: var(--control-gap); }
   .eventTitle { white-space: nowrap; }
   .eventTime { white-space: nowrap; font-size: var(--font-size-technical); color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
-  .form { display: flex; flex-direction: column; gap: var(--space-2); }
+  /* As wide as the agenda, from the opening width (150px) up to the common field limit; it does not widen the window. */
+  .form { display: flex; flex-direction: column; gap: var(--space-2); contain: inline-size; min-width: calc(140px * var(--module-zoom, 1)); max-width: min(100cqi, calc(var(--column-content-max-base) * var(--module-zoom, 1))); }
+  .agenda:has(> .form) { width: 100%; }
   .form label { display: flex; flex: 1; flex-direction: column; gap: var(--control-gap); min-width: 0; color: var(--color-text-secondary); font-size: var(--font-size-technical); }
   .form input { width: 100%; }
-  .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); gap: var(--space-2); }
+  /* Colour, title and time on one line; from and to on the next. */
+  .fields { display: flex; align-items: flex-end; gap: var(--control-gap); }
+  .form .fields .time { flex: none; }
+  .form .fields .time input { width: auto; }
+  .form .fields input { padding-inline: 2px; }
+  .form ::-webkit-datetime-edit-day-field, .form ::-webkit-datetime-edit-month-field, .form ::-webkit-datetime-edit-year-field { padding-inline: 0; }
+  /* The picker opens from the field itself, so its icon does not take the space of the text. */
+  .form ::-webkit-calendar-picker-indicator { display: none; }
   .form .actions { flex-wrap: wrap; }
   @container agenda (min-width: 26em) and (min-aspect-ratio: 1 / 1) {
     .layout { --calendar-agenda-position: right; }
     .layout[data-events-open="true"] { --calendar-agenda-position: right; grid-template-areas: "toolbar ." "navigation ." "dates agenda"; grid-template-columns: minmax(min-content, 1fr) max-content; grid-template-rows: auto auto minmax(min-content, 1fr); }
     .agenda:not([hidden]) { height: 0; min-height: 100%; overflow: auto; border-left: 1px solid var(--color-border); padding-left: 2px; }
+    .form { min-width: calc(200px * var(--module-zoom, 1)); }
   }
 }
 
@@ -67,8 +80,21 @@
   .base[data-agenda-overflow] .layout[data-events-open="true"] { --calendar-agenda-position: below; grid-template-areas: "toolbar" "navigation" "dates" "agenda"; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(min-content, 1fr) auto; }
   .base[data-agenda-overflow] .agenda { height: max-content; min-height: 0; overflow: visible; border-left: 0; padding-left: 0; }
   /* Selected day: the unified selected look. */
-  .dates :global(.rdp-selected) .day, .week .weekDay[aria-pressed="true"] { border: 1px solid var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); font-weight: var(--font-weight-selected); }
-  .dates :global(.rdp-day):not(:global(.rdp-selected)) .day:hover:enabled, .week .weekDay:not([aria-pressed="true"]):hover:enabled { background: var(--color-row-hover); color: var(--color-row-hover-text); font-weight: var(--font-weight-row-hover); }
+  .dates :global(.rdp-selected) .day { border: 1px solid var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); font-weight: var(--font-weight-selected); }
+  .dates :global(.rdp-day):not(:global(.rdp-selected)) .day:hover:enabled { background: var(--color-row-hover); color: var(--color-row-hover-text); font-weight: var(--font-weight-row-hover); }
+  .weekRow > .weekDay, .weekRow > .weekEvents { justify-content: flex-start; height: auto; min-height: 0; padding: 0 2px; color: inherit; font-weight: inherit; line-height: normal; }
+  .weekRow > .weekDay { gap: 3px; }
+  .weekRow > .weekEvents { flex: 1; min-width: 0; }
+  .weekRow > .weekInput { align-self: center; height: calc(20px * var(--module-zoom, 1)); min-height: 0; max-width: calc(var(--column-content-max-base) * var(--module-zoom, 1)); padding-inline: 1px; font-weight: 400; }
+  /* Plain black while writing: the lighter fill of a focused field is the gray of the chosen day. */
+  .weekRow > .weekInput { --field-focus-fill: none; }
+  .weekRow[data-selected="true"] { background: var(--color-selected); color: var(--color-selected-text); font-weight: var(--font-weight-selected); box-shadow: inset 0 0 0 1px var(--color-selected-border); }
+  .weekRow:not([data-selected="true"]):has(> button:hover:enabled) { background: var(--color-row-hover); color: var(--color-row-hover-text); font-weight: var(--font-weight-row-hover); }
+  .weekRow:not([data-selected="true"]) .weekInitial { color: var(--color-text-secondary); }
+  /* Today: only a white line under the number, also when it is the chosen day. */
+  .dates :global(.rdp-today) .day, .weekDay[data-today="true"] time { text-decoration: underline var(--color-warning) 2px; text-underline-offset: 1px; }
+  /* Clear of the line. */
+  .dates :global(.rdp-today) .dots { bottom: -1px; }
   .dates :global(.rdp-selected) { font-weight: inherit; font-size: inherit; }
   :global(.module-scaled-content):is([data-measuring="true"], [data-measuring="minimum-width"]) > .base { container-type: normal; }
   :global(.module-scaled-content):is([data-measuring="true"], [data-measuring="minimum-width"]) > .base .layout { grid-template-rows: none; }

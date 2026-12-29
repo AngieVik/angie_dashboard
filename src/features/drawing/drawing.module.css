@@ -221,8 +221,6 @@
   .toolbar .toolGroup { display: flex; flex: none; align-items: center; gap: inherit; }
   /* Column toggles (Pines, Edición, Grupos and the map panels) sit at the right end of the bar. */
   .toolbar .panelGroup { margin-inline-start: auto; }
-  /* Without border: only lit while its group is open (Angie, 24-12). */
-  .toolbar .panelGroup [data-slot="button"] { border-color: transparent; }
   /* Between groups: 1px of air, a 1px line 3px shorter than the controls at each end, 1px of air (the toolbar gap gives the first one). */
   .toolGroup + .toolGroup { padding-inline-start: calc(var(--toolbar-gap-base) * var(--module-zoom, 1) + 1px); background: linear-gradient(var(--color-border), var(--color-border)) left center / 1px calc(100% - 6px * var(--module-zoom, 1)) no-repeat; }
   .row:focus-visible { outline: 2px solid var(--color-selection-border); outline-offset: -2px; }

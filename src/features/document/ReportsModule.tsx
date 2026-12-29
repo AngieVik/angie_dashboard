@@ -1,6 +1,6 @@
 import { Checkbox } from '@/components/ui/checkbox'
 import { Select } from '@/components/ui/select'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { ListFilter, Printer, RefreshCw, Save } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -25,12 +25,13 @@ export interface ReportsNotice {
   onRetry: () => Promise<void>
 }
 
-// The preview iframe is its own document: give it the app scrollbar (preview only; the exported report is untouched).
-function applyPreviewScrollbar(node: HTMLIFrameElement, doc: Document) {
+// The preview iframe is its own document: give it the app scrollbar and the black canvas around the sheets (preview only; the exported and printed report is untouched).
+function applyPreviewLook(node: HTMLIFrameElement, doc: Document) {
   const token = (name: string) => getComputedStyle(node).getPropertyValue(name).trim()
   const style = doc.createElement('style')
   const thumb = '::-webkit-scrollbar-thumb'
-  style.textContent = `::-webkit-scrollbar { width: ${token('--scrollbar-size')}; height: ${token('--scrollbar-size')}; }
+  style.textContent = `@media screen { html, body { background: ${token('--color-field')} !important; } }
+::-webkit-scrollbar { width: ${token('--scrollbar-size')}; height: ${token('--scrollbar-size')}; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-track:vertical { margin-block: ${token('--scrollbar-handle-clearance')}; }
 ::-webkit-scrollbar-track:horizontal { margin-inline: ${token('--scrollbar-handle-clearance')}; }
@@ -41,9 +42,8 @@ ${thumb}:hover, ${thumb}:active { border-width: ${token('--scrollbar-thumb-inset
 }
 
 export function ReportsModule({ store, getTimerRecords, onNoticesChange }: { store: DocumentStore; getTimerRecords: () => readonly TimerRecord[] | null; onNoticesChange: (notice: ReportsNotice | null) => void }) {
-  const [fields, setFields] = useState<ReportSelection>(() => Object.fromEntries(Object.entries(REPORT_SECTIONS).map(([id, section]) => [id, Object.keys(section.fields)])))
-  const [enabledSections, setEnabledSections] = useState(() => Object.entries(defaultReportSelection()).filter(([, fields]) => fields.length).map(([id]) => id as ReportSection))
-  const selection = useMemo<ReportSelection>(() => Object.fromEntries(Object.keys(REPORT_SECTIONS).map(id => [id, enabledSections.includes(id as ReportSection) ? fields[id as ReportSection] : []])), [fields, enabledSections])
+  // A group is in the report while any of its fields is on.
+  const [selection, setSelection] = useState<ReportSelection>(defaultReportSelection)
   const [pageOptions, setPageOptions] = useState<ReportPageOptions>(() => ({ ...DEFAULT_REPORT_PAGE }))
   const [preview, setPreview] = useState<Awaited<ReturnType<DocumentStore['generateReport']>>>(null)
   const [previewSettings, setPreviewSettings] = useState<{ selection: ReportSelection; pageOptions: ReportPageOptions } | null>(null)
@@ -82,7 +82,7 @@ export function ReportsModule({ store, getTimerRecords, onNoticesChange }: { sto
       wrapper = doc.createElement('div'); wrapper.className = 'report-preview'
       main.before(wrapper); wrapper.append(main)
     }
-    const width = page.offsetWidth + 32
+    const width = page.offsetWidth
     const scale = previewScale === 'actual' ? 1 : Math.min(1, Math.max(1, doc.documentElement.clientWidth) / width)
     wrapper.style.setProperty('--preview-width', width + 'px')
     wrapper.style.setProperty('--preview-scale', String(scale))
@@ -99,7 +99,7 @@ export function ReportsModule({ store, getTimerRecords, onNoticesChange }: { sto
   async function loadPreview(node: HTMLIFrameElement) {
     const doc = node.contentDocument
     if (!doc) return
-    applyPreviewScrollbar(node, doc)
+    applyPreviewLook(node, doc)
     try {
       const { waitForReportFonts } = await import('./reportEngine')
       if (frame.current !== node || node.contentDocument !== doc) return
@@ -117,7 +117,7 @@ export function ReportsModule({ store, getTimerRecords, onNoticesChange }: { sto
   const any = Object.values(selection).some(fields => fields && fields.length)
   const previewCurrent = Boolean(preview && previewSettings?.selection === selection && previewSettings.pageOptions === pageOptions)
   function toggleField(section: ReportSection, field: string, checked: boolean) {
-    setFields(current => ({ ...current, [section]: checked ? [...(current[section] ?? []), field] : (current[section] ?? []).filter(value => value !== field) }))
+    setSelection(current => ({ ...current, [section]: checked ? [...(current[section] ?? []), field] : (current[section] ?? []).filter(value => value !== field) }))
   }
   const generate = useCallback(async () => {
     if (!any || !isCurrent() || generationRequest.current || saveRequest.current) return
@@ -194,15 +194,13 @@ export function ReportsModule({ store, getTimerRecords, onNoticesChange }: { sto
           // Docked in the window: Esc only closes it from inside Informes, not from another window.
           onEscapeKeyDown={event => { if (!workspace.current?.closest('.module-frame')?.contains(document.activeElement)) passEscape(event) }}>
           <SheetBody className={styles.selectionBody}>
-            <SheetHeader><SheetTitle>Contenido del informe</SheetTitle></SheetHeader>
+            <SheetHeader className="visually-hidden"><SheetTitle>Contenido del informe</SheetTitle></SheetHeader>
             <div className="reports-sections">
               {(Object.entries(REPORT_SECTIONS) as [ReportSection, typeof REPORT_SECTIONS[ReportSection]][]).map(([id, section]) => <fieldset key={id} disabled={generating || saving}>
-                <legend><label><Checkbox disabled={generating || saving} checked={enabledSections.includes(id)} aria-controls={`report-fields-${generation}-${id}`} onCheckedChange={checked => setEnabledSections(current => checked ? [...current, id] : current.filter(value => value !== id))} />{section.title}</label></legend>
-                {enabledSections.includes(id) && <div id={`report-fields-${generation}-${id}`}>
-                  <div className={styles.fields}>
-                    {Object.entries(section.fields).map(([field, label]) => <label key={field}><Checkbox disabled={generating || saving} checked={fields[id]?.includes(field) ?? false} onCheckedChange={nextChecked => toggleField(id, field, nextChecked)} />{label}</label>)}
-                  </div>
-                </div>}
+                <legend>{section.title}</legend>
+                <div className={styles.fields}>
+                  {Object.entries(section.fields).map(([field, label]) => <label key={field}><Checkbox disabled={generating || saving} checked={selection[id]?.includes(field) ?? false} onCheckedChange={nextChecked => toggleField(id, field, nextChecked)} />{label}</label>)}
+                </div>
               </fieldset>)}
             </div>
           </SheetBody>

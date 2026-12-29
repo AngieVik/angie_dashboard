@@ -5,10 +5,10 @@
     flex: 0 0 var(--attribution-bar-height);
     align-items: center;
     gap: var(--control-gap);
-    /* Room for both resize handles. */
-    padding: 0 10px;
+    /* In line with the controls over the map, and clear of both resize handles. */
+    padding: 0 8px;
     overflow: hidden;
-    background: var(--color-module);
+    background: var(--surface-toolbar);
     scrollbar-width: var(--module-scrollbar-width);
     scrollbar-color: var(--module-scrollbar-color);
   }
@@ -39,8 +39,8 @@
     --toolbar-height: calc(var(--toolbar-height-base) * var(--module-zoom, 1));
     /* Elementos, Dotaciones e Información: 40px cards, 1px border included. */
     --pin-card-height: max(var(--pin-thumbnail-height-base) * var(--module-zoom, 1), 13px * var(--module-zoom, 1) + var(--control-height));
-    /* 240px window minus its 2px border, the 8px scrollbar reserve and 2px of padding on each side. */
-    --pin-card-width: calc(226px * var(--module-zoom, 1));
+    /* 240px window minus its 2px border and 2px of padding on each side. */
+    --pin-card-width: calc(234px * var(--module-zoom, 1));
     /* The air left above and below the control in the scaled toolbar. */
     --toolbar-padding-block: max(0px, calc((var(--toolbar-height) - var(--control-height)) / 2));
     --toolbar-padding-inline: calc(var(--toolbar-padding-inline-base) * var(--module-zoom, 1));

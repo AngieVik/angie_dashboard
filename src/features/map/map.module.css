@@ -65,13 +65,12 @@
   /* Waypoints (26-12): icono, nombre y papelera; debajo, la descripción del elegido. */
   :where(.gpxPanel) :global(.map-track-waypoint) { flex-wrap: wrap; }
   :where(.gpxPanel) :global(.map-track-waypoint) > textarea { flex: 1 0 100%; min-width: 0; box-sizing: border-box; resize: vertical; }
-  :where(.gpxPanel) :global(.map-track-waypoint)[data-selected] > input { border-color: var(--color-selected-border); }
+  :where(.gpxPanel) :global(.map-track-waypoint)[data-selected] > input { border-color: var(--color-selected-border); background-color: var(--color-selected); color: var(--color-selected-text); }
   :global(.map-waypoint-icon) { padding: 2px; }
   /* El halo deja ver los iconos negros sobre el panel oscuro. */
   :global(.map-waypoint-icon) img { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 0 .5px var(--color-text-active)) drop-shadow(0 0 .5px var(--color-text-active)); }
   .waypointIcons { display: grid; grid-template-columns: repeat(6, var(--control-height)); gap: 2px; width: auto; }
   .waypointIcons > :global(.map-waypoint-icon) { width: var(--control-height); min-width: 0; height: var(--control-height); min-height: 0; }
-  .waypointIcons > :global(.map-waypoint-icon)[aria-pressed="true"] { border-color: var(--color-selected-border); background: var(--color-selected); }
   /* Lists, cards and fields grow with the column up to a limit; the panel heading keeps the full width (Angie, 25-12). */
   .panel > :not(.panelHeading) { box-sizing: border-box; max-width: calc(var(--column-content-max-base) * var(--module-zoom, 1)); }
   /* Rangos y Tipo de ruta: todo el ancho disponible; encogen con la columna (Angie, 25-12). */
@@ -96,7 +95,7 @@
   :where(.pkPopover) :global(.map-pk-heading) { display: flex; align-items: center; gap: var(--space-2); font-size: var(--control-font-size); }
   :where(.pkPopover) :global(.map-pk-heading) output { margin-left: auto; font-family: var(--font-interface); }
   :where(.pkPopover) :global(.map-pk-steps) { display: flex; justify-content: space-between; color: var(--color-text-secondary); font-family: var(--font-interface); font-size: var(--font-size-technical); }
-  :where(.base) :global(.map-track-info) { display: flex; flex-wrap: wrap; align-items: baseline; flex: none; min-width: 0; gap: var(--section-gap); padding: 1px 2px; border-top: 1px solid var(--color-border); font-size: var(--control-font-size); }
+  :where(.base) :global(.map-track-info) { display: flex; flex-wrap: wrap; align-items: baseline; flex: none; min-width: 0; gap: var(--section-gap); padding: 1px 2px; border-top: 1px solid var(--color-border); background: var(--surface-toolbar); font-size: var(--control-font-size); }
   :where(.base) :global(.map-track-info) dl { display: flex; flex-wrap: wrap; gap: var(--section-gap); margin: 0; }
   :where(.base) :global(.map-track-info) dl > div { display: flex; align-items: baseline; gap: var(--space-1); min-width: 0; }
   :where(.base) :global(.map-track-info) dt { color: var(--color-text-secondary); }
@@ -107,8 +106,9 @@
 }
 
 @layer overrides {
+  /* Icon picker: the images do not change colour, so the chosen one keeps the look of a selected option. */
+  .waypointIcons > :global(.map-waypoint-icon)[aria-pressed="true"] { border-color: var(--color-selected-border); background: var(--color-selected); }
   .panelTool { flex: none; width: var(--control-height); min-width: var(--control-height); height: var(--control-height); min-height: var(--control-height); }
-  .panelTool[aria-pressed="true"] { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); font-weight: var(--font-weight-selected); }
   :where(.gpxPanel) :global(.map-file-name) { display: block; box-sizing: border-box; flex: 1; width: 0; min-width: 0; height: var(--control-height); min-height: var(--control-height); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
   :where(.gpxPanel) :global(.map-file-name) > [data-slot="button-label"] { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   :where(.gpxPanel) :global(.map-file-name)[data-visible="false"] { color: var(--color-text-secondary); }
@@ -122,7 +122,7 @@
   /* As the app's icon buttons (24-12): no box at rest, secondary colour when off, the usual hover; on or off is the icon itself. */
   :where(.gpxPanel) :global(.map-file-tools) [data-slot="button"] { border-color: transparent; background: transparent; box-shadow: none; color: inherit; font-weight: inherit; }
   :where(.gpxPanel) :global(.map-file-tools) [data-slot="button"][aria-pressed="false"] { color: var(--color-text-secondary); }
-  :where(.gpxPanel) :global(.map-file-tools) [data-slot="button"]:is(:hover, [data-state="open"]):not(:disabled) { border-color: var(--color-hover-border); background: var(--surface-button-hover); color: var(--color-text); }
+  :where(.gpxPanel) :global(.map-file-tools) [data-slot="button"]:is(:hover, [data-state="open"]):not(:disabled) { border-color: var(--color-icon-state-border); color: var(--color-text); }
   :where(.gpxPanel) :global(.map-file-tools) .panelTool { width: calc(var(--control-height) - 2px); min-width: calc(var(--control-height) - 2px); height: calc(var(--control-height) - 2px); min-height: calc(var(--control-height) - 2px); }
   /* Column narrowed to icons (as the drawing column): only the tool buttons stay. */
   @container (max-width: 100px) { :where(.gpxPanel) :is(:global(.map-files), :global(.map-file-details)) { display: none; } }
@@ -130,12 +130,11 @@
   :where(.base) :global(.map-coordinate-field) { background: var(--surface-map-search); }
   :where(.base) :global(.map-coordinate-field) :global(.map-coordinate-action) { width: var(--control-height); background: transparent; color: var(--color-map-control-text); }
   :where(.base) :is(:global(.map-panel-toggles), :global(.map-zoom)) [data-slot="button"] { flex: none; width: var(--control-height); min-width: var(--control-height); height: var(--control-height); min-height: var(--control-height); }
-  :where(.base) :is(:global(.map-panel-toggles), :global(.map-zoom)) [data-slot="button"][aria-pressed="true"] { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); font-weight: var(--font-weight-selected); }
   :where(.base) :global(.map-search-results) [data-slot="button"] { display: flex; flex-direction: column; align-items: stretch; gap: var(--control-gap); box-sizing: border-box; width: 100%; min-width: 0; height: auto; padding: calc(var(--button-padding-base) * var(--module-zoom, 1)); line-height: normal; text-align: left; white-space: normal; overflow-wrap: anywhere; }
   :where(.base) :global(.map-search-results) strong { font-size: var(--font-size-title); }
   :where(.base) :global(.map-panel-toggles) [data-slot="button"]:not(:hover:enabled, :active:enabled, [aria-pressed="true"]) { background: var(--color-module); }
   /* Floating map controls: translucent dark background and light icons. */
-  :where(.base) :global(.map-zoom) [data-slot="button"]:not(:hover:enabled, :active:enabled, [aria-pressed="true"], :global(.map-coordinate-action)) { background: var(--surface-map-zoom-buttons); }
+  :where(.base) :global(.map-zoom) [data-slot="button"]:not(:global(.map-coordinate-action)) { background: var(--surface-map-zoom-buttons); }
   :where(.base) :global(.map-zoom) [data-slot="button"] { color: var(--color-map-control-text); }
 }
 

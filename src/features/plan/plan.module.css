@@ -4,7 +4,7 @@
   :where(.base) :global(.plan-profile):empty { display: none; }
   /* The host caps the height; the profile inside does not cap it again. */
   :where(.base) :global(.plan-profile) > :global(.map-profile) { max-height: none; }
-  :where(.base) :global(.plan-selection) { display: flex; flex-wrap: wrap; flex: none; align-items: center; gap: 2px 8px; padding: 2px 5px; border-top: 1px solid var(--color-border); font-size: var(--control-font-size); }
+  :where(.base) :global(.plan-selection) { display: flex; flex-wrap: wrap; flex: none; align-items: center; gap: 2px 8px; padding: 2px 5px; border-top: 1px solid var(--color-border); background: var(--surface-toolbar); font-size: var(--control-font-size); }
   :where(.base) :global(.plan-selection) strong { font-size: var(--font-size-title); font-weight: 500; overflow-wrap: anywhere; }
   :where(.base) :global(.plan-selection) > span { color: var(--color-text-secondary); overflow-wrap: anywhere; }
 }
@@ -13,7 +13,6 @@
   :where(.base) > :global(.map-module) { flex: 1; height: 0; }
   :global(.module-scaled-content)[data-measuring="true"] > .base > :global(.map-module) { flex: none; height: auto; }
   :where(.base) :global(.plan-selection) [data-slot="button"] { flex: none; width: var(--control-height); min-width: var(--control-height); height: var(--control-height); min-height: var(--control-height); }
-  :where(.base) :global(.plan-selection) [data-slot="button"][aria-pressed="true"] { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); font-weight: var(--font-weight-selected); }
 }
 
 @layer components {

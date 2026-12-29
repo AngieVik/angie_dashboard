@@ -25,16 +25,17 @@ Guía común para que toda la interfaz sea homogénea. Recoge medidas, colores y
 | Texto de una línea / dato técnico                     | contenedor de 17 px                                                                                                                            |
 | Tarjeta de lista (Elementos, Dotaciones, Información) | `--pin-card-width` × `--pin-card-height` (226 × 40), borde incluido                                                                            |
 | Lista de tarjetas                                     | padding y separación `--card-list-gap`                                                                                                         |
+| Panel de iconos (crear elemento o dotación)           | celda 32 × 32 px, dibujo 28 × 28 px, separación 1 px; sin nombre (va en el tooltip)                                                            |
 | Miniatura de pin                                      | 80 × 40 px                                                                                                                                     |
 | Tirador de ventana                                    | icono 10 × 10 px a 1 px de la esquina, 50 % de opacidad; zona de agarre 4 px; táctil, 20 px                                                    |
 | Barra de desplazamiento (única en la app)             | agarre `--scrollbar-size`; trazo 4 px que pasa a 6 px al pasar o arrastrar; pista transparente; extremos libres `--scrollbar-handle-clearance` |
 | Separación entre controles / grupos                   | `--control-gap` / `--section-gap`                                                                                                              |
 | Padding                                               | 1 px filas, campos y avisos del mapa; 2 px contenedores (popover, desplegables, diálogos, hojas, avisos, grupos con borde, editores, paneles); 0 px Registro, Operativo y barras de título. Fuera: Nota rápida, Informes impresos, marcas del mapa |
-| Desplegable (select)                                  | flecha lucide `chevron-down`; en la lista, la opción elegida lleva `chevron-right` a la izquierda (las demás reservan su hueco) |
+| Desplegable (select)                                  | sin borde ni en el botón ni en la lista (`--color-input-border`; visible en alto contraste); lista sobre `--surface-toolbar`; flecha lucide `chevron-down`; en la lista, la opción elegida lleva `chevron-right` a la izquierda (las demás reservan su hueco) |
 
 ## Colores
 
-Regla: **nada de rojo ni de colores llamativos en la interfaz**. Solo negro y gris: `--palette-gray-04`, `-08`, `-12`, `-16`, `-20`, `-55`, `-60`, `-84` y `-96`, superficies lisas, sin degradados. Las alarmas, errores, notificaciones, «hoy» del Calendario y localizar se distinguen con `--color-warning` (blanco), `--font-weight-warning` y su icono, sin color. Excepción de interfaz: la luz azul de la sirena del centro de notificaciones. Quedan fuera porque son datos, no interfaz: estados operativos, rutas GPX, banderas, leyenda del mapa, Nota rápida, Informes y colores de dibujo.
+Regla: **nada de rojo ni de colores llamativos en la interfaz**. Solo negro y gris: `--palette-gray-04`, `-08`, `-12`, `-16`, `-20`, `-55`, `-60`, `-84` y `-96`, superficies lisas, sin degradados. Las alarmas, errores, notificaciones y localizar se distinguen con `--color-warning` (blanco), `--font-weight-warning` y su icono, sin color. «Hoy» del Calendario se marca solo con un subrayado blanco bajo el número. Excepción de interfaz: la luz azul de la sirena del centro de notificaciones. Quedan fuera porque son datos, no interfaz: estados operativos, rutas GPX, banderas, leyenda del mapa, Nota rápida, Informes y colores de dibujo.
 
 Alarma de temporizador: cifra en `--color-warning` y peso de aviso, campana junto al nombre, y sobre el Reloj la misma capa y brillo del destacado (`--color-highlight-layer`, `--shadow-highlight-inner`, `--shadow-highlight-outer`) parpadeando hasta que se pulsa en cualquier punto del Reloj.
 
@@ -45,9 +46,11 @@ Alarma de temporizador: cifra en `--color-warning` y peso de aviso, campana junt
 | ---------------------------------- | --------------------------------------------------------- |
 | Escritorio / ventana / campo       | `--color-background` / `--color-module` / `--color-field` |
 | Barra de título / herramientas     | `--surface-header` / `--surface-toolbar`                  |
+| Barra inferior y franja de datos encima de ella (Mapa y Plano), panel Perfil GPX, fondo del Calendario, filas de Coordenadas y Registro, fondo tras las tarjetas de Elementos, Dotaciones, Información y Operativo, y columna de campos de Informes | `--surface-toolbar`, el mismo de la barra de herramientas |
+| Tarjetas de Elementos, Dotaciones, Información y Operativo, grupos de Informes y separación entre las hojas de la vista previa | `--color-field`, el mismo de los campos y el Reloj |
 | Botón / botón al pasar             | `--surface-button` / `--surface-button-hover`             |
 | Borde de listas y casillas / separadores | `--color-field-border` / `--color-border`           |
-| Borde de campo de texto            | `--color-input-border` (transparente; visible en alto contraste) |
+| Borde de campo de texto, de los grupos y la columna de Informes, del estado en Información y de las tarjetas de Operativo | `--color-input-border` (transparente; visible en alto contraste) |
 | Borde de ventana                   | `--color-frame-border`                                    |
 | Texto / secundario                 | `--color-text` / `--color-text-secondary`                 |
 | Título de ventana / ventana activa | `--color-module-title` / `--color-text`                   |
@@ -55,7 +58,8 @@ Alarma de temporizador: cifra en `--color-warning` y peso de aviso, campana junt
 | Acento                             | `--color-accent`                                          |
 | Seleccionado                       | `--color-selected`, `--color-selected-text`, `--color-selected-border`, `--font-weight-selected` |
 | Hover de filas y opciones          | `--color-row-hover`, `--color-row-hover-text`, `--color-row-hover-border`, `--font-weight-row-hover` |
-| Foco, hover de botones, objeto seleccionado en lienzo o mapa | `--color-selection-border`, `--color-hover-border` |
+| Borde del icono activo o al pasar  | `--color-icon-state-border` (transparente; visible en alto contraste) |
+| Foco, hover de botones con texto, objeto seleccionado en lienzo o mapa | `--color-selection-border`, `--color-hover-border` |
 | Colores iniciales de los selectores | `--color-default-*`; paleta de rutas y marcadores `--color-gpx-1…5` (el código los lee con `tokenColor()`) |
 | Estados operativos                 | `--color-status-*`                                        |
 
@@ -70,9 +74,11 @@ Alarma de temporizador: cifra en `--color-warning` y peso de aviso, campana junt
 
 Una regla para todos los controles:
 
-- **Pasar el ratón por un botón**: `--surface-button-hover`, borde `--color-hover-border`.
-- **Pasar el ratón por una fila, tarjeta u opción**: tokens `--color-row-hover*`.
-- **Seleccionado** (filas, tarjetas, opciones, botones activos y día del Calendario): un único estilo, tokens `--color-selected*`.
+- **Botón de solo icono** (29-12): sin borde ni fondo en ningún estado; lo distingue el color del icono: apagado `--color-text-secondary`, al pasar `--color-text`, activo `--color-text-active`. En alto contraste, el activo y el del puntero llevan borde (`--color-icon-state-border`). Conservan su fondo los botones que flotan sobre el mapa (+ y −). Las teclas de la Calculadora van en negro (`--color-field`), con negro entre ellas, sin borde y cuadradas en el tamaño mínimo; el teclado y la pantalla llevan alrededor 6 px (`--space-2`) de `--surface-toolbar`; al pasar y al pulsar se aclaran. En los paneles para elegir un dibujo (iconos de elemento, dotación y waypoint), el elegido lleva el estilo de seleccionado, porque la imagen no cambia de color.
+- **Pasar el ratón por un botón con texto**: `--surface-button-hover`, borde `--color-hover-border`.
+- **Pasar el ratón por una fila o tarjeta**: tokens `--color-row-hover*`. En las tarjetas negras, los estados de Operativo, los valores de Coordenadas y los días del Calendario el fondo no cambia y solo se resalta la letra.
+- **Menús y desplegables** (menús de la cabecera, contextuales, exportar y `Select`, 29-12): solo se resalta la letra, sin fondo ni recuadro en las filas: señalada `--color-row-hover-text` y `--font-weight-row-hover`; elegida `--color-selected-text` y `--font-weight-selected`, con su chevron. En alto contraste, la señalada lleva borde; con teclado, el contorno del foco.
+- **Seleccionado** (filas, tarjetas, opciones fuera de los desplegables, botones con texto activos y día del Calendario): un único estilo, tokens `--color-selected*`: fondo, color y peso, sin borde (`--color-selected-border` es transparente; visible en alto contraste).
 - **Foco**: contorno gris claro (`--focus-color`) y brillo `--shadow-field-focus`. En los campos de texto, sin marco: el fondo se aclara (`--field-focus-fill`); en alto contraste, el contorno.
 - **Marcado** (checkbox, radio): brillo del foco, con la marca en `--color-check-mark`.
 - **Mantener pulsado** un botón: `--color-pressed`.
@@ -92,11 +98,13 @@ Una regla para todos los controles:
 - Todos como ventana: barra de título con icono y X; se mueven y se redimensionan con el tirador derecho.
 - Botones abajo a la derecha, 1 px entre ellos, ancho mínimo `--dialog-button-width`: la acción primero y Cancelar al final. Nunca «Sí/No».
 - Advertencia: icono de alerta en la barra y verbo en `--color-warning` con peso 600; el foco empieza en Cancelar.
+- Se abren ajustados a su contenido; si la lista llega después de abrir, se ajustan otra vez (`fitKey`).
 - Listas dentro de un cuadro (Abrir UIBoard, vista previa de Limpieza): filas de 20 px con líneas de 15 px; lo que no cabe se corta con «…» y se ve entero en el tooltip.
 - Textos en el catálogo `DIALOGOS` de `notificaciones.ts`.
 
 **Menús de la cabecera**
 
+- Archivo, Módulos, Vista y Limpieza: sin fondo ni halo; al pasar y al estar abiertos solo cambia la letra.
 - Contenedores sin aspecto de botón: icono en caja de 25×25 y texto en caja de 25 px de alto, 1 px entre ellos y entre filas, 2 px de margen interior del menú. Sin «…» en los nombres.
 - Módulos: icono atenuado si el módulo está cerrado y activo si está abierto.
 - Iconos de módulos abiertos en la cabecera: 1 clic trae al frente y pliega/despliega; 2 clics destacan 4 s (capa blanca al 30 % parpadeando y brillo, `--color-highlight-layer`, `--shadow-highlight-inner`, `--shadow-highlight-outer`); 3 clics lo recogen en barra arriba a la izquierda, encima de otros si no hay hueco.
@@ -109,10 +117,13 @@ Una regla para todos los controles:
 
 **Listas**
 
-- Tarjetas de tamaño fijo, alineadas arriba, sin separadores.
+- Tarjetas de tamaño fijo, alineadas arriba, sin separadores, con 2 px (`--card-list-gap`) entre ellas y hasta el borde. En una ventana más estrecha encogen con ella y el nombre se corta con «…». En Elementos, Dotaciones, Información e Informes, la barra de desplazamiento solo ocupa sitio cuando hace falta.
+- Las filas de Registro y Coordenadas llevan línea debajo de cada una y otra encima de la primera.
+- Coordenadas se abre a 650 px, con dos columnas: formatos y enlaces a la izquierda, datos del lugar a la derecha. Más estrecha pasa a una. Recogida en barra mide 400 px.
+- Semana del Calendario: una fila por día con inicial (LMXJVSD), número, hasta 3 puntos de evento en hueco fijo y los eventos en una línea con «…»; pulsando ahí se escribe uno nuevo.
 - El seleccionado usa el estilo único de seleccionado, sin franja lateral.
 - Selección múltiple: mantener pulsada una fila saca las casillas a la DERECHA de cada fila (Elementos, Dotaciones, Registro, Pines, Marcadores; en temas a la izquierda de Leyenda). Pulsar fuera del módulo anula la selección múltiple.
-- El nombre va en una línea, de hasta 20 caracteres (el TXT dibujado como pin, 10).
+- El nombre va en una línea, de hasta 20 caracteres (los pines TXT de UIBoards antiguos, 10).
 
 **Filas de información**
 

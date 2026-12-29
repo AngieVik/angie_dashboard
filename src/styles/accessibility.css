@@ -13,6 +13,7 @@
   --color-accent: var(--palette-gray-96);
   --color-selection-border: var(--palette-gray-96);
   --color-hover-border: var(--palette-gray-96);
+  --color-icon-state-border: var(--palette-gray-96);
   --surface-header: var(--palette-gray-08);
   --surface-button: var(--palette-gray-08);
   --surface-button-hover: var(--palette-gray-20);

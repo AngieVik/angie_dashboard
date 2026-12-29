@@ -10,13 +10,12 @@
   :where(.base) :is(:global(.elements-selection-actions), :global(.elements-selection-controls)) { display: flex; flex: 0 0 auto; align-items: center; gap: var(--control-gap); }
   :where(.base) :global(.elements-selection-controls) { margin-left: auto; }
   :where(.base) :global(.elements-selection-controls) label { display: flex; align-items: center; gap: var(--control-gap); white-space: nowrap; }
-  :where(.base) :global(.element-row)[data-checked="true"] { border-color: var(--color-selection-border); }
+  :where(.base) :global(.element-row)[data-checked="true"] { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); }
   :where(.base) :global(.element-batch-summary) { margin: 0 0 var(--section-gap); color: var(--color-text-secondary); }
-  :where(.base) :global(.elements-list) { display: flex; flex: 1; flex-direction: column; min-height: 0; padding: var(--card-list-gap) 0 0 var(--card-list-gap); overflow: auto; scrollbar-gutter: stable; }
-  /* No end padding: a scrollbar appears only once a card itself reaches the edge. */
+  :where(.base) :global(.elements-list) { display: flex; flex: 1; flex-direction: column; min-height: 0; padding: var(--card-list-gap) var(--card-list-gap) 0; overflow: auto; background: var(--surface-toolbar); }
   :where(.base) :global(.elements-list) section { display: flex; flex: 1; flex-direction: column; min-height: 0; }
   :where(.base) :global(.element-rows) { display: flex; flex: 1; flex-direction: column; gap: var(--card-list-gap); min-width: 0; min-height: 0; }
-  :where(.base) :global(.element-row) { display: flex; flex: none; align-items: center; gap: 0; width: min(var(--pin-card-width), 100%); min-width: max-content; height: var(--pin-card-height); padding: 0; border: 1px solid transparent; border-radius: var(--radius-control); overflow: hidden; }
+  :where(.base) :global(.element-row) { display: flex; flex: none; align-items: center; gap: 0; width: min(var(--pin-card-width), 100%); min-width: 0; height: var(--pin-card-height); padding: 0; border: 1px solid transparent; border-radius: var(--radius-control); background: var(--color-field); overflow: hidden; }
   :where(.base) :global(.element-row)[data-selected="true"] { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); font-weight: var(--font-weight-selected); }
   :where(.base) :global(.element-row-visual) { grid-column: 1; grid-row: 1 / 3; align-self: start; }
   :where(.base) :global(.element-row-text) strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; }
@@ -24,10 +23,8 @@
   :where(.base) :global(.element-editor) { display: flex; flex: 1; flex-direction: column; min-height: 0; padding: 2px; overflow-x: hidden; overflow-y: auto; }
   :where(.base) :global(.element-editor) fieldset { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; }
   :where(.base) :global(.element-editor) fieldset > * { flex: 0 0 auto; }
-  :where(.base) :global(.element-representation-row) { display: flex; align-items: center; gap: var(--section-gap); margin-block: var(--section-gap); }
-  :where(.base) :global(.element-representation-control) { display: inline-flex; flex: 0 0 auto; }
-  :where(.base) :global(.element-editor) label { display: flex; align-items: center; gap: var(--control-gap); color: var(--color-text-secondary); }
-  :where(.base) :global(.element-editor) :global(.element-pin-choice) { margin-block: 0 var(--section-gap); }
+  /* Icon picker: one square thumbnail per icon; as many columns as fit (four at the opening width). */
+  :where(.base) :global(.element-pin-choice) { --pin-thumbnail-width-base: 28px; --pin-thumbnail-height-base: 28px; --pin-choice-size: calc(32px * var(--module-zoom, 1)); display: grid; grid-template-columns: repeat(auto-fill, var(--pin-choice-size)); gap: 1px; margin-block: var(--section-gap); }
 }
 
 @layer overrides {
@@ -38,19 +35,21 @@
   :where(.base) :global(.element-row) :global(.element-select) { display: grid; flex: 1; align-self: stretch; min-width: 0; height: auto; min-height: min-content; padding: 0; border: 0; line-height: normal; text-align: left; user-select: none; -webkit-touch-callout: none; }
   :where(.base) :global(.element-row) :global(.element-select):not(:hover:enabled, :active:enabled) { background: transparent; box-shadow: none; }
   /* Hover on the whole card, like Información: the unified row hover. */
-  :where(.base) :global(.element-row):not([data-selected="true"]):has(:global(.element-select):hover:enabled) { border-color: var(--color-row-hover-border); background: var(--color-row-hover); color: var(--color-row-hover-text); font-weight: var(--font-weight-row-hover); }
+  :where(.base) :global(.element-row):not([data-selected="true"], [data-checked="true"]):has(:global(.element-select):hover:enabled) { border-color: var(--color-row-hover-border); color: var(--color-row-hover-text); font-weight: var(--font-weight-row-hover); }
+  :where(.base) :global(.element-row):not([data-selected="true"]) :global(.element-select):hover:enabled :global(.element-row-text) { color: var(--color-row-hover-text); font-weight: var(--font-weight-row-hover); }
   :where(.base) :global(.element-row) :global(.element-select):hover:enabled { border-color: transparent; background: transparent; box-shadow: none; }
-  :where(.base) :global(.element-representation-control) [data-slot="button"] { border-radius: 0; }
-  :where(.base) :global(.element-representation-control) [data-slot="button"]:is([aria-pressed="true"], :hover) { position: relative; z-index: 1; }
-  :where(.base) :global(.element-representation-control) [data-slot="button"]:first-child { border-radius: var(--radius-control) 0 0 var(--radius-control); }
-  :where(.base) :global(.element-representation-control) [data-slot="button"]:last-child { margin-inline-start: -1px; border-radius: 0 var(--radius-control) var(--radius-control) 0; }
-  :where(.base) :global(.element-editor) [data-slot="select"] { flex: 1; }
+  :where(.base) :global(.element-pin-choice) [data-slot="button"] { width: var(--pin-choice-size); min-width: 0; height: var(--pin-choice-size); min-height: 0; }
+  /* The images do not change colour: the chosen one keeps the look of a selected option. */
+  :where(.base) :global(.element-pin-choice) [data-slot="button"][aria-pressed="true"] { border-color: var(--color-selected-border); background: var(--color-selected); }
   :where(.base) :global(.element-editor) [data-slot="textarea"] { padding-block: max(0px, calc((var(--field-height) - 1lh) / 2 - 1px)); }
-  :where(.base) :global(.element-editor) :global(.element-emoji-control) { flex: 0 0 auto; width: calc(10ch + 2 * var(--control-gap)); appearance: textfield; text-align: center; font-variant-numeric: tabular-nums; }
   :global(.module-frame)[data-fitting] .base :is(:global(.elements-list), :global(.element-editor)) { flex: none; height: auto; min-height: 0; overflow: visible; }
   :global(.module-scaled-content)[data-measuring="true"] .base :global(.element-editor) { flex: none; height: auto; overflow: visible; }
   :global(.module-scaled-content)[data-measuring="true"] .base :is(:global(.elements-list), :global(.element-rows)) { height: auto; min-height: 0; }
   :global(.module-scaled-content)[data-measuring="minimum-width"] .base :global(.element-row-text) { min-width: max-content; }
+  /* No third column here: the name uses the whole card. */
+  .base :global(.element-row-text) { grid-column: 2 / -1; padding-inline-end: 2px; }
+  /* Fitting the window to its content shows the names in full. */
+  :global(.module-frame)[data-fitting] .base :global(.element-row) { min-width: max-content; }
 }
 
 @layer utilities {

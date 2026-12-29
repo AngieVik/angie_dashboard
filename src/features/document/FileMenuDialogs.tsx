@@ -61,7 +61,7 @@ export function FileMenuDialogs({ snapshot, nameInput, naming, pending, closing,
       </FileDialogContent>
     </AlertDialog>}
     {dashboards && <AlertDialog open onOpenChange={open => { if (!open) dashboards.onClose() }}>
-      <FileDialogContent fitToContent title={DIALOGOS.fileOpen.titulo} icon={ClipboardList} onClose={dashboards.onClose}
+      <FileDialogContent fitToContent fitKey={dashboards.items ? 'list' : 'reading'} title={DIALOGOS.fileOpen.titulo} icon={ClipboardList} onClose={dashboards.onClose}
         onCloseAutoFocus={event => { event.preventDefault(); onCloseFocus() }}>
         {dashboards.error && <p role="alert">{dashboards.error}</p>}
         {!dashboards.items ? <p role="status">Leyendo la carpeta de trabajo…</p>
@@ -78,7 +78,7 @@ export function FileMenuDialogs({ snapshot, nameInput, naming, pending, closing,
       </FileDialogContent>
     </AlertDialog>}
     {backups && <AlertDialog open onOpenChange={open => { if (!open) backups.onClose() }}>
-      <FileDialogContent fitToContent title={DIALOGOS.fileBackups.titulo} icon={ClipboardList} onClose={backups.onClose}
+      <FileDialogContent fitToContent fitKey={backups.items ? 'list' : 'reading'} title={DIALOGOS.fileBackups.titulo} icon={ClipboardList} onClose={backups.onClose}
         onCloseAutoFocus={event => { event.preventDefault(); onCloseFocus() }}>
         {backups.error && <p role="alert">{backups.error}</p>}
         {!backups.items ? <p role="status">Leyendo las copias de seguridad…</p>

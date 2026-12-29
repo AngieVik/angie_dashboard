@@ -285,7 +285,6 @@ export function MapMarkers({ mapRef, navigationKey, markers, blocked, blockedRef
         <Button aria-label="Salir de selección múltiple" title="Salir de selección múltiple" disabled={blocked} onClick={endSelection}><X aria-hidden="true" /></Button>
       </div>}
     </div>
-    {!markers.length && <p className="map-notice">No hay marcadores.</p>}
     <ul className="map-markers" aria-label="Lista de marcadores" onPointerDown={startListScroll} onPointerMove={moveListScroll} onPointerUp={finishListScroll}
       onPointerCancel={event => { if (listDrag.current?.pointerId === event.pointerId) suppressListClick.current = true; finishListScroll(event) }}
       onLostPointerCapture={event => { if (event.target === event.currentTarget) finishListScroll(event) }} onClickCapture={event => {

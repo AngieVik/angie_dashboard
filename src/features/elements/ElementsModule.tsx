@@ -286,7 +286,7 @@ function ElementsContent({ store, selectedId, onSelect, isUnit = false }: Props)
                   } else lastCardTap.current = { id: element.id, time, x: event.clientX, y: event.clientY }
                 }} onPointerCancel={cancelHold} onPointerLeave={() => { if (cardPointer.current?.elementId === element.id) cancelHold() }}>
                 <span className="element-row-visual"><PinThumbnail visual={element.visual} /></span>
-                <span className={`${pinSummaryStyles.name} element-row-text`} title={pinListName(element.name) === element.name ? undefined : element.name}><strong>{pinListName(element.name)}</strong></span>
+                <span className={`${pinSummaryStyles.name} element-row-text`} title={element.name}><strong>{pinListName(element.name)}</strong></span>
               </Button>
               </ContextMenuTrigger>
                 {(() => {

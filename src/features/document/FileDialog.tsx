@@ -37,8 +37,10 @@ function constrain(box: Box, bounds: Size): Box {
   return { width, height, x: Math.max(0, Math.min(box.x, bounds.width - width)), y: Math.max(0, Math.min(box.y, bounds.height - height)) }
 }
 
-export function FileDialogContent({ title, icon, onClose, width = 460, height = 180, fitToContent = false, dismissOnOutside = true, modal = true, allEdges = false, children, onOpenAutoFocus, className = '', ...props }:
-  Omit<ComponentProps<typeof Primitive.Content>, 'title'> & { title: string; icon?: LucideIcon; onClose: () => void; width?: number; height?: number; fitToContent?: boolean; dismissOnOutside?: boolean; modal?: boolean
+export function FileDialogContent({ title, icon, onClose, width = 460, height = 180, fitToContent = false, fitKey = '', dismissOnOutside = true, modal = true, allEdges = false, children, onOpenAutoFocus, className = '', ...props }:
+  Omit<ComponentProps<typeof Primitive.Content>, 'title'> & { title: string; icon?: LucideIcon; onClose: () => void; width?: number; height?: number; fitToContent?: boolean
+    /** With fitToContent: the window fits its content again when this changes (a list that arrives after opening). */
+    fitKey?: string; dismissOnOutside?: boolean; modal?: boolean
     /** Tiradores en las cuatro esquinas y los cuatro lados, como las ventanas de los módulos (Configuración); si no, solo abajo a la derecha. */
     allEdges?: boolean }) {
   const Portal = modal ? Primitive.Portal : DialogPrimitive.Portal
@@ -100,7 +102,7 @@ export function FileDialogContent({ title, icon, onClose, width = 460, height = 
       }}>
       <Title className="visually-hidden">{title}</Title>
       <OverlayPortalContext value={portalContainer}>
-        <FileDialogFrame title={title} icon={icon} onClose={onClose} bounds={area.workspace} initial={{ width, height }} fitToContent={fitToContent} allEdges={allEdges}>{children}</FileDialogFrame>
+        <FileDialogFrame title={title} icon={icon} onClose={onClose} bounds={area.workspace} initial={{ width, height }} fitToContent={fitToContent} fitKey={fitKey} allEdges={allEdges}>{children}</FileDialogFrame>
       </OverlayPortalContext>
     </Content>
   </Portal>
@@ -108,15 +110,15 @@ export function FileDialogContent({ title, icon, onClose, width = 460, height = 
 
 const ALL_EDGES = ['sw', 'se', 'nw', 'ne', 'w', 'e', 'n', 's'] as const
 
-function FileDialogFrame({ title, icon, onClose, bounds, initial, fitToContent, allEdges, children }: { title: string; icon?: LucideIcon; onClose: () => void; bounds: Area; initial: Size; fitToContent: boolean; allEdges: boolean; children: ComponentProps<typeof ModuleFrame>['children'] }) {
+function FileDialogFrame({ title, icon, onClose, bounds, initial, fitToContent, fitKey, allEdges, children }: { title: string; icon?: LucideIcon; onClose: () => void; bounds: Area; initial: Size; fitToContent: boolean; fitKey: string; allEdges: boolean; children: ComponentProps<typeof ModuleFrame>['children'] }) {
   const [box, setBox] = useState(() => constrain({ ...initial, x: (bounds.width - initial.width) / 2, y: (bounds.height - initial.height) / 2 }, bounds))
   const shown = constrain(box, bounds)
   const [active, setActive] = useState(false)
   const element = useRef<HTMLDivElement>(null)
-  const fitted = useRef(false)
+  const fitted = useRef<string | null>(null)
   useLayoutEffect(() => {
-    if (!fitToContent || fitted.current || !element.current) return
-    fitted.current = true
+    if (!fitToContent || fitted.current === fitKey || !element.current) return
+    fitted.current = fitKey
     const frame = element.current.querySelector<HTMLElement>('.module-frame')
     if (!frame) return
     const fitting = frame.getAttribute('data-fitting')
@@ -131,7 +133,7 @@ function FileDialogFrame({ title, icon, onClose, bounds, initial, fitToContent, 
     }
     const size = constrainWindowContentSize(frame, { width: Math.min(width, bounds.width), height: 0 })
     setBox(constrain({ ...size, x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2 }, bounds))
-  }, [fitToContent, bounds])
+  }, [fitToContent, fitKey, bounds])
   const dragged = useRef(false)
   const iconTap = useRef<{ pointerId: number; icon: HTMLButtonElement } | null>(null)
   const state = { scale: 1, offsetX: 0, offsetY: 0 }

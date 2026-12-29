@@ -61,17 +61,25 @@
 
   .label { display: inline-block; min-width: 0; height: var(--button-label-height, var(--text-container-height)); vertical-align: middle; pointer-events: none; }
 
-  .base.icon:not(:is([aria-checked="true"], [aria-pressed="true"], [data-state="open"])) {
+  /* Icons never get a box (Angie, 29-12): off, hover and on are told apart by the icon itself; high contrast adds the border. */
+  .base.icon {
     border-color: transparent;
     background: transparent;
     box-shadow: none;
     color: var(--color-text-secondary);
   }
 
-  .base.icon:hover:not(:disabled) {
-    border-color: var(--color-hover-border);
-    background: var(--surface-button-hover);
+  .base.icon:is(:hover, :active):not(:disabled) {
+    border-color: var(--color-icon-state-border);
+    background: transparent;
+    box-shadow: none;
     color: var(--color-text);
+  }
+
+  .base.icon:where(:not(.integrated)):is([aria-checked="true"], [aria-pressed="true"], [data-state="open"]),
+  .base.icon:where(:not(.integrated)):is([aria-checked="true"], [aria-pressed="true"], [data-state="open"]):is(:hover, :active):not(:disabled) {
+    border-color: var(--color-icon-state-border);
+    color: var(--color-text-active);
   }
 
   .base.integrated {

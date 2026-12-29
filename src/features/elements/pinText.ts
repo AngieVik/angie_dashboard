@@ -13,7 +13,7 @@ function measurePinText(value: string, max = MAX_PIN_TEXT_LENGTH) {
   return { length, end: value.length }
 }
 
-export function limitPinText(value: string, max?: number) {
+export function limitPinText(value: string, max: number) {
   return value.slice(0, measurePinText(value, max).end)
 }
 
