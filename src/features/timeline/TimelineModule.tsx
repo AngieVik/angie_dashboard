@@ -178,7 +178,7 @@ function TimelineContent({ store }: { store: DocumentStore }) {
           if (blockedRef.current) return
           if (attempt(() => store.applyDocumentCommand(document => addManualTimelineEntry(document, text, new Date())), 'new')) { setText(''); newEntryInput.current?.focus({ preventScroll: true }) }
         }}>
-          <Input ref={newEntryInput} aria-label="Acontecimiento" aria-invalid={Boolean(error && errorField === 'new')} placeholder="Acontecimiento" value={text} disabled={blocked} onChange={event => setText(event.target.value)} />
+          <Input ref={newEntryInput} aria-label="Acontecimiento" aria-invalid={Boolean(error && errorField === 'new')} title="Acontecimiento" value={text} disabled={blocked} onChange={event => setText(event.target.value)} />
         </form>
         <Button key="edit" ref={editControl} aria-label="Editar" disabled={blocked || !actionEntries.length} onClick={() => edit(actionEntries)}><PenLine aria-hidden="true" /></Button>
         <Button ref={removeControl} aria-label="Eliminar" disabled={blocked || !actionEntries.length} onClick={() => removeEntries(actionEntries)}><Trash aria-hidden="true" /></Button>

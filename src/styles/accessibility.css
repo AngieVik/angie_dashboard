@@ -1,8 +1,4 @@
 /* Root preferences also reach dialogs, menus and notices rendered in portals. */
-:root[data-text-size]:not([data-text-size="100"]) {
-  --text-container-height-base: calc(var(--font-size-body-base) * 1.4);
-}
-
 :root[data-high-contrast="true"] {
   --color-text-secondary: var(--palette-gray-96);
   --color-credit: var(--palette-gray-96);
@@ -26,9 +22,7 @@
   --color-selected-border: var(--palette-gray-96);
   --shadow-field-focus: none;
   --field-focus-outline: var(--focus-width) solid var(--focus-color);
-  --field-focus-fill: none;
   --color-map-background: var(--color-module);
-  --surface-map-attribution: var(--color-module);
   --surface-map-scale: var(--color-module);
   --shadow-button: none;
   --shadow-button-hover: none;
@@ -39,9 +33,7 @@
 }
 
 @layer overrides {
-  :root[data-text-size]:not([data-text-size="100"]) :is([data-slot="button"], [data-slot="menubar-trigger"]) { line-height: 1.4; }
   :root[data-text-size]:not([data-text-size="100"]) .module-header { --control-height: 25px; }
-  :root[data-text-size]:not([data-text-size="100"]) .module-header h2 { line-height: 1; }
 
   /* Short durations preserve completion events used by animated components. */
   :root[data-reduced-motion="true"] *,
@@ -62,15 +54,14 @@
     outline-offset: calc(-1 * var(--focus-width));
     box-shadow: var(--shadow-field-focus);
   }
-  /* Text fields: the field where you type gets lighter, without a frame; a field with buttons does it whole. */
+  /* Text fields: the field where you type stays black, without a frame (Angie, 30-12); high contrast outlines it, whole if it has buttons. */
   :is(textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])):focus-visible,
   [data-slot="input-group"]:has(> [data-slot="input"]:focus-visible) {
     outline: var(--field-focus-outline);
     outline-offset: calc(-1 * var(--focus-width));
     box-shadow: none;
-    background-image: var(--field-focus-fill);
   }
-  [data-slot="input-group"] > [data-slot="input"]:focus-visible { outline: 0; background-image: none; }
+  [data-slot="input-group"] > [data-slot="input"]:focus-visible { outline: 0; }
   @media (forced-colors: active) {
     :focus-visible, [data-focus-proxy]:has(> :focus-visible) { outline-color: Highlight; box-shadow: none; }
     :is(textarea, input):focus-visible { outline: var(--focus-width) solid Highlight; }

@@ -2,12 +2,12 @@ import { moduleCollapsedWidth, MODULE_REGISTRY } from './moduleRegistry'
 import { findModulePlacement } from './findModulePlacement'
 import type { ModuleId, ModuleLayout, Size } from './layoutTypes'
 
-type Module = { id: ModuleId; layout: ModuleLayout; resetSizeOnMount?: boolean }
+type Module = { id: ModuleId; layout: ModuleLayout; resetSizeOnMount?: boolean | 'in-view' }
 
 const barColumns = [
   ['board', 'map', 'plan', 'reports'],
   ['elements', 'dotations', 'information', 'timeline'],
-  ['clock', 'calculator', 'calendar', 'notebook', 'coordinates'],
+  ['clock', 'calculator', 'solar', 'calendar', 'notebook', 'coordinates'],
   ['operations'],
 ] as const satisfies readonly (readonly ModuleId[])[]
 
@@ -32,6 +32,27 @@ export function collectModuleBars(open: readonly Module[], visible: Size): Modul
     rowHeight = Math.max(rowHeight, column.length * barHeight)
   }
   return placed
+}
+
+/** Whether a window is whole in view, with the desktop at its start. */
+export function inView({ layout }: Pick<Module, 'layout'>, visible: Size) {
+  return layout.x >= 0 && layout.y >= 0 && layout.x + layout.width <= visible.width && layout.y + layout.height <= visible.height
+}
+
+/** Opening a UIBoard (Angie, 30-12): everything in view. When the windows do not fit, as few as needed open as bars, the largest first. */
+export function fitModulesInView(open: readonly Module[], visible: Size): Module[] {
+  const area = ({ layout }: Module) => layout.width * layout.height
+  const largest = [...open].filter(module => module.layout.height > 29).sort((a, b) => area(b) - area(a))
+  for (let count = 0; count <= largest.length; count++) {
+    const bars = new Set(largest.slice(0, count).map(module => module.id))
+    const placed = repositionModules(open.filter(module => !bars.has(module.id)), visible)
+    for (const module of open.filter(module => bars.has(module.id))) {
+      const size = { width: moduleCollapsedWidth(module.id), height: 27 }
+      placed.push({ ...module, layout: findModulePlacement({ id: module.id, size }, placed.map(item => item.layout), visible).layout })
+    }
+    if (placed.every(module => inView(module, visible))) return placed
+  }
+  return collectModuleBars(open, visible)
 }
 
 export function repositionModules(open: readonly Module[], visible: Size): Module[] {

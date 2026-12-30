@@ -6,9 +6,9 @@
     gap: var(--control-gap);
     min-width: 0;
     max-width: 100%;
-    height: var(--control-height);
-    min-height: var(--control-height);
-    padding: calc(var(--field-padding-base) * var(--module-zoom, 1));
+    height: var(--field-height);
+    min-height: var(--field-height);
+    padding: 0 calc(var(--field-padding-base) * var(--module-zoom, 1));
     border: 1px solid var(--color-border);
     border-radius: var(--radius-control);
     background: var(--surface-button);
@@ -18,7 +18,7 @@
     font-size: var(--control-font-size);
     font-style: normal;
     font-weight: 400;
-    line-height: 1.4;
+    line-height: var(--text-line-height);
     white-space: nowrap;
     overflow-wrap: anywhere;
   }

@@ -17,7 +17,7 @@
     font-size: var(--control-font-size);
     font-style: normal;
     font-weight: 400;
-    line-height: 1.4;
+    line-height: var(--text-line-height);
     outline: none;
   }
 
@@ -26,7 +26,7 @@
     align-items: center;
     gap: var(--control-gap);
     min-width: 0;
-    min-height: var(--control-height-base);
+    min-height: var(--field-height-base);
     padding: 0 2px;
     border-radius: var(--radius-field);
     color: var(--color-text);
@@ -43,7 +43,8 @@
   .item[data-disabled] { opacity: .5; pointer-events: none; }
   .item > svg { flex: none; width: var(--icon-size-base); height: var(--icon-size-base); pointer-events: none; }
   .item > svg[data-open="true"] { color: var(--color-text-active); }
-  .item[data-slot="dropdown-menu-radio-item"] { min-height: 0; padding-block: var(--field-padding-base); }
+  .item[data-slot="dropdown-menu-radio-item"] { padding-block: 0; }
+  .item > .subMark { margin-inline-start: auto; }
   .radioMark { display: inline-flex; flex: none; width: var(--icon-size-base); color: var(--color-text); pointer-events: none; }
   .radioMark > svg { width: 100%; height: auto; }
 }

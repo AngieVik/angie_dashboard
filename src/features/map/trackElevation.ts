@@ -1,5 +1,7 @@
 import type { GpxPoint } from './gpx'
 import type { GpxDocument, GpxWaypoint } from './gpxDocument'
+import { elevationOrigins, markElevations, mergeOrigins, originsField } from './gpxElevationSource'
+import type { ElevationOrigin } from './gpxElevationSource'
 import { geographicDistance } from './gpxMetrics'
 import { planGeometry } from './gpxPlan'
 import type { TrackPlan } from './gpxPlan'
@@ -26,6 +28,9 @@ export interface ElevationOutcome {
   /** openrouteservice falló: sus puntos conservan la altitud. */
   outsideFailed: boolean
 }
+/** Orígenes tras corregir: los que han dado alguna altitud y, si algún punto conserva la suya, también los de antes. */
+const originsAfter = (before: readonly ElevationOrigin[], { terrain, outside, missing }: ElevationOutcome) =>
+  mergeOrigins(terrain ? ['mdt05'] : [], outside ? ['srtm'] : [], missing ? before : [])
 export const positionKey = ({ latitude, longitude }: Position) => latitude + ',' + longitude
 const rounded = (meters: number) => Math.round(meters * 100) / 100
 
@@ -158,7 +163,7 @@ function lineElevations<T extends Position & { elevation?: number }>(points: rea
   return result
 }
 
-export function applyPlanElevations(plan: TrackPlan, lookup: ElevationLookup): TrackPlan {
+export function applyPlanElevations(plan: TrackPlan, lookup: ElevationLookup, outcome?: ElevationOutcome): TrackPlan {
   const sampled = sampledPlan(plan), line = lineElevations(planGeometry(sampled), lookup)
   let at = 0
   const controlPoints: TrackPlan['controlPoints'] = [], legs: TrackPlan['legs'] = []
@@ -169,14 +174,16 @@ export function applyPlanElevations(plan: TrackPlan, lookup: ElevationLookup): T
     const points = line.slice(at, at += leg.points.length)
     legs.push({ ...leg, points: leg.mode === 'recta' ? points.filter(item => item.elevation !== undefined) : points })
   })
-  return { ...plan, controlPoints, legs, ...(plan.waypoints ? { waypoints: plan.waypoints.map(point => withElevation(point, lookup)) } : {}) }
+  const { elevations: before = [], ...rest } = plan
+  return { ...rest, ...originsField(outcome ? originsAfter(before, outcome) : before), controlPoints, legs, ...(plan.waypoints ? { waypoints: plan.waypoints.map(point => withElevation(point, lookup)) } : {}) }
 }
 
 export function gpxElevationTargets(document: GpxDocument): Position[] {
   return [...document.tracks.flatMap(track => track.segments.flatMap(segment => segment.points)), ...document.routes.flatMap(route => route.points), ...document.waypoints]
 }
-export function applyGpxElevations(document: GpxDocument, lookup: ElevationLookup): GpxDocument {
-  return { ...document, waypoints: document.waypoints.map((point: GpxWaypoint) => withElevation(point, lookup)),
+export function applyGpxElevations(document: GpxDocument, lookup: ElevationLookup, outcome?: ElevationOutcome): GpxDocument {
+  const before = elevationOrigins(document)
+  return { ...markElevations(document, outcome ? originsAfter(before, outcome) : before), waypoints: document.waypoints.map((point: GpxWaypoint) => withElevation(point, lookup)),
     routes: document.routes.map(route => ({ ...route, points: lineElevations(route.points, lookup) })),
     tracks: document.tracks.map(track => ({ ...track, segments: track.segments.map(segment => ({ ...segment, points: lineElevations(segment.points, lookup) })) })) }
 }

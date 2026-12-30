@@ -10,7 +10,7 @@
   .overlay[data-state="closed"] { animation: fade-out var(--duration-fast) ease-in; }
   .header { display: flex; flex: none; flex-direction: column; gap: var(--space-1); padding-inline-end: 26px; }
   .title { margin: 0; font-size: var(--font-size-title); font-weight: 600; overflow-wrap: anywhere; }
-  .description { margin: 0; color: var(--color-text-secondary); line-height: 1.4; overflow-wrap: anywhere; }
+  .description { margin: 0; color: var(--color-text-secondary); line-height: var(--text-line-height); overflow-wrap: anywhere; }
   .body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
   .footer { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: var(--section-gap); margin-top: auto; }
   .close { position: absolute; top: 6px; right: 6px; }

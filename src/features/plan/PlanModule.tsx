@@ -7,8 +7,6 @@ import { figureName, syncLinks } from '../drawing/shapeLinks'
 import { syncFigures } from '../drawing/shapeRing'
 import { geographicDistance } from '../map/gpxMetrics'
 import { decimalYear, magneticDeclination } from '../coordinates/magneticDeclination'
-import { Copy } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 
 import { notify, toast } from '@/components/ui/sonner'
 import { editNotice } from '@/features/notices/editProblem'
@@ -23,6 +21,7 @@ import { MapModule } from '../map/MapModule'
 import type { MapColumn, MapMenuItem, MapNotice, TrackHistory } from '../map/MapModule'
 import type { DocumentCommand } from '../../domain/document/documentCommand'
 import { PlanDrawing } from './PlanDrawing'
+import { PlanPinCard } from './PlanPinCard'
 import { PlanPins } from './PlanPins'
 import { createDraftStore } from '../drawing/draftStore'
 import { createGuideStore } from '../drawing/guideStore'
@@ -240,6 +239,13 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
       notify('planExported', { nombre, hora: new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) }, { id: noticeId, action: { label: 'Abrir archivo', onClick: () => openExport(blob) } })
     } catch (error) { console.error('Exportar Plano', error); notify('planExportFailed', {}, { id: noticeId }) }
   }
+  const pinText = (at: GeographicCoordinate) => `${at.latitude.toFixed(6)}, ${at.longitude.toFixed(6)}`
+  async function copyPin(at: GeographicCoordinate) {
+    if (blockedRef.current) return
+    const copied = await copyText(pinText(at))
+    if (!mounted.current || store.getSnapshot().documentGeneration !== documentGeneration) return
+    if (!copied) notify('planCopy', {}, { id: noticeId })
+  }
   return <div className={`plan-module ${styles.base}`} data-mode={mode} onKeyDown={selectionKeys} style={{ '--selection-opacity': selectionOpacity / 100, ...canvasColorVars(settings.drawing.canvas) } as CSSProperties}>
     <DrawingToolbar module="plan" location={location} mode={mode} fixed={shownFixed} onFixed={chooseUnit} panels={tools.panels} toggle={tools.toggle} toggleColumn={tools.toggleColumn} onMode={chooseTool} replay={replay}
       canUndo={trackHistory ? trackHistory.canUndo : !!history.undo.length} canRedo={trackHistory ? trackHistory.canRedo : !!history.redo.length} color={shownColor} width={shownWidth} opacity={shownOpacity} blocked={blocked} onWidth={width => restyle({ width })} onColor={color => restyle({ color })} onOpacity={strokeOpacity => restyle({ strokeOpacity })} />
@@ -278,6 +284,8 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
         onReject={(message, detail) => notify('planInput', { detalle: message, ampliado: detail }, { id: noticeId })}
         onStroke={stroke => apply(document => addPlanStroke(document, stroke))}
         onPlace={(id, point) => { if (apply(document => placePlanPin(document, id, point, newPin))) { setMode('select'); onCoordinateSelect?.(point) } }} />
+      {/* With the Selector and one pin chosen (Angie, 30-12): its name, coordinates and state next to it. */}
+      {selected && pin && mode === 'select' && selection.length < 2 && <PlanPinCard element={selected} coordinates={pinText(pin)} disabled={blocked} onCopy={() => { void copyPin(pin) }} />}
     </>} />
     </div>
     {tools.panels.length > 0 && <DrawingPanel editTitle={figureName(plan.shapes ?? [], selection)} close={tools.hide} container={workspace} width={tools.panelWidth} setWidth={tools.setPanelWidth} panels={tools.panels} blocked={blocked}
@@ -312,16 +320,5 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
     </div>
     {/* Perfil GPX across the whole module, under the map and its column (Angie, 24-12). */}
     <div className="plan-profile" ref={setProfileHost} />
-    {selected && <div className="plan-selection" aria-label="Recurso seleccionado">
-      <strong>{selected.name}</strong>
-      <span className="technical-data">{pin ? `${pin.latitude.toFixed(6)}, ${pin.longitude.toFixed(6)}` : 'Sin ubicación'}</span>
-      {selected.isUnit && <span>{selected.operational.status === 'Personalizada' ? selected.operational.notes || 'Personalizada' : selected.operational.status ?? 'Sin estado'}</span>}
-      <Button aria-label="Copiar coordenadas del recurso" disabled={blocked || !pin} onClick={async () => {
-        if (!pin || blockedRef.current) return
-        const copied = await copyText(`${pin.latitude.toFixed(6)}, ${pin.longitude.toFixed(6)}`)
-        if (!mounted.current || store.getSnapshot().documentGeneration !== documentGeneration) return
-        if (!copied) notify('planCopy', {}, { id: noticeId })
-      }}><Copy aria-hidden="true" /></Button>
-    </div>}
   </div>
 }

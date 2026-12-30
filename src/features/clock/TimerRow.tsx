@@ -2,6 +2,7 @@ import { memo, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Button } from '@/components/ui/button'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { X, Play, Pause, Square, BellRing } from 'lucide-react'
+import { changeClock } from './clockSettings'
 import { DurationInput } from './DurationInput'
 import { calculateTimerValue, formatDuration, normalizeDuration } from './timerEngine'
 import type { TimerRecord } from './timerTypes'
@@ -9,10 +10,12 @@ import type { TimerStore } from './timerStore'
 import styles from './TimerRow.module.css'
 
 const TIMER_LABELS = { tzero: 'T-Zero', tminus: 'T-Minus', advisory: 'Advisory' }
+// In a narrow window.
+const SHORT_LABELS = { tzero: 'T0', tminus: 'T−', advisory: 'ADV' }
 const STATUS_LABELS = { idle: 'Inactivo', running: 'En marcha', paused: 'Pausado', completed: 'Finalizado' }
 const subscribeToNothing = () => () => {}
 
-export const TimerRow = memo(function TimerRow({ timer, index, store }: { timer: TimerRecord; index: number; store: TimerStore }) {
+export const TimerRow = memo(function TimerRow({ timer, index, store, hideName }: { timer: TimerRecord; index: number; store: TimerStore; hideName: boolean }) {
   // Keep the snapshot stable between visible seconds and state transitions.
   // Idle, paused and completed rows do not subscribe to the engine's pulse.
   const getSnapshot = useMemo(() => {
@@ -58,9 +61,9 @@ export const TimerRow = memo(function TimerRow({ timer, index, store }: { timer:
   const time = <output className="technical-data timer-value" aria-label="Tiempo" tabIndex={0}>{formatDuration(snapshot.valueSeconds)}</output>
   const canPlay = !(snapshot.status === 'completed' || timer.kind !== 'tzero' && timer.status === 'idle' && enteredDuration() === 0)
   function playPause() { if (snapshot.status === 'running') store.pause(timer.id); else start() }
-  // One row: field, play, stop, name (with the bell while ringing) and close. Right click anywhere on the row, the duration
+  // One row: field, play, stop, name (unless hidden in Configuración › Reloj; with the bell while ringing) and close. Right click anywhere on the row, the duration
   // field included, opens the same actions in every timer (Angie, 14-12). The time shown takes focus like the field does.
-  return <ContextMenu><ContextMenuTrigger asChild><div ref={row} className={`${styles.base} timer-row`} role="group" aria-label={name} aria-description={STATUS_LABELS[snapshot.status]} data-alarm={snapshot.alertActive || undefined}>
+  return <ContextMenu><ContextMenuTrigger asChild><div ref={row} className={`${styles.base} timer-row`} role="group" aria-label={name} aria-description={STATUS_LABELS[snapshot.status]} data-alarm={snapshot.alertActive || undefined} data-hide-name={hideName || undefined}>
     <div className="timer-field">{timer.kind !== 'tzero' && snapshot.status === 'idle'
       ? <DurationInput className="technical-data timer-value" value={durationText} onBlur={normalize} onChange={setDurationText}
         onEnter={() => { if (enteredDuration() > 0) start() }} />
@@ -72,12 +75,13 @@ export const TimerRow = memo(function TimerRow({ timer, index, store }: { timer:
       </Button>
       <Button appearance="integrated" aria-label="Poner a cero" onClick={stop}><Square aria-hidden="true" /></Button>
     </div>
-    <div className="timer-heading"><span>{TIMER_LABELS[timer.kind]}</span>{snapshot.alertActive && <BellRing className="timer-alarm-icon" role="img" aria-label="Alarma sonando" />}</div>
+    <div className="timer-heading">{!hideName && <><span className="timer-name">{TIMER_LABELS[timer.kind]}</span><span className="timer-name-short" aria-hidden="true">{SHORT_LABELS[timer.kind]}</span></>}{snapshot.alertActive && <BellRing className="timer-alarm-icon" role="img" aria-label="Alarma sonando" />}</div>
     <Button appearance="integrated" className="timer-close" aria-label="Cerrar temporizador" onClick={close}><X aria-hidden="true" /></Button>
   </div></ContextMenuTrigger>
     <ContextMenuContent aria-label={name}>
       {canPlay && <ContextMenuItem onSelect={playPause}>{snapshot.status === 'running' ? 'Pausar' : 'Iniciar'}</ContextMenuItem>}
       <ContextMenuItem onSelect={stop}>Poner a cero</ContextMenuItem>
+      <ContextMenuItem onSelect={() => changeClock({ hideTimerNames: !hideName })}>{hideName ? 'Mostrar nombre' : 'Ocultar nombre'}</ContextMenuItem>
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={close}>Cerrar temporizador</ContextMenuItem>
     </ContextMenuContent>

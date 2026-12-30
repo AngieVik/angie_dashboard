@@ -1,5 +1,6 @@
 import type { GpxPoint } from './gpx'
 import type { GpxDocument } from './gpxDocument'
+import { elevationOrigins, originsField } from './gpxElevationSource'
 import { geographicDistance } from './gpxMetrics'
 import { checkPlan } from './gpxPlan'
 import type { PlanControlPoint, PlanLeg, TrackPlan } from './gpxPlan'
@@ -36,7 +37,8 @@ export function routeFromGpx(document: GpxDocument, spacing: number): TrackPlan 
       } else between.push(plain(point))
     }
   }
-  const plan: TrackPlan = { controlPoints, legs, ...(document.waypoints.length ? { waypoints: document.waypoints.map(point => ({ ...point })) } : {}) }
+  const plan: TrackPlan = { controlPoints, legs, ...(document.waypoints.length ? { waypoints: document.waypoints.map(point => ({ ...point })) } : {}),
+    ...originsField(elevationOrigins(document)) }
   checkPlan(plan)
   return plan
 }

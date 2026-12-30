@@ -1,21 +1,12 @@
-import { useContext, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Calculator, Delete, History, SunMoon, Undo2 } from 'lucide-react'
+import { useContext, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Delete, History, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useValidationNotice } from '@/hooks/useValidationNotice'
 import { useViewportInteraction } from '../../layout/ViewportContext'
 import { evaluateExpression } from './expression'
-import { RadarButton } from '../coordinates/RadarButton'
-import type { RadarControl } from '../coordinates/RadarButton'
-import type { GeographicCoordinate } from '../coordinates/coordinateTypes'
-import toolbarStyles from '@/layout/moduleToolbar.module.css'
 import styles from './calculator.module.css'
-import type { SolarZoneOverride } from './SolarCalculator'
-import type { CalendarStore } from '../calendar/calendarStore'
-import { LazySurface } from '../../app/recovery/LazySurface'
 import { ModuleSizeContext } from '../../layout/ModuleSizeContext'
-
-const loadSolarCalculator = () => import('./SolarCalculator').then(module => ({ default: module.SolarCalculator }))
 
 interface Calculation { id: number; expression: string; result: string }
 const HISTORY_LIMIT = 10
@@ -27,24 +18,20 @@ const keys = [
   ['%', 'Porcentaje'], ['0', '0'], [',', 'Separador decimal'], ['+', 'Sumar'],
 ] as const
 
-export function CalculatorModule({ generation = 0, radar, radarPoint, calendar }: { generation?: number; radar: RadarControl; radarPoint: GeographicCoordinate | null; calendar: CalendarStore }) {
+export function CalculatorModule({ generation = 0 }: { generation?: number }) {
   const id = useId()
   const { blocked, blockedRef } = useViewportInteraction()
   const [expression, setExpression] = useState('')
   const [history, setHistory] = useState<Calculation[]>([])
   const [historyVisible, setHistoryVisible] = useState(false)
   const nextCalculationId = useRef(0)
-  const [mode, setMode] = useState<'arithmetic' | 'solar'>('arithmetic')
-  const [solarToolbar, setSolarToolbar] = useState<HTMLSpanElement | null>(null)
-  const selectedDay = useSyncExternalStore(calendar.subscribe, () => calendar.getSnapshot().selectedDate)
-  const [solarZone, setSolarZone] = useState<{ generation: number; value: SolarZoneOverride | null } | null>(null)
   const [error, setError] = useValidationNotice(null, generation)
   // The window gains or loses exactly the height the history adds or removes (like the Clock timers).
   const requestSpace = useContext(ModuleSizeContext)
   const screen = useRef<HTMLDivElement>(null), screenHeight = useRef<number | null>(null)
   useLayoutEffect(() => {
     const node = screen.current
-    if (!node) { screenHeight.current = null; return }
+    if (!node) return
     const height = node.offsetHeight, previous = screenHeight.current
     screenHeight.current = height
     if (previous !== null && height !== previous) requestSpace({ heightDelta: height - previous })
@@ -52,7 +39,7 @@ export function CalculatorModule({ generation = 0, radar, radarPoint, calendar }
     const observer = new ResizeObserver(() => { screenHeight.current = node.offsetHeight })
     observer.observe(node)
     return () => observer.disconnect()
-  }, [historyVisible, history.length, mode, requestSpace])
+  }, [historyVisible, history.length, requestSpace])
 
   function edit(value: string) {
     if (blockedRef.current) return
@@ -76,15 +63,7 @@ export function CalculatorModule({ generation = 0, radar, radarPoint, calendar }
   }
 
   return <div data-slot="calculator-module" className={`${styles.base} calculator-module`}>
-    <header className={toolbarStyles.base}>
-      <Button aria-label="Aritmética" aria-pressed={mode === 'arithmetic'} disabled={blocked} onClick={() => setMode('arithmetic')}><Calculator aria-hidden="true" /></Button>
-      <Button aria-label="Sol y crepúsculos" aria-pressed={mode === 'solar'} disabled={blocked} onClick={() => setMode('solar')}><SunMoon aria-hidden="true" /></Button>
-      <div className={styles.radarActions}>
-        <span ref={setSolarToolbar} className={styles.solarTools} />
-        <RadarButton {...radar} appearance="default" disabled={blocked} />
-      </div>
-    </header>
-    {mode === 'arithmetic' ? <form className={styles.arithmetic} onSubmit={event => { event.preventDefault(); calculate() }}>
+    <form className={styles.arithmetic} onSubmit={event => { event.preventDefault(); calculate() }}>
     <div ref={screen} className={`${styles.screen} technical-data`}>
       {historyVisible && <ol id={`${id}-history`} className={styles.history} aria-label="Historial de operaciones">
         {history.map(calculation => <li key={calculation.id} className={styles.historyRow}>
@@ -111,8 +90,6 @@ export function CalculatorModule({ generation = 0, radar, radarPoint, calendar }
       <Button variant="text" aria-label="Borrar última operación" disabled={blocked || history.length === 0} onClick={deleteLastCalculation}><Undo2 aria-hidden="true" /></Button>
       <Button type="submit" className="calculator-equals" aria-label="Calcular" disabled={blocked}>=</Button>
     </div>
-    </form> : <LazySurface load={loadSolarCalculator} name="Sol y crepúsculos" presentation="inline" closeLabel="Volver a aritmética" onClose={() => setMode('arithmetic')}
-      componentProps={{ radarActive: radar.active, radarPoint, selectedDay, toolbarContainer: solarToolbar,
-        zoneOverride: solarZone?.generation === generation ? solarZone.value : null, onZoneChange: value => setSolarZone({ generation, value }) }} />}
+    </form>
   </div>
 }

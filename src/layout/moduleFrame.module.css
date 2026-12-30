@@ -26,7 +26,7 @@
   /* Zoomed sizes; Pizarra applies them only to its toolbar (module-zoom-scope). */
   :where(.base) :is(:global(.module-scaled-content), :global(.module-zoom-scope)) {
     --control-height: calc(var(--control-height-base) * var(--module-zoom, 1));
-    --field-height: var(--control-height);
+    --field-height: calc(var(--field-height-base) * var(--module-zoom, 1));
     --icon-size: calc(var(--icon-size-base) * var(--module-zoom, 1));
     --checkbox-size: calc(var(--checkbox-size-base) * var(--module-zoom, 1));
     --control-font-size: calc(var(--control-font-size-base) * var(--module-zoom, 1));
@@ -38,12 +38,9 @@
     --text-container-height: calc(var(--text-container-height-base) * var(--module-zoom, 1));
     --toolbar-height: calc(var(--toolbar-height-base) * var(--module-zoom, 1));
     /* Elementos, Dotaciones e Información: 40px cards, 1px border included. */
-    --pin-card-height: max(var(--pin-thumbnail-height-base) * var(--module-zoom, 1), 13px * var(--module-zoom, 1) + var(--control-height));
+    --pin-card-height: max(var(--pin-thumbnail-height-base) * var(--module-zoom, 1), var(--text-container-height) + var(--field-height) + 2px + 1px * var(--module-zoom, 1));
     /* 240px window minus its 2px border and 2px of padding on each side. */
     --pin-card-width: calc(234px * var(--module-zoom, 1));
-    /* The air left above and below the control in the scaled toolbar. */
-    --toolbar-padding-block: max(0px, calc((var(--toolbar-height) - var(--control-height)) / 2));
-    --toolbar-padding-inline: calc(var(--toolbar-padding-inline-base) * var(--module-zoom, 1));
   }
   :where(.base) :global(.module-content) {
     scrollbar-width: var(--module-scrollbar-width);
@@ -87,7 +84,9 @@
     flex-wrap: wrap;
     align-self: center;
     min-width: 0;
+    /* One 15px line of text, without padding, centred in the 25px bar. */
     height: 1lh;
+    line-height: var(--text-line-height);
     overflow: hidden;
     white-space: nowrap;
     margin: 0 2px;
@@ -98,7 +97,7 @@
   }
   /* The selected window's title in the text colour. */
   .base[data-active="true"] :global(.module-header) h2 { color: var(--color-text); }
-  :where(.base) :global(.module-header) h2::before { content: ''; width: 0; height: 1lh; }
+  :where(.base) :global(.module-header) h2::before { content: ''; width: 0; height: 100%; }
   :where(.base) :global(.module-content)[hidden] { display: none; }
   :where(.base) :global(.module-controls)[hidden] { display: none; }
   :where(.base) :global(.module-content) h3 { font-size: var(--font-size-title); }
@@ -146,8 +145,10 @@
 :where(.base) :global(.module-scaled-content)[data-measuring="minimum-width"] :is(:global(.elements-list), :global(.information-module), :global(.timeline-entries), :global(.timer-list)) { contain: inline-size; }
 :where(.base) :global(.module-scaled-content)[data-measuring="true"] { height: auto; min-height: 0; }
 :where(.base) :global(.module-scaled-content)[data-measuring="true"] > * { height: auto; min-height: 0; }
-:global(.app-shell) .base[data-scroll-side] :global(.module-content) { overflow-y: auto; scrollbar-width: var(--module-scrollbar-width); scrollbar-color: var(--module-scrollbar-color); }
-:global(.app-shell) .base[data-scroll-side] :global(.module-content)::-webkit-scrollbar { display: block; width: var(--scrollbar-size); height: var(--scrollbar-size); }
+:global(.app-shell) .base[data-scroll-side] :global(.module-content) { overflow-y: auto; }
+/* Every window shows the common bar when its content does not fit. */
+:global(.app-shell) .base :global(.module-content) { scrollbar-width: var(--module-scrollbar-width); scrollbar-color: var(--module-scrollbar-color); }
+:global(.app-shell) .base :global(.module-content)::-webkit-scrollbar { display: block; width: var(--scrollbar-size); height: var(--scrollbar-size); }
 :global(.app-shell) .base :global(.elements-list) { scrollbar-width: var(--module-scrollbar-width); scrollbar-color: var(--module-scrollbar-color); }
 :global(.app-shell) .base :global(.elements-list)::-webkit-scrollbar { display: block; width: var(--scrollbar-size); height: var(--scrollbar-size); }
 .base[data-fitting] { height: auto; }

@@ -1,6 +1,6 @@
 import { Checkbox } from '@/components/ui/checkbox'
-import { Select } from '@/components/ui/select'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { ContextMenu, ContextMenuContent, ContextMenuRadioGroup, ContextMenuRadioItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { ListFilter, Printer, RefreshCw, Save } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -12,8 +12,13 @@ import { REPORT_SECTIONS, defaultReportSelection } from './reportSections'
 import type { ReportSection, ReportSelection } from './reportSections'
 import type { DocumentStore } from './documentStore'
 import type { TimerRecord } from '../clock/timerTypes'
-import { DEFAULT_REPORT_PAGE } from './reportPageOptions'
 import type { ReportPageOptions } from './reportPageOptions'
+import { forwardPreviewContextMenu } from './previewContextMenu'
+import { REPORT_ORIENTATIONS, REPORT_PREVIEW_SCALES, isReportOrientation, isReportPreviewScale } from '../settings/reportPreferences'
+import type { ReportPreferences } from '../settings/reportPreferences'
+import { getSettingsStore } from '../settings/settingsStore'
+import { useSettings } from '../settings/useSettings'
+import { useViewportInteraction } from '@/layout/ViewportContext'
 import styles from './reports.module.css'
 import toolbarStyles from '@/layout/moduleToolbar.module.css'
 import { passEscape } from '@/layout/escapeKey'
@@ -44,14 +49,16 @@ ${thumb}:hover, ${thumb}:active { border-width: ${token('--scrollbar-thumb-inset
 export function ReportsModule({ store, getTimerRecords, onNoticesChange }: { store: DocumentStore; getTimerRecords: () => readonly TimerRecord[] | null; onNoticesChange: (notice: ReportsNotice | null) => void }) {
   // A group is in the report while any of its fields is on.
   const [selection, setSelection] = useState<ReportSelection>(defaultReportSelection)
-  const [pageOptions, setPageOptions] = useState<ReportPageOptions>(() => ({ ...DEFAULT_REPORT_PAGE }))
+  // Changed in Configuración › Informes and in the right-click menu. Only another orientation is a new page: other settings must not redo the report.
+  const { orientation, previewScale } = useSettings().settings.reports
+  const pageOptions = useMemo<ReportPageOptions>(() => ({ orientation }), [orientation])
+  const { blocked } = useViewportInteraction()
   const [preview, setPreview] = useState<Awaited<ReturnType<DocumentStore['generateReport']>>>(null)
   const [previewSettings, setPreviewSettings] = useState<{ selection: ReportSelection; pageOptions: ReportPageOptions } | null>(null)
   const [selectionOpen, setSelectionOpen] = useState(true)
   const [selectionWidth, setSelectionWidth] = useState(42)
   const workspace = useRef<HTMLDivElement>(null)
   const [sheetContainer, setSheetContainer] = useState<HTMLDivElement | null>(null)
-  const [previewScale, setPreviewScale] = useState<'fit' | 'actual'>('fit')
   const [saveError, setSaveError] = useState(false)
   const [saving, setSaving] = useState(false)
   const [generating, setGenerating] = useState(false)
@@ -100,6 +107,7 @@ export function ReportsModule({ store, getTimerRecords, onNoticesChange }: { sto
     const doc = node.contentDocument
     if (!doc) return
     applyPreviewLook(node, doc)
+    forwardPreviewContextMenu(node, doc)
     try {
       const { waitForReportFonts } = await import('./reportEngine')
       if (frame.current !== node || node.contentDocument !== doc) return
@@ -136,10 +144,10 @@ export function ReportsModule({ store, getTimerRecords, onNoticesChange }: { sto
   }, [any, store, isCurrent, selection, pageOptions, getTimerRecords, noticeId])
   // Selection changes refresh an existing report; document edits remain explicit.
   useEffect(() => {
-    if (!preview || previewCurrent || !any) return
+    if (!preview || previewCurrent || !any || saving) return
     const timer = setTimeout(() => { void generate() }, 200)
     return () => clearTimeout(timer)
-  }, [preview, previewCurrent, any, generate])
+  }, [preview, previewCurrent, any, saving, generate])
   useEffect(() => {
     if (selectionOpen) selectionPanel.current?.focus()
   }, [selectionOpen, sheetContainer])
@@ -159,7 +167,10 @@ export function ReportsModule({ store, getTimerRecords, onNoticesChange }: { sto
     onNoticesChange(saveError ? { message: NOTIFICACIONES.reportSave.text, detail: NOTIFICACIONES.reportSave.detalle, busy: generating || saving, onRetry: save } : null)
   }, [saveError, generating, saving, save, onNoticesChange])
   useEffect(() => () => onNoticesChange(null), [onNoticesChange])
-  return <div className={`reports-module ${styles.base}`} data-minimum-scroll-content style={{ '--report-selection-width': selectionWidth + 'cqi' } as CSSProperties}>
+  async function changeSettings(patch: Partial<ReportPreferences>) {
+    if (!await getSettingsStore().updateReports(patch) && isCurrent()) notify('settingsError', { detalle: 'No se pudo guardar el ajuste de Informes.' }, { id: noticeId })
+  }
+  return <ContextMenu><ContextMenuTrigger asChild disabled={blocked}><div className={`reports-module ${styles.base}`} data-minimum-scroll-content style={{ '--report-selection-width': selectionWidth + 'cqi' } as CSSProperties}>
     <header className={`${toolbarStyles.base} ${styles.toolbar}`} aria-label="Acciones del informe">
       <Button ref={selectionButton} aria-label="Contenido del informe" title="Contenido del informe" aria-expanded={selectionOpen} aria-controls={`report-selection-${generation}`} onClick={() => setSelectionOpen(open => !open)}><ListFilter aria-hidden="true" /></Button>
       <Button disabled={!any || saving || generating} aria-label="Actualizar informe" title="Actualizar informe" aria-busy={generating} onClick={() => { void generate() }}><RefreshCw aria-hidden="true" /></Button>
@@ -171,15 +182,6 @@ export function ReportsModule({ store, getTimerRecords, onNoticesChange }: { sto
           target.print()
         } catch { notify('reportPrint', {}, { id: noticeId }) }
       }}><Printer aria-hidden="true" /></Button>
-      <div className={styles.pageControls} role="group" aria-label="Página y vista previa">
-        <span>A4 –</span>
-        <Select aria-label="Orientación del informe" value={pageOptions.orientation} disabled={generating || saving} onValueChange={orientation => {
-          if (orientation === 'portrait' || orientation === 'landscape') setPageOptions(current => ({ ...current, orientation }))
-        }} options={[{ value: 'portrait', label: 'Vertical' }, { value: 'landscape', label: 'Horizontal' }]} />
-        <Select aria-label="Tamaño de la vista previa" value={previewScale} onValueChange={value => {
-          if (value === 'fit' || value === 'actual') setPreviewScale(value)
-        }} options={[{ value: 'actual', label: 'Ancho real' }, { value: 'fit', label: 'Ancho de ventana' }]} />
-      </div>
     </header>
     <div ref={workspace} className={styles.workspace} data-selection-open={selectionOpen}>
       <div ref={setSheetContainer} className={styles.selectionSlot} />
@@ -212,5 +214,15 @@ export function ReportsModule({ store, getTimerRecords, onNoticesChange }: { sto
         {!previewCurrent && <p className={styles.empty} role="status">{generating ? 'Actualizando informe…' : !any ? 'Selecciona el contenido del informe.' : preview ? 'Actualiza el informe para ver la selección.' : 'Vista previa'}</p>}
       </section>
     </div>
-  </div>
+  </div></ContextMenuTrigger>
+    <ContextMenuContent aria-label="Informes">
+      <ContextMenuRadioGroup aria-label="Orientación del informe" value={orientation} onValueChange={value => { if (isReportOrientation(value)) void changeSettings({ orientation: value }) }}>
+        {REPORT_ORIENTATIONS.map(option => <ContextMenuRadioItem key={option.value} value={option.value}>{option.label}</ContextMenuRadioItem>)}
+      </ContextMenuRadioGroup>
+      <ContextMenuSeparator />
+      <ContextMenuRadioGroup aria-label="Tamaño de la vista previa" value={previewScale} onValueChange={value => { if (isReportPreviewScale(value)) void changeSettings({ previewScale: value }) }}>
+        {REPORT_PREVIEW_SCALES.map(option => <ContextMenuRadioItem key={option.value} value={option.value}>{option.label}</ContextMenuRadioItem>)}
+      </ContextMenuRadioGroup>
+    </ContextMenuContent>
+  </ContextMenu>
 }

@@ -37,7 +37,7 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
 }) {
   const name = title ?? (id ? MODULE_REGISTRY[id].name : ''), Icon = icon ?? (id ? MODULE_ICONS[id] : FileText)
   const sizeMode = id ? MODULE_REGISTRY[id].sizeMode : 'specific'
-  const growsWithItems = id === 'elements' || id === 'dotations' || id === 'information' || id === 'timeline'
+  const growsWithItems = id === 'elements' || id === 'dotations' || id === 'information' || id === 'timeline' || id === 'notebook'
   const hasStatusBar = id === 'map' || id === 'plan'
   const [initialNavigation] = useState(() => readNavigation(navigationKey))
   const [scale, setScale] = useState(initialNavigation.scale)
@@ -344,8 +344,8 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
       return
     }
     if (request !== 'minimum') {
-      // Clock and Calculator: the window gains or loses exactly the height of the timer or history row added or removed.
-      if (id !== 'clock' && id !== 'calculator') return
+      // Clock, Calculator and Sol: the window gains or loses exactly the height of the timer, history row or table added or removed.
+      if (id !== 'clock' && id !== 'calculator' && id !== 'solar') return
       const size = constrainWindowContentSize(section, { width: section.offsetWidth, height: section.offsetHeight + request.heightDelta }, sizeMode)
       if (size.height !== section.offsetHeight) onFit({ width: section.offsetWidth, height: size.height })
       return

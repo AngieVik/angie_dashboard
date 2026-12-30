@@ -8,7 +8,6 @@ import { pinListName } from './pinPresentation'
 import { PinThumbnail } from './PinThumbnail'
 import { PinFields, type PinFieldChange } from './PinFields'
 import { Button } from '@/components/ui/button'
-import { Eye, EyeOff } from 'lucide-react'
 import { useViewportInteraction } from '../../layout/ViewportContext'
 
 type ElementEditorProps = {
@@ -24,9 +23,8 @@ const NEW_PIN_SIZE = { size: PIN_SIZE_RANGE.screen.initial, unit: 'screen' } as 
 
 export function ElementEditor({ element, onSave, onSaveBatch, batchCount, formId, isUnit = false, creating = !element }: ElementEditorProps) {
   const { blocked, blockedRef } = useViewportInteraction()
-  const changed = useRef(new Set<'nameHidden' | 'nameColor'>())
+  const changed = useRef(new Set<'nameColor'>())
   const [name, setName] = useState(pinListName(element?.name ?? ''))
-  const [nameHidden, setNameHidden] = useState(element?.nameHidden ?? false)
   const [draftNameColor, setDraftNameColor] = useState<PinNameColor | null>(null)
   const [information, setInformation] = useState(element?.information ?? '')
   const unit = element?.isUnit ?? isUnit
@@ -47,17 +45,14 @@ export function ElementEditor({ element, onSave, onSaveBatch, batchCount, formId
     const keepOpen = submitter instanceof HTMLButtonElement && submitter.value === 'apply'
     if (onSaveBatch) {
       const fields = changed.current
-      const accepted = onSaveBatch({ ...(fields.has('nameHidden') ? { nameHidden } : {}), ...(fields.has('nameColor') ? { nameColor } : {}) }, keepOpen)
+      const accepted = onSaveBatch(fields.has('nameColor') ? { nameColor } : {}, keepOpen)
       if (accepted) fields.clear()
-    } else onSave?.({ name, nameFontSize: element?.nameFontSize ?? 16, nameHidden, nameOffset: element?.nameOffset, nameColor, pinAnchor: element?.pinAnchor,
+    } else onSave?.({ name, nameFontSize: element?.nameFontSize ?? 16, nameHidden: element?.nameHidden ?? false, nameOffset: element?.nameOffset, nameColor, pinAnchor: element?.pinAnchor,
       information, visual, isUnit: unit }, keepOpen)
   }}>
     <fieldset disabled={blocked}>
       {onSaveBatch && <p className="element-batch-summary">{batchCount} pines · Solo controles modificados</p>}
-      <PinFields autoFocusName={!touchPointer()} disabled={blocked} onChange={changeFields} values={{ ...(onSaveBatch ? {} : { name, information }), nameColor: nameColor ?? 'dark' }}
-        nameActions={<Button aria-label={nameHidden ? 'Mostrar nombre' : 'Ocultar nombre'} title={nameHidden ? 'Mostrar nombre' : 'Ocultar nombre'} disabled={blocked} onClick={() => {
-          if (!blockedRef.current) { changed.current.add('nameHidden'); setNameHidden(value => !value) }
-        }}>{nameHidden ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}</Button>} />
+      <PinFields autoFocusName={!touchPointer()} disabled={blocked} onChange={changeFields} values={{ ...(onSaveBatch ? {} : { name, information }), nameColor: nameColor ?? 'dark' }} />
       {creating && <div className="element-pin-choice" role="group" aria-label="Icono">
         {getIconIds(unit).map(id => <Button key={id} aria-label={ICON_CATALOG[id].name} aria-pressed={id === assetId} disabled={blocked} onClick={() => {
           if (!blockedRef.current) setAssetId(id)

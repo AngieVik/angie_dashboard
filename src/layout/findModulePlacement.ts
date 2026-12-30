@@ -5,6 +5,29 @@ function overlaps(a: Pick<ModuleLayout, 'x' | 'y' | 'width' | 'height'>, b: Pick
   return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
 }
 
+/** Height of a title bar: covering another window's is worse than covering its content. */
+const TITLE_BAR = 27
+
+/** A window opened by hand always appears whole in view: in a free gap or, without one, where it covers the least (Angie, 30-12). */
+export function findVisiblePlacement(request: PlacementRequest, occupied: readonly ModuleLayout[], visible: Size): PlacementResult {
+  const free = findModulePlacement(request, occupied, visible)
+  const origin = request.origin ?? { x: 0, y: 0 }, right = origin.x + visible.width, bottom = origin.y + visible.height
+  const { width, height } = free.layout
+  if (free.layout.x + width <= right && free.layout.y + height <= bottom) return free
+  const lastX = Math.max(origin.x, right - width), lastY = Math.max(origin.y, bottom - height)
+  const inside = (values: number[], first: number, last: number) => [...new Set(values.map(value => Math.floor(Math.min(last, Math.max(first, value)))))].sort((a, b) => a - b)
+  const covered = (x: number, y: number, item: Pick<ModuleLayout, 'x' | 'y' | 'width' | 'height'>) =>
+    Math.max(0, Math.min(x + width, item.x + item.width) - Math.max(x, item.x)) * Math.max(0, Math.min(y + height, item.y + item.height) - Math.max(y, item.y))
+  let best = { x: origin.x, y: origin.y, cost: Infinity }
+  for (const y of inside([origin.y, lastY, ...occupied.flatMap(item => [item.y + TITLE_BAR, item.y + item.height, item.y - height])], origin.y, lastY)) {
+    for (const x of inside([origin.x, lastX, ...occupied.flatMap(item => [item.x, item.x + item.width, item.x - width])], origin.x, lastX)) {
+      const cost = occupied.reduce((sum, item) => sum + covered(x, y, item) + 10 * covered(x, y, { ...item, height: Math.min(TITLE_BAR, item.height) }), 0)
+      if (cost < best.cost) best = { x, y, cost }
+    }
+  }
+  return { layout: { ...free.layout, x: best.x, y: best.y } }
+}
+
 export function findModulePlacement(request: PlacementRequest, occupied: readonly ModuleLayout[], bounds: Size): PlacementResult {
   const { width, height } = request.size ?? moduleBaseSize(request.id)
   const origin = request.origin ?? { x: 0, y: 0 }

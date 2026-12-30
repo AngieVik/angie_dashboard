@@ -1,6 +1,18 @@
 @import 'react-grid-layout/css/styles.css' layer(vendor);
 @import 'react-resizable/css/styles.css' layer(vendor);
 
+/* Where a window goes while it is dragged or resized: only the window reads them. Not inherited, so that each step
+   does not work out again the style of everything inside it. */
+@property --module-x { syntax: '*'; inherits: false; }
+@property --module-y { syntax: '*'; inherits: false; }
+@property --module-drag-x { syntax: '*'; inherits: false; }
+@property --module-drag-y { syntax: '*'; inherits: false; }
+@property --module-drag-width { syntax: '*'; inherits: false; }
+@property --module-resize-x { syntax: '*'; inherits: false; }
+@property --module-resize-y { syntax: '*'; inherits: false; }
+@property --module-resize-width { syntax: '*'; inherits: false; }
+@property --module-resize-height { syntax: '*'; inherits: false; }
+
 @layer overrides {
   [data-grid-surface] .react-grid-item { transition: none; }
   /* Dashboard: the empty grid passes pointers to the desktop backdrop (its right-click menu); windows keep them. */
@@ -81,5 +93,6 @@
 
   /* These values draw the in-progress gesture over the library's inline box. */
   [data-grid-surface] .react-grid-item.react-draggable-dragging { transform: translate(var(--module-drag-x, var(--module-x)), var(--module-drag-y, var(--module-y))) !important; }
+  [data-grid-surface] .react-grid-item.react-draggable-dragging[data-squeezed] { width: var(--module-drag-width) !important; }
   [data-grid-surface] .react-grid-item.resizing { transform: translate(var(--module-resize-x, var(--module-x)), var(--module-resize-y, var(--module-y))) !important; width: var(--module-resize-width) !important; height: var(--module-resize-height) !important; }
 }

@@ -5,6 +5,19 @@
 let last: string = 'mouse'
 if (typeof window !== 'undefined') window.addEventListener('pointerdown', event => { last = event.pointerType || 'mouse' }, { capture: true, passive: true })
 
+/**
+ * `data-hover` on the root while a mouse or a pen is in use: the styles of `:hover` ask for it (`:hover:where([data-hover] *)`), so
+ * a finger leaves nothing highlighted. Not `@media (hover)`: Android answers for the touch screen even with a mouse connected.
+ */
+if (typeof window !== 'undefined') {
+  const root = document.documentElement
+  let hovering = window.matchMedia('(hover: hover)').matches
+  root.toggleAttribute('data-hover', hovering)
+  const follow = (on: boolean) => { if (on !== hovering) { hovering = on; root.toggleAttribute('data-hover', on) } }
+  window.addEventListener('pointerdown', event => follow(event.pointerType !== 'touch'), { capture: true, passive: true })
+  window.addEventListener('pointermove', event => { if (hovers(event)) follow(true) }, { capture: true, passive: true })
+}
+
 /** Whether the last press was a finger or a pen. */
 export function touchPointer() { return last === 'touch' || last === 'pen' }
 

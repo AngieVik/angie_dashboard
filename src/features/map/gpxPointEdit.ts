@@ -1,3 +1,4 @@
+import { elevationOrigins, markElevations, mergeOrigins } from './gpxElevationSource'
 import type { GpxDocument, GpxWaypoint } from './gpxDocument'
 
 /**
@@ -180,5 +181,6 @@ export function joinGpxDocuments(first: GpxDocument, second: GpxDocument): GpxDo
   } else throw new Error('El GPX no tiene tracks ni rutas a los que unir.')
   // The same waypoint in both (as after cutting, where both parts keep them) is not repeated.
   const key = (point: GpxWaypoint) => [point.latitude, point.longitude, point.name ?? ''].join('|'), known = new Set(first.waypoints.map(key))
-  return recount(first, { ...next, waypoints: [...first.waypoints, ...second.waypoints.filter(point => !known.has(key(point)))] })
+  return markElevations(recount(first, { ...next, waypoints: [...first.waypoints, ...second.waypoints.filter(point => !known.has(key(point)))] }),
+    mergeOrigins(elevationOrigins(first), elevationOrigins(second)))
 }

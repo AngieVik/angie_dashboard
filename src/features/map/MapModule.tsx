@@ -27,6 +27,7 @@ import { createPortal } from 'react-dom'
 import { DrawingControls } from '../drawing/DrawingControls'
 import { mapThemes } from './mapOverlays'
 import { ActiveOverlay, MapOverlaysPanel } from './MapOverlaysPanel'
+import { MapPointCard, type CardBox } from './MapPointCard'
 import { MapPointInfo } from './MapPointInfo'
 import type { MapPoint } from './mapPoints'
 import { copyText } from '../../platform/clipboard'
@@ -49,6 +50,8 @@ import type { CreatedTrackInfo, PlanLeg, RoutePreference, TrackPlan } from './gp
 import { openRouteService, ROUTING_PROFILES } from './routingProvider'
 import { addPlanRange, bridgePlanRange, pendingLegs, planRanges, removePlanRange, routePendingLegs, setPlanRange } from './routePlan'
 import type { RangeProfile } from './routePlan'
+import { elevationOrigins } from './gpxElevationSource'
+import type { ElevationOrigin } from './gpxElevationSource'
 import { applyGpxElevations, applyPlanElevations, gpxElevationTargets, lookupElevations, planElevationTargets, trackElevationSources } from './trackElevation'
 import { GPX_MODEL, MARK_PATH, PLAN_MODEL, useTrackEditor } from './useTrackEditor'
 import type { NodeLabel } from './useTrackEditor'
@@ -82,7 +85,7 @@ import { gpxWithWaypoints, newWaypoint, planWithWaypoints } from './gpxWaypoints
 import { MapMarkers } from './MapMarkers'
 import { MapSurfaceContext } from './MapSurfaceContext'
 import { MapAttribution } from './MapAttribution'
-import { composeAttribution, ORS_CREDIT, OSM_CREDIT } from './mapAttributionText'
+import { composeAttribution, MDT05_CREDIT, ORS_CREDIT, OSM_CREDIT, SRTM_CREDIT } from './mapAttributionText'
 import { classifyMapQuery } from './mapSearch'
 import type { MapPlace } from './mapSearch'
 import { useMapSearch } from './useMapSearch'
@@ -107,6 +110,16 @@ const coordinateText = (point: GeographicCoordinate) => `${point.latitude.toFixe
 interface MapSelection extends GeographicCoordinate { gpx?: { fileId: string; location: GpxLocation }; poi?: { source: string; point: MapPoint } }
 // The outer tip is (9, 26), matching the marker's geographic anchor.
 const SELECTION_PIN_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="26" viewBox="0 0 18 26" aria-hidden="true" focusable="false"><path d="M9 26S0 15 0 9a9 9 0 0 1 18 0C18 15 9 26 9 26Z" style="fill: var(--color-map-selection-pin-edge)"/><path d="M9 23.5S1.5 13.8 1.5 9a7.5 7.5 0 0 1 15 0C16.5 13.8 9 23.5 9 23.5Z" style="fill: var(--color-map-selection-pin)"/><circle cx="9" cy="9" r="2.5" style="fill: var(--color-map-selection-pin-edge)"/></svg>'
+/** Where the selection is drawn: on the copy of the world in view. */
+function selectionPoint(map: L.Map, selected: MapSelection, files: readonly LoadedGpx[]) {
+  const gpx = selected.gpx
+  return L.latLng(gpxDisplayPoint(map, selected, gpx ? files.find(file => file.id === gpx.fileId) : undefined, gpx?.location.displayLongitude))
+}
+/** Box the card of a point keeps clear of: 14 px at its sides and the `rise` of its icon; none while it is out of view. */
+function pointBox(map: L.Map, at: L.LatLng, rise: number): CardBox | null {
+  const { x, y } = map.latLngToContainerPoint(at), size = map.getSize()
+  return x < 0 || y < 0 || x > size.x || y > size.y ? null : { left: x - 14, right: x + 14, top: y - rise, bottom: y + 14 }
+}
 /** Width of a track's line (px): the default and the most its slider gives (24-12). */
 const GPX_WIDTH = 3, GPX_WIDTH_MAX = 12
 /** Mode of the new legs of a track, while the app is open (25-12). */
@@ -695,6 +708,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     return () => { cancelled = true }
   }, [references, documentGeneration, navigationKey, blocked, busy, blockedRef, store, loadGpx])
 
+  const [creditSources, setCreditSources] = useState<readonly string[]>([])
   useLayoutEffect(() => {
     const node = canvas.current
     if (!node) return
@@ -709,6 +723,12 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     gpxLayers.current = renderedGpx
     map.attributionControl.setPrefix(false)
     map.attributionControl.addAttribution(OSM_CREDIT)
+    // Leaflet keeps each active source's string; its own box is never shown (leaflet.css): the bottom bar is the only line of credits.
+    const creditControl = map.attributionControl as unknown as { _attributions?: Record<string, number> }
+    const readCredits = () => setCreditSources(Object.entries(creditControl._attributions ?? {}).filter(([, count]) => count > 0).map(([text]) => text))
+    const creditObserver = new MutationObserver(readCredits)
+    creditObserver.observe(map.attributionControl.getContainer()!, { childList: true, subtree: true, characterData: true })
+    readCredits()
     map.on('click', event => {
       if (blockedRef.current || suppressSelection.current || claims.current?.()) return
       cancelGpxSelection()
@@ -764,7 +784,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     return () => {
       cancelGpxSelection()
       pendingRequest.revision++; pendingRequest.controller?.abort(); pendingRequest.reading = false
-      observer.disconnect(); cancelAnimationFrame(frame)
+      observer.disconnect(); creditObserver.disconnect(); cancelAnimationFrame(frame)
       renderedGpx.dispose(); gpxLayers.current = null
       map.remove(); mapRef.current = null; selection.current = null
     }
@@ -806,21 +826,6 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     area.addEventListener('wheel', wheel, { passive: false })
     return () => area.removeEventListener('wheel', wheel)
   }, [])
-
-  // Leaflet keeps building the attribution from the active layers; it is shown in the bottom bar instead.
-  const [attribution, setAttribution] = useState('')
-  useEffect(() => {
-    const container = mapRef.current?.attributionControl?.getContainer()
-    if (!container || !statusSlot) return
-    container.hidden = true
-    // Leaflet keeps each active source's string; they are merged here so every credit appears once, in order of importance.
-    const control = mapRef.current?.attributionControl as unknown as { _attributions?: Record<string, number> } | undefined
-    const read = () => setAttribution(composeAttribution(Object.entries(control?._attributions ?? {}).filter(([, count]) => count > 0).map(([text]) => text)))
-    read()
-    const observer = new MutationObserver(read)
-    observer.observe(container, { childList: true, subtree: true, characterData: true })
-    return () => { observer.disconnect(); container.hidden = false }
-  }, [statusSlot, navigationKey, documentGeneration])
 
   useLayoutEffect(() => {
     const map = mapRef.current
@@ -938,8 +943,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     // A marker is its own sign: no selection pin on top of it.
     if (!selected || selectedMarkerId || selected.poi) { selection.current?.remove(); selection.current = null; return }
     const positionSelection = () => {
-      const gpx = selected.gpx
-      const point = L.latLng(gpxDisplayPoint(map, selected, gpx ? currentFiles.current.find(file => file.id === gpx.fileId) : undefined, gpx?.location.displayLongitude))
+      const point = selectionPoint(map, selected, currentFiles.current)
       if (selection.current) selection.current.setLatLng(point)
       else selection.current = L.marker(point, {
         icon: L.divIcon({ className: 'map-selection-pin', html: SELECTION_PIN_SVG, iconSize: [18, 26], iconAnchor: [9, 26] }),
@@ -1094,12 +1098,13 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
   // openrouteservice's credit while one of its routes is on the map (a visible routed track, or one being made or edited).
   const routedOnMap = files.some(file => file.visible && Boolean(file.data.info?.routedLegs))
     || Boolean(editing?.kind === 'plan' && planEditor.value?.legs.some(leg => leg.mode === 'enrutado'))
-  useEffect(() => {
-    const control = mapRef.current?.attributionControl
-    if (!routedOnMap || !control) return
-    control.addAttribution(ORS_CREDIT)
-    return () => { control.removeAttribution(ORS_CREDIT) }
-  }, [routedOnMap, navigationKey, documentGeneration])
+  // The same for corrected heights: the IGN's in Spain and openrouteservice's (SRTM) outside.
+  const editedOrigins = !editing ? undefined : editing.kind === 'plan' ? planEditor.value?.elevations : gpxEditor.value ? elevationOrigins(gpxEditor.value) : undefined
+  const heightsOnMap = (origin: ElevationOrigin) => Boolean(editedOrigins?.includes(origin)) || files.some(file => file.visible && Boolean(file.data.info?.elevations?.includes(origin)))
+  const mdt05OnMap = heightsOnMap('mdt05'), srtmOnMap = heightsOnMap('srtm')
+  // Every credit once, in order of importance.
+  const attribution = useMemo(() => composeAttribution([...creditSources, ...(routedOnMap ? [ORS_CREDIT] : []), ...(mdt05OnMap ? [MDT05_CREDIT] : []), ...(srtmOnMap ? [SRTM_CREDIT] : [])]),
+    [creditSources, routedOnMap, mdt05OnMap, srtmOnMap])
   function startCreating() {
     if (blockedRef.current || busy) return
     setPlacing(false); setSelectedGpxId(null); setRoutingProblems([]); setBridgeStart(null)
@@ -1179,8 +1184,8 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
         (done, total) => { if (!controller.signal.aborted) setElevationNote(`${count(done)} de ${count(total)} altitudes`) })
       if (controller.signal.aborted) return
       if (outcome.lookup.size) {
-        if (current.kind === 'plan') planEditor.commit(plan => applyPlanElevations(plan, outcome.lookup))
-        else gpxEditor.commit(document => applyGpxElevations(document, outcome.lookup))
+        if (current.kind === 'plan') planEditor.commit(plan => applyPlanElevations(plan, outcome.lookup, outcome))
+        else gpxEditor.commit(document => applyGpxElevations(document, outcome.lookup, outcome))
       }
       setElevationNote([outcome.terrain > 0 && `${count(outcome.terrain)} altitudes del MDT05 (IGN/CNIG)`, outcome.outside > 0 && `${count(outcome.outside)} de openrouteservice`].filter(Boolean).join(' · ') || null)
       setRoutingProblems([...(outcome.outsideFailed ? ['openrouteservice no ha dado altitudes.'] : []),
@@ -1474,6 +1479,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
   }
   const selectedLocation = selectedFile?.visible && selected?.gpx?.fileId === selectedFile.id ? selected.gpx.location : undefined
   const selectedMetrics = selectedFile ? getGpxMetrics(selectedFile.data) : undefined
+  const locateSelected = useCallback((map: L.Map) => selected && pointBox(map, selectionPoint(map, selected, currentFiles.current), selected.poi ? 12 : 26), [selected])
   async function copyCoordinate() {
     if (!canCopy || blockedRef.current) return
     const current = ++selectionRevision.current
@@ -1675,6 +1681,19 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
           onPointerMoveCapture={event => { if (cancelledTouch.current) event.stopPropagation() }}
           onTouchMoveCapture={event => { if (cancelledTouch.current) event.stopPropagation() }} />
         {overlay && <MapSurfaceContext.Provider value={{ mapRef, suppressSelection }}>{overlay}</MapSurfaceContext.Provider>}
+        {/* What was pressed on the map, next to it (Angie, 30-12). With the Perfil GPX open, the track point lives in its tabs. */}
+        {selected?.poi && <MapPointCard mapRef={mapRef} locate={locateSelected} label="Información del punto de interés">
+          <MapPointInfo key={selected.poi.point.key} source={selected.poi.source} point={selected.poi.point} />
+        </MapPointCard>}
+        {selectedLocation && !profileShown && !editing && <MapPointCard mapRef={mapRef} locate={locateSelected} label="Información del punto GPX">
+          {selectedLocation.distanceMeters !== undefined && selectedMetrics && <>
+            <div><dt>{formats.units === 'metric' ? 'PK' : 'Distancia'}</dt><dd>{distanceText(selectedLocation.distanceMeters)}</dd></div>
+            <div><dt>Restan</dt><dd>{distanceText(Math.max(0, selectedMetrics.totalMeters - selectedLocation.distanceMeters))}</dd></div>
+          </>}
+          {selectedLocation.point.elevation !== undefined && <div><dt>Altitud GPX</dt><dd>{formatElevation(selectedLocation.point.elevation, formats.units)}</dd></div>}
+          {selectedLocation.point.name && <div><dt>Punto</dt><dd>{selectedLocation.point.name}</dd></div>}
+          {selectedLocation.point.time && selectedFile && getGpxStats(selectedFile.data).time.quality === 'reales' && <div><dt>Hora GPX</dt><dd><time dateTime={selectedLocation.point.time}>{formatInstant(selectedLocation.point.time, formats)}</time></dd></div>}
+        </MapPointCard>}
         <div className="map-zoom" role="group" aria-label="Controles del mapa">
           {/* Buscador, primero de la columna (28-12): la lupa busca y, colapsada, abre la barra. */}
           <form ref={searchForm} className="map-toolbar" aria-label="Buscar en el mapa" data-collapsed={!searchShown || undefined}
@@ -1795,8 +1814,17 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
         </ul>
         {editing && trackMenu}
         {!editing && selectedFile && (() => {
-          const rows = describeGpx(selectedFile.data.info, selectedFile.data.waypoints.length)
-          return rows.length > 0 && <dl className="map-file-details" aria-label={'Datos de ' + selectedFile.name}>
+          const rows = describeGpx(selectedFile.data.info, selectedFile.data.waypoints.length), stats = getGpxStats(selectedFile.data)
+          // Figures of the whole track (Angie, 30-12), before the description, which can be long.
+          const totals = [
+            { label: 'Total', value: distanceText(getGpxMetrics(selectedFile.data).totalMeters) },
+            { label: 'Puntos', value: selectedFile.data.pointCount.toLocaleString('es-ES') },
+            ...([['Altitud máx.', stats.maximum], ['D+', stats.ascent], ['D−', stats.descent]] as const)
+              .flatMap(([label, value]) => value === undefined ? [] : [{ label, value: formatElevation(value, formats.units) }]),
+          ]
+          const long = rows.findIndex(row => row.label === 'Descripción')
+          rows.splice(long < 0 ? rows.length : long, 0, ...totals)
+          return <dl className="map-file-details" aria-label={'Datos de ' + selectedFile.name}>
             {rows.map(row => <div key={row.label} data-field={row.label === 'Descripción' ? 'description' : undefined}>
               <dt>{row.label}</dt><dd title={row.title}>{row.value}</dd>
             </div>)}
@@ -1809,33 +1837,6 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
         onEdit={editMarker} onRemove={removeMarker} onSelect={selectMarker} onCenter={centerMarker} />)}
       </div>
     </div>
-    {/* A plain map point has nothing to show here: the terrain elevation lookup is left for routes. */}
-    {/* With the Perfil GPX open, the track figures live in its tabs. */}
-    {(selected?.poi || (!profileShown && (selectedLocation || (selectedFile && selectedMetrics)))) && <div className="map-track-info" aria-label={selectedLocation ? 'Información del punto GPX' : selected?.poi ? 'Información del punto de interés' : 'Información del GPX'}>
-      <dl>
-        {selected?.poi && <MapPointInfo key={selected.poi.point.key} source={selected.poi.source} point={selected.poi.point} />}
-        {!profileShown && <>
-        {selectedLocation?.distanceMeters !== undefined && selectedMetrics && <>
-          <div><dt>{formats.units === 'metric' ? 'PK' : 'Distancia'}</dt><dd>{distanceText(selectedLocation.distanceMeters)}</dd></div>
-          <div><dt>Restan</dt><dd>{distanceText(Math.max(0, selectedMetrics.totalMeters - selectedLocation.distanceMeters))}</dd></div>
-        </>}
-        {selectedMetrics && <div><dt>Total</dt><dd>{distanceText(selectedMetrics.totalMeters)}</dd></div>}
-        {/* Next to the total (Angie, 24-12): points, highest altitude and climb of the whole track. */}
-        {selectedMetrics && selectedFile && (() => {
-          const stats = getGpxStats(selectedFile.data)
-          return <>
-            <div><dt>Puntos</dt><dd>{selectedFile.data.pointCount.toLocaleString('es-ES')}</dd></div>
-            {stats.maximum !== undefined && <div><dt>Altitud máx.</dt><dd>{formatElevation(stats.maximum, formats.units)}</dd></div>}
-            {stats.ascent !== undefined && <div><dt>D+</dt><dd>{formatElevation(stats.ascent, formats.units)}</dd></div>}
-            {stats.descent !== undefined && <div><dt>D−</dt><dd>{formatElevation(stats.descent, formats.units)}</dd></div>}
-          </>
-        })()}
-        {selectedLocation?.point.elevation !== undefined && <div><dt>Altitud GPX</dt><dd>{formatElevation(selectedLocation.point.elevation, formats.units)}</dd></div>}
-        {selectedLocation?.point.name && <div><dt>Punto</dt><dd>{selectedLocation.point.name}</dd></div>}
-        {selectedLocation?.point.time && selectedFile && getGpxStats(selectedFile.data).time.quality === 'reales' && <div><dt>Hora GPX</dt><dd><time dateTime={selectedLocation.point.time}>{formatInstant(selectedLocation.point.time, formats)}</time></dd></div>}
-        </>}
-      </dl>
-    </div>}
     {profileFile && profileFile.data.lines.length > 0 && (() => {
       const profile = <GpxElevationProfile key={profileFile.id} file={profileFile} disabled={blocked} open={profileOpen} onClose={() => setProfileOpen(false)}
         selected={selected?.gpx?.fileId === profileFile.id ? selected.gpx.location : undefined}

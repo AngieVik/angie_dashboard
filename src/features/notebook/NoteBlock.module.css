@@ -1,5 +1,0 @@
-@layer overrides {
-  .note {
-    min-height: var(--field-height);
-  }
-}

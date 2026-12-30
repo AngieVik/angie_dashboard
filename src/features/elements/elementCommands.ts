@@ -130,8 +130,3 @@ export function deleteElement(document: AngieDocument, id: string) {
   return commandResult(document, { ...document, board: removeDrawingReferences(document.board, removed), elements: elements.length === document.elements.length ? document.elements : elements,
     ...(planChanged ? { plan: { ...removeDrawingReferences(document.plan!, removed), pins } } : {}) })
 }
-
-export function togglePinVisibility(document: AngieDocument, id: string) {
-  const element = findElement(document, id)
-  return commandResult(document, { ...document, elements: document.elements.map(item => item === element ? { ...element, pinVisible: !element.pinVisible } : item) })
-}

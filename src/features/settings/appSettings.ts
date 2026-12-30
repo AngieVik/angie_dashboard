@@ -19,6 +19,14 @@ import { defaultDrawingPreferences, validateDrawingPreferences } from './drawing
 import type { DrawingPreferences } from './drawingPreferences'
 import { defaultMapPreferences, validateMapPreferences } from './mapPreferences'
 import type { MapPreferences } from './mapPreferences'
+import { defaultReportPreferences, validateReportPreferences } from './reportPreferences'
+import type { ReportPreferences } from './reportPreferences'
+import { defaultClockPreferences, validateClockPreferences } from './clockPreferences'
+import type { ClockPreferences } from './clockPreferences'
+import { defaultSolarPreferences, validateSolarPreferences } from './solarPreferences'
+import type { SolarPreferences } from './solarPreferences'
+import { defaultCalendarPreferences, validateCalendarPreferences } from './calendarPreferences'
+import type { CalendarPreferences } from './calendarPreferences'
 import { DEFAULT_MAGNET_OPTIONS, MAGNET_DISTANCE_MIN, MAGNET_DISTANCE_MAX } from '@/layout/magnetSettings'
 
 interface DefaultLocation {
@@ -28,11 +36,11 @@ interface DefaultLocation {
   timeZone: string
 }
 type InitialArrangement = 'ordered' | 'bars'
-export interface AppSettings { location: DefaultLocation | null; noticesAlwaysVisible: boolean; notices: NoticePreferences; magnetByDefault: boolean; magnetDistance: number; magnetAlignEdges: boolean; accessibility: AccessibilityPreferences; formats: FormatPreferences; coordinates: CoordinatePreferences; operations: OperationsPreferences; routing: RoutingPreferences; drawing: DrawingPreferences; map: MapPreferences; initialModules: ModuleId[] | null; initialArrangement: InitialArrangement; initialZoom: number; zoomStep: number; savedDesktopViews: SavedDesktopView[] }
-export function emptySettings(): AppSettings { return { location: null, noticesAlwaysVisible: false, notices: defaultNoticePreferences(), magnetByDefault: false, magnetDistance: DEFAULT_MAGNET_OPTIONS.distance, magnetAlignEdges: DEFAULT_MAGNET_OPTIONS.alignEdges, accessibility: defaultAccessibilityPreferences(), formats: defaultFormatPreferences(), coordinates: defaultCoordinatePreferences(), operations: defaultOperationsPreferences(), routing: defaultRoutingPreferences(), drawing: defaultDrawingPreferences(), map: defaultMapPreferences(), initialModules: null, initialArrangement: 'ordered', initialZoom: 1, zoomStep: ZOOM_STEP_DEFAULT, savedDesktopViews: [] } }
+export interface AppSettings { location: DefaultLocation | null; noticesAlwaysVisible: boolean; notices: NoticePreferences; magnetByDefault: boolean; magnetDistance: number; magnetAlignEdges: boolean; accessibility: AccessibilityPreferences; formats: FormatPreferences; coordinates: CoordinatePreferences; operations: OperationsPreferences; routing: RoutingPreferences; drawing: DrawingPreferences; map: MapPreferences; reports: ReportPreferences; clock: ClockPreferences; solar: SolarPreferences; calendar: CalendarPreferences; initialModules: ModuleId[] | null; initialArrangement: InitialArrangement; initialZoom: number; zoomStep: number; savedDesktopViews: SavedDesktopView[] }
+export function emptySettings(): AppSettings { return { location: null, noticesAlwaysVisible: false, notices: defaultNoticePreferences(), magnetByDefault: false, magnetDistance: DEFAULT_MAGNET_OPTIONS.distance, magnetAlignEdges: DEFAULT_MAGNET_OPTIONS.alignEdges, accessibility: defaultAccessibilityPreferences(), formats: defaultFormatPreferences(), coordinates: defaultCoordinatePreferences(), operations: defaultOperationsPreferences(), routing: defaultRoutingPreferences(), drawing: defaultDrawingPreferences(), map: defaultMapPreferences(), reports: defaultReportPreferences(), clock: defaultClockPreferences(), solar: defaultSolarPreferences(), calendar: defaultCalendarPreferences(), initialModules: null, initialArrangement: 'ordered', initialZoom: 1, zoomStep: ZOOM_STEP_DEFAULT, savedDesktopViews: [] } }
 
 export function validateSettings(value: unknown): AppSettings {
-  if (!value || typeof value !== 'object' || Object.keys(value).some(key => !['location', 'noticesAlwaysVisible', 'notices', 'magnetByDefault', 'magnetDistance', 'magnetAlignEdges', 'accessibility', 'formats', 'coordinates', 'operations', 'routing', 'drawing', 'map', 'initialModules', 'initialArrangement', 'initialZoom', 'zoomStep', 'savedDesktopViews'].includes(key)) || !('location' in value)) throw new Error('Configuración guardada inválida.')
+  if (!value || typeof value !== 'object' || Object.keys(value).some(key => !['location', 'noticesAlwaysVisible', 'notices', 'magnetByDefault', 'magnetDistance', 'magnetAlignEdges', 'accessibility', 'formats', 'coordinates', 'operations', 'routing', 'drawing', 'map', 'reports', 'clock', 'solar', 'calendar', 'initialModules', 'initialArrangement', 'initialZoom', 'zoomStep', 'savedDesktopViews'].includes(key)) || !('location' in value)) throw new Error('Configuración guardada inválida.')
   const notices = 'notices' in value ? validateNoticePreferences(value.notices) : defaultNoticePreferences()
   const accessibility = 'accessibility' in value ? validateAccessibilityPreferences(value.accessibility) : defaultAccessibilityPreferences()
   const formats = 'formats' in value ? validateFormatPreferences(value.formats) : defaultFormatPreferences()
@@ -40,6 +48,10 @@ export function validateSettings(value: unknown): AppSettings {
   const operations = 'operations' in value ? validateOperationsPreferences(value.operations) : defaultOperationsPreferences()
   const drawing = 'drawing' in value ? validateDrawingPreferences(value.drawing) : defaultDrawingPreferences()
   const map = 'map' in value ? validateMapPreferences(value.map) : defaultMapPreferences()
+  const reports = 'reports' in value ? validateReportPreferences(value.reports) : defaultReportPreferences()
+  const clock = 'clock' in value ? validateClockPreferences(value.clock) : defaultClockPreferences()
+  const solar = 'solar' in value ? validateSolarPreferences(value.solar) : defaultSolarPreferences()
+  const calendar = 'calendar' in value ? validateCalendarPreferences(value.calendar) : defaultCalendarPreferences()
   const routing = 'routing' in value ? validateRoutingPreferences(value.routing) : defaultRoutingPreferences()
   const magnetDistance = 'magnetDistance' in value ? value.magnetDistance : DEFAULT_MAGNET_OPTIONS.distance
   if (typeof magnetDistance !== 'number' || !Number.isInteger(magnetDistance) || magnetDistance < MAGNET_DISTANCE_MIN || magnetDistance > MAGNET_DISTANCE_MAX) throw new Error('La distancia de atracción no es válida.')
@@ -67,7 +79,7 @@ export function validateSettings(value: unknown): AppSettings {
       general[key] = preference
     }
   }
-  if (value.location === null) return { ...emptySettings(), ...general, notices, magnetDistance, magnetAlignEdges, accessibility, formats, coordinates, operations, routing, drawing, map, initialModules, initialArrangement, initialZoom, zoomStep, savedDesktopViews }
+  if (value.location === null) return { ...emptySettings(), ...general, notices, magnetDistance, magnetAlignEdges, accessibility, formats, coordinates, operations, routing, drawing, map, reports, clock, solar, calendar, initialModules, initialArrangement, initialZoom, zoomStep, savedDesktopViews }
   const point = value.location
   if (!point || typeof point !== 'object' || Object.keys(point).length !== 4 || !('name' in point) || !('latitude' in point) || !('longitude' in point) || !('timeZone' in point)
     || typeof point.name !== 'string' || !point.name.trim() || point.name.trim().length > 160
@@ -76,5 +88,5 @@ export function validateSettings(value: unknown): AppSettings {
     || typeof point.timeZone !== 'string') throw new Error('La ubicación predeterminada no es válida.')
   try { new Intl.DateTimeFormat('es', { timeZone: point.timeZone }).format(new Date()) }
   catch { throw new Error('La zona horaria no es válida.') }
-  return { ...general, notices, magnetDistance, magnetAlignEdges, accessibility, formats, coordinates, operations, routing, drawing, map, initialModules, initialArrangement, initialZoom, zoomStep, savedDesktopViews, location: { name: point.name.trim(), latitude: point.latitude, longitude: point.longitude, timeZone: point.timeZone } }
+  return { ...general, notices, magnetDistance, magnetAlignEdges, accessibility, formats, coordinates, operations, routing, drawing, map, reports, clock, solar, calendar, initialModules, initialArrangement, initialZoom, zoomStep, savedDesktopViews, location: { name: point.name.trim(), latitude: point.latitude, longitude: point.longitude, timeZone: point.timeZone } }
 }

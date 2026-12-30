@@ -9,7 +9,7 @@
     container: operations / inline-size;
   }
 
-  :where(.base) :global(.operations-cards) { display: grid; flex: 1; grid-template-columns: repeat(auto-fit, minmax(calc(var(--operational-status-width-base) * var(--module-zoom, 1)), 1fr)); grid-auto-rows: minmax(var(--control-height), 1fr); align-items: stretch; gap: var(--card-list-gap); min-width: 0; padding: var(--card-list-gap); }
+  :where(.base) :global(.operations-cards) { display: grid; flex: 1; grid-template-columns: repeat(auto-fit, minmax(calc(var(--operational-status-width-base) * var(--module-zoom, 1)), 1fr)); grid-auto-rows: minmax(var(--field-height), 1fr); align-items: stretch; gap: var(--card-list-gap); min-width: 0; padding: var(--card-list-gap); }
   :where(.base) :global(.operations-states) { display: contents; }
   :where(.base) :global(.operations-state) { --surface-button: var(--color-field); container: operations-card / inline-size; }
   :where(.base) :is(:global(.operations-state-name), :global(.operations-state-abbr)) { flex-shrink: 0; min-width: max-content; height: var(--text-container-height); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -28,7 +28,7 @@
   :where(.base) :global(.operations-state) { border-color: var(--color-input-border); height: auto; touch-action: pan-y; user-select: none; -webkit-touch-callout: none; }
   :where(.base) :global(.operations-state)[aria-pressed="true"] { border-color: var(--color-selected-border); font-weight: var(--font-weight-selected); }
   /* Pointed state: only the text stands out, so it is not taken for the current one. */
-  :where(.base) :global(.operations-state):not([aria-pressed="true"]):hover:enabled { border-color: var(--color-input-border); background: var(--color-field); color: var(--color-row-hover-text); font-weight: var(--font-weight-row-hover); }
+  :where(.base) :global(.operations-state):not([aria-pressed="true"]):hover:where([data-hover] *):enabled { border-color: var(--color-input-border); background: var(--color-field); color: var(--color-row-hover-text); font-weight: var(--font-weight-row-hover); }
   /* Off: only the content fades, so the card stays black. */
   :where(.base) :global(.operations-state):disabled { opacity: 1; }
   :where(.base) :global(.operations-state):disabled > * { opacity: .5; }

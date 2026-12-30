@@ -22,12 +22,17 @@ function problemOf(error: unknown, fallback: SettingsProblem['notice']): Setting
   return isAppError(error) ? { notice: 'settingsError', detalle: error.message } : { notice: fallback, detalle: '' }
 }
 
+/** Ajustes que también se cambian desde su módulo. */
+type ModuleSetting = 'reports' | 'clock' | 'solar' | 'calendar' | 'formats'
+
 /** `editing()`: true while a change only edits the draft (nothing is written), so it applies at once without the saving round. */
 function createSettingsStore(repository: SettingsStorage, editing?: () => boolean) {
   let state = { settings: emptySettings(), numberDrafts: {} as SettingsNumberDrafts, revision: null as number | null, ready: false, loading: false, saving: false, error: null as SettingsProblem | null }
   const listeners = new Set<() => void>()
   // While Configuración is open, the app shows its unsaved values (except Notificaciones); Save keeps them, closing without saving drops them.
   let preview: AppSettings | null = null, shown = state
+  // The draft of Configuración while it is open: what the app changes meanwhile joins it, so both show the same and it is saved with the rest.
+  let editor: { updateFromModule<K extends ModuleSetting>(key: K, patch: Partial<AppSettings[K]>): Promise<boolean> } | null = null
   function refresh() {
     shown = preview ? { ...state, settings: { ...preview, notices: state.settings.notices, noticesAlwaysVisible: state.settings.noticesAlwaysVisible } } : state
     listeners.forEach(listener => listener())
@@ -38,6 +43,7 @@ function createSettingsStore(repository: SettingsStorage, editing?: () => boolea
     /** Configuración está abierta: sus valores sin guardar son los que se ven. */
     previewing: () => preview !== null,
     setPreview(settings: AppSettings | null) { if (settings !== preview) { preview = settings; refresh() } },
+    setEditor(draft: typeof editor) { editor = draft },
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener) } },
     async reload() {
       if (state.loading || state.saving) return
@@ -114,7 +120,7 @@ function createSettingsStore(repository: SettingsStorage, editing?: () => boolea
       return this.save({ ...state.settings, accessibility: { ...state.settings.accessibility, ...patch } }, state.revision)
     },
     async updateFormats(patch: Partial<AppSettings['formats']>) {
-      return this.save({ ...state.settings, formats: { ...state.settings.formats, ...patch } }, state.revision)
+      return this.updateFromModule('formats', patch)
     },
     async updateCoordinates(coordinates: AppSettings['coordinates']) {
       return this.save({ ...state.settings, coordinates }, state.revision)
@@ -130,6 +136,27 @@ function createSettingsStore(repository: SettingsStorage, editing?: () => boolea
     },
     async updateMap(map: AppSettings['map']) {
       return this.save({ ...state.settings, map }, state.revision)
+    },
+    async updateClock(patch: Partial<AppSettings['clock']>) {
+      return this.updateFromModule('clock', patch)
+    },
+    async updateSolar(patch: Partial<AppSettings['solar']>) {
+      return this.updateFromModule('solar', patch)
+    },
+    async updateCalendar(patch: Partial<AppSettings['calendar']>) {
+      return this.updateFromModule('calendar', patch)
+    },
+    async updateReports(patch: Partial<AppSettings['reports']>) {
+      return this.updateFromModule('reports', patch)
+    },
+    /** También desde Informes, el Reloj, el Calendario y Sol y crepúsculos: con Configuración abierta va a su borrador. Si otra pestaña ha guardado entretanto, parte de lo suyo. */
+    async updateFromModule<K extends ModuleSetting>(key: K, patch: Partial<AppSettings[K]>): Promise<boolean> {
+      if (editor) return editor.updateFromModule(key, patch)
+      const save = () => this.save({ ...state.settings, [key]: { ...state.settings[key], ...patch } }, state.revision)
+      if (await save()) return true
+      if (state.error?.notice !== 'settingsConflict') return false
+      await this.reload()
+      return save()
     },
     async saveDesktopView(name: string, desktop: DesktopViewState) {
       if (!state.ready || state.loading || state.saving) return null

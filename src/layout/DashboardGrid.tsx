@@ -1,4 +1,4 @@
-import { Fragment, Suspense, useEffect, useRef, useState } from 'react'
+import { Fragment, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import GridLayout from 'react-grid-layout'
@@ -14,6 +14,8 @@ import type { ModuleActions } from './ModuleFrame'
 import { MODULE_REGISTRY, moduleCollapsedWidth, moduleExpandedMinimumSize } from './moduleRegistry'
 import { constrainWindowContentSize, measureModuleContentFit } from './windowContentSize'
 import type { ModuleId, ModuleLayout, Size } from './layoutTypes'
+import { SCROLLBAR_SIZE } from './workspaceExtent'
+import { edgeOvershoot, edgeReturnSpeed, edgeSpeed, EDGE_RESISTANCE, squeezeMinimum, squeezeWidth } from './edgeDrag'
 import { useViewportInteraction } from './ViewportContext'
 import { HandleBottomRight } from './HandleBottomRight'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
@@ -23,7 +25,7 @@ import { keyboardResizeDelta, RESIZE_INSTRUCTIONS, resizeAnnouncement } from './
 const RESIZE_EDGES = ['sw', 'se', 'nw', 'ne', 'w', 'e', 'n', 's'] as const
 type ResizeEdge = typeof RESIZE_EDGES[number]
 
-export interface OpenModule { id: ModuleId; layout: ModuleLayout; resetSizeOnMount?: boolean; restoreRevision?: number }
+export interface OpenModule { id: ModuleId; layout: ModuleLayout; /** 'in-view': opened by hand, so it must appear whole in view. */ resetSizeOnMount?: boolean | 'in-view'; restoreRevision?: number }
 const unpack = (item: LayoutItem, bounds: Size): ModuleLayout => ({ x: item.x, y: item.y, width: item.w, height: item.h, referenceSize: { ...bounds } })
 
 // Invoke the renderer below the boundary, including failures while assembling JSX.
@@ -31,7 +33,7 @@ function ModuleContent({ id, renderModule }: { id: ModuleId; renderModule?: (id:
   return renderModule?.(id)
 }
 
-export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale, active, onActive, onClose, onRetry, onLayout, onGrow, onGrowEnd, renderModule, generation = 0, magnet = false, magnetOptions = DEFAULT_MAGNET_OPTIONS, navigationKey, viewOrigin = { x: 0, y: 0 }, revisions = {}, locationHighlight, onReset, onActions, desktopMenu }: {
+export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale, active, onActive, onClose, onRetry, onLayout, onGrow, onGrowEnd, onPan, renderModule, generation = 0, magnet = false, magnetOptions = DEFAULT_MAGNET_OPTIONS, navigationKey, viewOrigin = { x: 0, y: 0 }, revisions = {}, locationHighlight, onReset, onActions, desktopMenu }: {
   modules: readonly OpenModule[]; bounds: Size; visible?: Size; layers: readonly ModuleId[]; scale: number; active: ModuleId | null; onActive: (id: ModuleId) => void
   onClose: (id: ModuleId) => void; onLayout: (id: ModuleId, layout: ModuleLayout, kind?: 'move' | 'resize') => void
   onRetry: (id: ModuleId) => void
@@ -40,7 +42,7 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
   desktopMenu?: { disabled: boolean; onAutoArrange: () => void; onCollapseAll: () => void }
   locationHighlight?: { id: ModuleId; sequence: number }
   viewOrigin?: { x: number; y: number }; revisions?: Partial<Record<ModuleId, number>>; onReset?: (id: ModuleId) => void
-  onGrow?: (candidate: ModuleLayout) => void; onGrowEnd?: () => void; renderModule?: (id: ModuleId) => ReactNode; generation?: number; magnet?: boolean; magnetOptions?: Readonly<MagnetOptions>; navigationKey?: string
+  onGrow?: (candidate: ModuleLayout) => void; onGrowEnd?: () => void; /** Screen pixels the desktop moves to follow a dragged window. */ onPan?: (dx: number, dy: number) => void; renderModule?: (id: ModuleId) => ReactNode; generation?: number; magnet?: boolean; magnetOptions?: Readonly<MagnetOptions>; navigationKey?: string
 }) {
   const { blocked, blockedRef } = useViewportInteraction()
   const [announcement, setAnnouncement] = useState('')
@@ -82,6 +84,10 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
       document.removeEventListener('pointerup', pointerUp, true)
     }
   }, [])
+  // Window being carried: where the pointer asks for it, how far out of view it began and the narrowest it may get.
+  const carried = useRef<{ raw: { x: number; y: number }; start: { left: number; top: number; right: number; bottom: number }; node: HTMLElement; layout: ModuleLayout; minimum: number | null; scrolling: boolean; frame: number; stop: () => void } | null>(null)
+  const pan = useRef<(elapsed: number, pointer: { x: number; y: number }, repeat: () => void) => void>(() => {})
+  useEffect(() => () => carried.current?.stop(), [])
   const gesture = useRef<{ pointerId: number; x: number; y: number; layout: ModuleLayout; resize: false | ResizeEdge } | null>(null)
   // Capture raw pointer movement before react-resizable applies its finite
   // maxConstraints. Growing cols and width together keeps one column = one pixel.
@@ -89,12 +95,13 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
     function prepare(event: PointerEvent) {
       const start = gesture.current
       if (!start || start.pointerId !== event.pointerId || blockedRef.current || !onGrow) return
+      // A window being moved makes its room in followEdge, as the desktop follows it.
+      if (!start.resize) return
       const dx = (event.clientX - start.x) / scale, dy = (event.clientY - start.y) / scale
       // Only the right and bottom edges can need more desktop (the left and top ones stop at the workspace).
-      const right = start.resize && start.resize.includes('e'), bottom = start.resize && start.resize.includes('s')
-      const next = start.resize ? { ...start.layout, width: right ? Math.max(1, Math.round(start.layout.width + dx)) : start.layout.width,
+      const right = start.resize.includes('e'), bottom = start.resize.includes('s')
+      const next = { ...start.layout, width: right ? Math.max(1, Math.round(start.layout.width + dx)) : start.layout.width,
         height: bottom ? Math.max(1, Math.round(start.layout.height + dy)) : start.layout.height }
-        : { ...start.layout, x: Math.max(0, Math.round(start.layout.x + dx)), y: Math.max(0, Math.round(start.layout.y + dy)) }
       if (next.x + next.width + 12 > bounds.width || next.y + next.height + 12 > bounds.height) {
         const reserve = { ...next, width: next.width + (next.x + next.width + 12 > bounds.width ? visible.width : 0),
           height: next.height + (next.y + next.height + 12 > bounds.height ? visible.height : 0) }
@@ -108,7 +115,8 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
       }
     }
     function end() {
-      if (gesture.current) onGrowEnd?.()
+      // A carried window keeps its room until it is let go (commit).
+      if (gesture.current && !carried.current) onGrowEnd?.()
       gesture.current = null
     }
     document.addEventListener('pointermove', prepare, true)
@@ -133,7 +141,9 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
     constrainSize: (item, w, h, handle) => ({ w: handle.includes('w') ? Math.min(w, item.x + item.w - viewOrigin.x) : w,
       h: handle.includes('n') ? Math.min(h, item.y + item.h - viewOrigin.y) : h }) }
   const magneticEdges: LayoutConstraint = { name: 'magnetic-edges', constrainPosition: (item, x, y) => {
-    if (!magnet || blockedRef.current) return { x, y }
+    if (carried.current) carried.current.raw = { x, y }
+    // While the desktop runs under the window, the neighbours going by must not pull it.
+    if (!magnet || blockedRef.current || carried.current?.scrolling) return { x, y }
     const next = snapModulePosition({ ...unpack(item, bounds), x, y }, modules.filter(module => module.id !== item.i).map(module => module.layout), scale, magnetOptions)
     return { x: next.x, y: next.y }
   }, constrainSize: (item, w, h, handle) => {
@@ -167,7 +177,8 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
     const minimum = moduleExpandedMinimumSize(id)
     // Manual resizing uses the scrollable content minimum, independently of the automatic cap.
     const size = constrainWindowContentSize(frame, { width: Math.max(w, minimum.width), height: Math.max(h, minimum.height) }, definition.sizeMode)
-    return { w: size.width, h: size.height }
+    // A window left narrower against the edge resizes from its width, without jumping to the one that shows every button.
+    return { w: Math.max(w, Math.min(size.width, Math.max(module.layout.width, squeezeMinimum(id, size.width)))), h: size.height }
   } }
   function resizeWithKeyboard(event: KeyboardEvent<HTMLButtonElement>) {
     const delta = keyboardResizeDelta(event)
@@ -208,10 +219,81 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
     const next = { ...module.layout, ...size, x, y }
     onGrow?.(next); onLayout(id, next, 'resize'); onActive(id)
   }
+  // Pushed against the left edge of the desktop, a large window narrows from its right side; coming back it recovers its width.
+  function squeezed() {
+    const drag = carried.current
+    if (!drag || drag.layout.height <= 29 || viewOrigin.x > 0) return null
+    const push = viewOrigin.x - drag.raw.x - drag.start.left - EDGE_RESISTANCE / scale
+    if (push <= 0) return null
+    const id = drag.node.dataset.module as ModuleId
+    drag.minimum ??= squeezeMinimum(id, constrainWindowContentSize(drag.node.querySelector<HTMLElement>('.module-frame'), { width: moduleExpandedMinimumSize(id).width, height: drag.layout.height }, MODULE_REGISTRY[id].sizeMode).width)
+    const width = squeezeWidth(drag.layout.width, push, drag.minimum)
+    return width < drag.layout.width ? width : null
+  }
+  // One step per frame while a carried window is past an edge: moves the desktop and repeats the last pointer position, so the window
+  // stays under the pointer even if it is still. To the right and down it makes room; to the left and up it goes back to the start.
+  function followEdge(elapsed: number, pointer: { x: number; y: number }, repeat: () => void) {
+    const drag = carried.current, view = grid.current?.closest('[data-slot="mobile-viewport"]')?.getBoundingClientRect()
+    if (!drag || !view || blockedRef.current) return
+    const box = drag.node.getBoundingClientRect()
+    if (drag.raw.x >= viewOrigin.x) drag.start.left = 0
+    if (drag.raw.y >= viewOrigin.y) drag.start.top = 0
+    const back = (origin: number, raw: number, start: number, near: number) => Math.min(origin * scale, edgeReturnSpeed((origin - raw - start) * scale, near) * elapsed)
+    const left = back(viewOrigin.x, drag.raw.x, drag.start.left, pointer.x - view.left), top = back(viewOrigin.y, drag.raw.y, drag.start.top, pointer.y - view.top)
+    const dx = left > 0 ? -left : edgeSpeed(box.right - (view.right - SCROLLBAR_SIZE) - drag.start.right) * elapsed
+    const dy = top > 0 ? -top : edgeSpeed(box.bottom - (view.bottom - SCROLLBAR_SIZE) - drag.start.bottom) * elapsed
+    drag.scrolling = dx !== 0 || dy !== 0
+    if (!drag.scrolling) return
+    // On reaching the start it stops there: narrowing the window takes a further push.
+    if (left > 0 && left >= viewOrigin.x * scale) drag.start.left = viewOrigin.x - drag.raw.x
+    flushSync(() => {
+      // The room lasts as long as the view needs it, or the desktop would jump while going back.
+      const x = Math.max(viewOrigin.x, drag.raw.x), y = Math.max(viewOrigin.y, drag.raw.y)
+      onGrow?.({ ...drag.layout, x: x + (dx > 0 || viewOrigin.x > 0 ? visible.width : 0), y: y + (dy > 0 || viewOrigin.y > 0 ? visible.height : 0) })
+      onPan?.(dx, dy)
+    })
+    repeat()
+  }
+  useLayoutEffect(() => { pan.current = followEdge })
+  function carry(node: HTMLElement, item: LayoutItem, event: Event) {
+    carried.current?.stop()
+    const view = grid.current?.closest('[data-slot="mobile-viewport"]')?.getBoundingClientRect(), box = node.getBoundingClientRect()
+    if (!view) return
+    // The last real pointer event; repeating it makes react-draggable measure again against the moved desktop.
+    let last: { x: number; y: number; touch?: Touch } = { x: 0, y: 0 }, sent = false
+    const read = (event: Event) => {
+      if (sent) return
+      if (event instanceof MouseEvent) last = { x: event.clientX, y: event.clientY }
+      else if (event instanceof TouchEvent && event.touches[0]) last = { x: event.touches[0].clientX, y: event.touches[0].clientY, touch: event.touches[0] }
+    }
+    const repeat = () => {
+      sent = true
+      document.dispatchEvent(last.touch ? new TouchEvent('touchmove', { bubbles: true, cancelable: true, touches: [last.touch], targetTouches: [last.touch], changedTouches: [last.touch] })
+        : new MouseEvent('mousemove', { bubbles: true, cancelable: true, buttons: 1, clientX: last.x, clientY: last.y }))
+      sent = false
+    }
+    read(event)
+    document.addEventListener('mousemove', read, true); document.addEventListener('touchmove', read, true)
+    let before = Infinity
+    const drag = { raw: { x: item.x, y: item.y }, layout: unpack(item, bounds), node, minimum: null, scrolling: false, frame: 0,
+      start: { ...edgeOvershoot(box, view, scale) },
+      stop: () => { cancelAnimationFrame(drag.frame); document.removeEventListener('mousemove', read, true); document.removeEventListener('touchmove', read, true); if (carried.current === drag) carried.current = null } }
+    const step = (now: number) => {
+      const elapsed = Math.max(0, Math.min(50, now - before)) / 1000
+      before = now
+      drag.frame = requestAnimationFrame(step)
+      pan.current(elapsed, last, repeat)
+    }
+    drag.frame = requestAnimationFrame(step)
+    carried.current = drag
+  }
   const showDrag: EventCallback = (_layout, _old, item, _placeholder, _event, node) => {
     if (!node || !item || blockedRef.current) return
     node.style.setProperty('--module-drag-x', Math.max(viewOrigin.x, item.x) + 'px')
     node.style.setProperty('--module-drag-y', Math.max(viewOrigin.y, item.y) + 'px')
+    const width = squeezed()
+    node.toggleAttribute('data-squeezed', width !== null)
+    if (width !== null) node.style.setProperty('--module-drag-width', width + 'px')
   }
   const showResize: EventCallback = (_layout, _old, item, _placeholder, _event, node) => {
     if (!node || !item || blockedRef.current) return
@@ -223,15 +305,18 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
     container.style.setProperty('--module-resize-width', item.w + 'px')
     container.style.setProperty('--module-resize-height', item.h + 'px')
   }
-  function commit(kind: 'move' | 'resize'): EventCallback {
-    return (layout, _old, item, _placeholder, _event, node) => {
-      node?.style.removeProperty('--module-drag-x'); node?.style.removeProperty('--module-drag-y')
-      const container = node?.closest<HTMLElement>('[data-module]')
-      container?.style.removeProperty('--module-resize-x'); container?.style.removeProperty('--module-resize-y'); container?.style.removeProperty('--module-resize-width'); container?.style.removeProperty('--module-resize-height')
-      if (blockedRef.current || !item) return
-      const finalItem = layout.find(candidate => candidate.i === item.i)
-      if (finalItem) onLayout(item.i as ModuleId, unpack(finalItem, bounds), kind)
-    }
+  function commit(kind: 'move' | 'resize', ...[layout, , item, , , node]: Parameters<EventCallback>) {
+    const width = kind === 'move' ? squeezed() : null
+    if (kind === 'move') carried.current?.stop()
+    node?.style.removeProperty('--module-drag-width'); node?.removeAttribute('data-squeezed')
+    node?.style.removeProperty('--module-drag-x'); node?.style.removeProperty('--module-drag-y')
+    const container = node?.closest<HTMLElement>('[data-module]')
+    container?.style.removeProperty('--module-resize-x'); container?.style.removeProperty('--module-resize-y'); container?.style.removeProperty('--module-resize-width'); container?.style.removeProperty('--module-resize-height')
+    if (blockedRef.current || !item) { if (kind === 'move') onGrowEnd?.(); return }
+    const finalItem = layout.find(candidate => candidate.i === item.i)
+    if (!finalItem) return
+    const placed = unpack(finalItem, bounds)
+    onLayout(item.i as ModuleId, width === null ? placed : { ...placed, x: Math.ceil(viewOrigin.x), width }, kind)
   }
   return (
     <div ref={grid} data-grid-surface="dashboard" style={{ position: 'relative' }} onPointerDownCapture={event => {
@@ -287,9 +372,10 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
         if (!blockedRef.current && args[2]) {
           draggedModule.current = args[2].i as ModuleId
           onActive(draggedModule.current)
+          if (args[5]) carry(args[5], args[2], args[4])
         }
         showDrag(...args)
-      }} onDrag={showDrag} onDragStop={commit('move')} onResizeStart={showResize} onResize={showResize} onResizeStop={commit('resize')}>
+      }} onDrag={showDrag} onDragStop={(...args) => commit('move', ...args)} onResizeStart={showResize} onResize={showResize} onResizeStop={(...args) => commit('resize', ...args)}>
       {modules.map(({ id, layout, resetSizeOnMount, restoreRevision }) => (
         // RGL enters its pending drag state on press, before onDragStart runs.
         // Keep the current position available until constrained drag coordinates exist.
@@ -306,9 +392,10 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
           <ModuleErrorBoundary key={`${navigationKey}.${generation}`} name={MODULE_REGISTRY[id].name} onRetry={() => onRetry(id)} onClose={() => onClose(id)}>
           {/* Mount the frame with its loaded content so size and scroll restore together. */}
           <Suspense fallback={null}>
-          <ModuleFrame onActions={onActions} id={id} width={layout.width} navigationKey={navigationKey ? navigationKey + '.' + id : undefined} resetSizeOnMount={resetSizeOnMount} restoreRevision={restoreRevision} height={layout.height} generation={generation} locateToken={locationHighlight?.id === id ? locationHighlight.sequence : 0} active={active === id} onFront={() => onActive(id)} onPark={size => park(id, size)} onReset={onReset ? () => onReset(id) : undefined} onClose={() => onClose(id)} onFit={size => {
+          <ModuleFrame onActions={onActions} id={id} width={layout.width} navigationKey={navigationKey ? navigationKey + '.' + id : undefined} resetSizeOnMount={Boolean(resetSizeOnMount)} restoreRevision={restoreRevision} height={layout.height} generation={generation} locateToken={locationHighlight?.id === id ? locationHighlight.sequence : 0} active={active === id} onFront={() => onActive(id)} onPark={size => park(id, size)} onReset={onReset ? () => onReset(id) : undefined} onClose={() => onClose(id)} onFit={size => {
             if (blockedRef.current) return
-            const next = { ...layout, ...size }; onGrow?.(next); onLayout(id, next, 'resize')
+            // Expanding a bar can take the window out of view: the desktop follows it, as when it is moved.
+            const next = { ...layout, ...size }; onGrow?.(next); onLayout(id, next, layout.height <= 29 && size.height > 29 ? 'move' : 'resize')
             // RGL copies the new layout into its state in an effect, after one paint with the old box:
             // write the size now so content-driven resizes (timers, history rows) never flash.
             const item = resetSizeOnMount ? null : grid.current?.querySelector<HTMLElement>('[data-module="' + id + '"]')

@@ -3,9 +3,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { applyGpxElevations, applyPlanElevations, gpxElevationTargets, lookupElevations, openRouteElevations, planElevationTargets, positionKey } from '../../src/features/map/trackElevation.ts'
 import { fetchTerrainElevations, insideTerrainModel } from '../../src/features/map/terrainElevation.ts'
-import { createdTrackGpx, movePlanPoint, planGeometry, readPlan, straightPlan } from '../../src/features/map/gpxPlan.ts'
+import { createdTrackGpx, joinPlans, movePlanPoint, planGeometry, readPlan, straightPlan } from '../../src/features/map/gpxPlan.ts'
 import { parseGpxDocument, toGpxData } from '../../src/features/map/gpxDocument.ts'
 import { writeGpxDocument } from '../../src/features/map/gpxWriter.ts'
+import { joinGpxDocuments } from '../../src/features/map/gpxPointEdit.ts'
+import { routeFromGpx } from '../../src/features/map/gpxToRoute.ts'
 import { getGpxProfile } from '../../src/features/map/gpxProfile.ts'
 import { getGpxStats } from '../../src/features/map/gpxStats.ts'
 import { getGpxSlopes } from '../../src/features/map/gpxSlope.ts'
@@ -87,6 +89,21 @@ test('GPX importado: solo cambian las altitudes; sin dato se conserva la suya', 
   assert.equal(points[0].time, source.tracks[0].segments[0].points[0].time)
   assert.equal(source.tracks[0].segments[0].points[0].elevation, 5)
   assert.match(writeGpxDocument(next, { creator: 'Wikiloc' }), /<ele>100\.5<\/ele>/)
+})
+
+test('origen de las altitudes: la marca se guarda, se lee, se une y cambia al volver a corregir', () => {
+  const lookup = new Map(), abroad = { lookup, terrain: 0, outside: 1, missing: 0, outsideFailed: false }, spain = { ...abroad, terrain: 1, outside: 0 }, partial = { ...spain, missing: 1 }
+  const plan = straightPlan(line(2)), marked = applyPlanElevations(plan, lookup, abroad), info = document => toGpxData(document).info.elevations
+  assert.deepEqual(applyPlanElevations(plan, lookup, spain).elevations, ['mdt05'])
+  const saved = parseGpxDocument(createdTrackGpx(marked))
+  assert.deepEqual(info(saved), ['srtm']); assert.deepEqual(readPlan(saved).elevations, ['srtm']); assert.deepEqual(routeFromGpx(saved, 50).elevations, ['srtm'])
+  assert.deepEqual(joinPlans(applyPlanElevations(plan, lookup, spain), marked).elevations, ['mdt05', 'srtm']); assert.equal(joinPlans(plan, plan).elevations, undefined)
+  assert.deepEqual(applyPlanElevations(marked, lookup, partial).elevations, ['mdt05', 'srtm']); assert.deepEqual(applyPlanElevations(marked, lookup, spain).elevations, ['mdt05'])
+  const source = parseGpxDocument('<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="37" lon="-3"/><trkpt lat="37.1" lon="-3"/></trkseg></trk><extensions><otra xmlns="urn:otra">1</otra></extensions></gpx>')
+  const again = parseGpxDocument(writeGpxDocument(applyGpxElevations(source, lookup, { ...abroad, terrain: 1 })))
+  assert.equal(info(source), undefined); assert.deepEqual(info(again), ['mdt05', 'srtm']); assert.deepEqual(info(joinGpxDocuments(source, again)), ['mdt05', 'srtm'])
+  const next = writeGpxDocument(applyGpxElevations(again, lookup, spain))
+  assert.deepEqual(info(parseGpxDocument(next)), ['mdt05']); assert.ok(!next.includes('srtm')); assert.ok(next.includes('urn:otra'))
 })
 
 test('pendiente: tramos de 100 m, con puntos sin altitud y tramos cortos', () => {

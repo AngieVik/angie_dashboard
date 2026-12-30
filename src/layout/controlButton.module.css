@@ -6,7 +6,7 @@
     box-shadow: none;
     color: var(--color-text-secondary);
   }
-  .base:is(:hover:not(:disabled), :focus-visible) {
+  .base:is(:hover:where([data-hover] *):not(:disabled), :focus-visible) {
     border-color: transparent;
     background: transparent;
     box-shadow: none;

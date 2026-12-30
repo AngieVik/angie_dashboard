@@ -1,29 +1,30 @@
 @layer components {
-  .base {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    min-height: 0;
-    overflow: hidden;
-  }
+  .base { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; }
 
-  :where(.base) :global(.notebook-list) { display: flex; flex-direction: column; flex: 1; min-height: 0; margin: 0; padding: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; list-style: none; overflow-anchor: none; }
-  :where(.base) :global(.notebook-block) { display: grid; flex: none; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; gap: 0; margin-bottom: 0; padding: 0; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--surface-inset); box-shadow: none; }
-  :where(.base) :global(.notebook-block)[data-selected="true"] { border-color: var(--color-selection-border); }
-  :where(.base) :global(.notebook-checklist-actions) { display: flex; align-items: center; gap: var(--control-gap); margin-left: auto; padding-left: var(--control-gap); border-left: 1px solid var(--color-border); }
-  :where(.base) :global(.notebook-block)[data-dragging="true"] { opacity: .65; }
-  :where(.base) :global(.notebook-block)[data-drop-target="true"] { border-color: var(--color-selection-border); box-shadow: inset 0 0 0 1px var(--color-selection-border); }
-  :where(.base) :global(.notebook-block-content) { position: relative; grid-column: 1; grid-row: 2; align-self: start; min-width: 0; }
+  /* One black sheet, 2px inside the window; the lines carry no frame of their own. Every row of text, also in a long line,
+     takes 20px (--field-height) around its 15px box (Angie, 30-12). */
+  :where(.base) :global(.notebook-list) { display: flex; flex-direction: column; flex: 1; min-height: 0; margin: 0; padding: 0; border: 2px solid var(--color-module); background: var(--color-field); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; list-style: none; overflow-anchor: none; cursor: text; }
+  .line { display: grid; flex: none; grid-template-columns: var(--checkbox-size) minmax(0, 1fr); gap: calc(2px * var(--module-zoom, 1)); margin: 0; padding: 0; background: transparent; cursor: default; }
+  .line[data-kind="title"] { font-weight: 600; }
+  .line[data-checked] { color: var(--color-text-secondary); text-decoration: line-through; }
+  .line[data-dragging] { opacity: .65; }
+  .line[data-drop-target] { box-shadow: inset 0 1px 0 var(--color-selection-border); }
+  :where(.base) :global(.notebook-list)[data-drop-end] > :last-child { box-shadow: inset 0 -1px 0 var(--color-selection-border); }
+  .margin { display: flex; align-items: flex-start; justify-content: center; padding-top: calc((var(--field-height) - var(--checkbox-size)) / 2); touch-action: none; user-select: none; cursor: grab; }
+  .content { min-width: 0; }
+  .matches { min-width: calc(15px * var(--module-zoom, 1)); padding-inline: calc(var(--field-padding-base) * var(--module-zoom, 1)); color: var(--color-text-secondary); font-size: var(--field-font-size); text-align: right; font-variant-numeric: tabular-nums; }
 }
 
 @layer overrides {
-  :where(.base) :global(.notebook-handle) { grid-column: 1; grid-row: 1; width: 100%; height: calc(8px * var(--module-zoom, 1)); min-height: 0; min-width: 0; border-radius: 0; touch-action: none; cursor: grab; user-select: none; }
-  :where(.base) :global(.notebook-handle)::after { content: ''; width: calc(28px * var(--module-zoom, 1)); height: calc(2px * var(--module-zoom, 1)); border-radius: var(--radius-control); background: var(--color-field-border); }
-  :where(.base) :global(.notebook-handle):hover::after { background: var(--color-text-secondary); }
+  .field { min-height: var(--field-height); padding-block: 0; border-width: 0; line-height: var(--field-height); background: transparent; color: inherit; font-weight: inherit; text-decoration: inherit; overflow: hidden; }
+  .base .fold { width: var(--checkbox-size); min-width: 0; height: var(--checkbox-size); min-height: 0; padding: 0; }
+  .base .toEnd { margin-left: auto; }
+  .base .search { flex: 1 1 0; width: 0; margin-left: 2px; }
 
   :global(.module-frame)[data-fitting] .base :global(.notebook-list) { flex: none; height: auto; min-height: 0; overflow: visible; }
   :global(.module-scaled-content)[data-measuring="true"] .base :global(.notebook-list) { height: auto; min-height: 0; }
 }
 
 /* Preserve scrollbar precedence while the shared window rules remain unlayered. */
-:where(.base) :global(.notebook-list) { scrollbar-width: var(--module-scrollbar-width); scrollbar-color: var(--module-scrollbar-color); }
+:global(.app-shell) :global(.module-frame) :where(.base) :global(.notebook-list) { scrollbar-width: var(--module-scrollbar-width); scrollbar-color: var(--module-scrollbar-color); }
+:global(.app-shell) :global(.module-frame) :where(.base) :global(.notebook-list)::-webkit-scrollbar { display: block; width: var(--scrollbar-size); height: 0; }

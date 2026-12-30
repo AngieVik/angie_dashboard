@@ -25,14 +25,14 @@
   :where(.base) :global(.map-toolbar) { display: flex; align-items: center; box-sizing: border-box; width: calc(240px * var(--module-zoom, 1)); max-width: 100%; min-width: 0; }
   :where(.base) :global(.map-toolbar)[data-collapsed] { width: var(--control-height); }
   :where(.base) :global(.map-panel-toggles) { position: absolute; top: var(--map-float-gap); right: var(--map-float-gap); z-index: 1001; display: flex; align-items: center; gap: 2px; }
-  :where(.base) :global(.map-search-results) { position: absolute; top: calc(var(--map-float-gap) + var(--control-height) + 4px); left: var(--map-float-gap); width: calc(240px * var(--module-zoom, 1)); max-width: calc(100% - 2 * var(--map-float-gap)); z-index: 1001; box-sizing: border-box; max-height: 60%; overflow: auto; border: 1px solid var(--color-border); border-radius: var(--radius-field); background: var(--color-module); color: var(--color-text); font-size: var(--control-font-size); }
+  :where(.base) :global(.map-search-results) { position: absolute; top: calc(var(--map-float-gap) + var(--field-height) + var(--control-gap)); left: var(--map-float-gap); width: calc(240px * var(--module-zoom, 1)); max-width: calc(100% - 2 * var(--map-float-gap)); z-index: 1001; box-sizing: border-box; max-height: 60%; overflow: auto; border: 1px solid var(--color-border); border-radius: var(--radius-field); background: var(--color-module); color: var(--color-text); font-size: var(--control-font-size); }
   :where(.base) :global(.map-search-results) ul { list-style: none; margin: 0; padding: 0; }
   :where(.base) :global(.map-search-results) li + li { border-top: 1px solid var(--color-border); }
   :where(.base) :global(.map-search-results) [data-slot="button"] > span { color: var(--color-text-secondary); }
   :where(.base) :global(.map-search-coordinate) { font-family: var(--font-interface); }
   :where(.base) :global(.map-notice) { flex: none; margin: 0; padding: 1px 2px; font-size: var(--control-font-size); }
   :where(.base) :global(.map-workspace) { display: flex; flex: 1; min-width: 0; min-height: 50px; }
-  :where(.base) :global(.map-sidepanels) { display: flex; flex-direction: column; flex: none; box-sizing: border-box; width: var(--map-panel-width); max-width: 60%; min-width: 0; min-height: 0; overflow: hidden; gap: var(--section-gap); padding: var(--control-gap); background: var(--color-module); }
+  :where(.base) :global(.map-sidepanels) { display: flex; flex-direction: column; flex: none; box-sizing: border-box; width: var(--map-panel-width); max-width: 60%; min-width: 0; min-height: 0; overflow: hidden; gap: var(--section-gap); padding: var(--card-list-gap); background: var(--color-module); }
   :where(.base) :global(.map-sidepanels)[hidden] { display: none; }
   :where(.base) :global(.map-overlays-menu) > fieldset { flex: 1 1 auto; min-height: 0; overflow: auto; margin: 0; padding: 0; border: 0; }
   :where(.base) :global(.map-area) { position: relative; flex: 1; min-width: 0; min-height: 50px; isolation: isolate; }
@@ -43,9 +43,9 @@
   :where(.base) :global(.map-zoom) > * { pointer-events: auto; }
   :where(.base) :global(.map-scale)[data-hidden] { visibility: hidden; }
   /* Nivel de zoom «Solo al usar»: en el centro del mapa mientras se amplía o reduce. */
-  :where(.base) :global(.map-zoom-center) { position: absolute; top: 50%; left: 50%; z-index: 1000; transform: translate(-50%, -50%); padding: 2px 8px; border-radius: var(--radius-control); background: var(--surface-map-zoom-level); color: var(--color-text-active); font: 600 calc(28px * var(--module-zoom, 1)) / 1.2 var(--font-interface); font-variant-numeric: tabular-nums; pointer-events: none; }
-  :where(.gpxPanel) :global(.map-files) { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; overflow: auto; gap: var(--control-gap); list-style: none; margin: 0; padding: 0; }
-  :where(.gpxPanel) :global(.map-files) li { display: flex; flex: none; align-items: center; gap: 1px; min-width: 0; padding: 0; }
+  :where(.base) :global(.map-zoom-center) { position: absolute; top: 50%; left: 50%; z-index: 1000; transform: translate(-50%, -50%); padding: 2px 8px; border-radius: var(--radius-control); background: var(--surface-map-zoom-level); color: var(--color-map-zoom-level-text); font: 600 calc(28px * var(--module-zoom, 1)) / 1.2 var(--font-interface); font-variant-numeric: tabular-nums; pointer-events: none; }
+  :where(.gpxPanel) :global(.map-files) { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; overflow: auto; gap: var(--card-list-gap); list-style: none; margin: 0; padding: 0; }
+  :where(.gpxPanel) :global(.map-files) li { --control-height: var(--field-height); display: flex; flex: none; align-items: center; gap: 1px; min-width: 0; padding: 0; }
   :where(.gpxPanel) :global(.map-file-details) { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; overflow: auto; gap: 1px; margin: 0; padding: 2px 2px 0; border-top: 1px solid var(--color-border); font-size: var(--control-font-size); }
   :where(.gpxPanel) :global(.map-file-details) > div { display: flex; align-items: baseline; gap: var(--space-1); min-width: 0; }
   :where(.gpxPanel) :global(.map-file-details) > div[data-field="description"] { flex-direction: column; gap: 0; }
@@ -58,8 +58,8 @@
   :where(.gpxPanel) :global(.map-track-note):global(.map-draft-problem) { color: var(--color-warning); }
   :where(.gpxPanel) :global(.map-track-ranges), :where(.gpxPanel) :global(.map-track-waypoints) { display: flex; flex-direction: column; align-items: flex-start; gap: var(--control-gap); }
   :where(.gpxPanel) :global(.map-track-label) { color: var(--color-text-secondary); }
-  :where(.gpxPanel) :global(.map-track-range), :where(.gpxPanel) :global(.map-track-waypoint) { display: flex; align-items: center; gap: var(--space-1); max-width: 100%; }
-  :where(.gpxPanel) :global(.map-track-number) { flex: 0 1 5ch; min-width: 0; padding-inline: 2px; appearance: textfield; width: 5ch; }
+  :where(.gpxPanel) :global(.map-track-range), :where(.gpxPanel) :global(.map-track-waypoint) { --control-height: var(--field-height); display: flex; align-items: center; gap: var(--space-1); max-width: 100%; }
+  :where(.gpxPanel) :global(.map-track-number) { flex: 0 1 5ch; min-width: 0; appearance: textfield; width: 5ch; }
   :where(.gpxPanel) :global(.map-track-number)::-webkit-inner-spin-button { display: none; }
   :where(.gpxPanel) :global(.map-track-waypoint) input { min-width: 0; flex: 1 1 8ch; }
   /* Waypoints (26-12): icono, nombre y papelera; debajo, la descripción del elegido. */
@@ -95,13 +95,12 @@
   :where(.pkPopover) :global(.map-pk-heading) { display: flex; align-items: center; gap: var(--space-2); font-size: var(--control-font-size); }
   :where(.pkPopover) :global(.map-pk-heading) output { margin-left: auto; font-family: var(--font-interface); }
   :where(.pkPopover) :global(.map-pk-steps) { display: flex; justify-content: space-between; color: var(--color-text-secondary); font-family: var(--font-interface); font-size: var(--font-size-technical); }
-  :where(.base) :global(.map-track-info) { display: flex; flex-wrap: wrap; align-items: baseline; flex: none; min-width: 0; gap: var(--section-gap); padding: 1px 2px; border-top: 1px solid var(--color-border); background: var(--surface-toolbar); font-size: var(--control-font-size); }
-  :where(.base) :global(.map-track-info) dl { display: flex; flex-wrap: wrap; gap: var(--section-gap); margin: 0; }
-  :where(.base) :global(.map-track-info) dl > div { display: flex; align-items: baseline; gap: var(--space-1); min-width: 0; }
-  :where(.base) :global(.map-track-info) dt { color: var(--color-text-secondary); }
-  :where(.base) :global(.map-track-info) dd { margin: 0; font-family: var(--font-interface); overflow-wrap: anywhere; }
-  :where(.base) :global(.map-track-info) dd a { color: inherit; }
-  :where(.base) :global(.map-track-info) dd a:is(:hover, :focus-visible) { color: var(--color-text-active); }
+  /* Card next to the pressed point; it lets every press through to the map and the Plano's drawing. */
+  :where(.base) :global(.map-point-card) { position: absolute; top: 0; left: 0; z-index: 700; box-sizing: border-box; max-width: min(calc(240px * var(--module-zoom, 1)), 100% - 16px); margin: 0; padding: 2px; border-radius: var(--radius-control); background: var(--surface-map-control); color: var(--color-map-control-text); font-size: var(--control-font-size); line-height: calc(15px * var(--module-zoom, 1)); pointer-events: none; }
+  :where(.base) :global(.map-point-card) > div { display: flex; align-items: baseline; gap: var(--space-1); min-width: 0; }
+  :where(.base) :global(.map-point-card) [data-slot="button"] { align-self: center; flex: none; width: var(--field-height); min-width: 0; height: var(--field-height); min-height: 0; padding: 0; color: inherit; pointer-events: auto; }
+  :where(.base) :global(.map-point-card) dt { flex: none; color: var(--color-text-secondary); }
+  :where(.base) :global(.map-point-card) dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
   .colorControl input[type="color"] { position: absolute; inset: 0; width: var(--control-height); min-width: 0; height: var(--control-height); min-height: 0; padding: 0; opacity: 0; pointer-events: none; }
 }
 
@@ -122,20 +121,22 @@
   /* As the app's icon buttons (24-12): no box at rest, secondary colour when off, the usual hover; on or off is the icon itself. */
   :where(.gpxPanel) :global(.map-file-tools) [data-slot="button"] { border-color: transparent; background: transparent; box-shadow: none; color: inherit; font-weight: inherit; }
   :where(.gpxPanel) :global(.map-file-tools) [data-slot="button"][aria-pressed="false"] { color: var(--color-text-secondary); }
-  :where(.gpxPanel) :global(.map-file-tools) [data-slot="button"]:is(:hover, [data-state="open"]):not(:disabled) { border-color: var(--color-icon-state-border); color: var(--color-text); }
+  :where(.gpxPanel) :global(.map-file-tools) [data-slot="button"]:is(:hover:where([data-hover] *), [data-state="open"]):not(:disabled) { border-color: var(--color-icon-state-border); color: var(--color-text); }
   :where(.gpxPanel) :global(.map-file-tools) .panelTool { width: calc(var(--control-height) - 2px); min-width: calc(var(--control-height) - 2px); height: calc(var(--control-height) - 2px); min-height: calc(var(--control-height) - 2px); }
   /* Column narrowed to icons (as the drawing column): only the tool buttons stay. */
   @container (max-width: 100px) { :where(.gpxPanel) :is(:global(.map-files), :global(.map-file-details)) { display: none; } }
   :where(.base) :global(.map-coordinate-field) { flex: 1; align-items: center; }
   :where(.base) :global(.map-coordinate-field) { background: var(--surface-map-search); }
-  :where(.base) :global(.map-coordinate-field) :global(.map-coordinate-action) { width: var(--control-height); background: transparent; color: var(--color-map-control-text); }
+  :where(.base) :global(.map-coordinate-field) :global(.map-coordinate-action) { width: var(--control-height); background: transparent; color: var(--color-map-search-text); }
+  :where(.base) :global(.map-coordinate-field) :global(.map-coordinate-input):not([aria-invalid="true"]) { color: var(--color-map-search-text); }
+  :where(.base) :global(.map-coordinate-field) :global(.map-coordinate-input) { padding-inline: 1px; }
   :where(.base) :is(:global(.map-panel-toggles), :global(.map-zoom)) [data-slot="button"] { flex: none; width: var(--control-height); min-width: var(--control-height); height: var(--control-height); min-height: var(--control-height); }
-  :where(.base) :global(.map-search-results) [data-slot="button"] { display: flex; flex-direction: column; align-items: stretch; gap: var(--control-gap); box-sizing: border-box; width: 100%; min-width: 0; height: auto; padding: calc(var(--button-padding-base) * var(--module-zoom, 1)); line-height: normal; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+  :where(.base) :global(.map-search-results) [data-slot="button"] { display: flex; flex-direction: column; align-items: stretch; gap: var(--control-gap); box-sizing: border-box; width: 100%; min-width: 0; height: auto; padding: calc(var(--button-padding-base) * var(--module-zoom, 1)); text-align: left; white-space: normal; overflow-wrap: anywhere; }
   :where(.base) :global(.map-search-results) strong { font-size: var(--font-size-title); }
-  :where(.base) :global(.map-panel-toggles) [data-slot="button"]:not(:hover:enabled, :active:enabled, [aria-pressed="true"]) { background: var(--color-module); }
+  :where(.base) :global(.map-panel-toggles) [data-slot="button"]:not(:hover:where([data-hover] *):enabled, :active:enabled, [aria-pressed="true"]) { background: var(--color-module); }
   /* Floating map controls: translucent dark background and light icons. */
   :where(.base) :global(.map-zoom) [data-slot="button"]:not(:global(.map-coordinate-action)) { background: var(--surface-map-zoom-buttons); }
-  :where(.base) :global(.map-zoom) [data-slot="button"] { color: var(--color-map-control-text); }
+  :where(.base) :global(.map-zoom) [data-slot="button"]:not(:global(.map-coordinate-action)) { color: var(--color-map-zoom-buttons-text); }
 }
 
 /* Keep window measurement and canvas overflow precedence over legacy integrations. */

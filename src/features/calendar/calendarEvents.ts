@@ -50,6 +50,9 @@ export function parseCalendarEvents(value: unknown): CalendarEvent[] {
   return events
 }
 
+/** El título en una sola línea, donde no caben más (Semana, tooltips y diálogos). */
+export const eventLine = (title: string) => title.replace(/\s*\n\s*/g, ' ')
+
 export function eventsOnDate(events: readonly CalendarEvent[], date: string) {
   return events.filter(event => event.startDate <= date && event.endDate >= date)
     .sort((a, b) => (a.time ?? '').localeCompare(b.time ?? '') || a.title.localeCompare(b.title, 'es') || a.id.localeCompare(b.id))

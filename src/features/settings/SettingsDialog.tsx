@@ -22,6 +22,9 @@ import { ModuleZoomSetting } from './ModuleZoomSetting'
 import { OperationsSettings } from './OperationsSettings'
 import { MapSettings } from './MapSettings'
 import { RoutingSettings } from './RoutingSettings'
+import { ReportSettings } from './ReportSettings'
+import { ClockSettings } from './ClockSettings'
+import { SolarSettings } from './SolarSettings'
 import { BearingSetting, BoardBackgroundSetting, CanvasColorsSetting, BoardGridSetting, BoardScaleSetting, BoardUnitSetting, PinSetting, SelectionOpacitySetting } from './DrawingSettings'
 import { SavedViewsSettings } from './SavedViewsSettings'
 import type { DesktopViewsController } from './savedDesktopViews'
@@ -97,7 +100,7 @@ export function SettingsDialog({ initialSection = 'general', onClose, onCloseFoc
     try { previewLocation = parseLocationDraft(location) } catch { /* coordenadas a medio escribir: se mantiene la anterior */ }
     try { source.setPreview({ ...applySettingsNumberDrafts(snapshot.settings, snapshot.numberDrafts), location: previewLocation }) } catch { source.setPreview({ ...snapshot.settings, location: previewLocation }) }
   }, [source, snapshot.ready, snapshot.settings, snapshot.numberDrafts, location])
-  useEffect(() => () => source.setPreview(null), [source])
+  useEffect(() => { source.setEditor(store); return () => { source.setEditor(null); source.setPreview(null) } }, [source, store])
   useEffect(() => { if (snapshot.error && !snapshot.loading && !snapshot.saving) notify(snapshot.error.notice, { detalle: snapshot.error.detalle }, { id: noticeId }) }, [snapshot.error, snapshot.loading, snapshot.saving, noticeId])
   useEffect(() => () => { toast.dismiss(noticeId) }, [noticeId])
   if (unsaved && snapshot.ready && !dirty) setUnsaved(false)
@@ -184,6 +187,9 @@ export function SettingsDialog({ initialSection = 'general', onClose, onCloseFoc
             {id === 'operations' && <OperationsSettings store={store} />}
             {id === 'map' && <MapSettings store={store} settings={snapshot} />}
             {id === 'map' && <RoutingSettings store={store} />}
+            {id === 'reports' && <ReportSettings store={store} settings={snapshot} />}
+            {id === 'clock' && <ClockSettings store={store} settings={snapshot} />}
+            {id === 'solar' && <SolarSettings store={store} settings={snapshot} />}
             {id === 'board' && <BoardBackgroundSetting store={store} settings={snapshot} />}
             {id === 'board' && <BoardScaleSetting store={store} settings={snapshot} />}
             {id === 'board' && <BoardUnitSetting store={store} settings={snapshot} />}
@@ -192,7 +198,7 @@ export function SettingsDialog({ initialSection = 'general', onClose, onCloseFoc
             {(id === 'board' || id === 'plan') && <SelectionOpacitySetting store={store} module={id} settings={snapshot} />}
             {(id === 'board' || id === 'plan') && <CanvasColorsSetting store={store} settings={snapshot} />}
             {id === 'plan' && <BearingSetting store={store} settings={snapshot} />}
-            {(id === 'coordinates' || id === 'operations' || id === 'map' || id === 'board' || id === 'plan') && snapshot.error && <Button disabled={snapshot.loading || snapshot.saving} onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" />Recargar configuración</Button>}
+            {(id === 'reports' || id === 'clock' || id === 'solar' || id === 'coordinates' || id === 'operations' || id === 'map' || id === 'board' || id === 'plan') && snapshot.error && <Button disabled={snapshot.loading || snapshot.saving} onClick={() => { void store.reload() }}><RefreshCw aria-hidden="true" />Recargar configuración</Button>}
           </section>)}
           {section === 'magnet' && <section className={styles.panel} aria-label="Imán">
             <MagnetSettings store={store} />

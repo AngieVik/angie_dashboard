@@ -1,4 +1,4 @@
-import { Ambulance, Calculator, CalendarDays, ClipboardList, Clock3, FileText, Info, Map, MapPinned, MapPin, NotebookPen, Package, PanelsTopLeft, Radio } from 'lucide-react'
+import { Ambulance, Calculator, CalendarDays, ClipboardList, Clock3, FileText, Info, Map, MapPinned, MapPin, NotebookPen, Package, PanelsTopLeft, Radio, SunMoon } from 'lucide-react'
 import type { ModuleId, Size } from './layoutTypes'
 
 export type ModuleSizeMode = 'standard' | 'editable' | 'feed' | 'specific'
@@ -16,6 +16,7 @@ export const MODULE_REGISTRY = {
   clock: { name: 'Reloj', initial: [240, 30], minimum: [27, 27], baseHeight: 'minimum-content', compactInPlace: true, autoHeightLimit: MODULE_AUTO_HEIGHT_LIMIT, remembersSize: true, sizeMode: 'editable' },
   calendar: { name: 'Calendario', initial: [150, 30], minimum: [27, 27], baseHeight: 'minimum-content', remembersSize: true, sizeMode: 'specific' },
   calculator: { name: 'Calculadora', initial: [150, 30], minimum: [27, 27], baseHeight: 'minimum-content', compactInPlace: true, remembersSize: true, sizeMode: 'standard' },
+  solar: { name: 'Sol y crepúsculos', initial: [240, 30], minimum: [27, 27], baseHeight: 'minimum-content', compactInPlace: true, remembersSize: true, sizeMode: 'standard' },
   notebook: { name: 'Cuaderno', initial: [150, 30], minimum: [27, 27], baseHeight: 'minimum-content', compactInPlace: true, autoHeightLimit: MODULE_AUTO_HEIGHT_LIMIT, remembersSize: true, sizeMode: 'editable' },
   timeline: { name: 'Registro', initial: [240, 30], minimum: [27, 27], baseHeight: 'minimum-content', compactInPlace: true, autoHeightLimit: MODULE_AUTO_HEIGHT_LIMIT, sizeMode: 'feed' },
   reports: { name: 'Informes', initial: [400, 420], minimum: [27, 27], baseHeight: 'fixed', remembersSize: true, sizeMode: 'specific' },
@@ -56,4 +57,4 @@ export function moduleCollapsedWidth(id?: ModuleId): number {
   return definition ? definition.collapsedWidth ?? definition.initial[0] : 200
 }
 
-export const MODULE_ICONS = { board: PanelsTopLeft, elements: Package, dotations: Ambulance, information: Info, operations: Radio, coordinates: MapPin, map: Map, plan: MapPinned, clock: Clock3, calendar: CalendarDays, calculator: Calculator, notebook: NotebookPen, timeline: ClipboardList, reports: FileText }
+export const MODULE_ICONS = { board: PanelsTopLeft, elements: Package, dotations: Ambulance, information: Info, operations: Radio, coordinates: MapPin, map: Map, plan: MapPinned, clock: Clock3, calendar: CalendarDays, calculator: Calculator, solar: SunMoon, notebook: NotebookPen, timeline: ClipboardList, reports: FileText }

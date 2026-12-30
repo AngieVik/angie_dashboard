@@ -1,29 +1,34 @@
 import { listKeyDown } from '@/hooks/listKeys'
 import { touchPointer } from '@/platform/touchInput'
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { ComponentProps } from 'react'
-import { addDays, addMonths, format, isSameDay, parseISO, startOfWeek } from 'date-fns'
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import type { ComponentProps, CSSProperties } from 'react'
+import { addDays, addMonths, format, isSameDay, isSameMonth, parseISO, startOfWeek } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { MonthCaption } from 'react-day-picker'
 import type { DayButtonProps } from 'react-day-picker'
-import { Check, ChevronLeft, ChevronRight, NotepadText, PenLine, RefreshCw, Trash, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, NotepadText, PenLine, RefreshCw, StairsArrowDownLeft, StairsArrowUpRight, Trash, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Calendar, CalendarDayButton } from '@/components/ui/calendar'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { useValidationNotice } from '@/hooks/useValidationNotice'
 import { useConfirmDialog } from '../dialogs/useConfirmDialog'
 import { useViewportInteraction } from '@/layout/ViewportContext'
 import { ModuleSizeContext } from '@/layout/ModuleSizeContext'
 import { ModuleZoomContext } from '@/layout/ModuleZoomContext'
-import { syncCalendarAgendaLayout } from '@/layout/windowContentSize'
-import { calendarDateKey as dateKey, createCalendarEvent, eventsOnDate } from './calendarEvents'
+import { calendarDateKey as dateKey, createCalendarEvent, eventLine, eventsOnDate } from './calendarEvents'
 import type { CalendarEvent, CalendarEventInput } from './calendarEvents'
 import type { CalendarStore } from './calendarStore'
 import styles from './calendar.module.css'
 import { MoonPhase } from '../astronomy/MoonPhase'
 import { useSettings } from '../settings/useSettings'
 import { ColorButton } from '../settings/DrawingSettings'
+import { EVENTS_WIDTH_MIN } from '../settings/calendarPreferences'
+import type { CalendarPreferences } from '../settings/calendarPreferences'
+import { getSettingsStore } from '../settings/settingsStore'
+import { ReportSelectionResize } from '../document/ReportSelectionResize'
+import { useAutoGrowingTextarea } from '../notebook/useAutoGrowingTextarea'
 import { formatClockTime, formatDateKey } from '@/platform/formatting'
 import { tokenColor } from '@/styles/tokenColors'
 
@@ -38,11 +43,12 @@ function EventDayButton(props: DayButtonProps) {
   </CalendarDayButton>
 }
 
-/** Date field: the browser's picker opens from the whole field, with a click or with Enter or space. */
-function DateInput(props: ComponentProps<typeof Input>) {
+/** Date or time field: the browser's picker opens from the whole field, with a click or with Enter or space. */
+function PickerInput(props: ComponentProps<typeof Input> & { type: 'date' | 'time' }) {
   const { blockedRef } = useViewportInteraction()
-  return <Input {...props} type="date"
+  return <Input {...props}
     onKeyDown={event => {
+      props.onKeyDown?.(event)
       if ((event.key === 'Enter' || event.key === ' ') && !blockedRef.current && event.currentTarget.showPicker) {
         event.preventDefault()
         if (!event.repeat) event.currentTarget.showPicker()
@@ -51,16 +57,27 @@ function DateInput(props: ComponentProps<typeof Input>) {
     onClick={event => { if (!props.disabled && !blockedRef.current && typeof event.currentTarget.showPicker === 'function') { event.preventDefault(); event.currentTarget.showPicker() } }} />
 }
 
+/** Title of the event: Enter starts another line and the field grows with them. */
+function TitleInput(props: ComponentProps<typeof Textarea> & { value: string }) {
+  const ref = useAutoGrowingTextarea(props.value)
+  return <Textarea ref={ref} {...props} />
+}
+
+/** Smallest width of the month and the week, and of the bar with its gaps, without zoom (calendar.module.css). */
+const DATES_WIDTH_MIN = 136, BAR_WIDTH = 5
+
 /** The line of a day in the week: initial, number, one dot per event and their titles. Writing on the titles adds an event, without time, on that day. */
-function WeekRow({ date, initial, events, selected, disabled, writable, onChoose, onWrite }: {
-  date: Date; initial: string; events: readonly CalendarEvent[]; selected: boolean; disabled: boolean; writable: boolean
-  onChoose: (date: Date) => void; onWrite: (day: string, title: string) => Promise<boolean>
+function WeekRow({ date, today, initial, events, selected, disabled, writable, onChoose, onWrite, onWriting }: {
+  date: Date; today: string; initial: string; events: readonly CalendarEvent[]; selected: boolean; disabled: boolean; writable: boolean
+  onChoose: (date: Date) => void; onWrite: (day: string, title: string) => Promise<boolean>; onWriting: () => () => void
 }) {
   const { settings } = useSettings()
   const [draft, setDraft] = useState<string | null>(null)
   const saving = useRef(false), refocus = useRef(false)
+  const writing = draft !== null
+  useEffect(() => writing ? onWriting() : undefined, [writing, onWriting])
   const day = dateKey(date)
-  const titles = events.map(event => [event.time && formatClockTime(event.time, settings.formats.time), event.title].filter(Boolean).join(' ')).join(' · ')
+  const titles = events.map(event => [event.time && formatClockTime(event.time, settings.formats.time), eventLine(event.title)].filter(Boolean).join(' ')).join(' · ')
   function close(keyboard: boolean) { refocus.current = keyboard; setDraft(null) }
   async function commit(keyboard: boolean) {
     if (draft === null || saving.current) return
@@ -72,7 +89,7 @@ function WeekRow({ date, initial, events, selected, disabled, writable, onChoose
   }
   return <div className={styles.weekRow} data-day={day} data-selected={selected}>
     <Button appearance="integrated" className={styles.weekDay} disabled={disabled} aria-label={`${dayLabel(date)}${events.length ? `, ${events.length} eventos` : ''}`} aria-pressed={selected}
-      data-today={isSameDay(date, new Date())} onClick={() => onChoose(date)}>
+      data-today={day === today} onClick={() => onChoose(date)}>
       <span className={styles.weekInitial}>{initial}</span><time dateTime={day}>{format(date, 'd')}</time>
       <span className={styles.weekDots} aria-hidden="true">{events.slice(0, 3).map(event => <i key={event.id} style={{ backgroundColor: event.color }} />)}</span>
     </Button>
@@ -93,7 +110,7 @@ function WeekRow({ date, initial, events, selected, disabled, writable, onChoose
 }
 
 export function CalendarModule({ store }: { store: CalendarStore }) {
-  const { events, selectedDate, ready, busy, error } = useSyncExternalStore(store.subscribe, store.getSnapshot)
+  const { events, selectedDate, today, ready, busy, error } = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const { settings } = useSettings()
   const { blocked, blockedRef } = useViewportInteraction()
   const requestSpace = useContext(ModuleSizeContext)
@@ -102,10 +119,30 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
   const layoutRef = useRef<HTMLDivElement>(null)
   const datesRef = useRef<HTMLElement>(null)
   const agendaRef = useRef<HTMLElement>(null)
-  const toggleSize = useRef<{ side: boolean; width: number; height: number } | null>(null)
-  const closedCalendar = useRef<{ side: boolean; width: number; height: number } | null>(null)
+  const agendaId = useId()
+  // Size of the calendar without its events, taken just before they are shown, hidden or moved.
+  const toggleSize = useRef<{ width: number; height: number; eventsWidth: number } | null>(null)
+  // What was just chosen applies at once and is saved behind; if it cannot be saved, it stays while the module is open.
+  const [chosen, setChosen] = useState<Partial<CalendarPreferences>>({})
+  const { eventsPosition, eventsWidth } = { ...settings.calendar, ...chosen }
+  const right = eventsPosition === 'right'
+  // Width the events really have, which a narrow window can make smaller than the chosen one.
+  const [shownWidth, setShownWidth] = useState(eventsWidth)
+  useEffect(() => {
+    if (!Object.keys(chosen).length) return
+    const timer = setTimeout(() => {
+      void getSettingsStore().updateCalendar(chosen).then(saved => { if (saved) setChosen(current => current === chosen ? {} : current) })
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [chosen])
   const selected = useMemo(() => parseISO(selectedDate), [selectedDate])
   const [month, setMonth] = useState(() => parseISO(store.getSnapshot().selectedDate))
+  // At 00:00 the chosen day can move to another month: the month in view goes with it.
+  const [shownDate, setShownDate] = useState(selectedDate)
+  if (shownDate !== selectedDate) {
+    setShownDate(selectedDate)
+    if (isSameMonth(month, parseISO(shownDate)) && !isSameMonth(month, selected)) setMonth(selected)
+  }
   const [view, setView] = useState<'month' | 'week'>('month')
   const [showEvents, setShowEvents] = useState(false)
   const [editing, setEditing] = useState<{ original: CalendarEvent | null; input: CalendarEventInput } | null>(null)
@@ -114,60 +151,69 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
   const disabled = blocked || !ready || busy
   // Moving around does not wait for a save: leaving a field of the week saves, and the click that left it must still work.
   const navigationDisabled = blocked || !ready
+  // Nor does the form: coming back to the app reads the events again, and the field being written must keep the cursor.
+  const fieldsDisabled = navigationDisabled || Boolean(error)
   const selectedKey = dateKey(selected), daily = eventsOnDate(events, selectedKey)
   const editorOpen = editing !== null
   useLayoutEffect(() => {
-    const calendar = calendarRef.current
-    if (!calendar) return
+    const calendar = calendarRef.current, layout = layoutRef.current, agenda = agendaRef.current
+    if (!calendar || !layout || !agenda) return
     const synchronize = () => {
-      syncCalendarAgendaLayout(calendar)
+      if (agenda.offsetWidth) setShownWidth(Math.round(agenda.offsetWidth / scale))
       requestSpace('minimum')
     }
     const toggle = toggleSize.current
-    const agenda = agendaRef.current, layout = layoutRef.current
-    if (toggle && layout && agenda) {
+    if (toggle) {
       toggleSize.current = null
-      const style = getComputedStyle(layout)
-      const gap = parseFloat(toggle.side ? style.columnGap : style.rowGap) || 0
-      if (showEvents) agenda.dataset.measurePosition = toggle.side ? 'right' : 'below'
-      const width = toggle.width + (showEvents && toggle.side ? agenda.offsetWidth + gap : 0)
-      const height = toggle.height + (showEvents && !toggle.side ? agenda.offsetHeight + gap : 0)
-      delete agenda.dataset.measurePosition
-      requestSpace({ agendaDelta: { width: width - calendar.clientWidth, height: height - calendar.clientHeight } })
-      if (!showEvents) closedCalendar.current = { side: toggle.side, width, height }
-    } else synchronize()
+      let { width, height } = toggle
+      if (showEvents && right) width += (toggle.eventsWidth + BAR_WIDTH) * scale
+      else if (showEvents) {
+        // Its height at the width the window is about to have.
+        const style = getComputedStyle(calendar)
+        agenda.style.width = `${width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)}px`
+        height += agenda.offsetHeight + (parseFloat(getComputedStyle(layout).rowGap) || 0)
+        agenda.style.width = ''
+      }
+      requestSpace({ agendaDelta: { width: Math.round(width - calendar.clientWidth), height: Math.round(height - calendar.clientHeight) } })
+    } else requestSpace('minimum')
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(synchronize)
-    observer.observe(calendar)
+    observer.observe(calendar); observer.observe(agenda)
     return () => observer.disconnect()
-  }, [requestSpace, events, selectedDate, month, view, showEvents, editorOpen, blocked, scale])
-  function toggleEvents(open: boolean) {
+  }, [requestSpace, events, selectedDate, month, view, showEvents, right, editorOpen, blocked, scale])
+  /** The calendar keeps its size: the window gains, loses or moves the room of the events. */
+  function holdCalendarSize() {
     const calendar = calendarRef.current, layout = layoutRef.current, dates = datesRef.current
-    if (blockedRef.current || !calendar || !layout || !dates) return
+    if (blockedRef.current || !calendar || !layout || !dates) return false
     const style = getComputedStyle(calendar)
-    const previous = closedCalendar.current
-    const sameSize = previous && Math.abs(previous.width - calendar.clientWidth) <= 1 && Math.abs(previous.height - calendar.clientHeight) <= 1
-    const side = open && sameSize ? previous.side : getComputedStyle(layout).getPropertyValue('--calendar-agenda-position').trim() === 'right'
-    const agendaHeight = showEvents && !side
-      ? (agendaRef.current?.offsetHeight ?? 0) + parseFloat(getComputedStyle(layout).rowGap)
-      : 0
-    const height = layout.offsetHeight - agendaHeight
-    toggleSize.current = { side, width: dates.offsetWidth + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight),
-      height: height + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) }
-    setShowEvents(open)
+    const agendaHeight = showEvents && !right ? (agendaRef.current?.offsetHeight ?? 0) + (parseFloat(getComputedStyle(layout).rowGap) || 0) : 0
+    toggleSize.current = { eventsWidth, width: dates.offsetWidth + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight),
+      height: layout.offsetHeight - agendaHeight + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) }
+    return true
   }
+  function toggleEvents(open: boolean) { if (holdCalendarSize()) setShowEvents(open) }
+  function moveEvents() { if (holdCalendarSize()) setChosen(current => ({ ...current, eventsPosition: right ? 'below' : 'right' })) }
+  // Stable: the bar drops the drag when its handler changes.
+  const resizeEvents = useCallback((width: number) => {
+    const room = (layoutRef.current?.offsetWidth ?? 0) / scale - DATES_WIDTH_MIN - BAR_WIDTH
+    setChosen(current => ({ ...current, eventsWidth: Math.round(Math.max(EVENTS_WIDTH_MIN, Math.min(room, width))) }))
+  }, [scale])
   function choose(date: Date) { if (!blockedRef.current) { store.selectDate(dateKey(date)); setMonth(date) } }
   function navigate(direction: number) {
     if (view === 'week') choose(addDays(selected, direction * 7))
     else { const next = addMonths(month, direction); setMonth(next); store.selectDate(dateKey(next)) }
   }
+  /** Below, the window grows with the form, so that Guardar stays in view, and shrinks back when it closes. */
+  function holdForForm() { if (!right) holdCalendarSize() }
+  function closeForm() { holdForForm(); setEditing(null) }
   // `day`: Nuevo evento from the context menu of a day (otherwise the selected day).
   function edit(event?: CalendarEvent, day = selectedKey) {
+    holdForForm()
     setEditing({ original: event ?? null, input: event ? { ...event } : { title: '', startDate: day, endDate: day, time: null, color: tokenColor('--color-default-event') } })
   }
   function removeEvent(event: CalendarEvent) {
     if (disabled || error || blockedRef.current) return
-    confirmDelete('calendarEventDelete', () => { if (!blockedRef.current) void store.remove(event.id) }, { evento: event.title })
+    confirmDelete('calendarEventDelete', () => { if (!blockedRef.current) void store.remove(event.id) }, { evento: eventLine(event.title) })
   }
   // Context menu of a day (month or week): Nuevo evento on that day, showing the agenda if it is hidden.
   const [menuDay, setMenuDay] = useState<string | null>(null)
@@ -184,7 +230,7 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
       const original = editing.original
       if (original && JSON.stringify(store.getSnapshot().events.find(event => event.id === original.id)) !== JSON.stringify(original)) throw new Error('El evento ha cambiado en otra pestaña. Vuelve a abrirlo.')
       const event = createCalendarEvent(editing.input, original?.id)
-      if (await store.save(event)) { choose(parseISO(event.startDate)); setEditing(null); notice(null) }
+      if (await store.save(event)) { choose(parseISO(event.startDate)); closeForm(); notice(null) }
     } catch (error) { notice(error instanceof Error ? error.message : 'No se pudo guardar el evento.') }
   }
   async function write(day: string, title: string) {
@@ -195,10 +241,11 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
     event.endDate !== event.startDate && `${formatDateKey(event.startDate, settings.formats.date)}–${formatDateKey(event.endDate, settings.formats.date)}`].filter(Boolean).join(' · ')
   const week = Array.from({ length: 7 }, (_, index) => addDays(startOfWeek(selected, { weekStartsOn: 1 }), index))
   return <div ref={calendarRef} className={styles.base} data-slot="calendar-module">
-    <div ref={layoutRef} className={styles.layout} data-slot="calendar-layout" data-minimum-scroll-content data-events-open={showEvents}>
+    <div ref={layoutRef} className={styles.layout} data-slot="calendar-layout" data-minimum-scroll-content data-events={!showEvents ? undefined : eventsPosition}
+      style={{ '--calendar-events-width': `${eventsWidth}px` } as CSSProperties}>
       <header className={styles.toolbar}>
         <div className={styles.selectedDate}>
-          <DateInput aria-label="Fecha seleccionada" value={selectedKey} disabled={disabled}
+          <PickerInput type="date" aria-label="Fecha seleccionada" value={selectedKey} disabled={disabled}
             onChange={event => { if (/^\d{4}-\d{2}-\d{2}$/.test(event.target.value)) choose(parseISO(event.target.value)) }} />
           <span aria-hidden="true" data-disabled={disabled}>{formatDateKey(selectedDate, settings.formats.date)}</span>
         </div>
@@ -208,7 +255,7 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
       </header>
       <div className={styles.views} role="group" aria-label="Navegación y vista del calendario">
         <Button appearance="integrated" disabled={navigationDisabled} aria-label={view === 'month' ? 'Mes anterior' : 'Semana anterior'} onClick={() => navigate(-1)}><ChevronLeft aria-hidden="true" /></Button>
-        <Button appearance="integrated" disabled={navigationDisabled} onClick={() => choose(new Date())}>Hoy</Button>
+        <Button appearance="integrated" disabled={navigationDisabled} onClick={() => choose(parseISO(today))}>Hoy</Button>
         <Button appearance="integrated" disabled={navigationDisabled} aria-pressed={view === 'week'} onClick={() => setView('week')}>Semana</Button>
         <Button appearance="integrated" disabled={navigationDisabled} aria-pressed={view === 'month'} onClick={() => setView('month')}>Mes</Button>
         <Button appearance="integrated" disabled={navigationDisabled} aria-label={view === 'month' ? 'Mes siguiente' : 'Semana siguiente'} onClick={() => navigate(1)}><ChevronRight aria-hidden="true" /></Button>
@@ -223,31 +270,43 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
         if (!day) event.preventDefault()
       }}>
         {view === 'month' ? <EventsContext value={events}>
-          <Calendar mode="single" required selected={selected} onSelect={choose} month={month} onMonthChange={setMonth} hideNavigation fixedWeeks
+          <Calendar mode="single" required today={parseISO(today)} selected={selected} onSelect={choose} month={month} onMonthChange={setMonth} hideNavigation fixedWeeks
             components={{ MonthCaption: HiddenMonthCaption, DayButton: EventDayButton }} disabled={disabled} />
         </EventsContext> : <div className={styles.week}>
-          {week.map((date, index) => <WeekRow key={dateKey(date)} date={date} initial={'LMXJVSD'.charAt(index)} events={eventsOnDate(events, dateKey(date))} selected={isSameDay(date, selected)}
-            disabled={navigationDisabled} writable={!error} onChoose={choose} onWrite={write} />)}
+          {week.map((date, index) => <WeekRow key={dateKey(date)} date={date} today={today} initial={'LMXJVSD'.charAt(index)} events={eventsOnDate(events, dateKey(date))} selected={isSameDay(date, selected)}
+            disabled={navigationDisabled} writable={!error} onChoose={choose} onWrite={write} onWriting={store.holdWeek} />)}
         </div>}
       </section>
       </ContextMenuTrigger>
         <ContextMenuContent aria-label="Día">{menuDay && <ContextMenuItem onSelect={() => newEventOn(menuDay)}>Nuevo evento</ContextMenuItem>}</ContextMenuContent>
       </ContextMenu>
-      <section ref={agendaRef} className={styles.agenda} aria-label="Eventos del día" hidden={!showEvents}>
+      {showEvents && right && <ReportSelectionResize pixels keep={EVENTS_WIDTH_MIN} className={styles.bar} label="Cambiar ancho de los eventos" value={shownWidth} onChange={resizeEvents}
+        container={layoutRef} controls={agendaId} disabled={blocked} />}
+      <section ref={agendaRef} id={agendaId} className={styles.agenda} aria-label="Eventos del día" hidden={!showEvents}>
         <header className={styles.agendaHeader}><h3>{dayLabel(selected)}</h3></header>
         <MoonPhase day={selectedKey} />
-        {editing ? <form className={styles.form} aria-label={editing.original ? 'Editar evento' : 'Nuevo evento'} onSubmit={event => { event.preventDefault(); void save() }}
-          onKeyDown={event => { if (event.key === 'Escape' && !busy && event.currentTarget.contains(event.target as Node)) { event.preventDefault(); event.stopPropagation(); setEditing(null) } }}>
+        {editing ? <form className={styles.form} aria-label={editing.original ? 'Editar evento' : 'Nuevo evento'} noValidate onSubmit={event => {
+          event.preventDefault()
+          // No browser message: the cursor goes to the field that is missing or wrong and nothing is saved.
+          const wrong = event.currentTarget.querySelector<HTMLElement>('input:invalid, textarea:invalid')
+          if (wrong) wrong.focus()
+          else void save()
+        }}
+          onKeyDown={event => { if (event.key === 'Escape' && !busy && event.currentTarget.contains(event.target as Node)) { event.preventDefault(); event.stopPropagation(); closeForm() } }}>
           <div className={styles.fields}>
-            <ColorButton title="Color del evento" color={editing.input.color} disabled={disabled || Boolean(error)} apply={color => change({ color })} />
-            <label className={styles.title}>Título<Input autoFocus={!touchPointer()} aria-label="Título del evento" required maxLength={120} value={editing.input.title} disabled={disabled || Boolean(error)} onChange={event => change({ title: event.target.value })} /></label>
-            <label className={styles.time}>Hora<Input type="time" aria-label="Hora opcional" value={editing.input.time ?? ''} disabled={disabled || Boolean(error)} onChange={event => change({ time: event.target.value || null })} /></label>
+            <TitleInput autoFocus={!touchPointer()} className={styles.title} aria-label="Título del evento" placeholder="Título" required maxLength={120} value={editing.input.title} disabled={fieldsDisabled} onChange={event => change({ title: event.target.value })} />
+            <label><span className={styles.word}>Hora</span><PickerInput type="time" aria-label="Hora opcional" value={editing.input.time ?? ''} disabled={fieldsDisabled} onChange={event => change({ time: event.target.value || null })}
+              // The browser's clock has no way to leave the event without time.
+              onKeyDown={event => { if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); event.currentTarget.value = ''; change({ time: null }) } }} /></label>
+            <ColorButton title="Color del evento" color={editing.input.color} disabled={fieldsDisabled} apply={color => change({ color })} />
           </div>
-          <div className={styles.fields}>
-            <label>Desde<DateInput aria-label="Fecha inicial" required value={editing.input.startDate} disabled={disabled || Boolean(error)} onChange={event => change({ startDate: event.target.value, ...(event.target.value > editing.input.endDate ? { endDate: event.target.value } : {}) })} /></label>
-            <label>Hasta<DateInput aria-label="Fecha final" required min={editing.input.startDate} value={editing.input.endDate} disabled={disabled || Boolean(error)} onChange={event => change({ endDate: event.target.value })} /></label>
+          <div className={styles.range}>
+            <label className={styles.start}><span className={styles.word}>Desde</span><PickerInput type="date" aria-label="Fecha inicial" required value={editing.input.startDate} disabled={fieldsDisabled} onChange={event => change({ startDate: event.target.value, ...(event.target.value > editing.input.endDate ? { endDate: event.target.value } : {}) })} /></label>
+            <ArrowRight aria-hidden="true" />
+            <ArrowLeft className={styles.back} aria-hidden="true" />
+            <label className={styles.end}><span className={styles.word}>Hasta</span><PickerInput type="date" aria-label="Fecha final" required min={editing.input.startDate} value={editing.input.endDate} disabled={fieldsDisabled} onChange={event => change({ endDate: event.target.value })} /></label>
           </div>
-          <div className={styles.actions}><Button type="submit" disabled={disabled || Boolean(error)}><Check aria-hidden="true" />Guardar</Button><Button disabled={busy || blocked} onClick={() => setEditing(null)}><X aria-hidden="true" />Cancelar</Button></div>
+          <div className={styles.actions}><Button type="submit" disabled={disabled || Boolean(error) || !editing.input.title.trim()}><Check aria-hidden="true" />Guardar</Button><Button disabled={busy || blocked} onClick={closeForm}><X aria-hidden="true" />Cancelar</Button></div>
         </form> : <>
           <ol className={styles.events}>{daily.map(event => <ContextMenu key={event.id}><ContextMenuTrigger asChild disabled={disabled || Boolean(error)}><li className={styles.event} style={{ borderLeftColor: event.color }} onKeyDown={key => listKeyDown(key, { remove: () => removeEvent(event) })}>
             <div className={styles.eventText}><span className={styles.eventTitle}>{event.title}</span>
@@ -255,17 +314,21 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
               {when(event) && <span className={styles.eventTime}>{when(event)}</span>}
             </div>
             <div className={styles.actions}>
-              <Button disabled={disabled || Boolean(error)} aria-label={'Editar ' + event.title} onClick={() => edit(event)}><PenLine aria-hidden="true" /></Button>
-              <Button disabled={disabled || Boolean(error)} aria-label={'Eliminar ' + event.title} onClick={() => removeEvent(event)}><Trash aria-hidden="true" /></Button>
+              <Button disabled={disabled || Boolean(error)} aria-label={'Editar ' + eventLine(event.title)} onClick={() => edit(event)}><PenLine aria-hidden="true" /></Button>
+              <Button disabled={disabled || Boolean(error)} aria-label={'Eliminar ' + eventLine(event.title)} onClick={() => removeEvent(event)}><Trash aria-hidden="true" /></Button>
             </div>
           </li></ContextMenuTrigger>
-            <ContextMenuContent aria-label={event.title}>
+            <ContextMenuContent aria-label={eventLine(event.title)}>
               <ContextMenuItem onSelect={() => edit(event)}>Editar</ContextMenuItem>
               <ContextMenuItem onSelect={() => removeEvent(event)}>Eliminar</ContextMenuItem>
             </ContextMenuContent>
           </ContextMenu>)}</ol>
           {/* Angie (17-12): sin botón +; «Nuevo evento» queda siempre al final de la agenda del día. */}
-          <Button appearance="integrated" className={styles.newEvent} disabled={disabled || Boolean(error)} onClick={() => edit()}>Nuevo evento</Button>
+          <div className={styles.agendaFooter}>
+            <Button appearance="integrated" className={styles.newEvent} disabled={disabled || Boolean(error)} onClick={() => edit()}>Nuevo evento</Button>
+            <Button appearance="integrated" disabled={blocked} aria-label={right ? 'Mover eventos abajo' : 'Mover eventos a la derecha'} onClick={moveEvents}>
+              {right ? <StairsArrowDownLeft aria-hidden="true" /> : <StairsArrowUpRight aria-hidden="true" />}</Button>
+          </div>
         </>}
       </section>
     </div>

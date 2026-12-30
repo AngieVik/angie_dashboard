@@ -1,4 +1,6 @@
 import type { GpxDocument } from './gpxDocument'
+import { elevationOrigins, originsField } from './gpxElevationSource'
+import type { ElevationOrigin } from './gpxElevationSource'
 import { readPlan } from './gpxPlan'
 
 /**
@@ -21,6 +23,8 @@ export interface GpxInfo {
   controlPoints?: number
   /** Tramos enrutados del plan (paso 7): con alguno, el mapa muestra el crédito de openrouteservice. */
   routedLegs?: number
+  /** De dónde salen sus altitudes corregidas: el mapa muestra su crédito. */
+  elevations?: readonly ElevationOrigin[]
 }
 
 const DESCRIPTION_CHARACTERS = 4000
@@ -39,6 +43,7 @@ export function gpxInfoFrom(document: GpxDocument): GpxInfo {
     ...(document.creator ? { creator: document.creator } : {}),
     tracks: document.tracks.length, routes: document.routes.length, ...(plan ? { controlPoints: plan.controlPoints.length } : {}),
     ...(plan?.legs.some(leg => leg.mode === 'enrutado') ? { routedLegs: plan.legs.filter(leg => leg.mode === 'enrutado').length } : {}),
+    ...originsField(elevationOrigins(document)),
   }
 }
 

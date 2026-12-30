@@ -9,7 +9,7 @@ export type AssetId =
   | 'checkpoint' | 'hydration' | 'start' | 'finish' | 'warning' | 'pushpin'
   | 'refreshment' | 'firstAid' | 'tent' | 'communications' | 'roadClosure' | 'timing'
   | 'aed' | 'backpack' | 'noEntry' | 'commandPost' | 'meetingPoint'
-export type DocumentModuleId = 'board' | 'elements' | 'dotations' | 'information' | 'operations' | 'coordinates' | 'map' | 'plan' | 'clock' | 'calculator' | 'notebook' | 'timeline' | 'reports' | 'calendar'
+export type DocumentModuleId = 'board' | 'elements' | 'dotations' | 'information' | 'operations' | 'coordinates' | 'map' | 'plan' | 'clock' | 'calculator' | 'solar' | 'notebook' | 'timeline' | 'reports' | 'calendar'
 
 export interface Position { x: number; y: number }
 export type PinNameColor = 'dark' | 'light' | 'yellow' | 'blue' | 'green' | 'red'

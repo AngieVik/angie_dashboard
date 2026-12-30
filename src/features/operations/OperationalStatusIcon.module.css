@@ -13,6 +13,8 @@
     box-sizing: border-box;
     border: calc(1px * var(--module-zoom, 1)) solid var(--color-status-outline);
     border-radius: 50%;
+    /* Without a state: a grey of its own; each state and each custom colour replace it. */
+    background-color: var(--color-status-none);
   }
 
   .base[data-icon="🟢"] { background-color: var(--color-status-available); }

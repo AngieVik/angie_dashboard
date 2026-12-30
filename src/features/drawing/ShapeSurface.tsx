@@ -1305,7 +1305,11 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
   function labelMark({ owner, side, vertex }: Pick<LabelTarget, 'owner' | 'side' | 'vertex'>) {
     const s = shapes.find(item => item.id === owner), stroke = ink.find(path => path.id === owner), pin = pinOutlines.find(item => item.id === owner)
     const points = s ? targetLine(s, { side, vertex }, projection) : stroke ? screenPoints(stroke, projection) : pin && [...pin.points, pin.points[0]!]
-    return points && <polyline className={styles.selectedLine} style={selectionStroke((s ?? stroke)?.width ?? 1)} points={points.map(q => q.x + ',' + q.y).join(' ')} />
+    // An angle: its node too, in the selection colour (Angie, 30-12).
+    return points && <>
+      <polyline className={styles.selectedLine} style={selectionStroke((s ?? stroke)?.width ?? 1)} points={points.map(q => q.x + ',' + q.y).join(' ')} />
+      {s && vertex !== undefined && <PointDot at={points[1]!} color={s.color} width={s.width} big kind={nodeKind(s, vertex)} />}
+    </>
   }
   function arrowTip(s: DrawingShape, p: Position) {
     if (!s.arrows || !isOpen(s)) return null

@@ -2,11 +2,9 @@ import type { DocumentStore } from '../document/documentStore'
 import { useDocumentStore } from '../document/documentStore'
 import { OPERATIONAL_STATUSES } from '../../domain/operations/statuses'
 import { changeElementStatus } from '../../domain/operations/changeStatus'
-import { applyDocumentCommands } from '../../domain/document/documentCommand'
-import { setUnitNotes, setUnitNotesColor } from '../../domain/operations/unitAnnotations'
+import { applyCustomStatus } from './unitStatusCommands'
 import { Button } from '@/components/ui/button'
 import { useSettings } from '../settings/useSettings'
-import type { CustomStatus } from '../settings/operationsPreferences'
 import { editProblem } from '../notices/editProblem'
 import { useValidationNotice } from '@/hooks/useValidationNotice'
 import { useViewportInteraction } from '../../layout/ViewportContext'
@@ -28,15 +26,6 @@ export function OperationsModule({ store, selectedId }: { store: DocumentStore; 
       setError(null)
     } catch (error) { setError(...editProblem(error, 'No se pudo cambiar el estado.')) }
   }
-  // Custom states keep their name and color in the unit notes, as the timeline expects.
-  function applyCustom(item: CustomStatus) {
-    if (!unit) return
-    run(document => applyDocumentCommands(document, [
-      document => setUnitNotes(document, unit.id, item.label),
-      document => setUnitNotesColor(document, unit.id, item.color),
-      document => changeElementStatus(document, unit.id, 'Personalizada', new Date()),
-    ]))
-  }
   return <div data-slot="operations-module" className={`${styles.base} operations-module`}>
     <div className="operations-cards">
       <div className="operations-states" role="group" aria-label="Estado operativo">
@@ -46,7 +35,7 @@ export function OperationsModule({ store, selectedId }: { store: DocumentStore; 
             run(document => changeElementStatus(document, unit.id, status, new Date()))
           }}><OperationalStatusIcon icon={icon} /><span className="operations-state-name" aria-hidden="true">{status}</span><span className="operations-state-abbr technical-data" aria-hidden="true">{abbreviation}</span></Button>)}
         {custom.filter(item => item.visible).map(item => <Button key={item.id} className={`${statusStyles.control} operations-state`} aria-label={'Aplicar ' + item.label} disabled={blocked || !unit}
-          onClick={() => applyCustom(item)}><OperationalStatusIcon color={item.color} /><span className="operations-state-name" aria-hidden="true">{item.label}</span><span className="operations-state-abbr technical-data" aria-hidden="true">{item.label.slice(0, 4).toUpperCase()}</span></Button>)}
+          onClick={() => { if (unit) run(document => applyCustomStatus(document, unit.id, item)) }}><OperationalStatusIcon color={item.color} /><span className="operations-state-name" aria-hidden="true">{item.label}</span><span className="operations-state-abbr technical-data" aria-hidden="true">{item.label.slice(0, 4).toUpperCase()}</span></Button>)}
       </div>
     </div>
   </div>

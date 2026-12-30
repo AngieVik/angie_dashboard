@@ -1,8 +1,5 @@
 import type { GeographicCoordinate } from './coordinateTypes'
 
-/** Municipality and province of a point, with the credit of the source that answered. */
-export interface Municipality { text: string; credit: string }
-
 // INE province codes (digits 5–6 of the IGN national code «34 CC PP MMMMM»), official names.
 const PROVINCES: Record<string, string> = {
   '01': 'Araba/Álava', '02': 'Albacete', '03': 'Alicante/Alacant', '04': 'Almería', '05': 'Ávila', '06': 'Badajoz', '07': 'Illes Balears',
@@ -42,7 +39,7 @@ function contains(geometry: unknown, x: number, y: number) {
 }
 
 // IGN OGC API Features: its bbox filter compares bounding boxes, so the official outlines it returns are checked here.
-async function fromIgn({ latitude, longitude }: GeographicCoordinate, signal: AbortSignal): Promise<Municipality | null> {
+async function fromIgn({ latitude, longitude }: GeographicCoordinate, signal: AbortSignal): Promise<string | null> {
   const d = 0.00001
   const url = new URL('https://api-features.ign.es/collections/administrativeunit/items')
   url.search = new URLSearchParams({ f: 'json', nationallevelname: 'Municipio', bbox: [longitude - d, latitude - d, longitude + d, latitude + d].join(',') }).toString()
@@ -55,24 +52,24 @@ async function fromIgn({ latitude, longitude }: GeographicCoordinate, signal: Ab
     if (!name || !contains(feature.geometry, longitude, latitude)) continue
     const code = typeof properties?.nationalcode === 'string' ? properties.nationalcode : ''
     const province = PROVINCES[code.slice(4, 6)]
-    return { text: province ? `${name} · ${province}` : name, credit: 'Unidades administrativas CC-BY 4.0' }
+    return province ? `${name} · ${province}` : name
   }
   return null
 }
 
 // CartoCiudad (IGN): municipality of the nearest address; only used when the official outlines cannot be read.
-async function fromCartoCiudad({ latitude, longitude }: GeographicCoordinate, signal: AbortSignal): Promise<Municipality | null> {
+async function fromCartoCiudad({ latitude, longitude }: GeographicCoordinate, signal: AbortSignal): Promise<string | null> {
   const url = new URL('https://www.cartociudad.es/geocoder/api/geocoder/reverseGeocode')
   url.search = new URLSearchParams({ lon: String(longitude), lat: String(latitude) }).toString()
   const data = await getJson(url.href, signal)
   if (!data || typeof data !== 'object') return null
   const field = (key: string) => { const value = (data as Record<string, unknown>)[key]; return typeof value === 'string' ? value.trim() : '' }
   const muni = field('muni'), province = field('province')
-  return muni ? { text: province ? `${muni} · ${province}` : muni, credit: 'CartoCiudad CC-BY 4.0' } : null
+  return muni ? province ? `${muni} · ${province}` : muni : null
 }
 
 /** Municipality containing the point (official IGN outlines); CartoCiudad if that service fails. Null outside Spain. */
-export async function lookupMunicipality(point: GeographicCoordinate, signal: AbortSignal): Promise<Municipality | null> {
+export async function lookupMunicipality(point: GeographicCoordinate, signal: AbortSignal): Promise<string | null> {
   try {
     return await fromIgn(point, signal)
   } catch {

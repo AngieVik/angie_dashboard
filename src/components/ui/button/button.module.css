@@ -20,7 +20,7 @@
 
   .base:where(:not(.integrated)):is([aria-checked="true"], [aria-pressed="true"]) { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); font-weight: var(--font-weight-selected); }
 
-  .base:hover:not(:disabled),
+  .base:hover:where([data-hover] *):not(:disabled),
   .base[data-state="open"] {
     border-color: var(--color-hover-border);
     background: var(--surface-button-hover);
@@ -48,7 +48,7 @@
     height: var(--control-height);
     min-height: var(--control-height);
     padding: 0 calc(var(--button-padding-base) * var(--module-zoom, 1));
-    line-height: 18px;
+    line-height: var(--text-line-height);
   }
 
   .icon {
@@ -69,7 +69,7 @@
     color: var(--color-text-secondary);
   }
 
-  .base.icon:is(:hover, :active):not(:disabled) {
+  .base.icon:is(:hover:where([data-hover] *), :active):not(:disabled) {
     border-color: var(--color-icon-state-border);
     background: transparent;
     box-shadow: none;
@@ -77,7 +77,7 @@
   }
 
   .base.icon:where(:not(.integrated)):is([aria-checked="true"], [aria-pressed="true"], [data-state="open"]),
-  .base.icon:where(:not(.integrated)):is([aria-checked="true"], [aria-pressed="true"], [data-state="open"]):is(:hover, :active):not(:disabled) {
+  .base.icon:where(:not(.integrated)):is([aria-checked="true"], [aria-pressed="true"], [data-state="open"]):is(:hover:where([data-hover] *), :active):not(:disabled) {
     border-color: var(--color-icon-state-border);
     color: var(--color-text-active);
   }
@@ -89,7 +89,7 @@
     color: var(--color-text-secondary);
   }
 
-  .base.integrated:is(:hover, :active):not(:disabled) {
+  .base.integrated:is(:hover:where([data-hover] *), :active):not(:disabled) {
     border: 0;
     background: transparent;
     box-shadow: none;

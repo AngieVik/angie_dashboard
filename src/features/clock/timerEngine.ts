@@ -56,5 +56,5 @@ export function deactivateTimer(timer: TimerRecord): TimerRecord { return timer.
 export function acknowledgeTimer(timer: TimerRecord): TimerRecord { return timer.alertActive ? { ...timer, alertActive: false } : timer }
 export function referenceClock(now: number, timeZone: string, time: FormatPreferences['time'] = '24h') {
   const formats = { ...defaultFormatPreferences(), time }
-  return { local: formatInstant(now, formats, { timeZone, date: false }), zulu: formatInstant(now, { ...formats, time: '24h' }, { timeZone: 'UTC', date: false }) }
+  return { local: formatInstant(now, formats, { timeZone, date: false }), zulu: formatInstant(now, formats, { timeZone: 'UTC', date: false }) }
 }

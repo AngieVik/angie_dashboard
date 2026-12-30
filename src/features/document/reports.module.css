@@ -1,11 +1,12 @@
 @layer components {
-  .base { --report-selection-width: 42cqi; display: flex; flex-direction: column; height: 100%; min-width: 0; min-height: 240px; }
+  /* No minimum height: the column and the sheet scroll on their own, always under the toolbar. */
+  .base { --report-selection-width: 42cqi; display: flex; flex-direction: column; height: 100%; min-width: 0; min-height: 0; overflow: clip; }
   .toolbar { flex: none; }
   /* The column's groups and the first sheet of the preview start at the same height. */
-  .workspace { padding-top: 2px; background: var(--surface-toolbar); display: grid; isolation: isolate; grid-template-columns: var(--report-selection-width) 1px minmax(0, 1fr); flex: 1; min-height: 0; }
+  .workspace { padding: var(--card-list-gap); background: var(--surface-toolbar); display: grid; isolation: isolate; grid-template-columns: var(--report-selection-width) 1px minmax(0, 1fr); flex: 1; min-height: 0; }
   .workspace[data-selection-open="false"] { grid-template-columns: 0 0 minmax(0, 1fr); }
   .selectionSlot { position: relative; height: 100%; min-width: 0; min-height: 0; }
-  .selectionBody { display: flex; flex-direction: column; gap: var(--space-2); padding: 0 2px 2px; container: report-selection / inline-size; }
+  .selectionBody { display: flex; flex-direction: column; gap: var(--space-2); padding: 0; container: report-selection / inline-size; }
   .selectionBody > * { flex-shrink: 0; }
   .fields { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: var(--space-1); }
   .selectionSheet .fields label { min-width: 0; }
@@ -17,9 +18,8 @@
   /* Floated, the title sits inside its group instead of on the edge. */
   .selectionSheet legend { float: left; width: 100%; padding: 0; font-weight: 600; }
   .selectionSheet legend + * { clear: both; }
-  .selectionSheet label { display: flex; align-items: center; gap: var(--space-2); margin: 3px 0; overflow-wrap: anywhere; }
+  .selectionSheet label { display: flex; align-items: center; gap: var(--space-2); min-height: var(--field-height); margin: 0; overflow-wrap: anywhere; }
   .selectionSheet label:has(> [data-slot="checkbox"]) { gap: var(--control-gap); }
-  .pageControls { display: flex; align-items: center; gap: var(--control-gap); margin-inline-start: auto; }
   /* Placed by hand: with the column closed the handle is not laid out and the preview would fall in its empty track. */
   .preview { grid-column: 3; display: flex; flex-direction: column; position: relative; height: 100%; min-width: 0; min-height: 0; background: var(--color-field); }
   .preview iframe { display: block; flex: 1; width: 100%; height: 100%; min-height: 0; border: 0; background: var(--color-field); }

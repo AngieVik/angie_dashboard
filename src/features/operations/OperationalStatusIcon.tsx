@@ -1,7 +1,7 @@
 import styles from './OperationalStatusIcon.module.css'
 
 export function OperationalStatusIcon({ icon, color }: { icon?: string; color?: string }) {
-  const circle = color !== undefined || Boolean(icon && icon !== '💠')
+  const circle = icon !== '💠'
   return <span
     className={`${styles.base} ${circle ? styles.circle : ''}`.trim()}
     data-icon={icon}

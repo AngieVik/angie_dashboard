@@ -47,6 +47,11 @@ export function MapSettings({ store, settings }: { store: SettingsStore; setting
       <OpacityButton title={'Opacidad: ' + title.toLowerCase()} min={minimum} value={value.opacity} disabled={disabled} onChange={opacity => save(key, { opacity })} />
     </>
   }
+  /** Fondo, opacidad y letra (con sus iconos) de un control que flota sobre el mapa. */
+  const look = (key: 'zoomLevel' | 'zoomButtons' | 'scale' | 'search', name: string, token = '--color-map-control-text') => <>
+    {surface(key, 'Fondo ' + name, '--color-module')}
+    <ColorButton letter title={'Color de letra ' + name} color={map[key].text ?? tokenColor(token)} disabled={disabled} apply={text => save(key, { text })} />
+  </>
   const shown = (key: 'zoomLevel' | 'scale', title: string) => <Select sizeToOptions aria-label={title} disabled={disabled} value={map[key].shown} options={SHOWN_OPTIONS}
     onValueChange={value => save(key, { shown: value as MapControlShown })} />
   return <>
@@ -63,14 +68,14 @@ export function MapSettings({ store, settings }: { store: SettingsStore; setting
       <Shown title="Ver la precisión" checked={map.accuracy.visible} disabled={disabled} change={visible => save('accuracy', { visible })} />
       {surface('accuracy', 'Color de la precisión', '--color-map-accuracy', 5)}
     </Row>
-    <Row title="Nivel de zoom">{shown('zoomLevel', 'Nivel de zoom')}{surface('zoomLevel', 'Fondo del nivel de zoom', '--color-module')}</Row>
+    <Row title="Nivel de zoom">{shown('zoomLevel', 'Nivel de zoom')}{look('zoomLevel', 'del nivel de zoom', '--color-text')}</Row>
     <Row title="Botones de zoom">
       <Select sizeToOptions aria-label="Botones de zoom" disabled={disabled} value={map.zoomButtons.visible ? 'visible' : 'hidden'}
         options={[{ value: 'visible', label: 'Visible' }, { value: 'hidden', label: 'Oculto' }]} onValueChange={value => save('zoomButtons', { visible: value === 'visible' })} />
-      {surface('zoomButtons', 'Fondo de los botones de zoom', '--color-module')}
+      {look('zoomButtons', 'de los botones de zoom')}
     </Row>
     <Row title="Escala">
-      {shown('scale', 'Escala')}{surface('scale', 'Fondo de la escala', '--color-module')}
+      {shown('scale', 'Escala')}{look('scale', 'de la escala', '--color-text')}
       <NumberField label="Tamaño de la escala" value={map.scale.size} factor={1} disabled={disabled}
         valid={size => Number.isInteger(size) && size >= SCALE_SIZE_MIN && size <= SCALE_SIZE_MAX} save={size => save('scale', { size })} />
       <span>px</span>
@@ -78,7 +83,7 @@ export function MapSettings({ store, settings }: { store: SettingsStore; setting
     <Row title="Barra de búsqueda">
       <Select sizeToOptions aria-label="Barra de búsqueda" disabled={disabled} value={map.search.collapsed ? 'collapsed' : 'visible'}
         options={[{ value: 'visible', label: 'Visible' }, { value: 'collapsed', label: 'Colapsada' }]} onValueChange={value => save('search', { collapsed: value === 'collapsed' })} />
-      {surface('search', 'Fondo de la barra de búsqueda', '--color-module')}
+      {look('search', 'de la barra de búsqueda')}
     </Row>
     <hr className={styles.settingSeparator} />
   </>

@@ -4,11 +4,11 @@
     place-items: center;
     height: 100dvh;
     overflow: auto;
-    padding: 16px;
+    padding: 2px;
     background: var(--color-background);
   }
   .panel, .module, .notice {
-    padding: 12px;
+    padding: 2px;
     background: var(--color-module);
     border: 1px solid var(--color-frame-border);
     color: var(--color-text);
@@ -17,8 +17,8 @@
   .panel { max-width: 560px; }
   .panel h1 { margin: 0; font-size: var(--font-size-title); }
   .module { height: 100%; overflow: auto; }
-  .panel p, .module p, .notice p { margin: 8px 0; }
-  .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .panel p, .module p, .notice p { margin: var(--section-gap) 0; }
+  .actions { display: flex; flex-wrap: wrap; gap: var(--control-gap); align-items: center; }
   .actions p { flex-basis: 100%; }
   .manualCopy { width: 100%; min-height: 120px; }
   .notice {

@@ -130,9 +130,10 @@ export const MODULE_CLEANUP: Readonly<Record<DocumentModuleId, ModuleCleanupDefi
   clock: { clear: unchanged, summary: (_document, timers) => `${timers} temporizadores guardados y sus alarmas.`, preserves: [], runtime: ['timers'] },
   calendar: { clear: unchanged, summary: () => 'Se restablece la vista del calendario.', preserves: [{ text: 'Eventos del Calendario.' }] },
   calculator: { clear: unchanged, summary: () => 'Operación y resultado de la calculadora.', preserves: [] },
+  solar: { clear: unchanged, summary: () => 'Zona horaria corregida a mano.', preserves: [{ text: 'Ubicación y fecha elegida.' }] },
   notebook: {
     clear: document => document.notebook.length ? { ...document, notebook: [] } : document,
-    summary: document => `${document.notebook.filter(block => block.type === 'note').length} notas y ${document.notebook.filter(block => block.type === 'checklist').length} listas del cuaderno.`,
+    summary: document => `${document.notebook.filter(block => block.type === 'note').length} notas y ${document.notebook.filter(block => block.type === 'checklist' && block.items.length).length} listas del cuaderno.`,
     preserves: [],
   },
   timeline: {

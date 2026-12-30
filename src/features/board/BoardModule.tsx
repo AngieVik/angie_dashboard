@@ -49,8 +49,6 @@ import { useDrawingSelection } from '../drawing/useDrawingSelection'
 import { useDrawingTools } from '../drawing/useDrawingTools'
 import drawingStyles from '../drawing/drawing.module.css'
 import { Button } from '@/components/ui/button'
-import { applyDocumentCommands } from '@/domain/document/documentCommand'
-import { togglePinVisibility } from '../elements/elementCommands'
 import { DrawingCursor } from '@/components/DrawingCursor'
 import { QuickNote } from './QuickNote'
 import { findQuickNotePlacement, getQuickNoteObstacles } from './findQuickNotePlacement'
@@ -404,8 +402,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
     // A pin added to the Pizarra (not moved) takes the size of Configuración > Pizarra.
     const element = document.elements.find(e => e.id === id)
     const visual = element && !element.position ? { visual: { ...element.visual, ...initialPinSize(pinPreferences) } } : {}
-    if (apply(d => applyDocumentCommands(d, [doc => updateElement(doc, id, { position, ...visual }),
-      ...(element?.pinVisible === false ? [(doc: typeof document) => togglePinVisibility(doc, id)] : [])]))) {
+    if (apply(d => updateElement(d, id, { position, ...visual }))) {
       onSelect?.(id); activate('select')
     }
   }

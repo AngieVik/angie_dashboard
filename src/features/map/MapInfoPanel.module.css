@@ -22,20 +22,21 @@
 
   .base:has(:global(.map-legend-sheet)[data-expanded="true"]) { --info-width: calc(100% - 16px); }
 
+  /* Title bar like the windows': 25px, with a 15px line of text; it follows the module zoom. */
   .header {
+    --control-height: calc(25px * var(--module-zoom, 1));
     display: grid;
     grid-template-columns: minmax(0, 1fr) var(--control-height) var(--control-height);
     align-items: center;
     flex: none;
     gap: var(--control-gap);
-    padding: 2px;
-    border-bottom: 1px solid var(--color-border);
+    height: var(--control-height);
     cursor: move;
     touch-action: none;
     user-select: none;
   }
 
-  .title { padding-inline-start: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .title { padding-inline-start: 2px; font-size: calc(var(--module-header-font-size) * var(--module-zoom, 1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-  .body { min-height: 0; padding: 2px; overflow: auto; overscroll-behavior: contain; }
+  .body { min-height: 0; padding: 2px; border-top: 1px solid var(--color-border); overflow: auto; overscroll-behavior: contain; }
 }

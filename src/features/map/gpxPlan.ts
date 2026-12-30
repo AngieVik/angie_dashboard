@@ -2,6 +2,8 @@ import { DOMParser } from '@xmldom/xmldom'
 import type { Element } from '@xmldom/xmldom'
 import type { GpxPoint } from './gpx'
 import type { GpxDocument, GpxWaypoint } from './gpxDocument'
+import { elevationOrigins, markElevations, mergeOrigins, originsField } from './gpxElevationSource'
+import type { ElevationOrigin } from './gpxElevationSource'
 import { writeGpxDocument } from './gpxWriter'
 
 /**
@@ -29,7 +31,7 @@ export type RoutePreference = 'recommended' | 'fastest' | 'shortest'
 export const ROUTE_PREFERENCES: readonly { id: RoutePreference; label: string }[] = [
   { id: 'recommended', label: 'Recomendada' }, { id: 'fastest', label: 'Más rápida' }, { id: 'shortest', label: 'Más corta' }]
 /** Siempre un tramo menos que puntos de control. Los waypoints van aparte (wpt), con su símbolo. */
-export interface TrackPlan { controlPoints: PlanControlPoint[]; legs: PlanLeg[]; preference?: RoutePreference; waypoints?: GpxWaypoint[] }
+export interface TrackPlan { controlPoints: PlanControlPoint[]; legs: PlanLeg[]; preference?: RoutePreference; waypoints?: GpxWaypoint[]; /** De dónde salen sus altitudes corregidas. */ elevations?: readonly ElevationOrigin[] }
 /** Datos del track (modal «Datos», 25-12). La hora es solo la de creación del track, nunca una por punto. */
 export interface CreatedTrackInfo { name?: string; description?: string; comment?: string; author?: string; type?: string; links?: string[]; /** ISO 8601. */ time?: string }
 
@@ -79,13 +81,13 @@ export function planDocument(plan: TrackPlan, info: CreatedTrackInfo = {}): GpxD
   const routePoints: GpxWaypoint[] = plan.controlPoints.map(({ latitude, longitude, elevation, name }) =>
     ({ latitude, longitude, ...(elevation !== undefined ? { elevation } : {}), ...(name ? { name } : {}) }))
   const waypoints = (plan.waypoints ?? []).map(point => ({ ...point }))
-  return {
+  return markElevations({
     version: '1.1',
     metadata: { ...(info.name ? { name: info.name } : {}), ...(info.description ? { desc: info.description } : {}),
       ...(info.author ? { author: { name: info.author } } : {}), ...(links.length ? { links } : {}), ...(info.time ? { time: info.time } : {}), bounds },
     waypoints, routes: [{ ...described, ...(info.type ? { type: info.type } : {}), points: routePoints }], pointCount: points.length + routePoints.length + waypoints.length,
     tracks: [{ ...described, ...(info.type ? { type: info.type } : {}), segments: [{ points }], extra: [planFragment(plan)] }],
-  }
+  }, plan.elevations ?? [])
 }
 
 /** Texto del GPX 1.1 de un track creado. */
@@ -117,7 +119,8 @@ export function readPlan(document: GpxDocument): TrackPlan | undefined {
   if (controls.length < 2 || legs.length !== controls.length - 1) return undefined
   const preference = element.getAttribute('preference')
   const plan: TrackPlan = { controlPoints: [], legs: [], ...(preference === 'recommended' || preference === 'fastest' || preference === 'shortest' ? { preference } : {}),
-    ...(document.waypoints.length ? { waypoints: document.waypoints.map(point => ({ ...point })) } : {}) }
+    ...(document.waypoints.length ? { waypoints: document.waypoints.map(point => ({ ...point })) } : {}),
+    ...originsField(elevationOrigins(document)) }
   let index = 0
   const same = (a: GpxPoint | undefined, b: PlanControlPoint) => a !== undefined && Math.abs(a.latitude - b.latitude) < 1e-9 && Math.abs(a.longitude - b.longitude) < 1e-9
   for (let i = 0; i < controls.length; i++) {
@@ -235,7 +238,7 @@ export function joinPlans(first: TrackPlan, second: TrackPlan): TrackPlan {
   const end = first.controlPoints.at(-1)!, start = second.controlPoints[0]!
   const same = end.latitude === start.latitude && end.longitude === start.longitude
   const merged = [...(first.waypoints ?? []), ...(second.waypoints ?? [])]
-  const waypoints = merged.length ? { waypoints: merged } : {}
+  const waypoints = { ...(merged.length ? { waypoints: merged } : {}), ...originsField(mergeOrigins(first.elevations, second.elevations)) }
   const joined = same
     ? { ...first, ...waypoints, controlPoints: [...first.controlPoints, ...second.controlPoints.slice(1)], legs: [...first.legs, ...second.legs] }
     : { ...first, ...waypoints, controlPoints: [...first.controlPoints, ...second.controlPoints], legs: [...first.legs, { mode: 'recta' as const, state: 'ok' as const, points: [] }, ...second.legs] }

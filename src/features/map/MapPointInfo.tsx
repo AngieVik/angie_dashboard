@@ -5,7 +5,7 @@ const ACCESS: Record<string, string> = { yes: 'Público', public: 'Público', pe
 const YES_NO: Record<string, string> = { yes: 'Sí', no: 'No' }
 const hours = (value?: string) => value === '24/7' ? '24 h' : value
 
-/** Fields shown in the bottom bar for an AED or a hospital, read from its OpenStreetMap tags. */
+/** Fields shown in the card next to an AED or a hospital, read from its OpenStreetMap tags. */
 function fields(source: string, tags: Record<string, string>): [string, string | undefined][] {
   const phone = tags.phone ?? tags['contact:phone'] ?? tags['emergency:phone']
   if (source === 'aed') return [

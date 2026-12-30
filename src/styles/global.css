@@ -9,6 +9,10 @@
     margin: 0;
     overflow: hidden;
   }
+
+  /* Tablet: pulling down does not reload the page, and a tap does not flash (its own states show it). */
+  html, body { overscroll-behavior: none; }
+  html { -webkit-tap-highlight-color: transparent; }
 }
 
 @layer base {
@@ -21,10 +25,17 @@
     color: var(--color-text);
     font-family: var(--font-interface);
     font-size: var(--font-size-body);
+    line-height: var(--text-line-height);
   }
 
   button, input, select, textarea {
     font: inherit;
+  }
+
+  /* Mouse: dragging over the desktop or a window does not select the interface's text (Angie, 30-12); fields and data to copy keep it. */
+  @media not all and (any-pointer: coarse) {
+    .app-shell { -webkit-user-select: none; user-select: none; }
+    .app-shell :is(input, textarea, [contenteditable="true"], dl, table:not([role="grid"]), [role="dialog"], [role="tabpanel"], [data-slot="information-module"], [data-slot="solar-module"], [data-slot="calculator-module"] ol, [data-slot="calendar-module"] ol) { -webkit-user-select: text; user-select: text; }
   }
 
   /* Touch screens: a press does not select the interface's text (Angie, 14-12); fields and the Coordenadas results keep it. */

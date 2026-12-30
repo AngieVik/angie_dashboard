@@ -14,7 +14,6 @@
   --palette-gray-60-alpha-25: color-mix(in srgb, var(--palette-gray-60) 25%, transparent);
   --palette-gray-60-alpha-60: color-mix(in srgb, var(--palette-gray-60) 60%, transparent);
   --palette-gray-08-alpha-85: color-mix(in srgb, var(--palette-gray-08) 85%, transparent);
-  --palette-gray-08-alpha-90: color-mix(in srgb, var(--palette-gray-08) 90%, transparent);
   --palette-gray-96-alpha-2: color-mix(in srgb, var(--palette-gray-96) 2%, transparent);
   /* Sombras: negro puro con transparencia. */
   --palette-black-alpha-35: rgb(0 0 0 / 35%);
@@ -54,9 +53,13 @@
   --radius-1: 1px;
   --duration-fast: 110ms;
   --accessibility-text-scale: 1;
+  /* Text lines: 15px for the 13px letter, in proportion with any other size. */
+  --text-line-height: calc(15 / 13);
   --control-height-base: max(25px, calc(var(--field-font-size-base) * 1.4 + 4px));
+  /* Text fields, drop-down lists and rows of any list. */
+  --field-height-base: max(20px, calc(var(--field-font-size-base) * 15 / 13 + 4px));
   /* Map and plan bottom bar: credits only, low and half faded. */
-  --attribution-bar-height: 20px;
+  --attribution-bar-height: 15px;
   --attribution-bar-opacity: .5;
   --button-padding-base: 2px;
   --field-padding-base: 2px;
@@ -70,15 +73,13 @@
   --control-font-size-base: calc(13px * var(--accessibility-text-scale));
   --field-font-size-base: calc(13px * var(--accessibility-text-scale));
   --font-size-body-base: calc(13px * var(--accessibility-text-scale));
-  --font-size-title-base: calc(16px * var(--accessibility-text-scale));
+  --font-size-title-base: calc(13px * var(--accessibility-text-scale));
   --font-size-technical-base: calc(13px * var(--accessibility-text-scale));
   --font-size-credit-base: calc(10px * var(--accessibility-text-scale));
-  --text-container-height-base: 17px;
-  /* Module toolbars: the 25px control plus 1px of air above and below. */
-  --toolbar-height-base: calc(var(--control-height-base) + 2px);
+  --text-container-height-base: calc(15px * var(--accessibility-text-scale));
+  /* Module toolbars: as high as their controls, without padding. */
+  --toolbar-height-base: var(--control-height-base);
   --app-header-height: max(30px, calc(var(--control-height-base) + 4px));
-  --toolbar-padding-block-base: 1px;
-  --toolbar-padding-inline-base: 1px;
   --toolbar-gap-base: 1px;
 
   /* Colores y estados semánticos. Regla: nada de rojo ni de colores llamativos en la interfaz. */
@@ -144,7 +145,12 @@
   --color-status-intervening: var(--palette-status-red);
   --color-status-transferring: var(--palette-status-orange);
   --color-status-inoperative: var(--palette-status-gray);
+  --color-status-none: var(--palette-gray-60);
   --color-status-outline: var(--palette-black);
+  /* Radar dot of Sol y crepúsculos (Angie, 30-12). */
+  --color-radar-on: var(--palette-status-yellow);
+  --color-radar-off: var(--palette-black);
+  --color-radar-error: var(--palette-status-red);
 
   /* Colores iniciales: cada selector arranca con ellos; el código los lee con tokenColor() (solo HEX de la paleta, sin mezclas). */
   --color-default-stroke: var(--palette-black);
@@ -203,16 +209,18 @@
   --surface-inset: var(--palette-gray-08);
   --focus-color: var(--palette-gray-60-alpha-60);
   --focus-width: 2px;
-  /* Campo de texto donde se escribe: el fondo se aclara, sin marco (Angie, 28-12). En alto contraste, el contorno común. */
+  /* Campo de texto donde se escribe: sin marco ni cambio de fondo, solo el cursor (Angie, 30-12). En alto contraste, el contorno común. */
   --field-focus-outline: 0;
-  --field-focus-fill: linear-gradient(var(--palette-gray-60-alpha-25), var(--palette-gray-60-alpha-25));
-  --surface-map-attribution: var(--palette-gray-08-alpha-90);
   --surface-map-scale: var(--palette-gray-08-alpha-85);
   --surface-map-control: var(--palette-gray-08-alpha-85);
   --surface-map-zoom-level: var(--surface-map-control);
   --surface-map-zoom-buttons: var(--surface-map-control);
   --surface-map-search: var(--surface-map-control);
   --color-map-control-text: var(--palette-gray-96);
+  --color-map-zoom-level-text: var(--color-text);
+  --color-map-zoom-buttons-text: var(--color-map-control-text);
+  --color-map-scale-text: var(--color-text);
+  --color-map-search-text: var(--color-map-control-text);
   /* Hospital sign on the map: white H on blue, like the road sign. */
   --color-poi-hospital: var(--palette-blue);
   --color-poi-hospital-text: var(--palette-white);
@@ -233,7 +241,7 @@
   --section-gap: var(--space-2);
   /* Cards and fields in the side columns (Mapa, Plano, Pizarra) grow with the column up to this width (Angie, 25-12). Multiply by --module-zoom where used. */
   --column-content-max-base: 300px;
-  /* Card lists: padding of the list and space between cards. */
+  /* Content of the windows and side columns: padding around it and space between cards. */
   --card-list-gap: 2px;
   /* Window scrollbars: thin standard bars, or ::-webkit-scrollbar where available (track clear of the resize handles). */
   --module-scrollbar-width: thin;
@@ -255,21 +263,17 @@
   --icon-size: var(--icon-size-base);
   --checkbox-size: var(--checkbox-size-base);
   --field-font-size: var(--field-font-size-base);
-  --field-height: var(--control-height);
+  --field-height: var(--field-height-base);
   --module-header-font-size: var(--font-size-body-base);
   --notice-font-size: var(--font-size-body-base);
   --font-interface-default: "Roboto Condensed", system-ui, sans-serif;
   --font-interface: var(--font-interface-default);
-  /* Data (figures, coordinates): system monospace, nothing to download. */
-  --font-data: ui-monospace, "Cascadia Mono", Consolas, "Roboto Mono", "Droid Sans Mono", monospace;
   --font-size-body: var(--font-size-body-base);
   --font-size-title: var(--font-size-title-base);
   --font-size-technical: var(--font-size-technical-base);
   --font-size-credit: var(--font-size-credit-base);
   --text-container-height: var(--text-container-height-base);
   --toolbar-height: var(--toolbar-height-base);
-  --toolbar-padding-block: var(--toolbar-padding-block-base);
-  --toolbar-padding-inline: var(--toolbar-padding-inline-base);
 }
 
 @supports selector(::-webkit-scrollbar) {

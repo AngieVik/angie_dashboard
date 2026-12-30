@@ -186,7 +186,7 @@ export function openUIBoard(data: UIBoardData): AngieDocument {
     const pin = element.pin
     const common = { id: element.id, name: element.name, information: element.information,
       visual: { ...element.icon, ...(pin ? { size: pin.size, unit: pin.unit, ...optional({ rotation: pin.rotation, flipX: pin.flipX, opacity: pin.opacity }) } : DEFAULT_PIN_SIZE) },
-      position: pin?.position ? { ...pin.position } : null, pinVisible: pin?.visible ?? true,
+      position: pin?.position ? { ...pin.position } : null, pinVisible: true,
       ...(pin ? optional({ nameFontSize: pin.nameFontSize, nameHidden: pin.nameHidden, nameOffset: pin.nameOffset && { ...pin.nameOffset },
         nameColor: pin.nameColor, pinAnchor: pin.anchor && (typeof pin.anchor === 'string' ? pin.anchor : { ...pin.anchor }) }) : {}) }
     return element.isUnit ? { ...common, isUnit: true, operational: structuredClone(element.operational) }
@@ -201,6 +201,9 @@ export function openUIBoard(data: UIBoardData): AngieDocument {
   const elements = new Set(document.elements.map(element => element.id))
   document.board = { ...document.board, ...restoreDrawing(data.board, new Set(elements), data.quickNotes), quickNotes: restoreNotes(data.quickNotes),
     ...(data.board?.backgroundImage ? { backgroundImage: copyBackground(data.board.backgroundImage) } : {}) }
+  // Pins hidden with the eye that Elementos and Dotaciones had until 30-12: they stay hidden through Grupos, whose eye shows them again.
+  const hiddenPins = data.elements.filter(element => element.pin?.position && !element.pin.visible).map(element => element.id)
+  if (hiddenPins.length) document.board.hidden = [...new Set([...document.board.hidden ?? [], ...hiddenPins])]
   if (data.planQuickNotes?.length || data.plan) {
     // A pin saved before the Plano kept its own look starts with the element's.
     const pins = (data.plan?.pins ?? []).filter(pin => elements.has(pin.elementId))

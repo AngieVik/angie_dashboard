@@ -5,7 +5,7 @@
   .label[data-background] { stroke: none; }
   .workspace { display: flex; flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
   .workspace > :global(.map-module) { flex: 1; min-width: 0; }
-  .panel { flex: 1; min-width: 0; overflow: auto; overscroll-behavior: contain; padding: var(--control-gap); padding-inline-end: 0; border-inline-start: 1px solid var(--color-border); }
+  .panel { flex: 1; min-width: 0; overflow: auto; overscroll-behavior: contain; padding: var(--card-list-gap); padding-inline-end: 0; border-inline-start: 1px solid var(--color-border); }
   .panel section, .panel fieldset { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: var(--space-1); margin-bottom: var(--space-2); }
   .panel input, .panel select { min-width: 0; max-width: 100%; }
   .panel section, .panel fieldset { max-width: calc(var(--column-content-max-base) * var(--module-zoom, 1)); }
@@ -42,9 +42,7 @@
   .headingAction { height: var(--icon-size); min-height: var(--icon-size); }
   .placement[aria-pressed="true"] { color: var(--color-text); }
   .empty { margin: 0; }
-  @media (hover: hover) {
-    .row:not([aria-pressed="true"], [data-selected]):hover { border-color: var(--color-row-hover-border); background: var(--color-row-hover); color: var(--color-row-hover-text); font-weight: var(--font-weight-row-hover); }
-  }
+  .row:not([aria-pressed="true"], [data-selected]):hover:where([data-hover] *) { border-color: var(--color-row-hover-border); background: var(--color-row-hover); color: var(--color-row-hover-text); font-weight: var(--font-weight-row-hover); }
   /* Exportar: one line per choice, the button last. */
   .exportForm { display: flex; flex-direction: column; align-items: flex-start; max-width: 100%; gap: var(--space-1); }
   .subheading { color: var(--color-text-secondary); }
@@ -134,7 +132,7 @@
   .styleList { flex: 0 1 calc(96px * var(--module-zoom, 1)); min-width: 0; }
   /* «Objetos y formas» (MeasureBlock, Angie 14-12): text lines of 15px with no space between them: «Tramos» (the list
      wraps; past three lines it scrolls), then «Total»/«Perímetro» and «Área» in one line. */
-  .figureMeasures { display: grid; min-width: 0; line-height: 15px; }
+  .figureMeasures { display: grid; min-width: 0; }
   /* 15-12: a table, labels in their own column; Total/Perímetro and Área share a row. */
   .measureTable { width: 100%; border-collapse: collapse; table-layout: auto; }
   .measureTable th { padding: 0 var(--control-gap) 0 0; color: var(--color-text-secondary); font-weight: inherit; text-align: start; vertical-align: top; white-space: nowrap; width: 1%; }
@@ -143,7 +141,7 @@
   .measureTable .measureRest { width: 100%; }
   .measureSides { max-height: calc(3 * 15px); overflow-y: auto; white-space: normal; overflow-wrap: anywhere; }
   /* Datos geométricos (15-12), in «Información»: as tall as its rows. */
-  .figureData { min-width: 0; line-height: 15px; }
+  .figureData { min-width: 0; }
   .figureDataHint { margin: 0; color: var(--color-text-secondary); }
   .dataTitle th { padding-top: 2px; color: var(--color-text); font-weight: 600; width: auto; }
   .dataEye { display: inline-flex; float: right; width: 15px; height: 15px; padding: 0; border: 0; background: none; color: var(--color-text-secondary); cursor: pointer; }
@@ -190,7 +188,7 @@
   /* Fixed width (Angie, 24-12): only its height changes. */
   .layerTree > * { flex: none; }
   /* Rows of 20px with a 15px text line and no space between them (Angie, 14-12). */
-  .layerRow { position: relative; display: flex; align-items: center; gap: 1px; min-width: 0; height: 20px; line-height: 15px; border: 1px solid transparent; border-radius: var(--radius-field); }
+  .layerRow { --control-height: calc(var(--field-height) - 2px); position: relative; display: flex; align-items: center; gap: 1px; min-width: 0; height: var(--field-height); border: 1px solid transparent; border-radius: var(--radius-field); }
   .layerRow > :global(button[data-slot="button"]):first-child { width: 18px; height: 18px; min-width: 0; padding: 0; }
   .layerRow:not([data-folder]) { padding-inline-start: 18px; }
   .layerRow[data-selected] { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); }
@@ -207,17 +205,15 @@
   /* The icons go over the end of the row instead of keeping a place: the names use the whole width (Angie, 14-12: the box
      had to be opened very wide for them). Only the active ones show at rest. */
   .layerTools { position: absolute; inset-block: 0; inset-inline-end: 0; align-items: center; background: var(--color-background); }
-  .layerRow:is([data-selected], :hover) .layerTools { background: inherit; }
+  .layerRow:is([data-selected], :hover:where([data-hover] *)) .layerTools { background: inherit; }
   .layerTools > :is(button, span) { height: 18px; }
   .layerTools :global(button[data-slot="button"]) { width: 18px; height: 18px; min-width: 0; padding: 0; }
   /* With the keyboard they show once the row has the focus (its name). */
   .layerTools > * { display: none; }
-  .layerRow:hover .layerTools > *, .layerRow:focus-within .layerTools > *, .layerTools > [data-on] { display: flex; }
-  @media (hover: none) { .layerTools > * { display: flex; } }
-  .layerEmpty { margin: 0; padding-inline-start: 20px; line-height: 20px; color: var(--color-text-secondary); }
-  @media (hover: hover) {
-    .layerRow:not([data-selected]):hover { background: var(--color-row-hover); color: var(--color-row-hover-text); }
-  }
+  .layerRow:hover:where([data-hover] *) .layerTools > *, .layerRow:focus-within .layerTools > *, .layerTools > [data-on] { display: flex; }
+  :where(:root:not([data-hover])) .layerTools > * { display: flex; }
+  .layerEmpty { margin: 0; padding-inline-start: 20px; line-height: var(--field-height); color: var(--color-text-secondary); }
+  .layerRow:not([data-selected]):hover:where([data-hover] *) { background: var(--color-row-hover); color: var(--color-row-hover-text); }
   .toolbar .toolGroup { display: flex; flex: none; align-items: center; gap: inherit; }
   /* Column toggles (Pines, Edición, Grupos and the map panels) sit at the right end of the bar. */
   .toolbar .panelGroup { margin-inline-start: auto; }

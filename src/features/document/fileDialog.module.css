@@ -2,7 +2,7 @@
   .surface { position: fixed; z-index: 21; outline: none; font-family: var(--font-interface-default); font-size: var(--font-size-body); }
   .workspace { touch-action: none; overflow: hidden; }
   .body { padding: 2px; }
-  .body > p { margin: 0 0 8px; color: var(--color-text-secondary); }
+  .body > p { margin: 0 0 var(--section-gap); color: var(--color-text-secondary); }
 }
 
 @layer overrides {
@@ -11,7 +11,7 @@
   .surface[data-modal="false"] .workspace { pointer-events: none; }
   .surface[data-modal="false"] .workspace [data-module] { pointer-events: auto; }
   .workspace { position: fixed; }
-  .body [data-slot="alert-dialog-footer"] { margin-top: 8px; justify-content: flex-end; gap: 1px; }
+  .body [data-slot="alert-dialog-footer"] { margin-top: var(--section-gap); justify-content: flex-end; gap: 1px; }
   /* Botones de los cuadros a tamaño fijo, a la derecha (Angie, 17-12): no cambian de ancho con el texto. */
   .body [data-slot="alert-dialog-footer"] > button { flex: none; min-width: var(--dialog-button-width); }
   .workspace :global(.module-frame):hover { border-color: var(--color-hover-border); }

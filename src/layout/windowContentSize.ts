@@ -16,56 +16,16 @@ function holdTimelineViewport(content: HTMLElement) {
   if (viewport && height > 0) {
     content.style.setProperty('--timeline-measure-height', `${height}px`)
   }
+  // The list with its top line, and the padding of the viewport.
+  const fullHeight = () => {
+    const list = viewport!.firstElementChild as HTMLElement | null, style = getComputedStyle(viewport!)
+    return (list ? list.scrollHeight + list.offsetHeight - list.clientHeight : 0) + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
+  }
   return {
-    contentHeight: () => content.scrollHeight + (viewport && height > 0
-      ? (viewport.firstElementChild?.scrollHeight ?? 0) - viewport.clientHeight : 0),
+    contentHeight: () => content.scrollHeight + (viewport && height > 0 ? fullHeight() - viewport.clientHeight : 0),
     restore: () => {
       if (previousHeight) content.style.setProperty('--timeline-measure-height', previousHeight)
       else content.style.removeProperty('--timeline-measure-height')
-    },
-  }
-}
-
-export function syncCalendarAgendaLayout(calendar: HTMLElement) {
-  const layout = calendar.querySelector<HTMLElement>('[data-slot="calendar-layout"]')
-  if (!layout) return
-  // Try the CSS side layout at its intrinsic widths before deciding whether it fits.
-  calendar.removeAttribute('data-agenda-overflow')
-  const position = getComputedStyle(layout).getPropertyValue('--calendar-agenda-position').trim()
-  calendar.toggleAttribute('data-agenda-overflow', position === 'right' && layout.scrollWidth > layout.clientWidth)
-}
-
-function holdCalendarLayout(frame: HTMLElement, content: HTMLElement) {
-  const calendar = content.querySelector<HTMLElement>('[data-slot="calendar-module"]')
-  const layout = calendar?.querySelector<HTMLElement>('[data-slot="calendar-layout"]')
-  if (!calendar || !layout) return null
-  const previousPosition = calendar.getAttribute('data-measured-agenda')
-  const previousOverflow = calendar.hasAttribute('data-agenda-overflow')
-  return {
-    update: (size: Size) => {
-      const width = frame.style.width, height = frame.style.height
-      const measuring = content.getAttribute('data-measuring')
-      let position: string
-      try {
-        // Let the owning container query choose the layout at the requested size.
-        // Freeze that choice while intrinsic measurement releases the content height.
-        content.removeAttribute('data-measuring')
-        frame.style.width = size.width + 'px'; frame.style.height = size.height + 'px'
-        syncCalendarAgendaLayout(calendar)
-        position = getComputedStyle(layout).getPropertyValue('--calendar-agenda-position').trim() || 'below'
-      } finally {
-        frame.style.width = width; frame.style.height = height
-        if (measuring === null) content.removeAttribute('data-measuring')
-        else content.setAttribute('data-measuring', measuring)
-      }
-      const changed = calendar.getAttribute('data-measured-agenda') !== position
-      calendar.setAttribute('data-measured-agenda', position)
-      return changed
-    },
-    restore: () => {
-      if (previousPosition === null) calendar.removeAttribute('data-measured-agenda')
-      else calendar.setAttribute('data-measured-agenda', previousPosition)
-      calendar.toggleAttribute('data-agenda-overflow', previousOverflow)
     },
   }
 }
@@ -93,6 +53,8 @@ export function measureModuleBaseSize(frame: HTMLElement | null, id: ModuleId, a
     content.hidden = false
     if (controls) controls.hidden = false
     body.setAttribute('data-measuring', 'true')
+    // Opening size, not the minimum: the Calculadora opens with larger keys than it can shrink to.
+    body.setAttribute('data-opening', '')
     clock?.setAttribute('data-sizing', 'true')
     const style = getComputedStyle(frame)
     const chrome = (frame.querySelector<HTMLElement>('.module-header')?.offsetHeight ?? 27)
@@ -104,6 +66,7 @@ export function measureModuleBaseSize(frame: HTMLElement | null, id: ModuleId, a
     if (collapsed === null) frame.removeAttribute('data-collapsed'); else frame.setAttribute('data-collapsed', collapsed)
     if (iconOnly === null) frame.removeAttribute('data-icon-only'); else frame.setAttribute('data-icon-only', iconOnly)
     if (measuring === null) body.removeAttribute('data-measuring'); else body.setAttribute('data-measuring', measuring)
+    body.removeAttribute('data-opening')
     if (clockSizing == null) clock?.removeAttribute('data-sizing'); else clock?.setAttribute('data-sizing', clockSizing)
     content.hidden = contentHidden
     if (controls) controls.hidden = controlsHidden ?? false
@@ -128,7 +91,6 @@ export function constrainWindowContentSize(frame: HTMLElement | null | undefined
     .filter(node => node.scrollTop || node.scrollLeft)
     .map(node => ({ node, top: node.scrollTop, left: node.scrollLeft }))
   const timeline = holdTimelineViewport(content)
-  const calendar = holdCalendarLayout(frame, content)
   try {
     clock?.setAttribute('data-sizing', 'true')
     content.setAttribute('data-measuring', 'minimum-width')
@@ -148,7 +110,6 @@ export function constrainWindowContentSize(frame: HTMLElement | null | undefined
     content.setAttribute('data-measuring', 'true'); content.style.width = Math.max(0, w - 2 - scrollbarWidth) + 'px'
     const chrome = (header?.offsetHeight ?? 27)
       + (frame.querySelector<HTMLElement>('.module-controls')?.offsetHeight ?? 0) + 2
-    calendar?.update({ width: w, height: h })
     let minimumHeight = timeline.contentHeight()
     // Forms and the calendar can scroll; their first control block defines the minimum viewport.
     const scrollContent = content.querySelector<HTMLElement>('[data-minimum-scroll-content]')
@@ -179,17 +140,12 @@ export function constrainWindowContentSize(frame: HTMLElement | null | undefined
       }
       minimumHeight = Math.ceil(minimumHeight + chrome)
     } else minimumHeight = Math.ceil(minimumHeight + chrome)
-    let height = Math.max(h, Math.min(heightLimit, minimumHeight))
-    // A taller content minimum can move Calendar's complete agenda from right to below.
-    if (calendar?.update({ width: w, height })) {
-      height = Math.max(h, Math.min(heightLimit, Math.ceil(timeline.contentHeight() + chrome)))
-    }
+    const height = Math.max(h, Math.min(heightLimit, minimumHeight))
     return { width: w, height }
   } finally {
     if (measuring === null) content.removeAttribute('data-measuring')
     else content.setAttribute('data-measuring', measuring)
     content.style.width = width
-    calendar?.restore()
     if (clockSizing == null) clock?.removeAttribute('data-sizing')
     else clock?.setAttribute('data-sizing', clockSizing)
     timeline.restore()
@@ -204,12 +160,13 @@ export function measureModuleAutoSize(frame: HTMLElement, id?: ModuleId): Size {
 }
 
 /**
- * Size at which a generated list fits exactly at the given width, for the magnet resistance.
+ * Size at which a generated list, or content of a fixed height (data-content-fit), fits exactly at the given width, for the magnet resistance.
  * Width only applies to fixed-width cards; Registro rows follow the window width.
  */
 export function measureModuleContentFit(frame: HTMLElement | null, id: ModuleId, width: number): Partial<Size> | null {
   const list = frame?.querySelector<HTMLElement>('.elements-list,.information-module,.timeline-entries:not([hidden]),.timer-list')
-  if (!frame || !list) return null
+  if (!frame) return null
+  if (!list) return frame.querySelector('[data-content-fit]') ? { height: measureModuleBaseSize(frame, id, width).height } : null
   const height = measureModuleBaseSize(frame, id, width).height
   const card = list.querySelector<HTMLElement>('.element-row,.information-card')
   const scroller = list.classList.contains('information-module') ? frame.querySelector<HTMLElement>('.module-content') : list

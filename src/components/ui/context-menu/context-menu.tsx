@@ -1,6 +1,7 @@
 // shadcn/ui Radix composition: the right-click menu (a long press on touch opens it too), same look as the dropdown menus.
 import type { ComponentProps, PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent } from 'react'
 import { useContext, useEffect, useRef } from 'react'
+import { ChevronRight } from 'lucide-react'
 import { ContextMenu as Primitive } from 'radix-ui'
 import { Separator } from '@/components/ui/separator'
 import { OverlayPortalContext } from '@/layout/OverlayPortalContext'
@@ -8,6 +9,8 @@ import { LONG_PRESS_MS, LONG_PRESS_SLOP } from '@/platform/longPress'
 import styles from '../dropdown-menu/dropdown-menu.module.css'
 
 export const ContextMenu = Primitive.Root
+export const ContextMenuRadioGroup = Primitive.RadioGroup
+export const ContextMenuSub = Primitive.Sub
 
 const inField = (target: EventTarget | null) => target instanceof Element && Boolean(target.closest('input, textarea, [contenteditable="true"]'))
 
@@ -83,6 +86,27 @@ export function ContextMenuContent({ className = '', ...props }: ComponentProps<
 
 export function ContextMenuItem({ className = '', ...props }: ComponentProps<typeof Primitive.Item>) {
   return <Primitive.Item data-slot="context-menu-item" className={`${styles.item} ${className}`.trim()} {...props} />
+}
+
+export function ContextMenuRadioItem({ children, className = '', ...props }: ComponentProps<typeof Primitive.RadioItem>) {
+  return <Primitive.RadioItem data-slot="context-menu-radio-item" className={`${styles.item} ${className}`.trim()} {...props}>
+    <span aria-hidden="true" className={styles.radioMark}><Primitive.ItemIndicator asChild><ChevronRight /></Primitive.ItemIndicator></span>
+    {children}
+  </Primitive.RadioItem>
+}
+
+export function ContextMenuSubTrigger({ children, className = '', ...props }: ComponentProps<typeof Primitive.SubTrigger>) {
+  return <Primitive.SubTrigger data-slot="context-menu-sub-trigger" className={`${styles.item} ${className}`.trim()} {...props}>
+    {children}
+    <ChevronRight aria-hidden="true" className={styles.subMark} />
+  </Primitive.SubTrigger>
+}
+
+export function ContextMenuSubContent({ className = '', ...props }: ComponentProps<typeof Primitive.SubContent>) {
+  const container = useContext(OverlayPortalContext)
+  return <Primitive.Portal container={container ?? undefined}>
+    <Primitive.SubContent data-slot="context-menu-sub-content" collisionPadding={8} className={`${styles.content} ${className}`.trim()} {...props} />
+  </Primitive.Portal>
 }
 
 export function ContextMenuSeparator() {

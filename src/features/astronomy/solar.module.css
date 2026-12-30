@@ -1,0 +1,52 @@
+@layer components {
+  .base { display: flex; flex-direction: column; height: 100%; min-width: 0; min-height: 0; padding: 2px; overflow: auto; background: var(--surface-toolbar); font-size: var(--font-size-technical); --solar-row: var(--field-height); }
+  .base > * { flex: none; }
+  .row { display: flex; gap: var(--control-gap); min-width: 0; height: var(--solar-row); line-height: var(--solar-row); white-space: nowrap; border-bottom: 1px solid var(--color-border); font-variant-numeric: tabular-nums; }
+  .row:last-child { border-bottom: 0; }
+  .row > * { flex: none; }
+  .row > :first-child { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  /* The word gives way before the figures. */
+  .coordinates > * { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .coordinates > :first-child { flex: 0 1000 auto; }
+  .coordinates > :nth-child(3) { flex: none; margin-inline-start: auto; }
+  .row, .times th { color: var(--color-text-secondary); }
+  .date { display: block; overflow: hidden; text-overflow: ellipsis; }
+  .date, .times thead th, .times td, .row b { color: var(--color-text); }
+  .date, .times thead th { font-weight: 600; }
+  .row b, .times th { font-weight: 400; }
+  /* The black one is seen by its ring and its halo. */
+  .radar { display: inline-block; width: 8px; height: 8px; margin-inline: 5px 3px; border-radius: 50%; background: var(--radar-color); box-shadow: 0 0 0 1px var(--radar-ring), 0 0 4px 1px var(--radar-ring); --radar-ring: var(--radar-color); }
+  .radar[data-state="on"] { --radar-color: var(--color-radar-on); }
+  .radar[data-state="off"] { --radar-color: var(--color-radar-off); --radar-ring: var(--color-text-secondary); }
+  .radar[data-state="error"] { --radar-color: var(--color-radar-error); }
+  .times { width: 100%; border-collapse: collapse; }
+  .times :is(th, td) { height: var(--solar-row); padding: 0; line-height: 1; white-space: nowrap; border-bottom: 1px solid var(--color-border); }
+  .times th { text-align: left; }
+  .times td { padding-inline-start: 1ch; text-align: right; font-variant-numeric: tabular-nums; }
+  .times tbody th { width: 100%; }
+  .short { display: none; }
+}
+
+@layer overrides {
+  /* em of the content's own font: the change follows the module's zoom. */
+  @container (width < 17.5em) {
+    .full { display: none; }
+    .short { display: inline; }
+    .times td { padding-inline-start: .5ch; }
+  }
+  /* AM and PM need more room. */
+  @container (width < 18em) {
+    .base[data-time-format="12h"] .full { display: none; }
+    .base[data-time-format="12h"] .short { display: inline; }
+    .base[data-time-format="12h"] .times td { padding-inline-start: .5ch; }
+  }
+  /* The narrowest window is measured with the short names; what is cut with «…» does not count. */
+  :global(.module-scaled-content)[data-measuring="minimum-width"] .base { overflow: visible; }
+  :global(.module-scaled-content)[data-measuring="minimum-width"] .base .full { display: none; }
+  :global(.module-scaled-content)[data-measuring="minimum-width"] .base .short { display: inline; }
+  :global(.module-scaled-content)[data-measuring="minimum-width"] .base .times td { padding-inline-start: .5ch; }
+  :global(.module-scaled-content)[data-measuring="minimum-width"] .base :is(.row, [data-slot="select"]) { contain: inline-size; }
+}
+
+:global(.app-shell) :global(.module-frame) .base { scrollbar-width: var(--module-scrollbar-width); scrollbar-color: var(--module-scrollbar-color); }
+:global(.app-shell) :global(.module-frame) .base::-webkit-scrollbar { display: block; width: var(--scrollbar-size); height: var(--scrollbar-size); }

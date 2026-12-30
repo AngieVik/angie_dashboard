@@ -1,11 +1,11 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 
 import { notify, toast } from '@/components/ui/sonner'
-import { ClipboardPaste, Copy, Trash } from 'lucide-react'
+import { Copy, Trash } from 'lucide-react'
 import { RadarButton } from './RadarButton'
 import type { RadarControl } from './RadarButton'
 import { useValidationNotice } from '@/hooks/useValidationNotice'
@@ -28,19 +28,13 @@ import { convergenceText, declinationMonth, declinationText, lookupElevation, mt
 import { formatElevation } from '@/platform/formatting'
 import { useConfirmDialog } from '../dialogs/useConfirmDialog'
 
-// Licence credit after a value, only the text its licence asks for: IGN «<product> CC-BY 4.0 ign.es», producer linked (same window, like the map credits).
-// A credit without licence text (public-domain WMM2025) links its own name, followed by the month it applies to.
-// Credit links open in a new tab, so the app stays open.
-const IGN_SITE = { href: 'https://www.ign.es/', label: 'ign.es' }
-const stop = (event: { stopPropagation: () => void }) => event.stopPropagation()
-function Credit({ text, link = IGN_SITE, after }: { text?: string; link?: { href: string; label: string }; after?: string }) {
-  return <>{text && text + ' '}<a href={link.href} target="_blank" rel="noopener noreferrer" onClick={stop} onKeyDown={stop}>{link.label}</a>{after && ' ' + after}</>
-}
-const WMM_LINK = { href: 'https://www.ncei.noaa.gov/products/world-magnetic-model', label: 'WMM2025' }
-
-// Width from which the results go in two columns without cutting their data or credits, in em so it follows the text size and the module zoom.
-// The opening size (650px, less its borders) has to reach it.
-const TWO_COLUMNS_WIDTH = 49.5
+// Credits of the bottom line, only the text each licence asks for: «<product> CC-BY 4.0 <producer>», producer linked (IGN licence conditions: visible
+// at the foot of the window; products as named in scne.es). They depend on the rows shown and never on the point, so the line does not change with it.
+// The declination model (WMM2025) is in the public domain and asks for none. Links open in a new tab, so the app stays open.
+const CREDITS: { producer: string; href: string; products: Partial<Record<CoordinateRow, string>> }[] = [
+  { producer: 'ign.es', href: 'https://www.ign.es/', products: { 'Municipio': 'BDLJE', 'UTM ED50': 'PENR2009/BALR2009', 'MTN50': 'MTN50', 'MTN25': 'MTN25' } },
+  { producer: 'scne.es', href: 'https://www.scne.es/', products: { 'Municipio': 'CartoCiudad', 'Altitud': 'MDT05' } },
+]
 
 export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputChange, radar }: { generation?: number; selectedCoordinate?: GeographicCoordinate; onInputChange?: (input: string, point: GeographicCoordinate | null) => void; radar: RadarControl }) {
   const id = useId(), revision = useRef(0)
@@ -51,8 +45,6 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
   const [entry, setEntry] = useState({ selection: selectedCoordinate, input: '', generation, automatic: false })
   const input = entry.input
   const automatic = radar.active
-  const receivedCoordinate = automatic ? selectedCoordinate : undefined
-  const baselineClipboard = useRef<(() => void) | null>(null)
   const [error, setError] = useValidationNotice(null, generation)
   const setInput = (input: string) => {
     if (input.length > MAX_COORDINATE_INPUT_LENGTH) { setError(COORDINATE_INPUT_LENGTH_ERROR, TEXT_LIMIT_DETAIL); return }
@@ -93,70 +85,10 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
       link: createGoogleMapsLink(dd.latitude, dd.longitude), plusCode: createPlusCode(dd.latitude, dd.longitude),
       osmandLink: createOsmAndLink(dd.latitude, dd.longitude) }
   }, [input])
-  // Selection changes and edits invalidate clipboard operations still in flight.
-  useLayoutEffect(() => { revision.current++ }, [generation, automatic, receivedCoordinate, input])
-  useLayoutEffect(() => { if (receivedCoordinate) baselineClipboard.current?.() }, [receivedCoordinate])
+  // Selection changes and edits invalidate a copy still in flight.
+  useLayoutEffect(() => { revision.current++ }, [generation, automatic, input])
   useLayoutEffect(() => { onInputChange?.(input, result?.coordinate ?? null) }, [input, result, automatic, onInputChange])
   useEffect(() => () => { toast.dismiss(noticeId); revision.current++ }, [generation, noticeId])
-  useEffect(() => {
-    if (!automatic) return
-    let cancelled = false, reading = false, unavailable = false
-    let previous: string | undefined
-    async function readClipboard(accept = true) {
-      if (cancelled || reading || unavailable || blockedRef.current || document.visibilityState !== 'visible' || !document.hasFocus()) return
-      reading = true
-      const current = revision.current
-      try {
-        const value = await navigator.clipboard.readText()
-        if (cancelled) return
-        const changed = value !== previous
-        previous = value
-        if (!accept || !changed || current !== revision.current || blockedRef.current) return
-        if (value.length > MAX_COORDINATE_INPUT_LENGTH) { setError(COORDINATE_INPUT_LENGTH_ERROR, TEXT_LIMIT_DETAIL); return }
-        if (!parseCoordinate(value).ok) return
-        revision.current++
-        setEntry(entry => ({ ...entry, input: value })); setError(null)
-      } catch {
-        if (!cancelled) {
-          unavailable = true
-          if (current === revision.current) notify('clipboardRead', {}, { id: noticeId })
-        }
-      } finally { reading = false }
-    }
-    const baseline = () => { void readClipboard(false) }
-    baselineClipboard.current = baseline
-    const refresh = () => { void readClipboard() }
-    const clipboardChanged = () => { previous = undefined; refresh() }
-    const pasted = (event: ClipboardEvent) => {
-      const value = event.clipboardData?.getData('text/plain')
-      if (blockedRef.current || !value) return
-      if (value.length > MAX_COORDINATE_INPUT_LENGTH) {
-        if (event.target instanceof HTMLElement && event.target.id === id + '-input') event.preventDefault()
-        setError(COORDINATE_INPUT_LENGTH_ERROR, TEXT_LIMIT_DETAIL)
-        return
-      }
-      if (!parseCoordinate(value).ok) return
-      if (event.target instanceof HTMLElement && event.target.id === id + '-input') event.preventDefault()
-      previous = value
-      revision.current++
-      setEntry(entry => ({ ...entry, input: value })); setError(null)
-    }
-    refresh()
-    const timer = setInterval(refresh, 750)
-    window.addEventListener('focus', refresh)
-    navigator.clipboard?.addEventListener('clipboardchange', clipboardChanged)
-    document.addEventListener('visibilitychange', refresh)
-    document.addEventListener('paste', pasted)
-    return () => {
-      cancelled = true
-      if (baselineClipboard.current === baseline) baselineClipboard.current = null
-      clearInterval(timer)
-      window.removeEventListener('focus', refresh)
-      navigator.clipboard?.removeEventListener('clipboardchange', clipboardChanged)
-      document.removeEventListener('visibilitychange', refresh)
-      document.removeEventListener('paste', pasted)
-    }
-  }, [automatic, generation, blockedRef, setError, id, noticeId])
   function toggleAutomatic() {
     if (blockedRef.current) return
     revision.current++; setError(null)
@@ -175,17 +107,6 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
     revision.current++
     setInput('')
   }
-  async function paste() {
-    if (blockedRef.current) return
-    const current = ++revision.current
-    try {
-      const value = await navigator.clipboard.readText()
-      if (blockedRef.current || current !== revision.current) return
-      setInput(value)
-    } catch {
-      if (!blockedRef.current && current === revision.current) notify('clipboardPaste', {}, { id: noticeId })
-    }
-  }
   async function copyRow(value: string | null, url?: string) {
     if (blockedRef.current || value === null) return
     const current = ++revision.current
@@ -203,12 +124,10 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
   const municipality = useRemoteValue(visible('Municipio') ? point : null, lookupMunicipality)
   const elevation = useRemoteValue(visible('Altitud') ? point : null, lookupElevation)
   const status = (lookup: { loading: boolean; failed: boolean }) => !point ? undefined : lookup.loading ? 'Consultando…' : lookup.failed ? 'Consulta no disponible' : 'Sin datos'
-  const sheet = (series: 'mtn50' | 'mtn25', field: MtnField | null) => field && { value: `${field.number} · ${field.name}`, title: field.title,
-    credit: `${series.toUpperCase()} CC-BY 4.0` }
+  const sheet = (field: MtnField | null) => field && { value: `${field.number} · ${field.name}`, title: field.title }
   const zone = utmZone(point)
   const ed50Point = point ? toEd50Utm(point) : null
-  // credit: licence and attribution after the value, ending in the producer's link (the row still copies only its value).
-  const rows: { format: CoordinateRow; value: string | null; preview?: string; url?: string; title?: string; status?: string; credit?: string; creditLink?: { href: string; label: string }; creditAfter?: string }[] = (['DD', 'DMS', 'DMM', 'UTM'] as const).map(format => {
+  const rows: { format: CoordinateRow; value: string | null; preview?: string; url?: string; title?: string; status?: string }[] = (['DD', 'DMS', 'DMM', 'UTM'] as const).map(format => {
     const conversion = result?.conversions.find(item => item.format === format)
     return { format, value: conversion?.ok ? conversion.text : null }
   })
@@ -219,15 +138,18 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
     { format: 'Huso UTM', value: zone.zone },
     { format: 'Sistema geodésico', value: zone.system },
     { format: 'EPSG', value: zone.epsg },
-    { format: 'Declinación', value: declinationText(point), creditLink: WMM_LINK, creditAfter: declinationMonth() },
+    { format: 'Declinación', value: declinationText(point) },
     { format: 'Convergencia', value: convergenceText(point) },
-    { format: 'MTN50', value: null, ...sheet('mtn50', mtn.mtn50) },
-    { format: 'MTN25', value: null, ...sheet('mtn25', mtn.mtn25) },
-    { format: 'Municipio', value: municipality.value?.text ?? null, status: status(municipality), credit: municipality.value?.credit },
-    { format: 'Altitud', value: elevation.value !== null ? formatElevation(Math.round(elevation.value), settings.formats.units) : null, status: status(elevation),
-      credit: 'MDT05 CC-BY 4.0' })
+    { format: 'MTN50', value: null, ...sheet(mtn.mtn50) },
+    { format: 'MTN25', value: null, ...sheet(mtn.mtn25) },
+    { format: 'Municipio', value: municipality.value, status: status(municipality) },
+    { format: 'Altitud', value: elevation.value !== null ? formatElevation(Math.round(elevation.value), settings.formats.units) : null, status: status(elevation) })
   // Order and visibility chosen in Configuración › Coordenadas.
   const shown = settings.coordinates.rows.filter(row => row.visible).flatMap(({ id }) => rows.filter(row => row.format === id))
+  const credits = CREDITS.map(({ producer, href, products }) => ({ producer, href, text: shown.flatMap(row => products[row.format] ?? []).join(', ') + ' CC-BY 4.0 ' }))
+    .filter(credit => !credit.text.startsWith(' '))
+  // The declination's model and month go with its help.
+  const help = (row: CoordinateRow) => COORDINATE_ROW_INFO[row].help + (row === 'Declinación' ? ` (WMM2025, ${declinationMonth()})` : '')
   const places = placeCoordinateRows(shown.map(row => row.format))
   const placeProps = (row: CoordinateRow) => {
     const place = places.get(row)!
@@ -235,17 +157,6 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
   }
   // Context menu of the results: clicking a value already copies it, so the menu only opens links and selects/copies text.
   const resultsRef = useRef<HTMLDListElement>(null)
-  // One or two columns by the width available. An attribute, not a container query: «Ajustar al contenido» measures without containers and must keep the columns.
-  useLayoutEffect(() => {
-    const list = resultsRef.current, base = list?.parentElement, field = base?.querySelector('.coordinates-input')
-    if (!list || !base || !field) return
-    const sync = () => list.toggleAttribute('data-two-columns', base.clientWidth >= TWO_COLUMNS_WIDTH * parseFloat(getComputedStyle(base).fontSize))
-    sync()
-    // The field's width follows the module zoom, which changes the text size and not the module's width.
-    const observer = new ResizeObserver(sync)
-    observer.observe(base); observer.observe(field)
-    return () => observer.disconnect()
-  }, [])
   const [selectedText, setSelectedText] = useState('')
   function selectAllResults() {
     const list = resultsRef.current, selection = window.getSelection()
@@ -266,24 +177,21 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
         }} />
       <RadarButton appearance="default" active={automatic} onToggle={toggleAutomatic} disabled={blocked} />
       <Button aria-label="Copiar coordenadas" title="Copiar" disabled={blocked || !input} onClick={() => { void copyRow(input) }}><Copy aria-hidden="true" /></Button>
-      <Button aria-label="Pegar coordenadas" disabled={blocked} onClick={() => { void paste() }}><ClipboardPaste aria-hidden="true" /></Button>
       <Button aria-label="Borrar coordenadas" disabled={blocked} onClick={() => confirmClear('coordinatesClear', clear)}><Trash aria-hidden="true" /></Button>
     </form>
     <dl ref={resultsRef} className="coordinates-results">
       {shown.map(row => {
         if (row.format === 'UTM ED50') return <div key={row.format} {...placeProps(row.format)}>
-          <dt title={COORDINATE_ROW_INFO[row.format].help}><label htmlFor={id + '-ed50'}>{COORDINATE_ROW_INFO[row.format].label}</label></dt>
+          <dt title={help(row.format)}><label htmlFor={id + '-ed50'}>{COORDINATE_ROW_INFO[row.format].label}</label></dt>
           <dd className="technical-data">
             {/* Empty field: the current point in ED50 shows as its placeholder (grey); typing converts the other way. */}
             <input id={id + '-ed50'} className="coordinates-ed50" value={ed50Text} placeholder={ed50Point ?? '—'} disabled={blocked}
               style={ed50Text || ed50Point ? { flex: 'none', width: (ed50Text || ed50Point)!.length + 1 + 'ch' } : undefined}
               maxLength={MAX_COORDINATE_INPUT_LENGTH} spellCheck={false} autoComplete="off" onChange={event => enterEd50(event.target.value)} />
-            {/* The conversion uses the IGN NTv2 grids: credited while it shows a value. */}
-            {(ed50Text || ed50Point) && <span className="coordinates-credit"><Credit text="PENR2009/BALR2009 CC-BY 4.0" /></span>}
           </dd>
         </div>
         const available = row.value !== null
-        // Only the value copies: the name and the licence credit do not.
+        // Only the value copies: the name does not.
         return <ContextMenu key={row.format} onOpenChange={open => {
           if (!open) return
           const selection = window.getSelection(), list = resultsRef.current
@@ -291,7 +199,7 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
         }}><ContextMenuTrigger asChild disabled={blocked}><div {...placeProps(row.format)}>
           {/* Help on the name. The value shows its full text only when it is cut («…») or abbreviated (Maps, OsmAnd);
               MTN rows list the other overlapping sheets. */}
-          <dt title={COORDINATE_ROW_INFO[row.format].help}>{COORDINATE_ROW_INFO[row.format].label}</dt>
+          <dt title={help(row.format)}>{COORDINATE_ROW_INFO[row.format].label}</dt>
           <dd className="technical-data" aria-label={'Resultado ' + COORDINATE_ROW_INFO[row.format].label} title={row.value !== null ? row.title : undefined}>
             <span className="coordinates-value" role={available ? 'button' : undefined}
               tabIndex={available && !blocked ? 0 : undefined} aria-label={available ? 'Copiar ' + COORDINATE_ROW_INFO[row.format].label : undefined}
@@ -304,7 +212,6 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
               onKeyDown={event => {
                 if (available && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); void copyRow(row.value, row.url) }
               }}>{row.value !== null ? row.preview ?? row.value : row.status ?? '—'}</span>
-            {row.value !== null && (row.credit || row.creditLink) && <span className="coordinates-credit"><Credit text={row.credit} link={row.creditLink} after={row.creditAfter} /></span>}
           </dd>
         </div></ContextMenuTrigger>
           <ContextMenuContent aria-label={COORDINATE_ROW_INFO[row.format].label}>
@@ -316,6 +223,9 @@ export function CoordinatesModule({ generation = 0, selectedCoordinate, onInputC
         </ContextMenu>
       })}
     </dl>
+    {credits.length > 0 && <p className="coordinates-credits" title={credits.map(credit => credit.text + credit.producer).join(' · ')}>
+      {credits.map((credit, index) => <Fragment key={credit.producer}>{index > 0 && ' · '}{credit.text}<a href={credit.href} target="_blank" rel="noopener noreferrer">{credit.producer}</a></Fragment>)}
+    </p>}
     {clearDialog}
   </div>
 }

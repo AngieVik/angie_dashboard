@@ -4,7 +4,9 @@ type Sheet = [string, string, number, number, number, number, number[]?]
 export interface MtnSheet { number: string; name: string }
 export interface MtnSheets { mtn50: MtnSheet[]; mtn25: MtnSheet[] }
 
-let grids: Promise<{ mtn50: Sheet[]; mtn25: Sheet[] }> | null = null
+export interface MtnGrids { mtn50: Sheet[]; mtn25: Sheet[] }
+
+let grids: Promise<MtnGrids> | null = null
 export function loadMtnGrids() {
   grids ??= Promise.all([import('./mtn/mtn50.json'), import('./mtn/mtn25.json')])
     .then(([mtn50, mtn25]) => ({ mtn50: mtn50.default as unknown as Sheet[], mtn25: mtn25.default as unknown as Sheet[] }))
@@ -27,7 +29,6 @@ function find(list: Sheet[], latitude: number, longitude: number): MtnSheet[] {
 }
 
 /** Sheets containing a point; more than one where editions overlap, none outside Spain. */
-export async function findMtnSheets(latitude: number, longitude: number): Promise<MtnSheets> {
-  const { mtn50, mtn25 } = await loadMtnGrids()
+export function findMtnSheets({ mtn50, mtn25 }: MtnGrids, latitude: number, longitude: number): MtnSheets {
   return { mtn50: find(mtn50, latitude, longitude), mtn25: find(mtn25, latitude, longitude) }
 }

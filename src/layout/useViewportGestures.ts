@@ -11,10 +11,30 @@ function isViewportBackground(target: EventTarget | null, root: HTMLElement | nu
   return target instanceof Element && root?.contains(target) && !target.closest('[data-module],[data-slot="module-frame"],[data-map-surface],.viewport-scrollbar,button,input,textarea,select,a,[role="button"],[contenteditable="true"]')
 }
 
-// Middle button: Pizarra, Mapa and Plano operativo move their own surface; anywhere else it moves the desktop.
-function middleMovesDesktop(target: EventTarget | null, root: HTMLElement | null) {
-  return target instanceof Element && root?.contains(target) && !target.closest('.board-area,[data-map-surface],[data-drawing-surface],.viewport-scrollbar')
+// Middle button: Pizarra, Mapa and Plano operativo move their own surface; anywhere else, or with Alt, it moves the desktop.
+function middleMovesDesktop(target: EventTarget | null, root: HTMLElement | null, alt: boolean) {
+  return target instanceof Element && root?.contains(target) && !target.closest(alt ? '.viewport-scrollbar' : '.board-area,[data-map-surface],[data-drawing-surface],.viewport-scrollbar')
 }
+
+// Wheel (Angie, 30-12): with Alt it always moves the desktop. Without it, the canvases zoom and what can scroll scrolls; the desktop
+// takes the background, the title bars and the windows with nothing to scroll under the pointer.
+function wheelMovesDesktop(event: WheelEvent) {
+  const target = event.target
+  if (!(target instanceof Element) || target.closest('.viewport-scrollbar')) return false
+  if (event.altKey) return true
+  const frame = target.closest('[data-module],[data-slot="module-frame"]')
+  if (!frame || target.closest('.module-header')) return true
+  if (target.closest('.board-area,.map-area,[data-map-surface]')) return false
+  for (let node: Element | null = target; node && node !== frame; node = node.parentElement) {
+    const style = getComputedStyle(node)
+    if ((/auto|scroll/.test(style.overflowY) && node.scrollHeight > node.clientHeight) || (/auto|scroll/.test(style.overflowX) && node.scrollWidth > node.clientWidth)) return false
+  }
+  return true
+}
+
+/** Screen pixels that Alt + an arrow key moves the desktop, about one notch of the wheel. */
+const ARROW_STEP = 100
+const ARROWS: Partial<Record<string, Point>> = { ArrowLeft: { x: 1, y: 0 }, ArrowRight: { x: -1, y: 0 }, ArrowUp: { x: 0, y: 1 }, ArrowDown: { x: 0, y: -1 } }
 
 function findModuleNavigation(target: EventTarget | null, root: HTMLElement | null, navigations: Map<HTMLElement, ModuleNavigation>): ModuleNavigation | null {
   if (!(target instanceof Element) || !root?.contains(target)) return null
@@ -40,6 +60,7 @@ export function useViewportGestures(state: ViewportState, size: Size, bounds: Si
   const moduleGesture = useRef<{ navigation: ModuleNavigation; update: ModuleGesture | null } | null>(null)
   const blockedRef = useRef(false)
   const suppressClick = useRef(false)
+  const middleDesktop = useRef(false)
   const nativeTouches = useRef<Touch[]>([])
   const [blocked, setBlocked] = useState(false)
   const current = useRef(state)
@@ -67,14 +88,15 @@ export function useViewportGestures(state: ViewportState, size: Size, bounds: Si
     if (!(event.target instanceof Node) || !element.current?.contains(event.target)) return
     // Leaflet owns gestures beginning on the map; dashboard gestures already
     // in progress still keep their cancellation rules when crossing it.
-    if (!pointers.current.size && leafletOwns(event.target)) {
+    const middle = event.pointerType === 'mouse' && event.button === 1
+    if (!pointers.current.size && leafletOwns(event.target) && !(middle && event.altKey)) {
       suppressClick.current = false
       return
     }
-    const middle = event.pointerType === 'mouse' && event.button === 1
     if (event.pointerType === 'mouse' && event.button !== 0 && !middle) return
     if (middle) {
-      if (!middleMovesDesktop(event.target, element.current)) return
+      middleDesktop.current = Boolean(middleMovesDesktop(event.target, element.current, event.altKey))
+      if (!middleDesktop.current) return
       // Prevent the browser's middle-button autoscroll before it starts.
       event.preventDefault(); event.stopPropagation()
     }
@@ -86,7 +108,8 @@ export function useViewportGestures(state: ViewportState, size: Size, bounds: Si
       suppressClick.current = false
       gestureOwner.current = null
       // Resolve before capture or activation can change the target of later events.
-      initialNavigation.current = findModuleNavigation(event.target, element.current, moduleNavigationsRef.current)
+      // Two fingers on a title bar move and zoom the desktop, like the background.
+      initialNavigation.current = event.target instanceof Element && event.target.closest('.module-header') ? null : findModuleNavigation(event.target, element.current, moduleNavigationsRef.current)
       if (middle || isViewportBackground(event.target, element.current)) {
         drag.current = { pointerId: event.pointerId, point: point(event), state, button: middle ? 1 : 0 }
         element.current?.setPointerCapture?.(event.pointerId)
@@ -101,9 +124,10 @@ export function useViewportGestures(state: ViewportState, size: Size, bounds: Si
       suppressClick.current = true
       setBlocked(true)
       if (entering) {
-        const navigation = initialNavigation.current
-        moduleGesture.current = navigation ? { navigation, update: navigation.beginGesture?.() ?? null } : null
-        gestureOwner.current = navigation ? 'module' : 'main'
+        // Only Pizarra and Plano have a two-finger gesture of their own; on the other windows it is the desktop's.
+        const navigation = initialNavigation.current, update = navigation?.beginGesture?.() ?? null
+        moduleGesture.current = navigation && update ? { navigation, update } : null
+        gestureOwner.current = moduleGesture.current ? 'module' : 'main'
       } else {
         endModuleGesture()
       }
@@ -196,11 +220,28 @@ export function useViewportGestures(state: ViewportState, size: Size, bounds: Si
       current.current = zoomAt(current.current, percent, { x: 0, y: 0 }, settings.size, settings.bounds)
       settings.onChange(current.current)
     }
+    let altUsed = false
+    // Alt + arrows move the desktop; text fields and lists keep their own (the Cuaderno moves lines).
+    function arrowKey(event: KeyboardEvent) {
+      const step = ARROWS[event.key]
+      if (event.key === 'Alt' && !event.repeat) altUsed = false
+      if (!step || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.defaultPrevented) return
+      if (event.target instanceof Element && event.target.closest('input,textarea,select,[contenteditable="true"],[role="combobox"],[role="dialog"],[role="alertdialog"],[role="menu"]')) return
+      event.preventDefault(); altUsed = true
+      if (blockedRef.current || pointers.current.size) return
+      const settings = latest.current, next = pan(current.current, step.x * ARROW_STEP, step.y * ARROW_STEP, settings.size, settings.bounds)
+      current.current = next
+      settings.onChange(next)
+    }
+    // Releasing Alt on its own opens the browser's menu: not after using it here.
+    function altUp(event: KeyboardEvent) {
+      if (event.key === 'Alt' && altUsed) { event.preventDefault(); altUsed = false }
+    }
+    function altPress(event: globalThis.PointerEvent) { if (event.altKey) altUsed = true }
     function wheel(event: WheelEvent) {
-      if (event.target instanceof Element && event.target.closest('[data-map-surface]')) return
-      // Modules and the viewport scrollbars keep their native scrolling.
-      if (event.target instanceof Element && event.target.closest('[data-module],[data-slot="module-frame"],.viewport-scrollbar')) return
+      if (!wheelMovesDesktop(event)) return
       event.preventDefault(); event.stopPropagation()
+      if (event.altKey) altUsed = true
       if (blockedRef.current || pointers.current.size) return
       const settings = latest.current
       const unit = event.deltaMode === 1 ? 16 : 1
@@ -230,6 +271,9 @@ export function useViewportGestures(state: ViewportState, size: Size, bounds: Si
     }
     node.ownerDocument.addEventListener('wheel', zoomWheel, { capture: true, passive: true })
     node.ownerDocument.addEventListener('keydown', zoomKey)
+    node.ownerDocument.addEventListener('keydown', arrowKey)
+    node.ownerDocument.addEventListener('keyup', altUp)
+    node.addEventListener('pointerdown', altPress, true)
     node.addEventListener('wheel', wheel, { capture: true, passive: false })
     window.addEventListener('blur', blur)
     node.ownerDocument.addEventListener('pointermove', release, true)
@@ -238,6 +282,9 @@ export function useViewportGestures(state: ViewportState, size: Size, bounds: Si
     return () => {
       node.ownerDocument.removeEventListener('wheel', zoomWheel, true)
       node.ownerDocument.removeEventListener('keydown', zoomKey)
+      node.ownerDocument.removeEventListener('keydown', arrowKey)
+      node.ownerDocument.removeEventListener('keyup', altUp)
+      node.removeEventListener('pointerdown', altPress, true)
       node.removeEventListener('wheel', wheel, true)
       window.removeEventListener('blur', blur)
       node.ownerDocument.removeEventListener('pointermove', release, true)
@@ -249,7 +296,7 @@ export function useViewportGestures(state: ViewportState, size: Size, bounds: Si
     blocked, blockedRef, moduleNavigationsRef,
     handlers: {
       onAuxClickCapture: (event: ReactMouseEvent) => {
-        if (event.button === 1 && middleMovesDesktop(event.target, element.current)) { event.preventDefault(); event.stopPropagation() }
+        if (event.button === 1 && middleDesktop.current) { event.preventDefault(); event.stopPropagation() }
       },
       onPointerDownCapture: start, onPointerMoveCapture: move,
       onPointerUpCapture: end, onPointerCancelCapture: end,

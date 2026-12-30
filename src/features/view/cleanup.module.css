@@ -8,13 +8,13 @@
   .selection legend { padding-inline: 2px; }
   /* Tantas columnas como quepan. */
   .modules { display: grid; grid-template-columns: repeat(auto-fill, minmax(16ch, 1fr)); gap: 0 var(--section-gap); }
-  .option { display: flex; align-items: center; gap: var(--control-gap); min-width: 0; height: 20px; line-height: 15px; white-space: nowrap; }
+  .option { display: flex; align-items: center; gap: var(--control-gap); min-width: 0; height: var(--field-height); white-space: nowrap; }
   .option [data-slot="checkbox"] { flex: none; }
   .preview { display: flex; flex: none; flex-direction: column; gap: 1px; }
-  .preview h3 { margin: 0; font-size: inherit; font-weight: 600; line-height: 15px; }
+  .preview h3 { margin: 0; font-size: inherit; font-weight: 600; }
   .effects { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
   /* Filas de 20px con líneas de 15px: una fila por módulo; lo que no cabe se corta con puntos suspensivos. */
-  .row { display: flex; align-items: center; gap: var(--section-gap); height: 20px; margin: 0; overflow: hidden; line-height: 15px; white-space: nowrap; }
+  .row { display: flex; align-items: center; gap: var(--section-gap); height: var(--field-height); margin: 0; overflow: hidden; white-space: nowrap; }
   .row > strong { flex: none; font-weight: 600; }
   .row > span { min-width: 0; overflow: hidden; color: var(--color-text-secondary); text-overflow: ellipsis; }
 }

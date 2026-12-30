@@ -13,7 +13,7 @@
     box-shadow: var(--shadow-panel);
     font-family: var(--font-interface-default);
     font-size: var(--control-font-size-base);
-    line-height: 1.4;
+    line-height: var(--text-line-height);
   }
   /* Slider popovers: a light panel that only frames the value and the slider. */
   /* Slider panels: 25px high in all, border included. */

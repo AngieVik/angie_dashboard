@@ -1,9 +1,9 @@
 @layer components {
   .layout {
     display: grid;
-    grid-template-columns: max-content minmax(0, 1fr) var(--control-height);
-    /* The name row takes what the 40px card leaves above the 1px gap and the status row, so nothing is clipped. */
-    grid-template-rows: calc(var(--pin-card-height) - 2px - 1px * var(--module-zoom, 1) - var(--control-height)) var(--control-height);
+    grid-template-columns: max-content minmax(0, 1fr);
+    /* The name row takes what the 40px card leaves above the 1px gap and the 20px status row, so nothing is clipped. */
+    grid-template-rows: calc(var(--pin-card-height) - 2px - 1px * var(--module-zoom, 1) - var(--field-height)) var(--field-height);
     column-gap: var(--control-gap);
     row-gap: calc(1px * var(--module-zoom, 1));
     align-items: center;
@@ -44,13 +44,12 @@
   .name {
     grid-column: 2;
     grid-row: 1;
-    align-self: start;
+    align-self: center;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--font-size-body);
     font-weight: 650;
-    line-height: 1;
   }
 }

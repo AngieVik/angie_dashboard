@@ -6,13 +6,13 @@ import { PopoverContent } from '../../components/ui/popover'
 import { ErrorBoundary } from './ErrorBoundary'
 import styles from './recovery.module.css'
 
-type Presentation = 'dialog' | 'popover' | 'inline'
+type Presentation = 'dialog' | 'popover'
 
-function SurfaceFailure({ name, presentation, onRetry, onClose, onCloseFocus, closeLabel }: {
-  name: string; presentation: Presentation; onRetry: () => void; onClose: () => void; onCloseFocus?: () => void; closeLabel: string
+function SurfaceFailure({ name, presentation, onRetry, onClose, onCloseFocus }: {
+  name: string; presentation: Presentation; onRetry: () => void; onClose: () => void; onCloseFocus?: () => void
 }) {
   const retrying = useRef(false)
-  const actions = <div className={styles.actions}><Button onClick={() => { retrying.current = true; onRetry() }}>Reintentar</Button><Button onClick={onClose}>{closeLabel}</Button></div>
+  const actions = <div className={styles.actions}><Button onClick={() => { retrying.current = true; onRetry() }}>Reintentar</Button><Button onClick={onClose}>Cerrar</Button></div>
   const message = 'No se pudo mostrar esta vista.'
   if (presentation === 'dialog') return <AlertDialog open onOpenChange={open => { if (!open) onClose() }}>
     <AlertDialogContent onEscapeKeyDown={event => { event.preventDefault(); onClose() }}
@@ -25,21 +25,21 @@ function SurfaceFailure({ name, presentation, onRetry, onClose, onCloseFocus, cl
       {actions}
     </AlertDialogContent>
   </AlertDialog>
-  const content = <section className={styles.module} role="alert" aria-label={'Error en ' + name}>
-    <strong>{name}</strong><p>{message}</p>{actions}
-  </section>
-  return presentation === 'popover' ? <PopoverContent align="end" aria-label={name}
-    onCloseAutoFocus={event => { if (retrying.current) event.preventDefault() }}>{content}</PopoverContent> : content
+  return <PopoverContent align="end" aria-label={name} onCloseAutoFocus={event => { if (retrying.current) event.preventDefault() }}>
+    <section className={styles.module} role="alert" aria-label={'Error en ' + name}>
+      <strong>{name}</strong><p>{message}</p>{actions}
+    </section>
+  </PopoverContent>
 }
 
 // The lazy identity lives above its boundary and changes only on explicit recovery.
-export function LazySurface<Props extends object>({ load, componentProps, name, onClose, onCloseFocus, presentation = 'dialog', closeLabel = 'Cerrar' }: {
+export function LazySurface<Props extends object>({ load, componentProps, name, onClose, onCloseFocus, presentation = 'dialog' }: {
   load: () => Promise<{ default: ComponentType<Props> }>; componentProps: Props; name: string; onClose: () => void
-  onCloseFocus?: () => void; presentation?: Presentation; closeLabel?: string
+  onCloseFocus?: () => void; presentation?: Presentation
 }) {
   const [View, setView] = useState(() => lazy(load))
   function renew() { setView(() => lazy(load)) }
-  return <ErrorBoundary scope={name} fallback={retry => <SurfaceFailure name={name} presentation={presentation} closeLabel={closeLabel}
+  return <ErrorBoundary scope={name} fallback={retry => <SurfaceFailure name={name} presentation={presentation}
     onRetry={() => { renew(); retry() }} onClose={() => { renew(); onClose() }} onCloseFocus={onCloseFocus} />}>
     <Suspense fallback={null}><View {...componentProps} /></Suspense>
   </ErrorBoundary>

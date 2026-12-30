@@ -5,12 +5,12 @@ import { useContext, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useOutsideDismiss } from '@/hooks/useOutsideDismiss'
 import { Button } from '@/components/ui/button'
 
-import { ArrowBigLeft, CopyPlus, Eye, EyeOff, ListCheck, ListPlus, PackageCheck, PackagePlus, ScanBox, ScanText, Trash, Wrench, X } from 'lucide-react'
+import { ArrowBigLeft, CopyPlus, ListCheck, ListPlus, PackageCheck, PackagePlus, ScanBox, ScanText, Trash, Wrench, X } from 'lucide-react'
 import { useViewportInteraction } from '../../layout/ViewportContext'
 import { ModuleSizeContext, useContentSpace } from '../../layout/ModuleSizeContext'
 import type { DocumentStore } from '../document/documentStore'
 import { useDocumentStore } from '../document/documentStore'
-import { createElement, updateElement, updateElements, duplicateElement, deleteElement, MissingElementError, togglePinVisibility } from './elementCommands'
+import { createElement, updateElement, updateElements, duplicateElement, deleteElement, MissingElementError } from './elementCommands'
 import { applyDocumentCommands, EditError } from '../../domain/document/documentCommand'
 import type { DocumentCommand } from '../../domain/document/documentCommand'
 import { editProblem } from '../notices/editProblem'
@@ -64,9 +64,6 @@ function ElementsContent({ store, selectedId, onSelect, isUnit = false }: Props)
   useContentSpace(elements.length)
   const checked = elements.filter(element => checkedIds.includes(element.id))
   const actionElements = selectionMode ? checked : selected ? [selected] : []
-  const placedElements = actionElements.filter(element => element.position !== null)
-  const hidePins = placedElements.some(element => element.pinVisible)
-  const visibilityLabel = `${hidePins ? 'Ocultar' : 'Mostrar'} ${selectionMode ? 'pines' : 'pin'}`
   const edited = editor?.id ? document.elements.find(element => element.id === editor.id && element.isUnit === isUnit) : undefined
   if (editor?.kind === 'edit' && editor.id !== selected?.id) setEditor(null)
   if (editor?.kind === 'batch' && !checked.length) setEditor(null)
@@ -137,13 +134,6 @@ function ElementsContent({ store, selectedId, onSelect, isUnit = false }: Props)
     })))) return
     addControl.current?.focus(); onSelect(id)
   }
-  function togglePins(targets: Item[]) {
-    const placed = targets.filter(element => element.position !== null), hide = placed.some(element => element.pinVisible)
-    if (blockedRef.current || !placed.length) return
-    cancelHold()
-    mutate(document => applyDocumentCommands(document, placed.filter(element => element.pinVisible === hide)
-      .map(element => document => togglePinVisibility(document, element.id))))
-  }
   // Always asks first (Angie, 24-12).
   function removeElements(targets: Item[]) {
     if (blockedRef.current || !targets.length) return
@@ -193,7 +183,6 @@ function ElementsContent({ store, selectedId, onSelect, isUnit = false }: Props)
           <div className="elements-selection-actions" role="group" aria-label={selectionMode ? 'Acciones de la selección' : 'Acciones del elemento seleccionado'}>
             <Button aria-label="Modificar" disabled={blocked || !actionElements.length} onClick={() => modifyElements(actionElements, selectionMode)}><Wrench aria-hidden="true" /></Button>
             <Button aria-label="Duplicar" disabled={blocked || !actionElements.length} onClick={() => duplicateElements(actionElements)}><CopyPlus aria-hidden="true" /></Button>
-            <Button aria-label={visibilityLabel} disabled={blocked || !placedElements.length} onClick={() => togglePins(actionElements)}>{hidePins ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}</Button>
             <Button ref={removeControl} aria-label="Borrar" disabled={blocked || !actionElements.length} onClick={() => removeElements(actionElements)}><Trash aria-hidden="true" /></Button>
           </div>}
         {editor && <>
@@ -290,7 +279,7 @@ function ElementsContent({ store, selectedId, onSelect, isUnit = false }: Props)
               </Button>
               </ContextMenuTrigger>
                 {(() => {
-                  // Modificar and Mostrar/Ocultar pin stay on the toolbar: each pin is edited from Pizarra or Plano (decisión de Angie 14-12).
+                  // Modificar stays on the toolbar: each pin is edited, shown and hidden from Pizarra or Plano (Angie, 14-12 and 30-12).
                   const targets = inSelection(element) ? checked : [element]
                   return <ContextMenuContent>
                     <ContextMenuItem onSelect={() => duplicateElements(targets)}>Duplicar</ContextMenuItem>

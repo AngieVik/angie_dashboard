@@ -23,6 +23,6 @@
 
 @layer overrides {
   .dismiss[data-slot="button"] { width: 20px; height: 20px; margin-left: auto; padding: 0; border-color: transparent; background: transparent; color: var(--color-text-secondary); }
-  .dismiss[data-slot="button"]:hover { color: var(--color-text); }
+  .dismiss[data-slot="button"]:hover:where([data-hover] *) { color: var(--color-text); }
   .dismiss > svg { width: var(--icon-size-base); height: var(--icon-size-base); }
 }

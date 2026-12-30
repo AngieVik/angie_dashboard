@@ -1,5 +1,6 @@
 import { lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { notify, toast, Toaster } from '@/components/ui/sonner'
+import { DEFAULT_TIME_ZONE } from '@/platform/timeZones'
 import { isAppError } from '@/features/notices/notificaciones'
 import { useSettings } from '@/features/settings/useSettings'
 import { useSettingsFolder } from '@/features/settings/useSettingsFolder'
@@ -8,8 +9,8 @@ import type { DesktopViewState } from '@/features/settings/savedDesktopViews'
 import { AppHeader } from './AppHeader'
 import styles from './app.module.css'
 import type { ModuleActions } from '../layout/ModuleFrame'
-import { measureWorkspaceExtent } from '../layout/workspaceExtent'
-import { collectModuleBars, repositionModules } from '../layout/repositionModules'
+import { measureWorkspaceExtent, SCROLLBAR_SIZE } from '../layout/workspaceExtent'
+import { collectModuleBars, fitModulesInView, inView, repositionModules } from '../layout/repositionModules'
 
 import { getDocumentStore, useDocumentStore } from '../features/document/documentStore'
 import { applyCleanupPlan, buildCleanupPlan, CleanupChangedError, CLEANUP_MODULE_IDS } from '../features/view/cleanupPlan'
@@ -26,7 +27,7 @@ import { useBoardImage } from '../features/board/useBoardImage'
 import { DashboardGrid } from '../layout/DashboardGrid'
 import type { OpenModule } from '../layout/DashboardGrid'
 import { MobileViewport } from '../layout/MobileViewport'
-import { findModulePlacement } from '../layout/findModulePlacement'
+import { findModulePlacement, findVisiblePlacement } from '../layout/findModulePlacement'
 import { ZoomFeedback } from '../layout/ZoomFeedback'
 import { getWorkspaceBounds } from '../layout/adaptiveLayout'
 import type { ModuleId, ModuleLayout } from '../layout/layoutTypes'
@@ -44,6 +45,7 @@ const moduleFactories = {
   clock: () => lazy(() => import('../features/clock/ClockModule').then(module => ({ default: module.ClockModule }))),
   coordinates: () => lazy(() => import('../features/coordinates/CoordinatesModule').then(module => ({ default: module.CoordinatesModule }))),
   calculator: () => lazy(() => import('../features/calculator/CalculatorModule').then(module => ({ default: module.CalculatorModule }))),
+  solar: () => lazy(() => import('../features/astronomy/SolarModule').then(module => ({ default: module.SolarModule }))),
   notebook: () => lazy(() => import('../features/notebook/NotebookModule').then(module => ({ default: module.NotebookModule }))),
   reports: () => lazy(() => import('../features/document/ReportsModule').then(module => ({ default: module.ReportsModule }))),
   map: () => lazy(() => import('../features/map/MapModule').then(module => ({ default: module.MapModule }))),
@@ -61,7 +63,7 @@ export function App() {
   const [moduleViews, setModuleViews] = useState(createModuleViews)
   const { board: BoardModule, elements: ElementsModule, dotations: DotationsModule, information: InformationModule,
     operations: OperationsModule, timeline: TimelineModule, clock: ClockModule, coordinates: CoordinatesModule,
-    calculator: CalculatorModule, notebook: NotebookModule, reports: ReportsModule, map: MapModule,
+    calculator: CalculatorModule, solar: SolarModule, notebook: NotebookModule, reports: ReportsModule, map: MapModule,
     plan: PlanModule, calendar: CalendarModule } = moduleViews
   function retryModule(id: ModuleId) {
     setModuleViews(previous => ({ ...previous, [id]: moduleFactories[id]() }))
@@ -148,7 +150,10 @@ export function App() {
   const [modules, setModules] = useState<OpenModule[]>([])
   const [modulesGeneration, setModulesGeneration] = useState(-1)
   const preferences = useSettings()
+  const clockZone = preferences.settings.location?.timeZone ?? DEFAULT_TIME_ZONE
+  useEffect(() => calendar.followToday(clockZone), [calendar, clockZone])
   const [initialArrangementGeneration, setInitialArrangementGeneration] = useState<number | null>(null)
+  const [initialReorder, setInitialReorder] = useState(false)
   const [viewRestoreSequence, setViewRestoreSequence] = useState(0)
   const initialPreferencesReady = preferences.ready || Boolean(preferences.error && !preferences.loading)
   if (ready && modulesGeneration !== documentGeneration && (initialModulesApplied || initialPreferencesReady)) {
@@ -168,9 +173,12 @@ export function App() {
       if (preferences.settings.initialArrangement === 'bars') setModules(collectModuleBars(restored, available))
       else {
         setModules(repositionModules(restored, available))
-        setInitialArrangementGeneration(documentGeneration)
+        setInitialArrangementGeneration(documentGeneration); setInitialReorder(true)
       }
-    } else setModules(restored)
+    } else {
+      setModules(restored)
+      setInitialArrangementGeneration(documentGeneration); setInitialReorder(false)
+    }
     setModulesGeneration(documentGeneration)
     setInitialModulesApplied(true)
   }
@@ -178,7 +186,8 @@ export function App() {
   if (initialArrangementGeneration !== null && (initialArrangementGeneration !== documentGeneration ||
     (modulesGeneration === documentGeneration && modules.every(module => !module.resetSizeOnMount)))) {
     if (initialArrangementGeneration === documentGeneration) {
-      setModules(repositionModules(modules, { width: Math.ceil(viewport.size.width / viewport.state.scale), height: Math.ceil(viewport.size.height / viewport.state.scale) }))
+      const available = { width: Math.ceil(viewport.size.width / viewport.state.scale), height: Math.ceil(viewport.size.height / viewport.state.scale) }
+      if (initialReorder || !modules.every(module => inView(module, available))) setModules(fitModulesInView(modules, available))
     }
     setInitialArrangementGeneration(null)
   }
@@ -251,7 +260,7 @@ export function App() {
       // El zoom del encabezado modifica el área de visualización, no la referencia de diseño.
       const layoutSize = { width: size.width, height: header ? (node.parentElement?.clientHeight || size.height + header.offsetHeight) - header.offsetHeight : size.height }
       setViewport(previous => {
-        const measuredExtent = measureWorkspaceExtent({ width: size.width / previous.state.scale, height: size.height / previous.state.scale }, modules.map(module => module.layout))
+        const measuredExtent = measureWorkspaceExtent({ width: size.width / previous.state.scale, height: size.height / previous.state.scale }, modules.map(module => module.layout), previous.state.scale)
         return { size, layoutSize, measured: true, state: !previous.measured ? fit(size, measuredExtent) : resizeViewport(previous.state, previous.size, size, measuredExtent) }
       })
     })
@@ -260,7 +269,7 @@ export function App() {
   }, [modules])
   // Window geometry belongs to mounted windows, never to document data.
   const open = modules
-  const contentBounds = measureWorkspaceExtent(visibleBounds, open.map(module => module.layout))
+  const contentBounds = measureWorkspaceExtent(visibleBounds, open.map(module => module.layout), viewport.state.scale)
   const sceneBounds = growth?.generation === documentGeneration
     ? { width: Math.max(contentBounds.width, growth.size.width), height: Math.max(contentBounds.height, growth.size.height) }
     : contentBounds
@@ -268,9 +277,14 @@ export function App() {
   if (clampedViewport.offsetX !== viewport.state.offsetX || clampedViewport.offsetY !== viewport.state.offsetY) {
     setViewport({ ...viewport, state: clampedViewport })
   }
+  // What the desktop's scrollbars leave in view, in desktop pixels.
+  const clearBounds = {
+    width: visibleBounds.width - (sceneBounds.height > visibleBounds.height ? Math.ceil(SCROLLBAR_SIZE / viewport.state.scale) : 0),
+    height: visibleBounds.height - (sceneBounds.width > visibleBounds.width ? Math.ceil(SCROLLBAR_SIZE / viewport.state.scale) : 0),
+  }
   const endGrowth = useCallback(() => setGrowth(null), [setGrowth])
   function grow(candidate: ModuleLayout) {
-    setGrowth({ generation: documentGeneration, size: measureWorkspaceExtent(visibleBounds, [...open.map(module => module.layout), candidate]) })
+    setGrowth({ generation: documentGeneration, size: measureWorkspaceExtent(visibleBounds, [...open.map(module => module.layout), candidate], viewport.state.scale) })
   }
   function recolocate() {
     setInitialArrangementGeneration(null)
@@ -300,8 +314,8 @@ export function App() {
         const end = start + Math.min(length * previous.state.scale, available)
         return Math.min(0, start < 0 ? offset - start : end > available ? offset + available - end : offset)
       }
-      const offsetX = reveal(previous.state.offsetX, module.layout.x, module.layout.width, previous.size.width)
-      const offsetY = reveal(previous.state.offsetY, module.layout.y, module.layout.height, previous.size.height)
+      const offsetX = reveal(previous.state.offsetX, module.layout.x, module.layout.width, previous.size.width - (sceneBounds.height > visibleBounds.height ? SCROLLBAR_SIZE : 0))
+      const offsetY = reveal(previous.state.offsetY, module.layout.y, module.layout.height, previous.size.height - (sceneBounds.width > visibleBounds.width ? SCROLLBAR_SIZE : 0))
       if (offsetX === previous.state.offsetX && offsetY === previous.state.offsetY) return previous
       return { ...previous, state: { ...previous.state, offsetX, offsetY } }
     })
@@ -309,14 +323,20 @@ export function App() {
   function fitActiveModule() {
     if (active && open.some(module => module.id === active)) moduleActions.current[active]?.('fit')
   }
-  function saveLayout(id: ModuleId, layout: ModuleLayout) {
+  // A window carried past an edge moves the desktop with it (DashboardGrid makes the room). The start is exact, without rounding remains.
+  function panDesktop(dx: number, dy: number) {
+    const moved = (offset: number, by: number) => offset - by > -.5 ? 0 : offset - by
+    setViewport(previous => ({ ...previous, state: { ...previous.state, offsetX: moved(previous.state.offsetX, dx), offsetY: moved(previous.state.offsetY, dy) } }))
+  }
+  function saveLayout(id: ModuleId, layout: ModuleLayout, kind?: 'move' | 'resize') {
     if (!modules.find(module => module.id === id)?.resetSizeOnMount) setInitialArrangementGeneration(null)
     setModules(previous => {
       const opening = previous.find(module => module.id === id)?.resetSizeOnMount
       if (!opening) return previous.map(module => module.id === id ? { ...module, layout, resetSizeOnMount: false } : module)
       const origin = { x: Math.max(0, Math.ceil(-viewport.state.offsetX / viewport.state.scale)), y: Math.max(0, Math.ceil(-viewport.state.offsetY / viewport.state.scale)) }
       const settled = previous.filter(module => module.id !== id && !module.resetSizeOnMount)
-      const placed = findModulePlacement({ id, size: layout, origin }, settled.map(module => module.layout), visibleBounds).layout
+      const placed = opening === 'in-view' ? findVisiblePlacement({ id, size: layout, origin }, settled.map(module => module.layout), clearBounds).layout
+        : findModulePlacement({ id, size: layout, origin }, settled.map(module => module.layout), visibleBounds).layout
       const occupied = [...settled.map(module => module.layout), placed]
       return previous.map(module => {
         if (module.id === id) return { ...module, layout: placed, resetSizeOnMount: false }
@@ -327,6 +347,13 @@ export function App() {
       })
     })
     setGrowth(null)
+    // A window let go slightly out of view is brought in whole, when it fits.
+    if (kind === 'move') setViewport(previous => {
+      const reveal = (offset: number, end: number, length: number, available: number) => length * previous.state.scale > available ? offset : Math.min(offset, available - end * previous.state.scale)
+      const offsetX = reveal(previous.state.offsetX, layout.x + layout.width, layout.width, previous.size.width - SCROLLBAR_SIZE)
+      const offsetY = reveal(previous.state.offsetY, layout.y + layout.height, layout.height, previous.size.height - SCROLLBAR_SIZE)
+      return offsetX === previous.state.offsetX && offsetY === previous.state.offsetY ? previous : { ...previous, state: { ...previous.state, offsetX, offsetY } }
+    })
   }
 
   function close(id: ModuleId) {
@@ -390,8 +417,8 @@ export function App() {
   function toggle(id: ModuleId) {
     if (open.some(module => module.id === id)) { activate(id); return }
     const origin = { x: Math.max(0, Math.ceil(-viewport.state.offsetX / viewport.state.scale)), y: Math.max(0, Math.ceil(-viewport.state.offsetY / viewport.state.scale)) }
-    const layout = findModulePlacement({ id, origin }, open.map(module => module.layout), visibleBounds).layout
-    setModules(previous => [...previous, { id, layout, resetSizeOnMount: true }])
+    const layout = findVisiblePlacement({ id, origin }, open.map(module => module.layout), clearBounds).layout
+    setModules(previous => [...previous, { id, layout, resetSizeOnMount: 'in-view' }])
     activate(id)
   }
   const canRestoreView = ready && !replacing && growth?.generation !== documentGeneration && modulesGeneration === documentGeneration
@@ -414,7 +441,7 @@ export function App() {
       const restored: OpenModule[] = desktop.modules.map(({ id, ...geometry }) => ({
         id, layout: { ...geometry, referenceSize: { ...visible } }, resetSizeOnMount: false, restoreRevision: viewRestoreSequence + 1,
       }))
-      const extent = measureWorkspaceExtent(visible, restored.map(module => module.layout))
+      const extent = measureWorkspaceExtent(visible, restored.map(module => module.layout), desktop.viewport.scale)
       setInitialArrangementGeneration(null); setGrowth(null); setLocationHighlight(null)
       setViewRestoreSequence(value => value + 1)
       setModules(restored); setLayers(restored.map(module => module.id)); setActive(desktop.active)
@@ -459,7 +486,7 @@ export function App() {
         <div data-slot="app-workspace-content" className={styles.content} inert={replacing}>
         <MobileViewport state={viewport.state} size={viewport.size} bounds={sceneBounds} headerHeight={36} onChange={state => setViewport(previous => ({ ...previous, state }))}>
           <DashboardGrid onActions={registerModuleActions} desktopMenu={{ disabled: !ready || !boardActive || replacing || !open.length, onAutoArrange: recolocate, onCollapseAll: collapseAll }} revisions={moduleRevisions} locationHighlight={locationHighlight?.generation === documentGeneration ? locationHighlight : undefined} viewOrigin={{ x: Math.max(0, -viewport.state.offsetX / viewport.state.scale), y: Math.max(0, -viewport.state.offsetY / viewport.state.scale) }} navigationKey={document.document.id} magnet={magnet ?? false}
-            magnetOptions={{ distance: preferences.settings.magnetDistance, alignEdges: preferences.settings.magnetAlignEdges }} generation={documentGeneration} modules={open} bounds={sceneBounds} visible={visibleBounds} layers={layers} scale={viewport.state.scale} active={active} onActive={activate} onClose={close} onLayout={saveLayout} onGrow={grow} onGrowEnd={endGrowth}
+            magnetOptions={{ distance: preferences.settings.magnetDistance, alignEdges: preferences.settings.magnetAlignEdges }} generation={documentGeneration} modules={open} bounds={sceneBounds} visible={visibleBounds} layers={layers} scale={viewport.state.scale} active={active} onActive={activate} onClose={close} onLayout={saveLayout} onGrow={grow} onGrowEnd={endGrowth} onPan={panDesktop}
             onRetry={retryModule} renderModule={id => id === 'board' ? <BoardModule selectionReset={selectionReset} key={documentGeneration} store={store} imageSession={boardImage} imageInputRef={boardImageInput} /> :
               id === 'elements' ? <ElementsModule key={documentGeneration} store={store} selectedId={selectedId} onSelect={selectElement} /> :
               id === 'dotations' ? <DotationsModule key={documentGeneration} store={store} selectedId={selectedId} onSelect={selectElement} /> :
@@ -474,7 +501,8 @@ export function App() {
                 selectedId={selectedId} onSelect={selectElement} onCoordinateSelect={selectCoordinate} /> :
               id === 'map' ? <MapModule key={documentGeneration} navigationKey={document.document.id} store={store} onCoordinateSelect={selectCoordinate} onNoticesChange={updateMapNotices} /> :
               id === 'notebook' ? <NotebookModule key={documentGeneration} store={store} /> :
-              id === 'calculator' ? <CalculatorModule generation={documentGeneration} radar={{ active: radarActive, onToggle: toggleRadar }} radarPoint={radarPoint} calendar={calendar} /> : null} />
+              id === 'calculator' ? <CalculatorModule generation={documentGeneration} /> :
+              id === 'solar' ? <SolarModule generation={documentGeneration} radarActive={radarActive} radarPoint={radarPoint} calendar={calendar} /> : null} />
         </MobileViewport>
         </div>
       </main>

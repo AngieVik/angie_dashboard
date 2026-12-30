@@ -123,24 +123,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
-    "text": "El bloque no es un checklist.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "El bloque no es una nota.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "El bloque ya no existe.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
     "text": "El buscador no está disponible.",
     "levels": [
       "error"
@@ -495,6 +477,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "La configuración de Informes no es válida.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "La configuración de notificaciones no es válida.",
     "levels": [
       "error"
@@ -513,7 +501,25 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "La configuración de Sol y crepúsculos no es válida.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "La configuración del Calendario no es válida.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "La configuración del Mapa no es válida.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "La configuración del Reloj no es válida.",
     "levels": [
       "error"
     ]
@@ -562,12 +568,6 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "La fecha final debe ser igual o posterior a la inicial.",
-    "levels": [
-      "error"
-    ]
-  },
-  {
-    "text": "La fila ya no existe.",
     "levels": [
       "error"
     ]

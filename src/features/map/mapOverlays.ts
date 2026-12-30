@@ -61,7 +61,8 @@ export function overlayLayer(map: L.Map, source: MapOverlay): L.Layer & { setOpa
   if (source.type === 'POINTS') {
     const name = 'map-points'
     const points = map.getPane(name) ?? map.createPane(name)
-    points.style.zIndex = '370'
+    // Above the tracks (Leaflet's overlayPane, 400): their canvas would take the clicks.
+    points.style.zIndex = '410'
     points.style.pointerEvents = 'none'
     const layer = new PointsLayer(source.id, source.minZoom ?? 0, name)
     layer.options.attribution = source.attribution

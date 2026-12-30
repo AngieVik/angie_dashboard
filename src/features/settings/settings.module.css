@@ -7,7 +7,7 @@
   .sidebarSlot > :global(.settings-sidebar-resize) { position: absolute; top: 0; right: 0; bottom: 0; }
   .sections { display: flex; flex-direction: column; }
   .sectionSeparator { flex: none; margin: 2px 0; }
-  .sections button { justify-content: flex-start; height: auto; min-height: var(--control-height); text-align: left; white-space: normal; }
+  .sections button { justify-content: flex-start; height: auto; min-height: var(--field-height); text-align: left; white-space: normal; }
   .sections button [data-slot="button-label"] { height: auto; overflow-wrap: anywhere; }
   .sections button[aria-current="page"] { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); font-weight: var(--font-weight-selected); }
   .content { display: flex; flex-direction: column; gap: var(--section-gap); min-height: 0; min-width: 0; }
@@ -25,6 +25,7 @@
   .general .noticeMessage { align-items: flex-start; gap: var(--control-gap); min-width: 0; }
   .noticeMessage [data-slot="checkbox"] { flex: none; }
   .noticeMessage > span { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .coordinateRows, .operationsStates { --control-height: var(--field-height); }
   .coordinateRows { display: flex; flex-direction: column; gap: var(--control-gap); margin: 0; padding: 0; list-style: none; }
   .coordinateRows li { display: grid; grid-template-columns: 14ch var(--control-height) var(--control-height); align-items: center; gap: var(--control-gap); }
   .general .coordinateRows label { margin: 0; }
@@ -78,7 +79,7 @@
   .result { justify-content: flex-start; height: auto; text-align: left; }
   .result span { min-width: 0; overflow-wrap: anywhere; }
   .resultCoordinates { display: block; font-size: var(--font-size-technical); color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
-  .attribution { margin-top: 3px; font-size: var(--font-size-technical); color: var(--color-text-secondary); }
+  .attribution { margin-top: var(--control-gap); font-size: var(--font-size-technical); color: var(--color-text-secondary); }
 }
 
 @layer overrides {

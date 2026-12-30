@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { geographicZone } from './convertCoordinate'
 import { decimalYear, magneticDeclination } from './magneticDeclination'
-import { findMtnSheets, type MtnSheet, type MtnSheets } from './mtnSheets'
+import { findMtnSheets, loadMtnGrids, type MtnGrids, type MtnSheet, type MtnSheets } from './mtnSheets'
 import type { GeographicCoordinate } from './coordinateTypes'
 import { lookupMapElevation } from '../map/terrainElevation'
 
@@ -27,7 +27,7 @@ export function utmZone(point: GeographicCoordinate | null) {
 
 const degrees = (value: number, positive: string, negative: string) => `${Math.abs(value).toFixed(1).replace('.', ',')}° ${value >= 0 ? positive : negative}`
 
-/** Magnetic declination today, east of true north positive: «1,2° O» (model and month go in the row's credit). */
+/** Magnetic declination today, east of true north positive: «1,2° O» (model and month go in the row's help). */
 export function declinationText(point: GeographicCoordinate | null, date = new Date()) {
   if (!point) return null
   return degrees(magneticDeclination(point.latitude, point.longitude, decimalYear(date)), 'E', 'O')
@@ -44,16 +44,16 @@ export function convergenceText(point: GeographicCoordinate | null) {
   return degrees(Math.atan(Math.tan((point.longitude - centralMeridian) * radians) * Math.sin(point.latitude * radians)) / radians, 'E', 'O')
 }
 
-/** IGN sheets of a point, loaded on first use; null until known. */
+/** IGN sheets of a point. The grids load with the first point; from then on the answer comes in the same render, without a blank in between. */
 export function useMtnSheets(point: GeographicCoordinate | null) {
-  const [found, setFound] = useState<{ point: GeographicCoordinate; sheets: MtnSheets } | null>(null)
+  const [grids, setGrids] = useState<MtnGrids | null>(null)
   useEffect(() => {
-    if (!point) return
+    if (!point || grids) return
     let current = true
-    findMtnSheets(point.latitude, point.longitude).then(sheets => { if (current) setFound({ point, sheets }) }).catch(() => {})
+    loadMtnGrids().then(loaded => { if (current) setGrids(loaded) }).catch(() => {})
     return () => { current = false }
-  }, [point])
-  return point && found?.point === point ? found.sheets : null
+  }, [point, grids])
+  return useMemo(() => point && grids ? findMtnSheets(grids, point.latitude, point.longitude) : null, [point, grids])
 }
 
 export interface MtnField { number: string; name: string; title?: string }

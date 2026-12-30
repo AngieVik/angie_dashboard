@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ComponentType, type ReactNode } from 'react'
-import { ALargeSmall, GitCommitHorizontal, Opacity as OpacityIcon, PaintBucket } from 'lucide-react'
+import { ALargeSmall, GitCommitHorizontal, Opacity as OpacityIcon, PaintBucket, Type } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -55,10 +55,10 @@ export const OpacityButton = ({ title, value, min, disabled, onChange }: { title
   <SliderButton title={title} icon={OpacityIcon} opacity min={min} max={100} step={5} unit=" %" value={value} disabled={disabled} onChange={onChange} />
 
 // Colour button.
-export function ColorButton({ title, color, disabled, apply }: { title: string; color: string; disabled: boolean; apply: (color: string) => void }) {
+export function ColorButton({ title, color, disabled, letter, apply }: { title: string; color: string; disabled: boolean; letter?: boolean; apply: (color: string) => void }) {
   const [open, setOpen] = useState(false)
   return <Popover open={open && !disabled} onOpenChange={setOpen}>
-    <PopoverTrigger asChild><Button disabled={disabled} aria-label={title} title={title}><InkPaletteIcon color={color} icon={PaintBucket} /></Button></PopoverTrigger>
+    <PopoverTrigger asChild><Button disabled={disabled} aria-label={title} title={title}><InkPaletteIcon color={color} icon={letter ? Type : PaintBucket} /></Button></PopoverTrigger>
     <PopoverContent hideWhenDetached side="bottom" aria-label={title} className={drawingStyles.palette}>
       <DrawingColorPicker value={color} disabled={disabled} apply={value => apply(value)} />
     </PopoverContent>

@@ -22,9 +22,8 @@
   .map-canvas.leaflet-container.leaflet-grab { cursor: default; }
   .leaflet-dragging .map-canvas.leaflet-container.leaflet-grab,
   .leaflet-dragging .map-canvas.leaflet-container.leaflet-grab .leaflet-interactive { cursor: grabbing; }
-  .map-canvas.leaflet-container .leaflet-control-attribution { background: var(--surface-map-attribution); color: var(--color-text); font-size: var(--font-size-technical); }
-  .map-canvas.leaflet-container .leaflet-control-attribution a { color: var(--color-text); }
-  .map-canvas.leaflet-container .leaflet-control-attribution[hidden] { display: none; }
+  /* The bottom bar is the only line of credits (Angie, 30-12): Leaflet's own box is never shown. */
+  .map-canvas.leaflet-container .leaflet-control-attribution { display: none; }
   /* Attribution in the module's bottom bar: one line, cut with an ellipsis. */
   .module-status .map-attribution + button { flex: none; width: var(--attribution-bar-height); min-width: var(--attribution-bar-height); height: var(--attribution-bar-height); min-height: var(--attribution-bar-height); padding: 0; }
   /* Same style as the Coordenadas credits; the (i) follows the text and stays visible (only the text ends in «…»). */
@@ -33,11 +32,10 @@
   :is(.module-status .map-attribution, .map-attribution-full) a:is(:hover, :focus-visible) { color: var(--color-text-active); }
   :is(.module-status .map-attribution, .map-attribution-full) svg { vertical-align: baseline; }
   .map-attribution-full { max-width: 280px; margin: 0; color: var(--color-text); font-size: var(--font-size-technical); overflow-wrap: anywhere; }
-  .map-canvas.leaflet-container .leaflet-control-attribution a:is(:hover, :focus-visible) { color: var(--color-text-active); }
   /* Zoom level and scale sit in the floating column with the zoom buttons. */
-  .map-zoom .map-zoom-level { display: grid; place-items: center; box-sizing: border-box; width: var(--control-height); height: var(--control-height); border: 0; background: var(--surface-map-zoom-level); color: var(--color-text); font: var(--font-size-technical) / 1 var(--font-interface); font-variant-numeric: tabular-nums; }
+  .map-zoom .map-zoom-level { display: grid; place-items: center; box-sizing: border-box; width: var(--control-height); height: var(--control-height); border: 0; background: var(--surface-map-zoom-level); color: var(--color-map-zoom-level-text); font: var(--font-size-technical) / 1 var(--font-interface); font-variant-numeric: tabular-nums; }
   .map-zoom .leaflet-control-scale { margin: 0; float: none; }
-  .map-zoom .leaflet-control-scale-line { padding: calc(2px * var(--module-zoom, 1)) calc(5px * var(--module-zoom, 1)) calc(1px * var(--module-zoom, 1)); font-size: calc(var(--font-size-technical) * var(--map-scale-text, 1)); background: var(--surface-map-scale); border-color: var(--color-text-secondary); color: var(--color-text); text-shadow: none; }
+  .map-zoom .leaflet-control-scale-line { padding: calc(1px * var(--module-zoom, 1)) calc(4px * var(--module-zoom, 1)); line-height: var(--text-line-height); font-size: calc(var(--font-size-technical) * var(--map-scale-text, 1)); background: var(--surface-map-scale); border-color: var(--color-text-secondary); color: var(--color-map-scale-text); text-shadow: none; }
 
   /* Ubicación del dispositivo: punto si es precisa, marca hueca si no lo es y no se ve el círculo; atenuada al perder la señal. */
   .map-canvas.leaflet-container .map-location { background: none; border: 0; }

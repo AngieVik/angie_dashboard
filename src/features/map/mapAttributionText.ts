@@ -11,14 +11,18 @@ export const OSM_CREDIT = link('https://www.openstreetmap.org/copyright', 'OpenS
 export const IGN_CREDIT = 'CC-BY 4.0 ' + link('https://www.ign.es/', 'ign.es')
 export const SCNE_CREDIT = 'CC-BY 4.0 ' + link('https://www.scne.es/', 'scne.es')
 export const PNOA_CREDIT = 'PNOA CC-BY 4.0 ' + link('https://www.scne.es/', 'scne.es')
+export const MDT05_CREDIT = 'MDT05 CC-BY 4.0 ' + link('https://www.scne.es/', 'scne.es')
 export const IGN_BASE_ORTO_CREDIT = 'IGNBaseOrto CC-BY 4.0 ' + link('https://www.ign.es/', 'ign.es')
 export const OPENTOPOMAP_CREDIT = link('https://opentopomap.org/', 'opentopomap.org') + ' CC-BY-SA'
 export const MITECO_CREDIT = link('https://www.miteco.gob.es/', 'MITECO')
 // Courtesy credits (their sites state no terms; the OpenStreetMap credit is the required one).
 export const TRAILS_CREDIT = link('https://waymarkedtrails.org/', 'Waymarked Trails')
 export const OPENAEDMAP_CREDIT = link('https://openaedmap.org/', 'OpenAEDMap')
-// openrouteservice asks for «© openrouteservice.org by HeiGIT» wherever its routes are shown (the OpenStreetMap credit is already there).
-export const ORS_CREDIT = '© ' + link('https://openrouteservice.org/', 'openrouteservice.org') + ' by HeiGIT'
+// openrouteservice asks for «© openrouteservice by HeiGIT | Data from OpenStreetMap» (its terms, checked 30-12-2026), on the map or elsewhere, when its
+// routes are used. Its «©» is part of the text it asks for; the OpenStreetMap credit is already in the bar.
+export const ORS_CREDIT = '© ' + link('https://openrouteservice.org/', 'openrouteservice') + ' by HeiGIT'
+// The heights it gives outside Spain ask for their own text (same terms), while a track that has them is on the map.
+export const SRTM_CREDIT = '© openelevationservice by HeiGIT | Data by ' + link('https://srtm.csi.cgiar.org/', 'https://srtm.csi.cgiar.org')
 
 export const credits = (...items: string[]) => items.join(CREDIT_SEPARATOR)
 

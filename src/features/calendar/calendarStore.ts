@@ -1,3 +1,4 @@
+import { zonedDateKey } from '@/platform/timeZones'
 import { isAppError } from '../notices/notificaciones'
 import { CalendarConflictError, CalendarRepository } from './calendarRepository'
 import type { CalendarStorage } from './calendarRepository'
@@ -12,13 +13,28 @@ function problem(error: unknown): CalendarProblem {
   return isAppError(error) ? { notice: 'calendar', detalle: error.message } : { notice: 'calendarUnavailable', detalle: '' }
 }
 
-function createCalendarStore(repository: CalendarStorage) {
-  let state = { events: [] as CalendarEvent[], selectedDate: calendarDateKey(new Date()), ready: false, busy: false, error: null as CalendarProblem | null }
+/** Weeks from Monday to Sunday, numbered. */
+const weekOf = (day: string) => Math.floor((Date.parse(day) / 86_400_000 + 3) / 7)
+
+export function createCalendarStore(repository: CalendarStorage) {
+  const openingDay = calendarDateKey(new Date())
+  let state = { events: [] as CalendarEvent[], today: openingDay, selectedDate: openingDay, ready: false, busy: false, error: null as CalendarProblem | null }
   let initialization: Promise<void> | undefined
   let pendingReload = false
   let channel: BroadcastChannel | undefined
+  let timeZone: string | undefined
+  let writing = 0
   const listeners = new Set<() => void>()
   function update(patch: Partial<typeof state>) { state = { ...state, ...patch }; listeners.forEach(listener => listener()) }
+  function updateToday() {
+    if (!timeZone) return
+    const today = zonedDateKey(Date.now(), timeZone)
+    if (today === state.today) return
+    // An event being written in the week keeps its line: a new week waits until it is finished.
+    if (writing && weekOf(today) !== weekOf(state.today)) return
+    // Today chosen: it follows the new day. Any other day chosen to look at stays.
+    update({ today, ...(state.selectedDate === state.today ? { selectedDate: today } : {}) })
+  }
   async function reload() {
     if (state.busy) { pendingReload = true; return }
     update({ busy: true })
@@ -68,6 +84,26 @@ function createCalendarStore(repository: CalendarStorage) {
       if (!isCalendarDate(selectedDate)) return false
       if (selectedDate !== state.selectedDate) update({ selectedDate })
       return true
+    },
+    /** The day changes by itself at 00:00 in the zone of the Reloj; after a sleep, as soon as the app is seen again. */
+    followToday(zone: string) {
+      timeZone = zone
+      let timer: number | undefined
+      const tick = () => {
+        window.clearTimeout(timer)
+        updateToday()
+        // At the start of each minute: a longer wait would drift while the computer sleeps.
+        timer = window.setTimeout(tick, 60_000 - Date.now() % 60_000 + 20)
+      }
+      tick()
+      document.addEventListener('visibilitychange', tick)
+      window.addEventListener('focus', tick)
+      return () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', tick); window.removeEventListener('focus', tick) }
+    },
+    /** While an event is written in the week; returns the release. */
+    holdWeek() {
+      writing += 1
+      return () => { writing -= 1; updateToday() }
     },
     initialize() { initialization ??= reload(); return initialization },
     reload,

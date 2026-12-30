@@ -1,6 +1,7 @@
 @layer components {
   /* Controls of one size, whatever their content; they only shrink with a column narrower than them (Angie, 25-12). */
   .overlays {
+    --control-height: var(--field-height);
     --overlay-field-width: calc(164px * var(--module-zoom, 1));
     --overlay-info-size: 15px;
   }
@@ -63,6 +64,6 @@
 @layer overrides {
   /* Book button: icon only, 15 × 15, without border or background, in a fixed column right after the selectors. */
   .info { flex: none; width: var(--overlay-info-size); min-width: var(--overlay-info-size); height: var(--overlay-info-size); min-height: var(--overlay-info-size); padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--color-text-secondary); }
-  .info:is(:hover:not(:disabled), :focus-visible, [aria-pressed="true"]) { border: 0; background: transparent; box-shadow: none; color: var(--color-text); }
+  .info:is(:hover:where([data-hover] *):not(:disabled), :focus-visible, [aria-pressed="true"]) { border: 0; background: transparent; box-shadow: none; color: var(--color-text); }
   .info svg { width: var(--overlay-info-size); height: var(--overlay-info-size); }
 }
