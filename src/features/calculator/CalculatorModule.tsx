@@ -34,7 +34,7 @@ export function CalculatorModule({ generation = 0 }: { generation?: number }) {
     if (!node) return
     const height = node.offsetHeight, previous = screenHeight.current
     screenHeight.current = height
-    if (previous !== null && height !== previous) requestSpace({ heightDelta: height - previous })
+    if (previous !== null && height !== previous) requestSpace({ contentDelta: { width: 0, height: height - previous } })
     // Track the screen at the current width, font size and zoom.
     const observer = new ResizeObserver(() => { screenHeight.current = node.offsetHeight })
     observer.observe(node)

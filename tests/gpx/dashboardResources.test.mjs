@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
 import { copyResources, readImage, readTrack, referencedResources, removeUnusedResources, storeImage, storeTrack } from '../../src/platform/files/dashboardResources.ts'
+import { createDashboardFile } from '../../src/platform/files/workFolder.ts'
 
 const { Blob, File, TextEncoder, crypto } = globalThis
 
@@ -72,4 +73,21 @@ test('Quitar archivos sin usar no se fía de un UIBoard dañado o ausente', asyn
   for (const d of [damaged, empty]) await storeImage(d, 'sha256:' + await hash('uno'), png('uno'), 'foto.png')
   assert.deepEqual(await cleanup({ damaged, empty }), { removed: 0, skipped: ['damaged', 'empty'] })
   assert.deepEqual(names(empty, 'imagenes'), ['foto.png'])
+})
+
+// Node 22 no trae Web Locks: turnos por nombre, lo justo para lo que usa la app.
+if (!globalThis.navigator.locks) {
+  const turns = new Map()
+  Object.defineProperty(globalThis.navigator, 'locks', { value: { request(name, _options, run) {
+    const turn = (turns.get(name) ?? Promise.resolve()).then(() => run({ name }))
+    turns.set(name, turn.catch(() => {})); return turn
+  } } })
+}
+test('dos pestañas a la vez: ni dos UIBoard ni dos originales con el mismo nombre se pisan', async () => {
+  const root = folder('raiz')
+  const made = await Promise.all([createDashboardFile(root, 'Trail'), createDashboardFile(root, 'Trail')])
+  assert.deepEqual(made.map(item => item.name).sort(), ['Trail', 'Trail_2'])
+  const dashboard = folder('d')
+  await Promise.all(['uno', 'dos'].map(async text => storeTrack(dashboard, await hash(text), new Blob([text]), 'ruta.gpx')))
+  assert.deepEqual(names(dashboard, 'tracks'), ['ruta.gpx', 'ruta_2.gpx'])
 })

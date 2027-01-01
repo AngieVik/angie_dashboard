@@ -1,4 +1,6 @@
-interface AlarmAudio { loop: boolean; currentTime: number; play(): Promise<void>; pause(): void }
+interface AlarmAudio { loop: boolean; currentTime: number; readonly paused: boolean; play(): Promise<void>; pause(): void; load(): void }
+/** Entre intentos de sonar, y lo que se espera a un audio que no termina de cargar. */
+const RETRY_MS = 2000, LOADING_MS = 10_000
 type PlaybackResult = { status: 'started' | 'blocked' | 'error' | 'stopped' }
 /** Entradas del catálogo de notificaciones. */
 export type AlarmProblem = 'timerAudioBlocked' | 'timerAudioFailed'
@@ -9,6 +11,7 @@ export class AlarmController {
   private listeners = new Set<() => void>()
   private generation = 0
   private playing = false
+  private attemptedAt = 0
   private pending: Promise<PlaybackResult> | null = null
   constructor(private readonly audio: AlarmAudio = new Audio('/assets/audio/alarm.mp3')) {}
   getSnapshot = () => this.state
@@ -30,6 +33,9 @@ export class AlarmController {
     if (this.pending) return this.pending
     const generation = ++this.generation
     this.audio.loop = true
+    this.attemptedAt = performance.now()
+    // Tras un fallo de carga, play() seguiría fallando: hay que pedir el archivo otra vez.
+    if (this.state.error === 'timerAudioFailed') this.audio.load()
     // Invoke play synchronously inside the click handler to preserve user activation.
     let attempt: Promise<void>
     try { attempt = this.audio.play() } catch (error) { attempt = Promise.reject(error) }
@@ -53,6 +59,14 @@ export class AlarmController {
     this.alerts.add(timerId)
     this.update({ preview: false })
     return this.play()
+  }
+  /** Llamado a cada pulso del Reloj: mientras haya una alarma sin atender, insiste hasta que suene y la retoma si algo la corta. */
+  keepSounding(now = performance.now()) {
+    if (!this.alerts.size) return
+    if (this.playing && this.audio.paused) this.playing = false
+    if (this.playing || now - this.attemptedAt < (this.pending ? LOADING_MS : RETRY_MS)) return
+    if (this.pending) { this.pending = null; this.update({ error: 'timerAudioFailed' }) }
+    void this.play()
   }
   acknowledge(timerId: string) {
     if (!this.alerts.delete(timerId)) return

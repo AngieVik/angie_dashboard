@@ -1,3 +1,4 @@
+import { clickSelection } from '@/hooks/clickSelection'
 import { listKeyDown } from '@/hooks/listKeys'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -253,7 +254,7 @@ function ElementsContent({ store, selectedId, onSelect, isUnit = false }: Props)
                   if (blockedRef.current) return
                   // Mayús or Ctrl + click: multiple selection, adding the card or taking it out.
                   if (event.shiftKey || event.ctrlKey || event.metaKey) { toggleChecked(element.id); return }
-                  onSelect(element.id)
+                  onSelect(clickSelection(selectedId, element.id, event.detail))
                 }}
                 onDoubleClick={() => edit(element.id)}
                 onPointerDown={event => {

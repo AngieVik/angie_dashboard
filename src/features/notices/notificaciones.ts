@@ -195,7 +195,10 @@ export const NOTIFICACIONES = {
   planExportEmpty: { level: 'error', label: 'Plano operativo · Nada que exportar', text: 'El Plano no tiene nada que exportar.' },
   planExportFailed: { level: 'error', label: 'Plano operativo · Error al exportar', text: 'No se pudo exportar el Plano.' },
   mapServiceOffline: { level: 'warning', label: 'Mapa · Servicio sin conexión', text: '{nombre}: sin conexión.', detalle: 'Se muestra la última copia descargada.' },
-  mapPointsFailed: { level: 'error', label: 'Mapa · Puntos no descargados', text: 'No se pudo cargar la capa {nombre}.', detalle: 'No hay copia descargada.' },
+  mapPointsFailed: { level: 'error', label: 'Mapa · Puntos no descargados', text: 'No se pudo cargar la capa {nombre}.', detalle: 'No hay copia descargada. Desactívala y vuelve a activarla para reintentarlo.' },
+  mapPointsLoading: { level: 'info', label: 'Mapa · Puntos descargándose', text: '{nombre}: descargando, puede tardar un minuto.' },
+  mapThemeZoom: { level: 'info', label: 'Mapa · Capa que necesita más zoom', text: '{nombre}: acerca el mapa para verla.',
+    detalle: 'Se ve desde el zoom {minimo}. Ahora está en {actual}.' },
   mapTilesFailed: { level: 'error', label: 'Mapa · Capa no cargada', text: 'No se pudo cargar la capa {nombre}.' },
   // Textos de las incidencias activas.
   gpxPending: { level: 'warning', label: 'Incidencias · GPX pendiente', text: 'GPX pendiente: {nombre}', tipo: 'incidencia' },
@@ -254,6 +257,7 @@ export const DIALOGOS = {
   fileUnsaved: { tipo: 'seleccion', titulo: 'Cambios sin guardar', texto: 'Hay cambios sin guardar en {nombre}.' },
   trackUnsaved: { tipo: 'seleccion', titulo: 'Cambios sin guardar', texto: 'Hay cambios sin guardar en el track.' },
   trackUnsavedShort: { tipo: 'seleccion', titulo: 'Cambios sin guardar', texto: 'Hay cambios sin guardar en el track. Para guardarlo hacen falta al menos dos puntos.' },
+  trackChanged: { tipo: 'seleccion', titulo: 'Track cambiado en otra ventana', texto: 'Este track ha cambiado desde que empezaste a editarlo.' },
   fileOpen: { tipo: 'seleccion', titulo: 'Abrir UIBoard', accion: 'Abrir explorador' },
   fileBackups: { tipo: 'seleccion', titulo: 'Abrir copia de seguridad' },
   // Confirmación.

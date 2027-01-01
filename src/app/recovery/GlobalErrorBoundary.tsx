@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { Button } from '../../components/ui/button'
 import { getDocumentStore } from '../../features/document/documentStore'
+import { NOTIFICACIONES } from '@/features/notices/notificaciones'
 import { getTimerStore } from '../../features/clock/timerStore'
 import { createBrowserFilePlatform } from '../../platform/files/fileAccess'
 import { ErrorBoundary } from './ErrorBoundary'
@@ -44,7 +45,7 @@ function RecoveryAlarms() {
         for (const timer of store.getSnapshot().timers) if (timer.alertActive) store.acknowledge(timer.id)
       }}>Silenciar alarmas</Button>
       {audioError && <Button onClick={() => { void store.activateSound() }}>Activar sonido</Button>}</div>
-      {audioError && <p role="status">{audioError}</p>}
+      {audioError && <p role="status">{NOTIFICACIONES[audioError].text}</p>}
     </>}
   </section>
 }

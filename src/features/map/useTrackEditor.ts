@@ -255,7 +255,7 @@ export function useTrackEditor<T>({ mapRef, areaRef, value: initial, model, colo
   useEffect(() => {
     const area = areaRef.current, map = mapRef.current
     if (!active || paused || !area || !map) return
-    let down: { id: number; x: number; y: number; node: Node | null; moved: boolean; before: T } | null = null
+    let down: { id: number; x: number; y: number; node: Node | null; moved: boolean; before: T; selected: Node | null } | null = null
     const change = (next: T, selected: Node | null, before = latest.current.value as T) =>
       setState(current => ({ ...current, value: next, history: [...current.history, before].slice(-HISTORY), future: [], selected }))
     const attempt = (run: () => void) => { try { run() } catch { /* not allowed here (e.g. fewer than two points): nothing changes */ } }
@@ -320,17 +320,26 @@ export function useTrackEditor<T>({ mapRef, areaRef, value: initial, model, colo
       })
       area!.toggleAttribute('data-over-point', over)
     }
-    function pointerCancel() { down = null; setGrabbing(false) }
+    // Interrupted (the browser takes the press away, or the edition closes or pauses): the point goes back to where it was.
+    function giveUp() {
+      const start = down
+      down = null
+      setGrabbing(false)
+      if (start?.moved) setState(current => current.value === null ? current : { ...current, value: start.before, selected: start.selected })
+    }
+    function pointerCancel(event: PointerEvent) { if (!down || down.id === event.pointerId) giveUp() }
     function pointerDown(event: PointerEvent) {
       // A second finger moves the map: the first one no longer places a point.
       if (!event.isPrimary) { if (down && !down.moved) down = null; return }
       if (event.button !== 0 || (event.target as Element).closest(OUTSIDE)) return
       const node = nodeAt(event)
-      down = { id: event.pointerId, x: event.clientX, y: event.clientY, node, moved: false, before: latest.current.value as T }
+      down = { id: event.pointerId, x: event.clientX, y: event.clientY, node, moved: false, before: latest.current.value as T, selected: latest.current.state.selected }
       // On a point the press is the editor's (the map does not pan); elsewhere a drag still pans the map (not in the Plano).
       if (node !== null || exclusive) { event.preventDefault(); event.stopPropagation() }
       if (node !== null) area!.setPointerCapture?.(event.pointerId)
     }
+    // Leaflet takes fingers and pens from their touch events: on a point, they must not pan the map either.
+    function touchStart(event: TouchEvent) { if (down && down.node !== null) event.stopPropagation() }
     function pointerMove(event: PointerEvent) {
       const start = down
       if (!start) { hover(event); return }
@@ -344,9 +353,10 @@ export function useTrackEditor<T>({ mapRef, areaRef, value: initial, model, colo
     }
     function pointerUp(event: PointerEvent) {
       const start = down
+      if (start && start.id !== event.pointerId) return
       down = null
       setGrabbing(false)
-      if (!start || start.id !== event.pointerId) return
+      if (!start) return
       if (start.node !== null || exclusive) event.stopPropagation()
       if (start.node !== null && start.moved) {
         // The whole drag is one step of the editor's undo.
@@ -358,7 +368,8 @@ export function useTrackEditor<T>({ mapRef, areaRef, value: initial, model, colo
         swallowNextClick()
         const node = start.node
         if (node.path !== MARK_PATH && latest.current.onPick?.(node.path, node.index)) return
-        setState(current => ({ ...current, selected: node })); return
+        // The chosen point or waypoint pressed again stops being chosen (Angie, 1-1).
+        setState(current => ({ ...current, selected: current.selected?.path === node.path && current.selected.index === node.index ? null : node })); return
       }
       const leg = latest.current.placingMarks ? null : legAt(event)
       const placed = leg === null ? latest.current.onPlace?.(latest.current.value as T, toPoint(event)) : null
@@ -397,15 +408,17 @@ export function useTrackEditor<T>({ mapRef, areaRef, value: initial, model, colo
       }
     }
     area.addEventListener('pointerdown', pointerDown, true)
+    area.addEventListener('touchstart', touchStart, { capture: true, passive: true })
     area.addEventListener('pointermove', pointerMove, true)
     area.addEventListener('pointerup', pointerUp, true)
     area.addEventListener('pointercancel', pointerCancel, true)
     area.addEventListener('contextmenu', contextMenu, true)
     document.addEventListener('keydown', key, true)
     return () => {
-      setGrabbing(false); area.removeAttribute('data-over-point'); area.removeEventListener('pointercancel', pointerCancel, true)
+      giveUp(); area.removeAttribute('data-over-point'); area.removeEventListener('pointercancel', pointerCancel, true)
       area.removeEventListener('pointerdown', pointerDown, true); area.removeEventListener('pointermove', pointerMove, true)
       area.removeEventListener('pointerup', pointerUp, true); area.removeEventListener('contextmenu', contextMenu, true)
+      area.removeEventListener('touchstart', touchStart, true)
       document.removeEventListener('keydown', key, true)
     }
   }, [active, paused, areaRef, mapRef, exclusive, model])

@@ -33,8 +33,12 @@ function MarkerPreview({ marker, arrows }: { marker?: ShapeMarker; arrows?: Shap
   </svg>
 }
 const markerKey = (s: Pick<DrawingShape, 'arrows' | 'marker'>) => s.arrows ? (s.marker ?? 'arrow') + ':' + s.arrows : 'none'
+const restyled = (shapes: DrawingShape[], targets: DrawingShape[], patch: Parameters<typeof withStyle>[1]) => {
+  const ids = new Set(targets.map(s => s.id))
+  return shapes.map(s => ids.has(s.id) ? withStyle(s, patch) : s)
+}
 
-/** Edición of the look of the chosen figures: fill and its opacity (closed figures), dash and arrow heads (open lines).
+/** Edición of the look of the chosen figures: fill and its opacity (closed figures) and border.
  * The fill's colour and opacity share one picker; each change is saved as one step when let go. */
 export function ShapeStyleEditor({ shapes, chosen, change, preview, ink }: {
   shapes: DrawingShape[]; chosen: DrawingShape[]
@@ -45,44 +49,45 @@ export function ShapeStyleEditor({ shapes, chosen, change, preview, ink }: {
   preview: (shapes: DrawingShape[] | null) => void
 }) {
   const [palette, setPalette] = useState(false)
-  const closed = chosen.filter(fillable), open = chosen.filter(arrowed), first = closed[0], filled = closed.find(s => s.fill)
+  const closed = chosen.filter(fillable), first = closed[0], filled = closed.find(s => s.fill)
   // A fill with no opacity saved is opaque (100 % is not saved); without fill, a new one starts at the default.
   const fillOpacity = filled ? filled.fillOpacity ?? 1 : DEFAULT_FILL_OPACITY, fillColor = filled?.fill ?? first?.color ?? '#FFFFFF'
-  const restyle = (targets: DrawingShape[], patch: Parameters<typeof withStyle>[1]) => {
-    const ids = new Set(targets.map(s => s.id))
-    return shapes.map(s => ids.has(s.id) ? withStyle(s, patch) : s)
-  }
+  // Color y grosor (Angie, 14-12): fill bucket (with its colour, as elsewhere), border palette and width, side by side.
+  return <div className={styles.buttonGroup} role="group" aria-label="Color y grosor">
+    <Popover open={palette} onOpenChange={setPalette}>
+      <PopoverTrigger asChild><Button disabled={!first} aria-label="Color de relleno" title="Color de relleno" aria-pressed={!!filled}><InkPaletteIcon color={filled?.fill ?? 'transparent'} icon={PaintBucket} /></Button></PopoverTrigger>
+      <PopoverContent className={styles.palette}>
+        {/* Colour and opacity of the fill in one picker; each change applies at once. */}
+        <DrawingColorPicker key={(first?.id ?? '') + (filled?.fill ?? '')} value={filled?.fill ?? first?.color ?? '#FFFFFF'} disabled={false}
+          apply={fill => change(restyled(shapes, closed, { fill, fillOpacity }))}
+          opacity={fillOpacity} applyOpacity={next => { preview(null); change(restyled(shapes, closed, { fill: fillColor, fillOpacity: next })) }}
+          previewOpacity={next => preview(restyled(shapes, closed, { fill: fillColor, fillOpacity: next }))} />
+        <Button disabled={!filled} onClick={() => { change(restyled(shapes, closed, { fill: undefined })); setPalette(false) }}>Sin relleno</Button>
+      </PopoverContent>
+    </Popover>
+    {ink}
+  </div>
+}
+
+/** Third row of «Herramientas» (Angie, 1-1): Guiones and Marcadores of the chosen figures, one list each with drawings of every
+ * choice; mixed values show «—». Always in view, disabled when they do not apply. */
+export function LineStyleLists({ shapes, chosen, change, blocked }: {
+  shapes: DrawingShape[]; chosen: DrawingShape[]; change: (shapes: DrawingShape[]) => boolean; blocked: boolean
+}) {
+  const open = chosen.filter(arrowed)
   // The value all the chosen figures share, or «—» when they differ.
   const shared = (values: string[]) => values.length && values.every(v => v === values[0]) ? values[0]! : '—'
   const dashValue = shared(chosen.map(s => s.dash || 'solid')), markerValue = shared(open.map(markerKey))
-  return <>
-    {/* Color y grosor (Angie, 14-12): fill bucket (with its colour, as elsewhere), border palette and width, side by side. */}
-    <div className={styles.buttonGroup} role="group" aria-label="Color y grosor">
-      <Popover open={palette} onOpenChange={setPalette}>
-        <PopoverTrigger asChild><Button disabled={!first} aria-label="Color de relleno" title="Color de relleno" aria-pressed={!!filled}><InkPaletteIcon color={filled?.fill ?? 'transparent'} icon={PaintBucket} /></Button></PopoverTrigger>
-        <PopoverContent className={styles.palette}>
-          {/* Colour and opacity of the fill in one picker; each change applies at once. */}
-          <DrawingColorPicker key={(first?.id ?? '') + (filled?.fill ?? '')} value={filled?.fill ?? first?.color ?? '#FFFFFF'} disabled={false}
-            apply={fill => change(restyle(closed, { fill, fillOpacity }))}
-            opacity={fillOpacity} applyOpacity={next => { preview(null); change(restyle(closed, { fill: fillColor, fillOpacity: next })) }}
-            previewOpacity={next => preview(restyle(closed, { fill: fillColor, fillOpacity: next }))} />
-          <Button disabled={!filled} onClick={() => { change(restyle(closed, { fill: undefined })); setPalette(false) }}>Sin relleno</Button>
-        </PopoverContent>
-      </Popover>
-      {ink}
-    </div>
-    {/* Guiones and Marcadores (Angie, 14-12): one list each with drawings of every choice; mixed values show «—». */}
-    <div className={styles.styleLists}>
-      <Select className={styles.styleList} columns={2} aria-label="Guiones" title="Guiones" disabled={!chosen.length} value={dashValue}
-        options={DASHES.map(dash => ({ value: dash || 'solid', label: dashName(dash), preview: <DashPreview dash={dash} /> }))}
-        onValueChange={value => change(restyle(chosen, { dash: value === 'solid' ? undefined : value }))} />
-      <Select className={styles.styleList} columns={3} aria-label="Marcadores" title="Marcadores" disabled={!open.length} value={markerValue}
-        options={[{ value: 'none', label: 'Sin marcadores', preview: <MarkerPreview />, wide: true },
-          ...MARKERS.flatMap(m => ENDS.map(end => ({ value: (m.value ?? 'arrow') + ':' + end.value, label: m.name + ' ' + end.name, preview: <MarkerPreview marker={m.value} arrows={end.value} /> })))]}
-        onValueChange={value => {
-          const [marker, arrows] = value === 'none' ? [] : value.split(':') as [string, ShapeArrows]
-          change(restyle(open, { arrows, marker: marker === 'arrow' ? undefined : marker as ShapeMarker }))
-        }} />
-    </div>
-  </>
+  return <div className={styles.styleLists}>
+    <Select className={styles.styleList} columns={2} aria-label="Guiones" title="Guiones" disabled={blocked || !chosen.length} value={dashValue}
+      options={DASHES.map(dash => ({ value: dash || 'solid', label: dashName(dash), preview: <DashPreview dash={dash} /> }))}
+      onValueChange={value => change(restyled(shapes, chosen, { dash: value === 'solid' ? undefined : value }))} />
+    <Select className={styles.styleList} columns={3} aria-label="Marcadores" title="Marcadores" disabled={blocked || !open.length} value={markerValue}
+      options={[{ value: 'none', label: 'Sin marcadores', preview: <MarkerPreview />, wide: true },
+        ...MARKERS.flatMap(m => ENDS.map(end => ({ value: (m.value ?? 'arrow') + ':' + end.value, label: m.name + ' ' + end.name, preview: <MarkerPreview marker={m.value} arrows={end.value} /> })))]}
+      onValueChange={value => {
+        const [marker, arrows] = value === 'none' ? [] : value.split(':') as [string, ShapeArrows]
+        change(restyled(shapes, open, { arrows, marker: marker === 'arrow' ? undefined : marker as ShapeMarker }))
+      }} />
+  </div>
 }

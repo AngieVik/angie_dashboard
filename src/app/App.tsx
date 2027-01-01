@@ -330,12 +330,12 @@ export function App() {
   function fitActiveModule() {
     if (active && open.some(module => module.id === active)) moduleActions.current[active]?.('fit')
   }
-  // A window carried past an edge moves the desktop with it (DashboardGrid makes the room). The start is exact, without rounding remains.
+  // A window carried to an edge moves the desktop with it (DashboardGrid makes the room). The start is exact, without rounding remains.
   function panDesktop(dx: number, dy: number) {
     const moved = (offset: number, by: number) => offset - by > -.5 ? 0 : offset - by
     setViewport(previous => ({ ...previous, state: { ...previous.state, offsetX: moved(previous.state.offsetX, dx), offsetY: moved(previous.state.offsetY, dy) } }))
   }
-  function saveLayout(id: ModuleId, layout: ModuleLayout, kind?: 'move' | 'resize') {
+  function saveLayout(id: ModuleId, layout: ModuleLayout, reveal = false) {
     if (!modules.find(module => module.id === id)?.resetSizeOnMount) setInitialArrangementGeneration(null)
     setModules(previous => {
       const opening = previous.find(module => module.id === id)?.resetSizeOnMount
@@ -354,11 +354,11 @@ export function App() {
       })
     })
     setGrowth(null)
-    // A window let go slightly out of view is brought in whole, when it fits.
-    if (kind === 'move') setViewport(previous => {
-      const reveal = (offset: number, end: number, length: number, available: number) => length * previous.state.scale > available ? offset : Math.min(offset, available - end * previous.state.scale)
-      const offsetX = reveal(previous.state.offsetX, layout.x + layout.width, layout.width, previous.size.width - SCROLLBAR_SIZE)
-      const offsetY = reveal(previous.state.offsetY, layout.y + layout.height, layout.height, previous.size.height - SCROLLBAR_SIZE)
+    // A bar that opens comes whole into view, when it fits; a window let go partly out of view stays there (Angie, 1-1).
+    if (reveal) setViewport(previous => {
+      const bring = (offset: number, end: number, length: number, available: number) => length * previous.state.scale > available ? offset : Math.min(offset, available - end * previous.state.scale)
+      const offsetX = bring(previous.state.offsetX, layout.x + layout.width, layout.width, previous.size.width - SCROLLBAR_SIZE)
+      const offsetY = bring(previous.state.offsetY, layout.y + layout.height, layout.height, previous.size.height - SCROLLBAR_SIZE)
       return offsetX === previous.state.offsetX && offsetY === previous.state.offsetY ? previous : { ...previous, state: { ...previous.state, offsetX, offsetY } }
     })
   }

@@ -10,6 +10,7 @@ import { moduleCollapsedWidth, moduleCompactsInPlace, moduleRemembersSize, modul
 import type { ModuleId, Size } from './layoutTypes'
 import { ModuleSizeContext } from './ModuleSizeContext'
 import type { ContentSizeRequest } from './ModuleSizeContext'
+import { followContent, NATURAL_GROWTH } from './contentGrowth'
 import { ModuleZoomContext } from './ModuleZoomContext'
 import { registerModuleZoom } from './moduleZoomStore'
 import { useViewportInteraction } from './ViewportContext'
@@ -55,7 +56,11 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
   // Last size set automatically; while the window keeps it, added or removed items resize it.
   const naturalSize = useRef<Size | null>(null)
   const naturalChecked = useRef(false)
-  const editorEntrySize = useRef<Size | null>(null)
+  // `opened`: the size the editor left; another one means it was set by hand meanwhile.
+  const editorEntrySize = useRef<(Size & { opened?: Size }) | null>(null)
+  // Calendar, Clock, Calculator and Sol: what the window has grown by itself.
+  const followsContent = id === 'calendar' || id === 'clock' || id === 'calculator' || id === 'solar'
+  const growth = useRef(initialNavigation.growth ?? null)
   const savedScrolls = useRef(initialNavigation.scrolls ?? {})
   const previousScale = useRef(scale)
   useLayoutEffect(() => {
@@ -81,7 +86,7 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
   const iconPointer = useRef<{ id: number; x: number; y: number } | null>(null)
   const iconDragged = useRef(false)
   const persist = useCallback(() => {
-    writeNavigation(navigationKey, { ...readNavigation(navigationKey), scale: currentScale.current, offsetX: 0, offsetY: 0, scrolls: savedScrolls.current })
+    writeNavigation(navigationKey, { ...readNavigation(navigationKey), scale: currentScale.current, offsetX: 0, offsetY: 0, scrolls: savedScrolls.current, growth: growth.current })
   }, [navigationKey])
   function expandedSize() {
     const remembered = remembersSize ? rememberedSize.current : undefined
@@ -95,6 +100,7 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
   function restore() {
     const size = expandedSize()
     if (id) naturalSize.current = size
+    if (!remembersSize || !rememberedSize.current) growth.current = { by: NATURAL_GROWTH, at: size }
     setCollapsedGeneration(null); setIconCollapsed(false)
     onFit?.(size)
     persist()
@@ -142,6 +148,7 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
       const size = { width: Math.max(minimum.width, Math.ceil(Math.max(measured.width, header.scrollWidth) + 2)),
         height: Math.max(minimum.height, Math.ceil(measured.height + header.offsetHeight + (controls?.offsetHeight ?? 0) + 2)) }
       setCollapsedGeneration(null); setIconCollapsed(false)
+      growth.current = { by: NATURAL_GROWTH, at: size }
       onFit(size); persist()
     } finally {
       delete section.dataset.fitting; node.hidden = hidden
@@ -162,17 +169,20 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
   }, [id, width, height])
   useLayoutEffect(() => {
     // A restored window that still has its natural size keeps following its items.
-    if (naturalChecked.current || !growsWithItems || !id || !frame.current || width === undefined || height === undefined) return
+    if (naturalChecked.current || !(growsWithItems || followsContent) || !id || !frame.current || width === undefined || height === undefined) return
     naturalChecked.current = true
     if (initialSizePending.current) return
     const size = measureModuleBaseSize(frame.current, id)
-    if (sameSize(size, width, height)) naturalSize.current = size
-  }, [growsWithItems, id, width, height])
+    if (!sameSize(size, width, height)) return
+    naturalSize.current = size
+    growth.current ??= { by: NATURAL_GROWTH, at: size }
+  }, [growsWithItems, followsContent, id, width, height])
   useLayoutEffect(() => {
     if (!initialSizePending.current || !id || !frame.current || blockedRef.current || !onFit) return
     initialSizePending.current = false
     const size = measureModuleBaseSize(frame.current, id)
     naturalSize.current = size
+    growth.current = { by: NATURAL_GROWTH, at: size }
     onFit(size)
   }, [id, blockedRef, onFit])
   const changeScale = useCallback((requested: number) => {
@@ -319,44 +329,44 @@ export function ModuleFrame({ id, title, icon, active, onClose, onFit, children,
     if (typeof request === 'object' && 'editorOpen' in request) {
       if (!id || !growsWithItems) return
       if (request.editorOpen) {
-        editorEntrySize.current = { width: width ?? section.offsetWidth, height: height ?? section.offsetHeight }
-        onFit(measureModuleAutoSize(section, id))
+        const entry = { width: width ?? section.offsetWidth, height: height ?? section.offsetHeight }, needed = measureModuleAutoSize(section, id)
+        // A size set by hand only grows, and only if the editor does not fit.
+        const opened = naturalSize.current && sameSize(naturalSize.current, entry.width, entry.height) ? needed
+          : { width: Math.max(entry.width, needed.width), height: Math.max(entry.height, needed.height) }
+        editorEntrySize.current = { ...entry, opened }
+        onFit(opened)
         return
       }
       // Leaving the editor returns to the size it had on entry, or to the natural size if it followed the items.
       const entry = editorEntrySize.current
       editorEntrySize.current = null
-      if (!entry) return
+      if (!entry || (entry.opened && !sameSize(entry.opened, width, height))) return
       if (naturalSize.current && sameSize(naturalSize.current, entry.width, entry.height)) {
         const size = measureModuleBaseSize(section, id)
         naturalSize.current = size
         onFit(size)
-      } else onFit(entry)
+      } else onFit({ width: entry.width, height: entry.height })
       return
     }
-    if (request !== 'minimum' && 'agendaDelta' in request) {
-      if (id !== 'calendar') return
-      const size = constrainWindowContentSize(section, {
-        width: section.offsetWidth + request.agendaDelta.width,
-        height: section.offsetHeight + request.agendaDelta.height,
-      }, sizeMode)
-      if (size.width !== section.offsetWidth || size.height !== section.offsetHeight) onFit(size)
-      return
+    const box = { width: section.offsetWidth, height: section.offsetHeight }
+    const follow = (change: Size) => {
+      const next = followContent(box, growth.current, change)
+      const size = constrainWindowContentSize(section, next.at, sizeMode)
+      if (sameSize(size, box.width, box.height)) return
+      // What the minimum adds is also growth of its own.
+      growth.current = { at: size, by: { width: next.by.width + size.width - next.at.width, height: next.by.height + size.height - next.at.height } }
+      onFit(size); persist()
     }
     if (request !== 'minimum') {
-      // Clock, Calculator and Sol: the window gains or loses exactly the height of the timer, history row or table added or removed.
-      if (id !== 'clock' && id !== 'calculator' && id !== 'solar') return
-      const size = constrainWindowContentSize(section, { width: section.offsetWidth, height: section.offsetHeight + request.heightDelta }, sizeMode)
-      if (size.height !== section.offsetHeight) onFit({ width: section.offsetWidth, height: size.height })
+      if (followsContent) follow(request.contentDelta)
       return
     }
     if (id !== 'calendar') return
     // RGL applies a new size one render later: measuring the old box would undo the opening size.
     if (width !== undefined && Math.abs(section.offsetWidth - width) > 1) return
     if (height !== undefined && Math.abs(section.offsetHeight - height) > 1) return
-    const size = constrainWindowContentSize(section, { width: section.offsetWidth, height: section.offsetHeight }, sizeMode)
-    if (size.width !== section.offsetWidth || size.height !== section.offsetHeight) onFit(size)
-  }, [growsWithItems, blockedRef, collapsed, onFit, id, width, height, sizeMode])
+    follow({ width: 0, height: 0 })
+  }, [growsWithItems, followsContent, persist, blockedRef, collapsed, onFit, id, width, height, sizeMode])
   return <section ref={frame} data-slot="module-frame" className={`${styles.base} module-frame`} data-active={active} data-locate={locating ? (locateToken % 2 ? 'odd' : 'even') : undefined} data-scroll-side={sizeMode === 'feed' ? (id === 'information' || id === 'timeline' ? 'right' : 'left') : sizeMode === 'editable' ? 'right' : undefined} data-collapsed={collapsed} data-icon-only={width === undefined ? iconCollapsed : width <= 29 && collapsed} role="region" aria-label={name}>
     {/* Double click on the title bar (not on its buttons): Ajustar al contenido. Right click (or long press): the title bar menu. */}
     <ContextMenu><ContextMenuTrigger asChild disabled={blocked}>

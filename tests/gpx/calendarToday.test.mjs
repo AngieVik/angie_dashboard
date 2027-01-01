@@ -51,3 +51,23 @@ test('an event being written holds only a change of week', () => {
   assert.deepEqual(days(), ['2027-01-04', '2027-01-04'])
   end()
 })
+
+test('with no day chosen the other modules use today, and it follows the new day', () => {
+  const { store, days, end } = setup('2026-12-31T22:59:30Z')
+  assert.equal(store.getSnapshot().chosenDate, null)
+  store.selectDate('2027-01-06')
+  assert.equal(store.getSnapshot().chosenDate, '2027-01-06')
+  store.selectDate(null)
+  assert.deepEqual([store.getSnapshot().chosenDate, ...days()], [null, '2026-12-31', '2026-12-31'])
+  mock.timers.tick(31_000)
+  assert.deepEqual([store.getSnapshot().chosenDate, ...days()], [null, '2027-01-01', '2027-01-01'])
+  end()
+})
+
+test('today chosen by hand follows the new day and stays chosen', () => {
+  const { store, days, end } = setup('2026-12-31T22:59:30Z')
+  store.selectDate('2026-12-31')
+  mock.timers.tick(31_000)
+  assert.deepEqual([store.getSnapshot().chosenDate, ...days()], ['2027-01-01', '2027-01-01', '2027-01-01'])
+  end()
+})

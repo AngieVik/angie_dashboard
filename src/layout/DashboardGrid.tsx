@@ -12,10 +12,9 @@ import { ModuleFrame } from './ModuleFrame'
 import { ModuleErrorBoundary } from '../app/recovery/ModuleErrorBoundary'
 import type { ModuleActions } from './ModuleFrame'
 import { MODULE_REGISTRY, moduleCollapsedWidth, moduleExpandedMinimumSize } from './moduleRegistry'
-import { constrainWindowContentSize, measureModuleContentFit } from './windowContentSize'
+import { constrainWindowContentSize, createContentSizeLimit, measureModuleContentFit } from './windowContentSize'
 import type { ModuleId, ModuleLayout, Size } from './layoutTypes'
-import { SCROLLBAR_SIZE } from './workspaceExtent'
-import { edgeOvershoot, edgeReturnSpeed, edgeSpeed, EDGE_RESISTANCE, squeezeMinimum, squeezeWidth } from './edgeDrag'
+import { createEdgePush, edgePull, squeezeMinimum, squeezeWidth, SQUEEZE_RESISTANCE } from './edgeDrag'
 import { useViewportInteraction } from './ViewportContext'
 import { HandleBottomRight } from './HandleBottomRight'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
@@ -24,6 +23,23 @@ import { keyboardResizeDelta, RESIZE_INSTRUCTIONS, resizeAnnouncement } from './
 // Windows resize from their bottom corners (with a visible handle), their top corners and every edge.
 const RESIZE_EDGES = ['sw', 'se', 'nw', 'ne', 'w', 'e', 'n', 's'] as const
 type ResizeEdge = typeof RESIZE_EDGES[number]
+type Point = { x: number; y: number }
+
+/** Window being moved or resized, from the moment the grid starts the gesture until it is let go. */
+interface Carried {
+  id: ModuleId; layout: ModuleLayout; resize: false | ResizeEdge; node: HTMLElement
+  /** Pointer on the screen now, and where it took the window in desktop pixels (they do not change when the desktop moves). */
+  pointer: Point; from: Point
+  /** Moving: where the pointer asks for the window. */
+  raw: Point
+  /** Start of the view when the gesture began. */
+  view: Point
+  /** Desktop speed for each axis; null for the one a handle does not change. */
+  push: { x: ReturnType<typeof createEdgePush> | null; y: ReturnType<typeof createEdgePush> | null }
+  /** Pushed this far out when the desktop reached its start: narrowing takes a further push. */
+  reached: number
+  minimum: number | null; scrolling: boolean; stop: () => void
+}
 
 export interface OpenModule { id: ModuleId; layout: ModuleLayout; /** 'in-view': opened by hand, so it must appear whole in view. */ resetSizeOnMount?: boolean | 'in-view'; restoreRevision?: number }
 const unpack = (item: LayoutItem, bounds: Size): ModuleLayout => ({ x: item.x, y: item.y, width: item.w, height: item.h, referenceSize: { ...bounds } })
@@ -35,7 +51,7 @@ function ModuleContent({ id, renderModule }: { id: ModuleId; renderModule?: (id:
 
 export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale, active, onActive, onClose, onRetry, onLayout, onGrow, onGrowEnd, onPan, renderModule, generation = 0, magnet = false, magnetOptions = DEFAULT_MAGNET_OPTIONS, navigationKey, viewOrigin = { x: 0, y: 0 }, revisions = {}, locationHighlight, onReset, onActions, desktopMenu }: {
   modules: readonly OpenModule[]; bounds: Size; visible?: Size; layers: readonly ModuleId[]; scale: number; active: ModuleId | null; onActive: (id: ModuleId) => void
-  onClose: (id: ModuleId) => void; onLayout: (id: ModuleId, layout: ModuleLayout, kind?: 'move' | 'resize') => void
+  onClose: (id: ModuleId) => void; onLayout: (id: ModuleId, layout: ModuleLayout, /** Bring it into view. */ reveal?: boolean) => void
   onRetry: (id: ModuleId) => void
   onActions?: (id: ModuleId, actions: ModuleActions | null) => void
   /** Right click (or long press) on the empty desktop: the Vista menu's desktop actions. */
@@ -84,37 +100,27 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
       document.removeEventListener('pointerup', pointerUp, true)
     }
   }, [])
-  // Window being carried: where the pointer asks for it, how far out of view it began and the narrowest it may get.
-  const carried = useRef<{ raw: { x: number; y: number }; start: { left: number; top: number; right: number; bottom: number }; node: HTMLElement; layout: ModuleLayout; minimum: number | null; scrolling: boolean; frame: number; stop: () => void } | null>(null)
-  const pan = useRef<(elapsed: number, pointer: { x: number; y: number }, repeat: () => void) => void>(() => {})
+  const carried = useRef<Carried | null>(null)
+  const pan = useRef<(elapsed: number, now: number, repeat: () => void) => void>(() => {})
+  const room = useRef<(pan?: Point) => void>(() => {})
   useEffect(() => () => carried.current?.stop(), [])
-  const gesture = useRef<{ pointerId: number; x: number; y: number; layout: ModuleLayout; resize: false | ResizeEdge } | null>(null)
+  const gesture = useRef<{ pointerId: number; layout: ModuleLayout; resize: false | ResizeEdge; limit?: ReturnType<typeof createContentSizeLimit> } | null>(null)
+  // The browser took the press away (pointercancel): nobody let go of the window, so it goes back to where it was.
+  const interrupted = useRef(false)
   // Capture raw pointer movement before react-resizable applies its finite
   // maxConstraints. Growing cols and width together keeps one column = one pixel.
   useEffect(() => {
     function prepare(event: PointerEvent) {
-      const start = gesture.current
-      if (!start || start.pointerId !== event.pointerId || blockedRef.current || !onGrow) return
-      // A window being moved makes its room in followEdge, as the desktop follows it.
-      if (!start.resize) return
-      const dx = (event.clientX - start.x) / scale, dy = (event.clientY - start.y) / scale
-      // Only the right and bottom edges can need more desktop (the left and top ones stop at the workspace).
-      const right = start.resize.includes('e'), bottom = start.resize.includes('s')
-      const next = { ...start.layout, width: right ? Math.max(1, Math.round(start.layout.width + dx)) : start.layout.width,
-        height: bottom ? Math.max(1, Math.round(start.layout.height + dy)) : start.layout.height }
-      if (next.x + next.width + 12 > bounds.width || next.y + next.height + 12 > bounds.height) {
-        const reserve = { ...next, width: next.width + (next.x + next.width + 12 > bounds.width ? visible.width : 0),
-          height: next.height + (next.y + next.height + 12 > bounds.height ? visible.height : 0) }
-        // RGL defers prop-layout synchronization while a gesture is active.
-        // Its compactor exposes the current items, including finite resize limits.
-        for (const item of activeLayout.current) {
-          item.maxW = Math.max(bounds.width, reserve.x + reserve.width + 12)
-          item.maxH = Math.max(bounds.height, reserve.y + reserve.height + 12)
-        }
-        flushSync(() => onGrow(reserve))
-      }
+      const drag = carried.current
+      // A window being moved makes its room in followEdge, as the desktop follows the pointer.
+      if (!drag?.resize || gesture.current?.pointerId !== event.pointerId || blockedRef.current) return
+      drag.pointer = { x: event.clientX, y: event.clientY }
+      room.current()
     }
-    function end() {
+    function end(event: PointerEvent) {
+      if (gesture.current && gesture.current.pointerId !== event.pointerId) return
+      // The ones sent by useViewportGestures (not trusted) are releases outside the desktop: those do place the window.
+      if (gesture.current) interrupted.current = event.type === 'pointercancel' && event.isTrusted
       // A carried window keeps its room until it is let go (commit).
       if (gesture.current && !carried.current) onGrowEnd?.()
       gesture.current = null
@@ -127,7 +133,7 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
       document.removeEventListener('pointerup', end, true)
       document.removeEventListener('pointercancel', end, true)
     }
-  }, [bounds, visible, scale, onGrow, onGrowEnd, blockedRef])
+  }, [onGrowEnd, blockedRef])
   const layout = modules.map(({ id, layout }) => {
     const minimum = layout.height <= 29
       ? { width: MODULE_REGISTRY[id].minimum[0], height: MODULE_REGISTRY[id].minimum[1] }
@@ -136,10 +142,18 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
       minW: minimum.width, minH: minimum.height, maxW: bounds.width, maxH: bounds.height,
       isDraggable: !blocked, isResizable: !blocked && layout.height > 29 }
   })
-  const origin: LayoutConstraint = { name: 'workspace-origin', constrainPosition: (_item, x, y) => ({ x: Math.max(viewOrigin.x, x), y: Math.max(viewOrigin.y, y) }),
-    // Growing from the left or top edge stops at the edge of the workspace.
-    constrainSize: (item, w, h, handle) => ({ w: handle.includes('w') ? Math.min(w, item.x + item.w - viewOrigin.x) : w,
+  const origin: LayoutConstraint = { name: 'workspace-origin', constrainPosition: (_item, x, y) => ({ x: Math.max(0, x), y: Math.max(viewOrigin.y, y) }),
+    // Left and right, part of a window may stay out of view; the title bar never goes over the top. Growing from those edges stops there too.
+    constrainSize: (item, w, h, handle) => ({ w: handle.includes('w') ? Math.min(w, item.x + item.w) : w,
       h: handle.includes('n') ? Math.min(h, item.y + item.h - viewOrigin.y) : h }) }
+  // The library measures each step from the last one, and loses the count when the desktop moves under the pointer: the size comes from
+  // where the pointer is on the desktop.
+  const underPointer: LayoutConstraint = { name: 'under-pointer', constrainSize: (_item, w, h) => {
+    const drag = carried.current
+    if (!drag?.resize || blockedRef.current) return { w, h }
+    const size = pointedSize(drag)
+    return { w: size.width, h: size.height }
+  } }
   const magneticEdges: LayoutConstraint = { name: 'magnetic-edges', constrainPosition: (item, x, y) => {
     if (carried.current) carried.current.raw = { x, y }
     // While the desktop runs under the window, the neighbours going by must not pull it.
@@ -176,7 +190,9 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
     const frame = grid.current?.querySelector<HTMLElement>('[data-module="' + item.i + '"] .module-frame')
     const minimum = moduleExpandedMinimumSize(id)
     // Manual resizing uses the scrollable content minimum, independently of the automatic cap.
-    const size = constrainWindowContentSize(frame, { width: Math.max(w, minimum.width), height: Math.max(h, minimum.height) }, definition.sizeMode)
+    const requested = { width: Math.max(w, minimum.width), height: Math.max(h, minimum.height) }, current = gesture.current
+    if (current?.resize) current.limit ??= createContentSizeLimit(frame, current.layout, bounds.width, definition.sizeMode)
+    const size = current?.limit?.(requested) ?? constrainWindowContentSize(frame, requested, definition.sizeMode)
     // A window left narrower against the edge resizes from its width, without jumping to the one that shows every button.
     return { w: Math.max(w, Math.min(size.width, Math.max(module.layout.width, squeezeMinimum(id, size.width)))), h: size.height }
   } }
@@ -198,7 +214,7 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
       containerHeight: maximum.height, rowHeight: 1, margin: [0, 0], layout,
     })
     if (size.w !== item.w || size.h !== item.h) {
-      onLayout(item.i as ModuleId, unpack({ ...item, ...size, x: handle === 'sw' ? item.x + item.w - size.w : item.x }, bounds), 'resize')
+      onLayout(item.i as ModuleId, unpack({ ...item, ...size, x: handle === 'sw' ? item.x + item.w - size.w : item.x }, bounds))
     }
     onActive(item.i as ModuleId)
     setAnnouncement(`${MODULE_REGISTRY[item.i as ModuleId].name}. ${resizeAnnouncement({ width: size.w, height: size.h })}`)
@@ -217,79 +233,106 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
       if (x + size.width > left + visible.width) { x = left; y += size.height }
     }
     const next = { ...module.layout, ...size, x, y }
-    onGrow?.(next); onLayout(id, next, 'resize'); onActive(id)
+    onGrow?.(next); onLayout(id, next); onActive(id)
   }
   // Pushed against the left edge of the desktop, a large window narrows from its right side; coming back it recovers its width.
   function squeezed() {
     const drag = carried.current
-    if (!drag || drag.layout.height <= 29 || viewOrigin.x > 0) return null
-    const push = viewOrigin.x - drag.raw.x - drag.start.left - EDGE_RESISTANCE / scale
+    if (!drag || drag.resize || drag.layout.height <= 29 || viewOrigin.x > 0) return null
+    const push = -drag.raw.x - drag.reached - SQUEEZE_RESISTANCE / scale
     if (push <= 0) return null
-    const id = drag.node.dataset.module as ModuleId
-    drag.minimum ??= squeezeMinimum(id, constrainWindowContentSize(drag.node.querySelector<HTMLElement>('.module-frame'), { width: moduleExpandedMinimumSize(id).width, height: drag.layout.height }, MODULE_REGISTRY[id].sizeMode).width)
+    drag.minimum ??= squeezeMinimum(drag.id, constrainWindowContentSize(drag.node.querySelector<HTMLElement>('.module-frame'), { width: moduleExpandedMinimumSize(drag.id).width, height: drag.layout.height }, MODULE_REGISTRY[drag.id].sizeMode).width)
     const width = squeezeWidth(drag.layout.width, push, drag.minimum)
     return width < drag.layout.width ? width : null
   }
-  // One step per frame while a carried window is past an edge: moves the desktop and repeats the last pointer position, so the window
-  // stays under the pointer even if it is still. To the right and down it makes room; to the left and up it goes back to the start.
-  function followEdge(elapsed: number, pointer: { x: number; y: number }, repeat: () => void) {
+  function onDesktop(pointer: Point): Point {
+    const box = grid.current?.getBoundingClientRect()
+    return { x: (pointer.x - (box?.left ?? 0)) / scale, y: (pointer.y - (box?.top ?? 0)) / scale }
+  }
+  /** Size the pointer asks for with the handle it holds. */
+  function pointedSize({ layout, resize, pointer, from }: Carried): Size {
+    const edge = resize || '', now = onDesktop(pointer), dx = now.x - from.x, dy = now.y - from.y
+    return { width: Math.max(1, Math.round(layout.width + (edge.includes('e') ? dx : edge.includes('w') ? -dx : 0))),
+      height: Math.max(1, Math.round(layout.height + (edge.includes('s') ? dy : edge.includes('n') ? -dy : 0))) }
+  }
+  // Room for the gesture: what the window takes and, while the desktop moves, a screen beyond the view. It only grows until the end.
+  // It has to come before the library's own step: react-resizable applies its finite maxConstraints first.
+  function makeRoom(move: Point = { x: 0, y: 0 }) {
+    const drag = carried.current
+    if (!drag || !onGrow) return
+    const size = drag.resize ? pointedSize(drag) : drag.layout, margin = drag.resize ? 12 : 0
+    const extent = (origin: number, length: number, view: number, seen: number, by: number, current: number) => {
+      const needed = Math.ceil(Math.max(origin + length + margin, view + seen + Math.max(0, by) / scale))
+      return needed > current ? needed + seen : current
+    }
+    // The left and top handles leave the opposite edge where it was.
+    const right = drag.resize && !drag.resize.includes('e'), bottom = drag.resize && !drag.resize.includes('s')
+    const width = extent(drag.resize ? drag.layout.x : Math.max(0, drag.raw.x), right ? drag.layout.width - margin : size.width, viewOrigin.x, visible.width, move.x, bounds.width)
+    const height = extent(drag.resize ? drag.layout.y : Math.max(0, drag.raw.y), bottom ? drag.layout.height - margin : size.height, viewOrigin.y, visible.height, move.y, bounds.height)
+    if (width <= bounds.width && height <= bounds.height) return
+    // RGL defers prop-layout synchronization while a gesture is active.
+    // Its compactor exposes the current items, including finite resize limits.
+    if (drag.resize) for (const item of activeLayout.current) { item.maxW = width; item.maxH = height }
+    flushSync(() => onGrow({ ...drag.layout, x: 0, y: 0, width, height }))
+  }
+  // One step per frame while the pointer is at an edge: moves the desktop and repeats the last pointer position, so the window stays under
+  // the pointer even if it is still. To the right and down it makes room; to the left and up it goes back to the start.
+  function followEdge(elapsed: number, now: number, repeat: () => void) {
     const drag = carried.current, view = grid.current?.closest('[data-slot="mobile-viewport"]')?.getBoundingClientRect()
     if (!drag || !view || blockedRef.current) return
-    const box = drag.node.getBoundingClientRect()
-    if (drag.raw.x >= viewOrigin.x) drag.start.left = 0
-    if (drag.raw.y >= viewOrigin.y) drag.start.top = 0
-    const back = (origin: number, raw: number, start: number, near: number) => Math.min(origin * scale, edgeReturnSpeed((origin - raw - start) * scale, near) * elapsed)
-    const left = back(viewOrigin.x, drag.raw.x, drag.start.left, pointer.x - view.left), top = back(viewOrigin.y, drag.raw.y, drag.start.top, pointer.y - view.top)
-    const dx = left > 0 ? -left : edgeSpeed(box.right - (view.right - SCROLLBAR_SIZE) - drag.start.right) * elapsed
-    const dy = top > 0 ? -top : edgeSpeed(box.bottom - (view.bottom - SCROLLBAR_SIZE) - drag.start.bottom) * elapsed
-    drag.scrolling = dx !== 0 || dy !== 0
+    if (drag.raw.x >= 0) drag.reached = 0
+    const speed = { x: drag.push.x?.(edgePull(drag.pointer.x, view.left, view.right), now) ?? 0, y: drag.push.y?.(edgePull(drag.pointer.y, view.top, view.bottom), now) ?? 0 }
+    const move = { x: Math.max(-viewOrigin.x * scale, speed.x * elapsed), y: Math.max(-viewOrigin.y * scale, speed.y * elapsed) }
+    drag.scrolling = move.x !== 0 || move.y !== 0
+    makeRoom(move)
     if (!drag.scrolling) return
-    // On reaching the start it stops there: narrowing the window takes a further push.
-    if (left > 0 && left >= viewOrigin.x * scale) drag.start.left = viewOrigin.x - drag.raw.x
-    flushSync(() => {
-      // The room lasts as long as the view needs it, or the desktop would jump while going back.
-      const x = Math.max(viewOrigin.x, drag.raw.x), y = Math.max(viewOrigin.y, drag.raw.y)
-      onGrow?.({ ...drag.layout, x: x + (dx > 0 || viewOrigin.x > 0 ? visible.width : 0), y: y + (dy > 0 || viewOrigin.y > 0 ? visible.height : 0) })
-      onPan?.(dx, dy)
-    })
+    if (move.x < 0 && move.x <= -viewOrigin.x * scale) drag.reached = Math.max(0, -drag.raw.x)
+    flushSync(() => onPan?.(move.x, move.y))
     repeat()
   }
-  useLayoutEffect(() => { pan.current = followEdge })
-  function carry(node: HTMLElement, item: LayoutItem, event: Event) {
+  useLayoutEffect(() => { pan.current = followEdge; room.current = makeRoom })
+  function carry(node: HTMLElement, item: LayoutItem, event: Event, resize: false | ResizeEdge) {
     carried.current?.stop()
-    const view = grid.current?.closest('[data-slot="mobile-viewport"]')?.getBoundingClientRect(), box = node.getBoundingClientRect()
+    const view = grid.current?.closest('[data-slot="mobile-viewport"]')?.getBoundingClientRect()
     if (!view) return
-    // The last real pointer event; repeating it makes react-draggable measure again against the moved desktop.
-    let last: { x: number; y: number; touch?: Touch } = { x: 0, y: 0 }, sent = false
+    let touch: Touch | undefined, sent = 0, repeating = false, frame = 0, before = Infinity
     const read = (event: Event) => {
-      if (sent) return
-      if (event instanceof MouseEvent) last = { x: event.clientX, y: event.clientY }
-      else if (event instanceof TouchEvent && event.touches[0]) last = { x: event.touches[0].clientX, y: event.touches[0].clientY, touch: event.touches[0] }
+      if (repeating) return
+      if (event instanceof TouchEvent) touch = event.touches[0]
+      const point = event instanceof TouchEvent ? event.touches[0] : event instanceof MouseEvent ? event : null
+      if (point) drag.pointer = { x: point.clientX, y: point.clientY }
     }
+    // The same position again, so that the library measures against the moved desktop.
     const repeat = () => {
-      sent = true
-      document.dispatchEvent(last.touch ? new TouchEvent('touchmove', { bubbles: true, cancelable: true, touches: [last.touch], targetTouches: [last.touch], changedTouches: [last.touch] })
-        : new MouseEvent('mousemove', { bubbles: true, cancelable: true, buttons: 1, clientX: last.x, clientY: last.y }))
-      sent = false
+      // react-resizable skips a step that changes nothing by its own count: one pixel back and forth, which underPointer does not use.
+      sent = drag.resize ? 1 - sent : 0
+      const clientX = drag.pointer.x + sent, clientY = drag.pointer.y + sent
+      const moved = touch && new Touch({ identifier: touch.identifier, target: touch.target, clientX, clientY })
+      repeating = true
+      document.dispatchEvent(moved ? new TouchEvent('touchmove', { bubbles: true, cancelable: true, touches: [moved], targetTouches: [moved], changedTouches: [moved] })
+        : new MouseEvent('mousemove', { bubbles: true, cancelable: true, buttons: 1, clientX, clientY }))
+      repeating = false
     }
-    read(event)
-    document.addEventListener('mousemove', read, true); document.addEventListener('touchmove', read, true)
-    let before = Infinity
-    const drag = { raw: { x: item.x, y: item.y }, layout: unpack(item, bounds), node, minimum: null, scrolling: false, frame: 0,
-      start: { ...edgeOvershoot(box, view, scale) },
-      stop: () => { cancelAnimationFrame(drag.frame); document.removeEventListener('mousemove', read, true); document.removeEventListener('touchmove', read, true); if (carried.current === drag) carried.current = null } }
     const step = (now: number) => {
       const elapsed = Math.max(0, Math.min(50, now - before)) / 1000
       before = now
-      drag.frame = requestAnimationFrame(step)
-      pan.current(elapsed, last, repeat)
+      frame = requestAnimationFrame(step)
+      pan.current(elapsed, now, repeat)
     }
-    drag.frame = requestAnimationFrame(step)
+    const drag: Carried = { id: item.i as ModuleId, layout: unpack(item, bounds), resize, node, pointer: { x: 0, y: 0 }, from: { x: 0, y: 0 }, raw: { x: item.x, y: item.y }, view: viewOrigin,
+      push: { x: null, y: null }, reached: 0, minimum: null, scrolling: false,
+      stop: () => { cancelAnimationFrame(frame); document.removeEventListener('mousemove', read, true); document.removeEventListener('touchmove', read, true); if (carried.current === drag) carried.current = null } }
+    read(event)
+    drag.from = onDesktop(drag.pointer)
+    if (!resize || /[ew]/.test(resize)) drag.push.x = createEdgePush(edgePull(drag.pointer.x, view.left, view.right))
+    if (!resize || /[ns]/.test(resize)) drag.push.y = createEdgePush(edgePull(drag.pointer.y, view.top, view.bottom))
+    document.addEventListener('mousemove', read, true); document.addEventListener('touchmove', read, true)
+    frame = requestAnimationFrame(step)
     carried.current = drag
   }
   const showDrag: EventCallback = (_layout, _old, item, _placeholder, _event, node) => {
     if (!node || !item || blockedRef.current) return
-    node.style.setProperty('--module-drag-x', Math.max(viewOrigin.x, item.x) + 'px')
+    node.style.setProperty('--module-drag-x', Math.max(0, item.x) + 'px')
     node.style.setProperty('--module-drag-y', Math.max(viewOrigin.y, item.y) + 'px')
     const width = squeezed()
     node.toggleAttribute('data-squeezed', width !== null)
@@ -307,21 +350,31 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
   }
   function commit(kind: 'move' | 'resize', ...[layout, , item, , , node]: Parameters<EventCallback>) {
     const width = kind === 'move' ? squeezed() : null
-    if (kind === 'move') carried.current?.stop()
+    const view = carried.current?.view
+    carried.current?.stop()
     node?.style.removeProperty('--module-drag-width'); node?.removeAttribute('data-squeezed')
     node?.style.removeProperty('--module-drag-x'); node?.style.removeProperty('--module-drag-y')
     const container = node?.closest<HTMLElement>('[data-module]')
     container?.style.removeProperty('--module-resize-x'); container?.style.removeProperty('--module-resize-y'); container?.style.removeProperty('--module-resize-width'); container?.style.removeProperty('--module-resize-height')
-    if (blockedRef.current || !item) { if (kind === 'move') onGrowEnd?.(); return }
+    if (blockedRef.current || !item) { onGrowEnd?.(); return }
     const finalItem = layout.find(candidate => candidate.i === item.i)
     if (!finalItem) return
+    const before = interrupted.current ? modules.find(module => module.id === item.i)?.layout : undefined
+    if (before) {
+      // RGL keeps the layout it hands over here as the final one.
+      Object.assign(finalItem, { x: before.x, y: before.y, w: before.width, h: before.height })
+      if (view) onPan?.((view.x - viewOrigin.x) * scale, (view.y - viewOrigin.y) * scale)
+      onGrowEnd?.()
+      return
+    }
     const placed = unpack(finalItem, bounds)
-    onLayout(item.i as ModuleId, width === null ? placed : { ...placed, x: Math.ceil(viewOrigin.x), width }, kind)
+    onLayout(item.i as ModuleId, width === null ? placed : { ...placed, x: 0, width })
   }
   return (
     <div ref={grid} data-grid-surface="dashboard" style={{ position: 'relative' }} onPointerDownCapture={event => {
       if (blockedRef.current) return
       draggedModule.current = null
+      interrupted.current = false
       iconTap.current = null
       const target = event.target as Element, container = target.closest<HTMLElement>('[data-module]')
       if (!container || target.closest('button:not(.module-icon, .react-resizable-handle),input,textarea,select')) return
@@ -331,7 +384,7 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
       const resize = handle ? RESIZE_EDGES.find(edge => handle.classList.contains('react-resizable-handle-' + edge)) ?? false : false
       if (!resize && !target.closest('.module-header')) return
       const module = modules.find(module => module.id === container.dataset.module)
-      if (module) gesture.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, layout: module.layout, resize }
+      if (module) gesture.current = { pointerId: event.pointerId, layout: module.layout, resize }
     }} onPointerUpCapture={event => {
       const tap = iconTap.current
       if (!tap || tap.pointerId !== event.pointerId) return
@@ -353,7 +406,7 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
     <GridLayout width={bounds.width} layout={layout} autoSize={false} style={{ height: bounds.height }}
       gridConfig={{ cols: bounds.width, rowHeight: 1, maxRows: bounds.height, margin: [0, 0], containerPadding: [0, 0] }}
       compactor={keepLayout}
-      constraints={[magneticEdges, contentMinimum, origin, minMaxSize]}
+      constraints={[underPointer, magneticEdges, contentMinimum, origin, minMaxSize]}
       positionStrategy={{ ...transformStrategy, scale }}
       dragConfig={{ enabled: !blocked, bounded: false, handle: '.module-header', cancel: 'button:not(.module-icon),input,textarea,select' }}
       resizeConfig={{ enabled: !blocked, handles: RESIZE_EDGES, handleComponent: (axis, ref) => axis !== 'se' && axis !== 'sw'
@@ -372,10 +425,13 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
         if (!blockedRef.current && args[2]) {
           draggedModule.current = args[2].i as ModuleId
           onActive(draggedModule.current)
-          if (args[5]) carry(args[5], args[2], args[4])
+          if (args[5]) carry(args[5], args[2], args[4], false)
         }
         showDrag(...args)
-      }} onDrag={showDrag} onDragStop={(...args) => commit('move', ...args)} onResizeStart={showResize} onResize={showResize} onResizeStop={(...args) => commit('resize', ...args)}>
+      }} onDrag={showDrag} onDragStop={(...args) => commit('move', ...args)} onResizeStart={(...args) => {
+        if (!blockedRef.current && args[2] && args[5] && gesture.current?.resize) carry(args[5], args[2], args[4], gesture.current.resize)
+        showResize(...args)
+      }} onResize={showResize} onResizeStop={(...args) => commit('resize', ...args)}>
       {modules.map(({ id, layout, resetSizeOnMount, restoreRevision }) => (
         // RGL enters its pending drag state on press, before onDragStart runs.
         // Keep the current position available until constrained drag coordinates exist.
@@ -395,7 +451,7 @@ export function DashboardGrid({ modules, bounds, visible = bounds, layers, scale
           <ModuleFrame onActions={onActions} id={id} width={layout.width} navigationKey={navigationKey ? navigationKey + '.' + id : undefined} resetSizeOnMount={Boolean(resetSizeOnMount)} restoreRevision={restoreRevision} height={layout.height} generation={generation} locateToken={locationHighlight?.id === id ? locationHighlight.sequence : 0} active={active === id} onFront={() => onActive(id)} onPark={size => park(id, size)} onReset={onReset ? () => onReset(id) : undefined} onClose={() => onClose(id)} onFit={size => {
             if (blockedRef.current) return
             // Expanding a bar can take the window out of view: the desktop follows it, as when it is moved.
-            const next = { ...layout, ...size }; onGrow?.(next); onLayout(id, next, layout.height <= 29 && size.height > 29 ? 'move' : 'resize')
+            const next = { ...layout, ...size }; onGrow?.(next); onLayout(id, next, layout.height <= 29 && size.height > 29)
             // RGL copies the new layout into its state in an effect, after one paint with the old box:
             // write the size now so content-driven resizes (timers, history rows) never flash.
             const item = resetSizeOnMount ? null : grid.current?.querySelector<HTMLElement>('[data-module="' + id + '"]')

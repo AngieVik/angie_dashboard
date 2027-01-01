@@ -1,8 +1,7 @@
 import * as L from 'leaflet'
+import { parseAeds, parseHospitals, type MapPoint } from './mapPointData'
 import { withTimeout } from './terrainElevation'
 
-/** A point of interest drawn as an icon: AEDs and hospitals. `tags` are the OpenStreetMap tags it came with. */
-export interface MapPoint { key: string; latitude: number; longitude: number; osmId?: string; tags: Record<string, string> }
 /** `fresh`: a saved copy younger than this (ms) is used without asking the service again. */
 interface PointSource { request: (signal: AbortSignal) => Promise<Response>; parse: (data: unknown) => MapPoint[]; icon: L.Icon | L.DivIcon; fresh: number; label: string }
 const DAY = 24 * 60 * 60 * 1000
@@ -13,28 +12,11 @@ const WAIT_MS = { copy: 15_000, noCopy: 95_000 }
 const OVERPASS = 'https://overpass-api.de/api/interpreter'
 const HOSPITALS_QUERY = '[out:json][timeout:90];area["ISO3166-1"="ES"][admin_level=2]->.es;nwr["amenity"="hospital"](area.es);out center tags;'
 
-type Feature = { geometry?: { type?: string; coordinates?: unknown }; properties?: Record<string, unknown> | null }
-type Element = { lat?: number; lon?: number; center?: { lat: number; lon: number }; tags?: Record<string, string> }
-// Keeps the text values only, from nested `tags` when the feature has them.
-function stringTags(source: unknown): Record<string, string> {
-  const object = source && typeof source === 'object' ? source as Record<string, unknown> : {}
-  const nested = object.tags && typeof object.tags === 'object' ? object.tags as Record<string, unknown> : object
-  return Object.fromEntries(Object.entries(nested).flatMap(([key, value]) =>
-    typeof value === 'string' && value.trim() ? [[key, value.trim()]] : typeof value === 'number' ? [[key, String(value)]] : []))
-}
-const osmNode = (value: unknown) => { const match = /(\d+)$/.exec(String(value ?? '')); return match ? match[1] : undefined }
-
 const SOURCES: Record<string, PointSource> = {
   // OpenAEDMap publishes every AED of a country as GeoJSON (OpenStreetMap data, ODbL).
   aed: {
     request: signal => fetch('https://openaedmap.org/api/v1/countries/ES.geojson', { signal }),
-    parse: data => ((data as { features?: (Feature & { id?: unknown })[] }).features ?? []).flatMap((feature, index) => {
-      const [longitude, latitude] = Array.isArray(feature.geometry?.coordinates) ? feature.geometry.coordinates as number[] : []
-      if (feature.geometry?.type !== 'Point' || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return []
-      const properties = feature.properties ?? {}
-      const osmId = osmNode(feature.id ?? properties.node_id ?? properties.osm_id ?? properties.id ?? properties['@id'])
-      return [{ key: 'aed-' + (osmId ?? index), latitude: latitude!, longitude: longitude!, osmId, tags: stringTags(properties) }]
-    }),
+    parse: parseAeds,
     fresh: DAY,
     label: 'DEA',
     icon: L.icon({ iconUrl: '/assets/pins/elementos/icon_dae.svg', iconSize: [22, 25], iconAnchor: [11, 12], className: 'map-poi map-poi-aed' }),
@@ -42,28 +24,26 @@ const SOURCES: Record<string, PointSource> = {
   // Hospitals in Spain from OpenStreetMap through Overpass (ODbL).
   hospitals: {
     request: signal => fetch(OVERPASS, { method: 'POST', signal, body: new URLSearchParams({ data: HOSPITALS_QUERY }) }),
-    parse: data => ((data as { elements?: (Element & { type?: string; id?: number })[] }).elements ?? []).flatMap((item, index) => {
-      const latitude = item.lat ?? item.center?.lat, longitude = item.lon ?? item.center?.lon
-      if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return []
-      return [{ key: `hospital-${item.type ?? ''}${item.id ?? index}`, latitude: latitude!, longitude: longitude!, tags: stringTags(item) }]
-    }),
+    parse: parseHospitals,
     fresh: 7 * DAY,
     label: 'Hospital',
     icon: L.divIcon({ html: 'H', iconSize: [18, 18], iconAnchor: [9, 9], className: 'map-poi map-poi-hospital' }),
   },
 }
 
+/** Una descarga más larga que esto se anuncia: sin nada en el mapa, parecería que la capa no funciona. */
+const QUIET_MS = 1_500
 /** A recent saved copy first; then the live service; when that fails, the last copy that was downloaded. */
 async function loadPoints(id: string): Promise<{ points: MapPoint[]; backup: boolean }> {
   const source = SOURCES[id]!
   const key = new Request(`https://map-points.invalid/${id}`)
-  let copy = false
+  let copy: boolean
   try {
     const saved = await (await caches.open(CACHE)).match(key)
     copy = saved !== undefined
     const age = Date.now() - Number(saved?.headers.get('X-Saved') ?? 0)
     if (saved && age >= 0 && age < source.fresh) return { points: source.parse(await saved.json()), backup: false }
-  } catch { /* no saved copy: ask the service */ }
+  } catch { copy = false /* no usable saved copy: ask the service */ }
   try {
     const body = await withTimeout(new AbortController().signal, copy ? WAIT_MS.copy : WAIT_MS.noCopy, async signal => {
       const response = await source.request(signal)
@@ -96,10 +76,11 @@ export class PointsLayer extends L.Layer {
     this.alive = true
     this.group.addTo(map)
     map.on('moveend zoomend', this.draw, this)
-    loadPoints(this.id).then(({ points, backup }) => {
+    const slow = setTimeout(() => { if (this.alive) this.fire('pointsloading') }, QUIET_MS)
+    void loadPoints(this.id).finally(() => clearTimeout(slow)).then(({ points, backup }) => {
       if (!this.alive) return
       this.points = points
-      if (backup) this.fire('pointsbackup')
+      this.fire(backup ? 'pointsbackup' : 'pointsready')
       this.draw()
     }, () => { if (this.alive) this.fire('pointserror') })
     return this

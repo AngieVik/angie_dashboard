@@ -20,6 +20,7 @@ import { PinThumbnail } from '../elements/PinThumbnail'
 import pinSummaryStyles from '../elements/pinSummary.module.css'
 import { pinListName } from '../elements/pinPresentation'
 import { ListChevronsUpDown, ListChevronsDownUp } from 'lucide-react'
+import { clickSelection } from '@/hooks/clickSelection'
 import styles from './information.module.css'
 
 export function InformationModule({ store, selectedId, onSelect }: { store: DocumentStore; selectedId: string | null; onSelect: (id: string | null) => void }) {
@@ -62,11 +63,11 @@ function InformationCard({ element, planPin, currentEntry, selected, onSelect, o
   }
   return <ContextMenu><ContextMenuTrigger asChild disabled={blocked || !(states.length + customStates.length)}><article className="information-card" aria-label={element.name} data-element-id={element.id} data-expanded={expanded} data-selected={selected} data-expandable={hasDetails} onClick={event => {
     if (blockedRef.current || !(event.target instanceof Element) || event.target.closest('button,input,textarea,select,a,[role="button"],[contenteditable="true"]')) return
-    onSelect(element.id)
+    onSelect(clickSelection(selected ? element.id : null, element.id, event.detail))
   }}>
     <div className="information-heading">
     <div className={`${pinSummaryStyles.layout} information-summary`}>
-      <Button appearance="integrated" className="information-select" aria-label={'Seleccionar ' + element.name} aria-pressed={selected} disabled={blocked} onClick={() => { if (!blockedRef.current) onSelect(element.id) }}>
+      <Button appearance="integrated" className="information-select" aria-label={'Seleccionar ' + element.name} aria-pressed={selected} disabled={blocked} onClick={event => { if (!blockedRef.current) onSelect(clickSelection(selected ? element.id : null, element.id, event.detail)) }}>
         <PinThumbnail visual={element.visual} />
       </Button>
       <strong className={`${pinSummaryStyles.name} information-name`} title={pinListName(element.name) === element.name ? undefined : element.name}>{pinListName(element.name)}</strong>

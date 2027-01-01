@@ -80,7 +80,11 @@ export async function keepDamagedFile(folder: WorkDirectoryHandle, name: string,
 export async function copyDashboardData(from: WorkDirectoryHandle, to: WorkDirectoryHandle) {
   for (const name of DASHBOARD_DATA_FILES) {
     let text: string
-    try { text = await (await (await from.getFileHandle(name)).getFile()).text() } catch (error) { if (isNotFound(error)) continue; throw error }
+    try {
+      const file = await (await from.getFileHandle(name)).getFile()
+      if (file.size > DATA_MAX_BYTES) continue // Tampoco se podría abrir.
+      text = await file.text()
+    } catch (error) { if (isNotFound(error)) continue; throw error }
     await writeText(to, name, text)
   }
 }

@@ -89,7 +89,7 @@ export function DocumentNoticeDetails({ store, snapshot, status, reports, maps, 
         {clockNotice && <NoticeCard icon={Clock} since={since('audio', 'timers')} title="Reloj">
           {clockNotice.audio && <section>
             {clockText(clockNotice.audio)}
-            {clockNotice.audio === 'timerAudioBlocked' && <div className={styles.noticeActions}><Button onClick={clockNotice.onActivate}>Activar sonido</Button></div>}
+            {clockNotice.audio && <div className={styles.noticeActions}><Button onClick={clockNotice.onActivate}>Activar sonido</Button></div>}
           </section>}
           {clockNotice.storage && <section>
             {clockText('timerStorageUnavailable')}

@@ -7,6 +7,14 @@ function useSurfaceMark(scope: RefObject<HTMLElement | null> | undefined) {
   useEffect(() => { scope?.current?.setAttribute('data-drawing-surface', '') }, [scope])
 }
 
+export type BaseTool = 'polyline' | 'select'
+/** The last of Plumín or Seleccionar used. It lives in the module, so closing «Herramientas» does not forget it. */
+export function useBaseTool(mode: string): BaseTool {
+  const [base, setBase] = useState<BaseTool>('select')
+  if ((mode === 'polyline' || mode === 'select') && mode !== base) setBase(mode)
+  return base
+}
+
 export function useDrawingTools(scope?: RefObject<HTMLElement | null>) {
   useSurfaceMark(scope)
   const [panels, setPanels] = useState<Panel[]>([])
@@ -21,10 +29,10 @@ export function useDrawingTools(scope?: RefObject<HTMLElement | null>) {
   const show = useCallback((panel: Panel) => setPanels(previous => previous.includes(panel) ? previous : [...previous, panel]), [])
   const hide = useCallback((panel: Panel) => setPanels(previous => previous.filter(p => p !== panel)), [])
   const hideAll = useCallback(() => setPanels([]), [])
-  // The column's button hides it with its groups and shows them again («Objetos y formas» and «Información» when none was open).
+  // The column's button hides it with its groups and shows them again («Herramientas», «Objetos y formas» and «Información» when none was open).
   const [stash, setStash] = useState<Panel[]>([])
   function toggleColumn() {
-    if (panels.length) { setStash(panels); setPanels([]) } else setPanels(stash.length ? stash : ['geometry', 'info'])
+    if (panels.length) { setStash(panels); setPanels([]) } else setPanels(stash.length ? stash : ['tools', 'geometry', 'info'])
   }
   // Each group's button adds its group to the column or takes it out (the last one out closes the column).
   function toggle(panel: Panel) {

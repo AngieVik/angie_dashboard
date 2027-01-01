@@ -102,19 +102,30 @@ export function toMgrs({ latitude, longitude }: GeographicCoordinate): string | 
   return `${match[1]}${match[2]} ${match[3]!.slice(0, half)} ${match[3]!.slice(half)}`
 }
 
-const MGRS_INPUT = /^(\d{1,2})\s*([C-HJ-NP-X])\s*([A-HJ-NP-Z]{2})\s*(\d{0,10})\s*(\d{0,5})$/i
-/** Written MGRS («30TVK 40290 74257», spaces optional): the centre of its square and the spaced text; null when it is not one. */
+const MGRS_INPUT = /^(\d{1,2})\s*([C-HJ-NP-X])\s*([A-HJ-NP-Z]{2})\s*(\d*)(?:\s+(\d+))?$/i
+/** Written MGRS («30TVK 40290 74257», spaces optional): the centre of its square and the spaced text; null when it is not one. Throws when it is one but does not add up. */
 export function fromMgrs(input: string): { point: GeographicCoordinate; text: string } | null {
   const match = MGRS_INPUT.exec(input.trim())
   if (!match) return null
-  const digits = match[4]! + match[5]!
-  if (digits.length % 2) return null
-  const half = digits.length / 2, square = `${match[1]}${match[2]}${match[3]}`.toUpperCase()
-  try {
-    const [longitude, latitude] = proj4.mgrs.toPoint(square + digits)
-    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null
-    return { point: { latitude: latitude!, longitude: longitude! }, text: digits ? `${square} ${digits.slice(0, half)} ${digits.slice(half)}` : square }
-  } catch { return null }
+  const first = match[4]!, second = match[5]
+  // A digit missing in one half would move the point by kilometres: it is never shared out between both.
+  if (second !== undefined && first.length !== second.length) throw new Error('MGRS: Este y Norte deben tener la misma longitud.')
+  const digits = first + (second ?? '')
+  if (digits.length % 2) throw new Error('MGRS: falta o sobra una cifra; deben ser un número par.')
+  if (digits.length > 10) throw new Error('MGRS: como máximo, 5 cifras de Este y 5 de Norte.')
+  const zone = Number(match[1]), band = match[2]!.toUpperCase(), column = match[3]!.toUpperCase()
+  if (zone < 1 || zone > 60) throw new Error('MGRS: el huso debe estar entre 1 y 60.')
+  const half = digits.length / 2, square = `${match[1]}${band}${column}`
+  const wrongSquare = new Error(`MGRS: el cuadrado ${column} no existe en la zona ${zone}${band}.`)
+  // Each zone uses one of three sets of column letters; the library reads the others as points outside the zone.
+  if (!['STUVWXYZ', 'ABCDEFGH', 'JKLMNPQR'][zone % 3]!.includes(column[0]!)) throw wrongSquare
+  let longitude: number, latitude: number
+  try { [longitude, latitude] = proj4.mgrs.toPoint(square + digits) as [number, number] } catch { throw wrongSquare }
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) throw wrongSquare
+  // The squares on an edge belong to both sides, so a point may lie up to one square (100 km) outside.
+  const lower = -80 + UTM_BANDS.indexOf(band) * 8, upper = band === 'X' ? 84 : lower + 8
+  if (latitude < lower - 1 || latitude > upper + 1) throw new Error(`MGRS: el cuadrado ${column} no está en la banda ${band}.`)
+  return { point: { latitude, longitude }, text: digits ? `${square} ${digits.slice(0, half)} ${digits.slice(half)}` : square }
 }
 
 /** UTM ED50 of a point (peninsula and Balearic Islands): IGN grids once loaded, else the 3-parameter shift. */

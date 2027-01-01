@@ -1,4 +1,4 @@
-import { ALargeSmall, Crop, GitBranch, GitMerge, GitPullRequest, Rotate3d, Tangent, GitCommitHorizontal, Check, RotateCcwSquare, RotateCwSquare, PaintBucket, Palette, Trash2, TrianglesCenterlineDashedHorizontal, TrianglesCenterlineDashedVertical, Unlink, type LucideIcon } from 'lucide-react'
+import { ALargeSmall, Crop, GitCommitHorizontal, Check, RotateCcwSquare, RotateCwSquare, PaintBucket, Palette, Trash2, TrianglesCenterlineDashedHorizontal, TrianglesCenterlineDashedVertical, Unlink } from 'lucide-react'
 import labelStyles from '@/layout/controlValueLabel.module.css'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -13,7 +13,6 @@ import { drawingMembers } from './shapeGeometry'
 import { labelTool } from './figureMeasure'
 import { InkPaletteIcon } from '@/components/InkPaletteIcon'
 import { DRAWING_WIDTH_FINE, DRAWING_WIDTH_FINE_STEP, DRAWING_WIDTH_MAX } from './shapeStyle'
-import { anchorsOf, pointFigure, pointType, shapedFigure, usePoints, type PointStore, type PointType } from './penPoints'
 import { INPUT_BUDGETS } from '@/domain/input/inputBudgets'
 import { DrawingColorPicker } from './DrawingColorPicker'
 import { useRef, useState } from 'react'
@@ -43,7 +42,7 @@ function ObjectTitle({ name, placeholder, limit, rename, focus = false, focused 
 }
 
 // Figures and strokes are edited on the canvas and with the toolbar; this panel keeps notes, labels and pins.
-export function SelectionEditor<S extends { id: string }>({ surface, objects, selected, selection = [], pin, updatePin, clear, change, previewShapes, flip, turn, crop, focusText = false, ink, pointStore, textFocused }: {
+export function SelectionEditor<S extends { id: string }>({ surface, objects, selected, selection = [], pin, updatePin, clear, change, previewShapes, flip, turn, crop, focusText = false, ink, textFocused }: {
   objects: DrawingObjects & { strokes: S[]; quickNotes?: QuickNote[] }; selected: string | null; selection?: string[]; pin?: DocumentElement
   updatePin: (patch: ElementPatch) => boolean; clear: () => void
   change: (patch: Partial<DrawingObjects & { strokes: S[]; quickNotes: QuickNote[] }>) => boolean
@@ -61,10 +60,7 @@ export function SelectionEditor<S extends { id: string }>({ surface, objects, se
   focusText?: boolean; textFocused?: () => void
   /** Line colour and width (1–50 px) of the selected figures and strokes, as the toolbar sets them. */
   ink?: { color: string; width: number; opacity: number; restyle: (patch: { color: string } | { width: number } | { strokeOpacity: number }) => void }
-  /** Plumín: the chosen points, which the Moldeador shapes. */
-  pointStore?: PointStore
 }) {
-  const points = usePoints(pointStore)
   const [palette, setPalette] = useState(false), [backgroundPalette, setBackgroundPalette] = useState(false)
   const shape = objects.shapes?.find(s => s.id === selected), stroke = objects.strokes.find(s => s.id === selected)
   const note = objects.quickNotes?.find(n => n.id === selected), label = objects.labels?.find(l => l.id === selected)
@@ -88,41 +84,25 @@ export function SelectionEditor<S extends { id: string }>({ surface, objects, se
     <SliderButton title="Grosor" icon={GitCommitHorizontal} value={ink.width} min={1} max={DRAWING_WIDTH_MAX} midpoint={DRAWING_WIDTH_FINE} fineStep={DRAWING_WIDTH_FINE_STEP} text={ink.width + ' px'} onChange={width => ink.restyle({ width })} onCommit={() => {}} />
   </>
   const allShapes = objects.shapes ?? []
-  // Moldeador: the chosen points become corners, get one handle (out or in), two mirrored handles or two free ones.
-  const pointTypes: [PointType, string, LucideIcon][] = [['corner', 'Punto sin tiradores', Rotate3d], ['out', 'Tirador de salida', GitBranch],
-    ['in', 'Tirador de entrada', GitMerge], ['smooth', 'Tiradores simétricos', Tangent], ['free', 'Tiradores asimétricos', GitPullRequest]]
-  const shaped = points.filter(q => allShapes.some(s => s.id === q.id && pointFigure(s)))
-  const currentTypes = new Set(shaped.map(q => { const s = allShapes.find(item => item.id === q.id)!; return pointType(anchorsOf(s).anchors, q.anchor) }))
-  const shapePoints = (type: PointType) => change({ shapes: allShapes.map(s => {
-    const mine = shaped.filter(q => q.id === s.id).map(q => q.anchor)
-    return mine.length ? shapedFigure(s, mine, type) : s
-  }) } as Partial<DrawingObjects & { strokes: S[]; quickNotes: QuickNote[] }>)
-  // Always in view (disabled when nothing it can shape is chosen, as with a circle), 1px apart like every button group
-  // (Angie, 14-12: the row went away with a circle and its buttons stood apart).
-  const moldRow = pointStore && <div className={styles.buttonGroup} role="group" aria-label="Moldeador">
-    {pointTypes.map(([type, text, Icon]) => <Button key={type} aria-label={text} title={text} disabled={!shaped.length}
-      aria-pressed={shaped.length > 0 && currentTypes.size === 1 && currentTypes.has(type)} onClick={() => shapePoints(type)}><Icon /></Button>)}
-  </div>
   // Color y grosor: fill (figures), then the border's colour and width; with strokes only, just the border.
   const styleEditor = (chosen: DrawingShape[], withInk: boolean) => chosen.length > 0 ? <ShapeStyleEditor shapes={allShapes} chosen={chosen} ink={withInk && inkRow}
     change={shapes => change({ shapes } as Partial<DrawingObjects & { strokes: S[]; quickNotes: QuickNote[] }>)} preview={previewShapes} />
     : withInk && inkRow && <div className={styles.buttonGroup} role="group" aria-label="Color y grosor">{inkRow}</div>
   const drawnChosen = selection.some(id => allShapes.some(s => s.id === id) || objects.strokes.some(s => s.id === id))
-  if (selection.length > 1) return <div className={styles.objectEditor}><ObjectTitle name={selection.length + ' objetos'} />{moldRow}{flipButtons}
+  if (selection.length > 1) return <div className={styles.objectEditor}><ObjectTitle name={selection.length + ' objetos'} />{flipButtons}
     {styleEditor(allShapes.filter(s => selection.includes(s.id)), drawnChosen)}</div>
   // An image (24-12): its name and Orientación with Recortar.
   if (image) {
     const ownImageName = objects.names?.find(item => item.id === image.id)?.name
     return <div className={styles.objectEditor}><ObjectTitle name={ownImageName ?? image.source.name}
       rename={next => change({ names: [...(objects.names ?? []).filter(item => item.id !== image.id), ...(next && next !== image.source.name ? [{ id: image.id, name: next }] : [])] } as Partial<DrawingObjects & { strokes: S[]; quickNotes: QuickNote[] }>)} />
-      {pointStore && <fieldset disabled className={styles.idleEditor}><div className={styles.buttonGroup} role="group" aria-label="Moldeador">{pointTypes.map(([type, text, Icon]) => <Button key={type} aria-label={text} title={text}><Icon /></Button>)}</div></fieldset>}{flipButtons}</div>
+      {flipButtons}</div>
   }
   const kindName = (s: DrawingShape) => ({ line: 'Polilínea', rectangle: 'Rectángulo', polygon: 'Polígono', ellipse: 'Elipse', curve: 'Curva' })[s.kind]
   // Nothing selected (Angie, 14-12): Edición stays in view with its controls disabled, so nothing moves when something is chosen.
-  const idleMold = pointStore && <div className={styles.buttonGroup} role="group" aria-label="Moldeador">{pointTypes.map(([type, text, Icon]) => <Button key={type} aria-label={text} title={text}><Icon /></Button>)}</div>
   if (!pin && !drawn && !note && !label) return <div className={styles.objectEditor}><ObjectTitle name="" placeholder="Ningún objeto seleccionado" />
     <fieldset disabled className={styles.idleEditor} aria-label="Edición sin selección">
-      {idleMold}{flipButtons}
+      {flipButtons}
       <ShapeStyleEditor shapes={allShapes} chosen={[]} ink={inkRow} change={() => false} preview={() => {}} /></fieldset></div>
   const shapeName = shape && kindName(shape)
   const name = pin?.name ?? (note ? 'Nota rápida' : label ? 'Etiqueta' : shapeName ?? 'Trazo')
@@ -135,12 +115,12 @@ export function SelectionEditor<S extends { id: string }>({ surface, objects, se
   const title = label ? <ObjectTitle name={label.text} focus={focusText && !measuring} focused={textFocused}
     rename={measuring ? undefined : text => { if (text) restyleLabel({ text }) }} /> : objectId && <ObjectTitle name={ownName ?? listedName}
     rename={next => change({ names: [...(objects.names ?? []).filter(item => item.id !== objectId), ...(next && next !== listedName ? [{ id: objectId, name: next }] : [])] } as Partial<DrawingObjects & { strokes: S[]; quickNotes: QuickNote[] }>)} />
-  if (drawn) return <div className={styles.objectEditor}>{title}{moldRow}{flipButtons}{styleEditor(shape ? [shape] : [], true)}
+  if (drawn) return <div className={styles.objectEditor}>{title}{flipButtons}{styleEditor(shape ? [shape] : [], true)}
   </div>
   // A pin (Angie, 15-12): its name on top (the element's; empty is ignored) and every row of «Objetos y formas», those that do not act on pins disabled;
   // Orientación flips and turns it.
   if (pin) return <div className={styles.objectEditor}><ObjectTitle name={pin.name} limit={pinListName} rename={name => { if (name) updatePin({ name }) }} />
-    {idleMold && <fieldset disabled className={styles.idleEditor}>{idleMold}</fieldset>}{flipButtons}
+    {flipButtons}
     <fieldset disabled className={styles.idleEditor} aria-label="Color y grosor"><ShapeStyleEditor shapes={allShapes} chosen={[]} ink={inkRow} change={() => false} preview={() => {}} /></fieldset></div>
   function restyleLabel(patch: Partial<DrawingLabel>) {
     if (change({ labels: objects.labels?.map(l => l === label ? { ...l, ...patch } : l) }) && label) rememberLabelStyle(surface, { ...label, ...patch }, patch)

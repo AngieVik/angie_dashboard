@@ -29,7 +29,7 @@ export function ClockModule({ store }: { store: TimerStore }) {
     return timers.map(timer => ({ timer, index: ++counts[timer.kind] }))
   }, [timers])
   const list = useRef<HTMLDivElement>(null)
-  const previousList = useRef<{ count: number; height: number } | null>(null)
+  const previousList = useRef<{ count: number; height: number; free: number } | null>(null)
   const requestSpace = useContext(ModuleSizeContext)
   function addTimer(kind: TimerKind) {
     if (timers.length >= MAX_TIMER_COUNT) return
@@ -40,14 +40,20 @@ export function ClockModule({ store }: { store: TimerStore }) {
     if (!ready || !node) return
     const previous = previousList.current
     const count = timers.length
-    const height = node.scrollHeight
-    previousList.current = { count, height }
-    if (previous && previous.count !== count) requestSpace({ heightDelta: height - previous.height })
+    const height = node.scrollHeight, face = root.current?.querySelector<HTMLElement>('.clock-face')
+    // Height left under the hour: a new timer takes it before the window grows.
+    const free = () => Math.max(0, (face?.offsetHeight ?? 0) - ((face?.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0))
+    previousList.current = { count, height, free: free() }
+    if (previous && previous.count !== count) {
+      const change = height - previous.height
+      requestSpace({ contentDelta: { width: 0, height: change > 0 ? Math.max(0, change - previous.free) : change } })
+    }
     // Track the rendered rows at the current width, font size and zoom.
     const observer = new ResizeObserver(() => {
-      previousList.current = { count, height: node.scrollHeight }
+      previousList.current = { count, height: node.scrollHeight, free: free() }
     })
     observer.observe(node)
+    if (face) observer.observe(face)
     return () => observer.disconnect()
   }, [timers.length, ready, requestSpace])
   useEffect(() => () => store.alarm.stopPreview(), [store])

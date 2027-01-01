@@ -18,6 +18,9 @@ import { REPORT_ORIENTATIONS, REPORT_PREVIEW_SCALES, isReportOrientation, isRepo
 import type { ReportPreferences } from '../settings/reportPreferences'
 import { getSettingsStore } from '../settings/settingsStore'
 import { useSettings } from '../settings/useSettings'
+import { VIEWPORT_ZOOM_MAX, VIEWPORT_ZOOM_MIN } from '@/layout/viewportMath'
+import { sizesWithWheel, wheelFactor } from '@/layout/wheelSize'
+import { PointerFeedback } from '@/layout/ZoomFeedback'
 import { useViewportInteraction } from '@/layout/ViewportContext'
 import styles from './reports.module.css'
 import toolbarStyles from '@/layout/moduleToolbar.module.css'
@@ -51,6 +54,11 @@ export function ReportsModule({ store, getTimerRecords, onNoticesChange }: { sto
   const [selection, setSelection] = useState<ReportSelection>(defaultReportSelection)
   // Changed in Configuración › Informes and in the right-click menu. Only another orientation is a new page: other settings must not redo the report.
   const { orientation, previewScale } = useSettings().settings.reports
+  // Size given with Shift + wheel, until another one is chosen in the menu or in Configuración.
+  const [previewZoom, setPreviewZoom] = useState<{ scale: number; from: typeof previewScale } | null>(null)
+  if (previewZoom && previewZoom.from !== previewScale) setPreviewZoom(null)
+  const zoomed = previewZoom?.scale ?? null
+  const [shownScale, setShownScale] = useState(1)
   const pageOptions = useMemo<ReportPageOptions>(() => ({ orientation }), [orientation])
   const { blocked } = useViewportInteraction()
   const [preview, setPreview] = useState<Awaited<ReturnType<DocumentStore['generateReport']>>>(null)
@@ -90,11 +98,26 @@ export function ReportsModule({ store, getTimerRecords, onNoticesChange }: { sto
       main.before(wrapper); wrapper.append(main)
     }
     const width = page.offsetWidth
-    const scale = previewScale === 'actual' ? 1 : Math.min(1, Math.max(1, doc.documentElement.clientWidth) / width)
+    const scale = zoomed ?? (previewScale === 'actual' ? 1 : Math.min(1, Math.max(1, doc.documentElement.clientWidth) / width))
     wrapper.style.setProperty('--preview-width', width + 'px')
     wrapper.style.setProperty('--preview-scale', String(scale))
     wrapper.style.setProperty('--preview-height', main.scrollHeight * scale + 'px')
-  }, [previewScale])
+  }, [previewScale, zoomed])
+  // What is under the pointer stays under it.
+  const sizePreview = useRef<(event: WheelEvent) => void>(() => {})
+  useEffect(() => {
+    sizePreview.current = event => {
+      const doc = previewDocument.current, wrapper = doc?.querySelector<HTMLElement>('.report-preview'), view = doc?.scrollingElement
+      const before = Number(wrapper?.style.getPropertyValue('--preview-scale'))
+      if (!wrapper || !view || !before || blocked) return
+      const scale = Math.min(VIEWPORT_ZOOM_MAX, Math.max(VIEWPORT_ZOOM_MIN, before * wheelFactor(event, view.clientHeight))), ratio = scale / before
+      const left = (view.scrollLeft + event.clientX) * ratio - event.clientX, top = (view.scrollTop + event.clientY) * ratio - event.clientY
+      wrapper.style.setProperty('--preview-height', parseFloat(wrapper.style.getPropertyValue('--preview-height')) * ratio + 'px')
+      wrapper.style.setProperty('--preview-scale', String(scale))
+      view.scrollTo({ left, top, behavior: 'instant' })
+      setPreviewZoom({ scale, from: previewScale }); setShownScale(scale)
+    }
+  }, [blocked, previewScale])
   useEffect(() => {
     const node = frame.current
     if (!node) return
@@ -108,6 +131,9 @@ export function ReportsModule({ store, getTimerRecords, onNoticesChange }: { sto
     if (!doc) return
     applyPreviewLook(node, doc)
     forwardPreviewContextMenu(node, doc)
+    doc.addEventListener('wheel', event => {
+      if (sizesWithWheel(event)) { event.preventDefault(); sizePreview.current(event) }
+    }, { passive: false })
     try {
       const { waitForReportFonts } = await import('./reportEngine')
       if (frame.current !== node || node.contentDocument !== doc) return
@@ -214,13 +240,14 @@ export function ReportsModule({ store, getTimerRecords, onNoticesChange }: { sto
         {!previewCurrent && <p className={styles.empty} role="status">{generating ? 'Actualizando informe…' : !any ? 'Selecciona el contenido del informe.' : preview ? 'Actualiza el informe para ver la selección.' : 'Vista previa'}</p>}
       </section>
     </div>
+    <PointerFeedback value={shownScale} text={Math.round(shownScale * 100) + ' %'} />
   </div></ContextMenuTrigger>
     <ContextMenuContent aria-label="Informes">
       <ContextMenuRadioGroup aria-label="Orientación del informe" value={orientation} onValueChange={value => { if (isReportOrientation(value)) void changeSettings({ orientation: value }) }}>
         {REPORT_ORIENTATIONS.map(option => <ContextMenuRadioItem key={option.value} value={option.value}>{option.label}</ContextMenuRadioItem>)}
       </ContextMenuRadioGroup>
       <ContextMenuSeparator />
-      <ContextMenuRadioGroup aria-label="Tamaño de la vista previa" value={previewScale} onValueChange={value => { if (isReportPreviewScale(value)) void changeSettings({ previewScale: value }) }}>
+      <ContextMenuRadioGroup aria-label="Tamaño de la vista previa" value={zoomed === null ? previewScale : ''} onValueChange={value => { setPreviewZoom(null); if (isReportPreviewScale(value)) void changeSettings({ previewScale: value }) }}>
         {REPORT_PREVIEW_SCALES.map(option => <ContextMenuRadioItem key={option.value} value={option.value}>{option.label}</ContextMenuRadioItem>)}
       </ContextMenuRadioGroup>
     </ContextMenuContent>

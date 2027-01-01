@@ -2,6 +2,7 @@ import type { AngieDocument, DocumentElement, MapDocument } from '@/domain/docum
 import { commandResult, EditError, type DocumentCommand } from '@/domain/document/documentCommand'
 import type { DocumentStore } from '../document/documentStore'
 import { setGpxRetention } from '../../storage/gpxResources'
+import { setImageRetention } from '../../storage/imageResources'
 
 /** 'map': the Mapa module (24-12). The Plano records its map changes (GPX, markers) in its own history, under `map`. */
 type Module = 'board' | 'plan' | 'map'
@@ -14,17 +15,29 @@ const MERGE_MS = 800
 const sessions = new WeakMap<DocumentStore, { generation: number; board: History; plan: History; map: History }>()
 
 const stores = new Set<DocumentStore>()
-// GPX that an undo or redo can bring back keep their original in memory (until the history forgets them or the UIBoard changes).
-setGpxRetention(function* () {
+/** Steps that can still be undone or redone in the open UIBoard. */
+function* entries(...modules: Module[]) {
   for (const store of stores) {
     const session = sessions.get(store)
     if (!session || session.generation !== store.getSnapshot().documentGeneration) continue
-    for (const history of [session.map, session.plan]) for (const entry of [...history.undo, ...history.redo]) for (const change of entry.map) {
-      if (change.key !== 'gpx') continue
-      for (const value of [change.before, change.after]) if (Array.isArray(value)) for (const item of value as { fingerprint?: unknown }[]) {
-        if (typeof item?.fingerprint === 'string') yield item.fingerprint
-      }
-    }
+    for (const module of modules) { yield* session[module].undo; yield* session[module].redo }
+  }
+}
+/** What a field had before and after each change, lists one item at a time. */
+function values(changes: Change[], key: string): unknown[] {
+  return changes.flatMap(change => change.key === key ? [change.before, change.after].flat() : [])
+}
+// GPX that an undo or redo can bring back keep their original in memory (until the history forgets them or the UIBoard changes).
+setGpxRetention(function* () {
+  for (const entry of entries('map', 'plan')) for (const item of values(entry.map, 'gpx') as { fingerprint?: unknown }[]) {
+    if (typeof item?.fingerprint === 'string') yield item.fingerprint
+  }
+})
+// The same for the images of Pizarra and Plano.
+setImageRetention(function* () {
+  for (const entry of entries('board', 'plan')) {
+    for (const item of values(entry.fields, 'images') as { source?: { resourceId?: unknown } }[]) if (typeof item?.source?.resourceId === 'string') yield item.source.resourceId
+    for (const item of values(entry.fields, 'backgroundImage') as { resourceId?: unknown }[]) if (typeof item?.resourceId === 'string') yield item.resourceId
   }
 })
 

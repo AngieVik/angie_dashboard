@@ -8,7 +8,7 @@ import { clampBoardImagePosition, initialImageLayout } from './boardImageGeometr
 import type { BoardImageLayout } from './boardImageGeometry'
 import { loadBoardImage } from './imageLoader'
 import { limitReason } from '../notices/editProblem'
-import { loadImageBlob, registerImage, releaseImage } from '../../storage/imageResources'
+import { loadImageBlob, registerImage, releaseRemovedImages } from '../../storage/imageResources'
 
 export function useBoardImage(store: DocumentStore) {
   const { document, documentGeneration } = useDocumentStore(store)
@@ -79,7 +79,7 @@ export function useBoardImage(store: DocumentStore) {
     try {
       source = await registerImage(file)
       if (!mounted.current || sequence !== request.current || generation !== store.getSnapshot().documentGeneration) {
-        if (store.getSnapshot().document.board.backgroundImage?.resourceId !== source) releaseImage(source)
+        releaseRemovedImages([source])
         result.dispose(); return
       }
       const resourceId = source
@@ -91,7 +91,7 @@ export function useBoardImage(store: DocumentStore) {
       setState({ generation, noticeRevision: sequence, image: result, error: null, busy: false })
       return true
     } catch {
-      if (source && store.getSnapshot().document.board.backgroundImage?.resourceId !== source) releaseImage(source)
+      if (source) releaseRemovedImages([source])
       result.dispose()
       if (mounted.current && sequence === request.current && generation === store.getSnapshot().documentGeneration) setState(previous => ({ ...previous, busy: false, error: noticeSession.current === noticeGeneration ? { message: 'No se pudo cargar la imagen.', detail } : null }))
     }

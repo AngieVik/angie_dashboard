@@ -30,6 +30,7 @@ import { copyDashboardData } from '@/platform/files/dashboardData'
 import { listBackups } from '@/platform/files/workFolderBackups'
 import { copyResources, referencedResources } from '@/platform/files/dashboardResources'
 import type { BackupEntry } from '@/platform/files/workFolderBackups'
+import { analyzeDocument } from '@/platform/files/documentWorkerClient'
 import { writeTextFile } from '@/platform/files/fileAccess'
 import type { DocumentFile, SaveFileHandle } from '@/platform/files/fileHandleTypes'
 import { getWorkFolderStore } from '@/storage/workFolderStore'
@@ -186,14 +187,15 @@ export function FileMenu({ store = getDocumentStore(), desktopViews }: { store?:
     setBackups(null)
     await transition(async () => {
       try {
-        const text = await (await entry.file.getFile()).text()
+        // Tamaño y contenido, antes de crear nada: una copia que no se puede abrir no deja un UIBoard a medias.
+        const source = await entry.file.getFile(), { document: copy } = await analyzeDocument(source), text = await source.text()
         const { name, file } = await createDashboardFile(root, `${entry.dashboard}_recuperado`)
         const handle = file as unknown as SaveFileHandle
         await writeTextFile(handle, text)
         // Sus imágenes, tracks, agenda y temporizadores vienen del dashboard original, si sigue en la carpeta.
         try {
           const dashboards = await root.getDirectoryHandle('dashboards')
-          await copyResources(await dashboards.getDirectoryHandle(entry.dashboard), await dashboards.getDirectoryHandle(name), referencedResources(JSON.parse(text)))
+          await copyResources(await dashboards.getDirectoryHandle(entry.dashboard), await dashboards.getDirectoryHandle(name), referencedResources(copy))
           await copyDashboardData(await dashboards.getDirectoryHandle(entry.dashboard), await dashboards.getDirectoryHandle(name))
         } catch { /* Lo que falte se verá como «no disponible». */ }
         const opened = await store.loadDocument(await file.getFile() as DocumentFile, handle)

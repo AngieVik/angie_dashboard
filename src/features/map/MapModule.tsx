@@ -26,10 +26,10 @@ import { GpxMissingError, gpxReason, notifyGpxProblem } from './gpxProblem'
 import { createPortal } from 'react-dom'
 import { DrawingControls } from '../drawing/DrawingControls'
 import { mapThemes } from './mapOverlays'
-import { ActiveOverlay, MapOverlaysPanel } from './MapOverlaysPanel'
+import { ActiveOverlay, MapOverlaysPanel, type LayerStatus } from './MapOverlaysPanel'
 import { MapPointCard, type CardBox } from './MapPointCard'
 import { MapPointInfo } from './MapPointInfo'
-import type { MapPoint } from './mapPoints'
+import type { MapPoint } from './mapPointData'
 import { copyText } from '../../platform/clipboard'
 import { measureWork } from '../../platform/workMetrics'
 import { budgetIssue, checkGpxPointTotal, INPUT_BUDGETS, InputBudgetError } from '../../domain/input/inputBudgets'
@@ -63,7 +63,7 @@ import { AlertDialog, AlertDialogCancel, AlertDialogFooter, AlertDialogForm } fr
 import { Textarea } from '@/components/ui/textarea'
 import { FileDialogContent } from '../document/FileDialog'
 import type { GpxExportMode } from './gpxExport'
-import { releaseGpxOriginals } from '../../storage/gpxResources'
+import { releaseRemovedGpx } from '../../storage/gpxResources'
 import type { GpxReadHandle } from './gpxFileAccess'
 import { geographicDistance, getGpxMetrics } from './gpxMetrics'
 import { getGpxStats } from './gpxStats'
@@ -78,7 +78,7 @@ import type { DocumentStore } from '../document/documentStore'
 import { useDocumentStore } from '../document/documentStore'
 import { replaceMap } from '../document/documentEdits'
 import { drawingHistory, recordDrawingEdit, replayDrawingEdit } from '../drawing/drawingHistory'
-import { TrackUnsavedDialog } from './TrackUnsavedDialog'
+import { TrackChangedDialog, TrackUnsavedDialog } from './TrackUnsavedDialog'
 import { useUnsavedWork } from '@/platform/unsavedWork'
 import { WaypointList } from './WaypointList'
 import { gpxWithWaypoints, newWaypoint, planWithWaypoints } from './gpxWaypoints'
@@ -125,7 +125,9 @@ function pointBox(map: L.Map, at: L.LatLng, rise: number): CardBox | null {
 const GPX_WIDTH = 3, GPX_WIDTH_MAX = 12
 /** Mode of the new legs of a track, while the app is open (25-12). */
 /** Crear y editar tracks (paso 7 replanteado con Angie, 25-12): el mismo editor; crear es editar un track nuevo (id null). */
-type TrackEditing = { id: string | null; kind: 'plan'; plan: TrackPlan; info: CreatedTrackInfo; infoChanged?: boolean } | { id: string; kind: 'gpx'; document: GpxDocument }
+type TrackEditing = ({ id: string | null; kind: 'plan'; plan: TrackPlan; info: CreatedTrackInfo; infoChanged?: boolean } | { id: string; kind: 'gpx'; document: GpxDocument })
+  /** El GPX tal como estaba al empezar: Mapa y Plano pueden editar el mismo a la vez. */
+  & { from?: { fingerprint: string; name: string } }
 /** Metros de recorrido entre los puntos de una ruta creada desde un GPX importado. */
 const ROUTE_SPACING = 50
 /** Perfiles de un rango: «Puntos de ruta» (recta) y los del enrutador. */
@@ -270,9 +272,11 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
   const { document: currentDocument, documentGeneration } = useDocumentStore(store)
   const overlays = mapThemes(currentDocument.map?.overlays)
   const [overlaysOpen, setOverlaysOpen] = useState(false)
-  const overlayFailure = useCallback((name: string, kind?: 'points' | 'backup') => kind === 'backup'
-    ? notify('mapServiceOffline', { nombre: name }, { id: navigationKey + name })
-    : notify(kind === 'points' ? 'mapPointsFailed' : 'mapTilesFailed', { nombre: name }, { id: navigationKey + name }), [navigationKey])
+  const overlayStatus = useCallback((name: string, status?: LayerStatus) => {
+    const id = navigationKey + name
+    if (status === 'ready') { toast.dismiss(id); return }
+    notify(status === 'backup' ? 'mapServiceOffline' : status === 'loading' ? 'mapPointsLoading' : status === 'points' ? 'mapPointsFailed' : 'mapTilesFailed', { nombre: name }, { id })
+  }, [navigationKey])
   const references = currentDocument.map?.gpx ?? EMPTY_REFERENCES
   const markers = currentDocument.map?.markers ?? EMPTY_MARKERS
   const { files, onFilesChange, loadGpx, admitGpx, withGpxAdmission, getGpxGeometry } = useGpxFiles(store, documentGeneration, references)
@@ -357,6 +361,8 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
   // Datos del track (modal); saveAfter: se abrió al guardar un track sin nombre.
   const [trackData, setTrackData] = useState<{ info: CreatedTrackInfo; saveAfter: boolean } | null>(null)
   // Salir de la edición de un track con cambios sin guardar (su herramienta, otra del Plano o colocar un marcador): se pregunta antes.
+  // El track ha cambiado en la otra ventana mientras se editaba aquí: qué hacer si se elige guardar como nuevo o sustituir.
+  const [trackChanged, setTrackChanged] = useState<{ saveNew: () => void; replace: () => void } | null>(null)
   const [trackLeaving, setTrackLeaving] = useState<'track' | 'tool' | 'marker' | null>(null)
   // Placing a marker: the next click on the map drops it; Esc, another tool or closing the panel cancels.
   const [placing, setPlacing] = useState(false), [placingTool, setPlacingTool] = useState(toolMode)
@@ -364,7 +370,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
   const mapArea = useRef<HTMLDivElement>(null), moduleRoot = useRef<HTMLDivElement>(null)
   const trackNameInput = useRef<HTMLInputElement>(null)
   if (editing && placing) setEditing(null)
-  if (!editing && (trackTool || bridgeStart !== null || routingProblems.length || elevationNote || trackData || trackLeaving)) { setTrackLeaving(null); setElevationNote(null); setTrackTool(null); setBridgeStart(null); setRoutingProblems([]); setTrackData(null) }
+  if (!editing && (trackTool || bridgeStart !== null || routingProblems.length || elevationNote || trackData || trackLeaving || trackChanged)) { setTrackLeaving(null); setTrackChanged(null); setElevationNote(null); setTrackTool(null); setBridgeStart(null); setRoutingProblems([]); setTrackData(null) }
   const middlePan = useRef<{ id: number; x: number; y: number } | null>(null)
   const [selectedMarkerId, setSelectedMarkerId] = useState<string | null>(null)
   const [gpxOwnOpen, setGpxOpen] = useState(false), [selectedGpxId, setSelectedGpxId] = useState<string | null>(null)
@@ -560,8 +566,10 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     setSelectedMarkerId(null)
     setSelected(null)
   }
-  function selectProfilePoint(fileId: string, sample: GpxProfileSample) {
+  function selectProfilePoint(fileId: string, sample: GpxProfileSample | null) {
     if (blockedRef.current) return
+    // The chosen waypoint pressed again: its point goes, the track stays chosen.
+    if (!sample) { setSelected(null); return }
     if (Math.abs(sample.point.latitude) > MAX_MAP_LATITUDE) { setError('El mapa solo admite latitudes entre −85,05° y 85,05°.'); return }
     resetSearch(); setError(null)
     selectCoordinate({ ...sample.point, gpx: { fileId, location: { point: sample.point, distanceMeters: sample.distanceMeters, offsetMeters: 0, displayLongitude: sample.displayLongitude } } })
@@ -569,6 +577,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     setInput(coordinateText(sample.point))
     // The view stays put (Angie 24-12): only the marker moves along the track while the profile is dragged.
   }
+  const liveTracks = () => new Set(store.getSnapshot().document.map?.gpx.map(reference => reference.fingerprint) ?? [])
   /** true: ha entrado al menos un archivo. Con `newTrack`, el archivo es un track creado en la app y un fallo se avisa como guardado. */
   async function loadChosenFiles(selection: Promise<({ file: File; handle?: never } | { handle: GpxReadHandle; file?: never })[]>, targetId: string | null, newTrack = false): Promise<boolean> {
     if (request.current.reading || blockedRef.current) return false
@@ -645,8 +654,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
       return added.length > 0
     } finally {
       if (isCurrent()) { request.current.reading = false; request.current.controller = undefined; setBusy(false) }
-      const live = new Set(store.getSnapshot().document.map?.gpx.map(reference => reference.fingerprint) ?? [])
-      releaseGpxOriginals([...stagedOriginals].filter(fingerprint => !live.has(fingerprint)))
+      releaseRemovedGpx(stagedOriginals, liveTracks)
     }
   }
   function chooseFiles(id: string | null = null) {
@@ -1023,7 +1031,6 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
   const canCopy = parseCoordinate(input).ok
   const draftColor = gpxColor(references.length)
   const editedReference = editing?.id ? references.find(reference => reference.id === editing.id) : undefined
-  if (editing && editing.id !== null && !editedReference) setEditing(null)
   const editColor = editedReference?.color ?? draftColor
   // Clic en el mapa con la herramienta elegida: un punto de ruta al final (sigue el modo del último tramo) o un waypoint.
   const placeOnPlan = (plan: TrackPlan, point: { latitude: number; longitude: number }): TrackPlan | null => {
@@ -1062,7 +1069,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     return { html: `<span class="map-track-number-label">${index + 1}</span>` }
   }
   // Con un cuadro abierto, el teclado es suyo: Esc o Enter no descartan ni guardan la edición de debajo.
-  const editorPaused = viewOnly || trackWork === 'guardar' || trackLeaving !== null || trackData !== null
+  const editorPaused = viewOnly || trackWork === 'guardar' || trackLeaving !== null || trackChanged !== null || trackData !== null
   const planEditor = useTrackEditor({ mapRef, areaRef: mapArea, value: editing?.kind === 'plan' ? editing.plan : null, model: PLAN_MODEL, color: editColor, exclusive: Boolean(column),
     paused: editorPaused, onSave: () => { void saveTrack() }, onCancel: () => escapeTrack(), onPlace: placeOnPlan, onPick: pickOnPlan,
     placingMarks: trackTool === 'waypoint', ignoreMarks: trackTool === 'puente', nodeLabel, previewNext: trackTool === 'ruta' })
@@ -1072,6 +1079,8 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
   // Una ruta creada desde un GPX ya trae puntos: también es trabajo sin guardar.
   const trackUnsaved = editing !== null && (editor.changed || (editing.kind === 'plan' && Boolean(editing.infoChanged)) || (creating && editor.pointCount > 0))
   useUnsavedWork('track', trackUnsaved, noticeSource)
+  // Borrado en la otra ventana: sin cambios no queda nada que editar; con ellos se sigue, y Guardar lo devuelve a la lista.
+  if (editing && editing.id !== null && !editedReference && !trackUnsaved) setEditing(null)
   const trackSavable = editing !== null && (!creating || editor.pointCount >= 2)
   /** Volver a pulsar «Crear track» o «Editar track»: guardar es cosa del botón Guardar. */
   function leaveTrack() { if (trackUnsaved) setTrackLeaving('track'); else setEditing(null) }
@@ -1114,13 +1123,13 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
       const file = await store.readGpx(reference)
       if (!file) throw new GpxMissingError()
       const document = parseGpxDocument(await file.text())
-      const plan = readPlan(document)
+      const plan = readPlan(document), from = { fingerprint: reference.fingerprint, name: reference.name }
       setPlacing(false); setRoutingProblems([]); setBridgeStart(null); setTrackTool(null)
       if (!plan) {
         if (!gpxPaths(document).length) throw new Error('Este GPX no tiene tracks ni rutas que editar.')
-        setEditing({ id: reference.id, kind: 'gpx', document }); return
+        setEditing({ id: reference.id, kind: 'gpx', document, from }); return
       }
-      setEditing({ id: reference.id, kind: 'plan', plan, info: createdInfo(document) })
+      setEditing({ id: reference.id, kind: 'plan', plan, info: createdInfo(document), from })
     } catch (failure) { notifyGpxProblem('trackEdit', failure, noticeId) }
   }
   /** Crear ruta desde este GPX (26-12): un track nuevo sin guardar, calcado del importado, que no se toca. */
@@ -1222,12 +1231,33 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     const infoChanged = current.kind === 'plan' && (Boolean(info) || current.infoChanged)
     if (!editor.changed && !infoChanged) { setEditing(null); return }
     const reference = references.find(item => item.id === current.id)
-    if (!reference) { setEditing(null); return }
+    if (!reference) { await saveEditedAsNew(info); return }
     // A created track keeps its plan; an imported GPX keeps everything else it had (times, elevations, extensions, waypoints)
     // and its creator, so the panel still shows where it came from.
-    const text = current.kind === 'plan' ? createdTrackGpx(planEditor.value!, info ?? current.info) : writeGpxDocument(gpxEditor.value!, gpxEditor.value!.creator ? { creator: gpxEditor.value!.creator } : {})
-    const file = new File([text], reference.name, { type: 'application/gpx+xml', lastModified: Date.now() })
-    await closeWhenSaved(() => replaceGpxFile(reference.id, file))
+    const file = new File([editedText(info)], reference.name, { type: 'application/gpx+xml', lastModified: Date.now() })
+    await replaceEdited(reference.id, file, undefined, info)
+  }
+  /** El contenido de lo editado; `suffix` distingue el nombre de un track creado que se guarda aparte. */
+  function editedText(info?: CreatedTrackInfo, suffix = '') {
+    if (editing?.kind !== 'plan') return writeGpxDocument(gpxEditor.value!, gpxEditor.value!.creator ? { creator: gpxEditor.value!.creator } : {})
+    const data = info ?? editing.info
+    return createdTrackGpx(planEditor.value!, suffix && data.name ? { ...data, name: data.name + suffix } : data)
+  }
+  /** Lo editado entra como un GPX más, sin tocar el que haya ahora: con su nombre si está libre o «Nombre (2)». */
+  async function saveEditedAsNew(info?: CreatedTrackInfo) {
+    const original = editing?.from?.name
+    if (!original) return
+    const taken = references.some(item => item.name.toLowerCase() === original.toLowerCase())
+    const { file: name, suffix } = taken ? partName(original) : { file: original, suffix: '' }
+    const file = new File([editedText(info, suffix)], name, { type: 'application/gpx+xml', lastModified: Date.now() })
+    await closeWhenSaved(() => loadChosenFiles(Promise.resolve([{ file }]), null, true))
+  }
+  /** Sustituye el GPX por lo editado si sigue como al empezar; si ha cambiado en la otra ventana, pregunta y la edición sigue abierta. */
+  async function replaceEdited(id: string, file: File, added?: File, info?: CreatedTrackInfo) {
+    const from = editing?.from?.fingerprint
+    await closeWhenSaved(() => replaceGpxFile(id, file, added, from, () => setTrackChanged({
+      saveNew: () => { void saveEditedAsNew(info) }, replace: () => { void closeWhenSaved(() => replaceGpxFile(id, file, added)) },
+    })))
   }
   /** La edición sigue abierta, con sus cambios y sin poder tocarla, hasta que el track queda guardado; si falla, se continúa donde estaba. */
   async function closeWhenSaved(save: () => Promise<boolean>) {
@@ -1237,8 +1267,9 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
   /**
    * Nueva versión del GPX `id` (editar, invertir, recortar, unir). Con `added` (cortar), además entra un GPX nuevo justo
    * debajo. Todo en un solo cambio del mapa: un Deshacer lo devuelve como estaba. true: el track ha quedado guardado.
+   * Con `from`, solo si el GPX sigue siendo esa versión; si no, no toca nada y llama a `onChanged`.
    */
-  async function replaceGpxFile(id: string, file: File, added?: File, removeId?: string): Promise<boolean> {
+  async function replaceGpxFile(id: string, file: File, added?: File, from?: string, onChanged?: () => void): Promise<boolean> {
     if (request.current.reading || blockedRef.current) return false
     request.current.reading = true; setBusy(true)
     const staged: string[] = []
@@ -1253,23 +1284,22 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
         const saved = store.getSnapshot().document.map?.gpx ?? EMPTY_REFERENCES, old = saved.find(item => item.id === id)
         if (!old) return
         if (old.fingerprint === main.fingerprint && !extra) { done = true; return }
+        if (from !== undefined && old.fingerprint !== from) { onChanged?.(); return }
         admitGpx([...currentFiles.current.filter(item => item.id !== id), main, ...(extra ? [extra] : [])])
         const next: MapGpxReference = { ...old, fingerprint: main.fingerprint, size: file.size, lastModified: file.lastModified }
         const created: MapGpxReference | undefined = extra && added ? { id: crypto.randomUUID(), name: added.name, size: added.size, lastModified: added.lastModified,
           fingerprint: extra.fingerprint, visible: true, color: gpxColor(saved.length), kilometers: false, kilometerInterval: 1 } : undefined
-        if (!mutateMap(map => ({ ...map, gpx: map.gpx.flatMap(item => item.id === id ? (created ? [next, created] : [next]) : item.id === removeId ? [] : [item]) }))) return
-        const files = currentFiles.current.flatMap(item => item.id === id ? [{ ...next, data: main.data }, ...(created && extra ? [{ ...created, data: extra.data }] : [])] : item.id === removeId ? [] : [item])
+        if (!mutateMap(map => ({ ...map, gpx: map.gpx.flatMap(item => item.id === id ? (created ? [next, created] : [next]) : [item]) }))) return
+        const files = currentFiles.current.flatMap(item => item.id === id ? [{ ...next, data: main.data }, ...(created && extra ? [{ ...created, data: extra.data }] : [])] : [item])
         currentFiles.current = files; publishFiles.current(files)
         if (created) setSelectedGpxId(created.id)
         done = true
-      })
+      }, store.getSnapshot().document.map?.gpx.find(item => item.id === id)?.fingerprint)
     } catch (failure) {
       notifyGpxProblem(added ? 'trackCut' : 'trackEdit', failure, noticeId)
     } finally {
       request.current.reading = false; setBusy(false)
-      const live = new Set(store.getSnapshot().document.map?.gpx.map(reference => reference.fingerprint) ?? [])
-      const unused = staged.filter(fingerprint => !live.has(fingerprint))
-      if (unused.length) releaseGpxOriginals(unused)
+      releaseRemovedGpx(staged, liveTracks)
     }
     return done
   }
@@ -1283,7 +1313,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     const current = editing, chosen = editor.selected
     if (!current || !chosen || editor.value === null) return
     const reference = references.find(item => item.id === current.id)
-    if (!reference) { setEditing(null); return }
+    if (!reference) { await saveEditedAsNew(); return }
     const { file: secondName, suffix } = partName(reference.name)
     let texts: [string, string]
     try {
@@ -1297,8 +1327,8 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
       }
     } catch (failure) { notifyGpxProblem('trackCut', failure, noticeId); return }
     const now = Date.now()
-    await closeWhenSaved(() => replaceGpxFile(reference.id, new File([texts[0]], reference.name, { type: 'application/gpx+xml', lastModified: now }),
-      new File([texts[1]], secondName, { type: 'application/gpx+xml', lastModified: now })))
+    await replaceEdited(reference.id, new File([texts[0]], reference.name, { type: 'application/gpx+xml', lastModified: now }),
+      new File([texts[1]], secondName, { type: 'application/gpx+xml', lastModified: now }))
   }
   /** Unir: el track `otherId` sigue al final del que se edita (un paso de deshacer); el otro no se toca. */
   async function joinIntoEditor(otherId: string) {
@@ -1597,7 +1627,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
             </DropdownMenuContent>}
           </DropdownMenu>
     </>, hosts.gpxExport)}
-    {overlays.filter(item => item.active).map(source => <ActiveOverlay key={source.id} mapRef={mapRef} source={source} onError={overlayFailure}
+    {overlays.filter(item => item.active).map(source => <ActiveOverlay key={source.id} mapRef={mapRef} source={source} onStatus={overlayStatus}
       interactive={markersInteractive && !placing} selectedPoint={selected?.poi?.source === source.id ? selected.poi.point.key : null} onSelectPoint={selectPoint} />)}
     {trackData && <AlertDialog open onOpenChange={open => { if (!open) setTrackData(null) }}>
       <FileDialogContent fitToContent title="Datos del track" icon={FileDatabase} onClose={() => setTrackData(null)}
@@ -1624,6 +1654,8 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     </AlertDialog>}
     {trackLeaving && editing && <TrackUnsavedDialog savable={trackSavable} busy={routingTrack} onSave={() => { setPlacingTool(toolMode); setTrackLeaving(null); void saveTrack() }}
       onDiscard={() => { setEditing(null); if (trackLeaving === 'marker') { setViewOnly(false); setPlacing(true) } }} onCancel={cancelLeaving} />}
+    {trackChanged && editing && <TrackChangedDialog onSaveNew={() => { setTrackChanged(null); trackChanged.saveNew() }}
+      onReplace={() => { setTrackChanged(null); trackChanged.replace() }} onCancel={() => setTrackChanged(null)} />}
     <input ref={inputFile} type="file" accept=".gpx,application/gpx+xml" multiple hidden onChange={event => { void loadFiles(event) }} />
     <div ref={workspaceRef} className="map-workspace">
       {/* Middle button: always pans the map, with any tool and over pins, notes and drawing layers. */}

@@ -113,6 +113,9 @@ export function createDocumentOriginals({ workFolder, pending, session, onFailur
     const source = await folder(), done = stored
     const blob = source && await fromFolder(source).catch(() => null)
     if (blob) { done.add(key); return blob }
+    // Una versión anterior, soltada de la memoria, puede estar solo en la carpeta de antes de Guardar como.
+    const earlier = previous && await fromFolder(previous).catch(() => null)
+    if (earlier) return earlier
     return documentId && workFolder ? pending.get(documentId, key).catch(() => null) : null
   }
   const lacking = () => { const { data } = session(); return data && workFolder && !loose ? usedKeys(data).filter(key => !stored.has(key)) : [] }
@@ -122,6 +125,8 @@ export function createDocumentOriginals({ workFolder, pending, session, onFailur
     sync,
     image: (id: string) => read(imageKey(id), from => readImage(from, id)),
     track: (fingerprint: string) => read(trackKey(fingerprint), from => readTrack(from, fingerprint)),
+    /** El track ya está en la carpeta: se puede volver a leer de ella. */
+    copied: (fingerprint: string) => stored.has(trackKey(fingerprint)),
     /** Copia lo pendiente y espera, como mucho `limit`: un disco que no responde no bloquea la app. */
     async settle(limit: number) {
       let timer: ReturnType<typeof setTimeout> | undefined

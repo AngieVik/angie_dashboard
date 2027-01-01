@@ -11,6 +11,8 @@ export class GpxGeometryCache {
   private pending = new Map<string, { promise: Promise<GpxData | null>; controller: AbortController }>()
   private listeners = new Set<() => void>()
   private revision = 0
+  /** Version being replaced in the running admission: it leaves with the new one, so its room is free. */
+  private replaced?: string
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener) } }
   snapshot = () => this.revision
   private changed() { this.revision++; for (const listener of this.listeners) listener() }
@@ -38,21 +40,24 @@ export class GpxGeometryCache {
   // Imports and cold reads share this queue, across every mounted consumer.
   // The callback publishes before releasing its slot, so the next worker sees
   // the remaining aggregate allowance, never the previous file's full budget.
-  async withAdmission<T>(run: (allowance: GpxAllowance) => Promise<T>): Promise<T> {
+  // `replaced`: the version whose place the new file takes; both never count together.
+  async withAdmission<T>(run: (allowance: GpxAllowance) => Promise<T>, replaced?: string): Promise<T> {
     const previous = this.admission
     let release!: () => void
     const slot = new Promise<void>(resolve => { release = resolve })
     this.admission = slot
     try {
       if (previous) await previous
-      const memory = this.memory()
-      return await run({ points: INPUT_BUDGETS.totalGpxPoints - memory.points, bytes: GEOMETRY_BYTES - memory.bytes,
-        files: INPUT_BUDGETS.gpxFiles - memory.files,
+      this.replaced = replaced
+      const memory = this.memory(), leaving = replaced === undefined ? undefined : this.entries.get(replaced)
+      return await run({ points: INPUT_BUDGETS.totalGpxPoints - memory.points + (leaving?.data.pointCount ?? 0), bytes: GEOMETRY_BYTES - memory.bytes + (leaving?.bytes ?? 0),
+        files: INPUT_BUDGETS.gpxFiles - memory.files + (leaving ? 1 : 0),
         known: [...this.entries].map(([fingerprint, entry]) => ({ fingerprint, points: entry.data.pointCount, bytes: entry.bytes })) })
-    } finally { release(); if (this.admission === slot) this.admission = undefined }
+    } finally { this.replaced = undefined; release(); if (this.admission === slot) this.admission = undefined }
   }
   check(files: readonly Pick<LoadedGpx, 'fingerprint' | 'data'>[]) {
     const next = new Map(this.entries)
+    if (this.replaced !== undefined) next.delete(this.replaced)
     for (const file of files) if (!next.has(file.fingerprint)) next.set(file.fingerprint, { data: file.data, bytes: geometryBytes(file.data) })
     checkGpxPointTotal([...next].map(([fingerprint, item]) => ({ fingerprint, data: item.data })))
     if (next.size > INPUT_BUDGETS.gpxFiles || [...next.values()].reduce((sum, item) => sum + item.bytes, 0) > GEOMETRY_BYTES) {

@@ -5,7 +5,7 @@
  * El navegador no puede mover carpetas: mover = copiar, comprobar la copia y después borrar el original.
  * Si la copia no queda completa, el original no se toca.
  */
-import { DASHBOARDS_FOLDER, SESSIONS_FOLDER, nextDashboardName, parseSession, sessionState } from './workFolder'
+import { DASHBOARDS_FOLDER, SESSION_FILE_LIMIT, SESSIONS_FOLDER, nextDashboardName, parseSession, sessionState } from './workFolder'
 import type { WorkDirectoryHandle, WorkFileHandle } from './workFolder'
 import { BACKUPS_FOLDER } from './workFolderBackups'
 
@@ -46,7 +46,9 @@ export async function pruneDashboard(dashboard: WorkDirectoryHandle, ownSession:
     for (const entry of await entriesOf(sessions)) {
       if (entry.kind !== 'file' || !entry.name.endsWith('.json')) continue
       try {
-        const record = parseSession(await (await entry.getFile()).text())
+        const file = await entry.getFile()
+        if (file.size > SESSION_FILE_LIMIT) continue
+        const record = parseSession(await file.text())
         if (!record || record.session === ownSession) continue
         const state = sessionState(record, time)
         const age = time - Date.parse(record.lastSignal)

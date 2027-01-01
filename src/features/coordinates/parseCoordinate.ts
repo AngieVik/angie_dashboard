@@ -61,6 +61,7 @@ export function parseCoordinate(input: string): CoordinateParseResult {
     const dd = scanSeparatedCoordinate(text)
     const utm = dd ? null : scanSeparatedCoordinate(text, true)
     const dms = dmsPattern.exec(text), dmm = dmmPattern.exec(text)
+    const mgrs = dd || utm || dms || dmm ? null : fromMgrs(text)
     if (dd) {
       coordinate = { format: 'DD', latitude: number(dd[0]!), longitude: number(dd[1]!) }
       normalizedInput = `${normalizeNumber(dd[0]!)}, ${normalizeNumber(dd[1]!)}`
@@ -89,9 +90,8 @@ export function parseCoordinate(input: string): CoordinateParseResult {
     } else if (utm) {
       coordinate = { format: 'UTM', zone: number(utm[0]!), band: utm[1]!, easting: number(utm[2]!), northing: number(utm[3]!) }
       normalizedInput = `${utm[0]}${utm[1]} ${normalizeNumber(utm[2]!)} ${normalizeNumber(utm[3]!)}`
-    } else if (fromMgrs(text)) {
+    } else if (mgrs) {
       // MGRS: the centre of its square (1 m with 5+5 digits).
-      const mgrs = fromMgrs(text)!
       coordinate = { format: 'DD', ...mgrs.point }
       normalizedInput = mgrs.text
     } else if (decodePlusCode(text)) {

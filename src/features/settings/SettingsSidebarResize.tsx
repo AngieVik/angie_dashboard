@@ -10,6 +10,8 @@ export function SettingsSidebarResize({ width, onChange, container, controls }: 
   // Menú entre 120 y 360 px, sin dejar el contenido por debajo del 40 % de la ventana.
   const clamp = (next: number) => Math.round(Math.max(MIN, Math.min(MAX, (container.current?.clientWidth ?? 744) * 0.6, next)))
   const end = () => { gesture.current = null }
+  // Interrupted: back to the width it had.
+  const cancel = () => { if (gesture.current) onChange(gesture.current.width); end() }
   return <button type="button" role="separator" aria-orientation="vertical" aria-label="Cambiar ancho del menú" title="Cambiar ancho del menú"
     aria-controls={controls} aria-valuemin={MIN} aria-valuemax={MAX} aria-valuenow={width} aria-valuetext={`${width} px`}
     className={`${styles.handle} settings-sidebar-resize`}
@@ -25,7 +27,7 @@ export function SettingsSidebarResize({ width, onChange, container, controls }: 
       event.preventDefault(); event.stopPropagation()
       onChange(clamp(current.width + event.clientX - current.x))
     }}
-    onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
+    onPointerUp={end} onPointerCancel={cancel} onLostPointerCapture={cancel}
     onClick={event => { event.preventDefault(); event.stopPropagation() }}
     onKeyDown={event => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return

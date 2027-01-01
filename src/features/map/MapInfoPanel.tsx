@@ -22,7 +22,7 @@ export function MapInfoPanel({ place, onMove, title, onClose, children }: {
 }) {
   const [background, setBackground] = useState(100)
   const panel = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ pointer: number; dx: number; dy: number } | null>(null)
+  const drag = useRef<{ pointer: number; dx: number; dy: number; from: typeof place } | null>(null)
   // Keeps the whole window inside the module.
   function clamp(x: number, y: number) {
     const width = panel.current?.offsetWidth ?? 0, height = panel.current?.offsetHeight ?? 0
@@ -52,7 +52,7 @@ export function MapInfoPanel({ place, onMove, title, onClose, children }: {
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
     const shown = clamp(place.x, place.y)
-    drag.current = { pointer: event.pointerId, dx: event.clientX - shown.x, dy: event.clientY - shown.y }
+    drag.current = { pointer: event.pointerId, dx: event.clientX - shown.x, dy: event.clientY - shown.y, from: place }
   }
   function move(event: PointerEvent<HTMLDivElement>) {
     const current = drag.current
@@ -62,10 +62,15 @@ export function MapInfoPanel({ place, onMove, title, onClose, children }: {
   function end(event: PointerEvent<HTMLDivElement>) {
     if (drag.current?.pointer === event.pointerId) drag.current = null
   }
+  // Interrupted: back to where it was.
+  function cancel(event: PointerEvent<HTMLDivElement>) {
+    const current = drag.current
+    if (current?.pointer === event.pointerId) { onMove({ ...place, x: current.from.x, y: current.from.y }); drag.current = null }
+  }
   const style = { '--info-x': `${place.x}px`, '--info-y': `${place.y}px`, '--info-background': `${background}%` } as CSSProperties
   return createPortal(<div ref={panel} className={styles.base} style={style} role="dialog" aria-label={title}
     onPointerDown={event => event.stopPropagation()} onKeyDown={event => { if (event.key === 'Escape') event.stopPropagation() }}>
-    <div className={styles.header} onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
+    <div className={styles.header} onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={cancel}>
       <strong className={styles.title} title={title}>{title}</strong>
       <Popover>
         <PopoverTrigger asChild><Button aria-label="Abrir deslizador: Opacidad del fondo de la ventana" title="Opacidad del fondo"><OpacityIcon aria-hidden="true" /></Button></PopoverTrigger>

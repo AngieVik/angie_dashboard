@@ -1,7 +1,13 @@
 import { checkFileBytes } from '../domain/input/inputBudgets'
+import { createRetention } from './originalRetention'
 
 // Originals are immutable and shared outside document revisions. Nothing here re-encodes pixels.
 const originals = new Map<string, Blob>()
+const retention = createRetention(id => { originals.delete(id) })
+/** Images that an undo or redo can bring back keep their original. */
+export const setImageRetention = retention.setHistory
+/** Images taken out of the document, or registered and not used in the end. */
+export const releaseRemovedImages = retention.removed
 const fingerprints = new WeakMap<Blob, Promise<string>>()
 
 async function fingerprint(blob: Blob) {
@@ -20,6 +26,7 @@ export async function registerImage(blob: Blob): Promise<string> {
   let pending = fingerprints.get(blob)
   if (!pending) { pending = fingerprint(blob); fingerprints.set(blob, pending) }
   const id = await pending
+  retention.waiting.delete(id)
   if (!originals.has(id)) originals.set(id, blob)
   return id
 }
@@ -49,5 +56,4 @@ export function loadImageBlob(id: string): Promise<Blob | null> {
   return pending
 }
 
-export function releaseImages() { originals.clear() }
-export function releaseImage(id: string) { originals.delete(id) }
+export function releaseImages() { originals.clear(); retention.waiting.clear() }

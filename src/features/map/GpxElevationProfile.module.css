@@ -1,5 +1,6 @@
 @layer components {
-  .base { display: flex; flex-direction: column; flex: 0 1 auto; min-width: 0; min-height: 0; max-height: 65%; border-top: 1px solid var(--color-border); background: var(--surface-toolbar); font-size: var(--control-font-size); }
+  /* A container: whatever its tabs hold never sets how narrow the window can be (Angie, 1-1). */
+  .base { container: gpx-profile / inline-size; display: flex; flex-direction: column; flex: 0 1 auto; min-width: 0; min-height: 0; max-height: 65%; border-top: 1px solid var(--color-border); background: var(--surface-toolbar); font-size: var(--control-font-size); }
   :where(.base) :global(.map-profile-body) { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 1px 2px; }
   :where(.base) :global(.map-profile-resize) { flex: none; height: 5px; margin-top: -3px; cursor: row-resize; touch-action: none; }
   :where(.base) :global(.map-profile-resize):hover, :where(.base) :global(.map-profile-resize):focus-visible { background: var(--color-accent); }
@@ -15,17 +16,17 @@
   :where(.base) :global(.map-profile-cell) dt { flex: none; color: var(--color-text-secondary); }
   :where(.base) :global(.map-profile-cell) dd { margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
   :where(.base) :global(.map-profile-notes) { flex: none; margin-inline-start: auto; color: var(--color-text-secondary); }
-  /* Waypoints: a row of one-line cards |Inicio PK 0 km Coords.|. */
-  :where(.base) :global(.map-profile-waypoints) { display: flex; flex: none; align-items: center; gap: var(--control-gap); }
+  /* Waypoints: a row of one-line cards |Inicio PK 0 km| between its two chevrons. */
+  :where(.base) :global(.map-profile-waypoints) { display: flex; flex: 0 1 auto; min-width: 0; overflow: hidden; align-items: center; gap: var(--control-gap); }
+  :where(.base) :global(.map-profile-panel):has(> :global(.map-profile-waypoints)) { --control-height: var(--field-height); gap: var(--control-gap); }
   :where(.base) :global(.map-profile-waypoint-card) { display: flex; flex: none; align-items: center; height: var(--field-height); border: 1px solid var(--color-border); border-radius: var(--radius-control); color: var(--color-text-secondary); }
   :where(.base) :global(.map-profile-waypoint-card) > button { display: flex; align-items: center; gap: var(--control-gap); height: 100%; padding: 0 var(--field-padding-base); border: 0; border-radius: inherit; background: transparent; color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
   :where(.base) :global(.map-profile-waypoint-card) > button:hover:where([data-hover] *):not(:disabled) { background: var(--surface-button-hover); color: var(--color-text); }
   :where(.base) :global(.map-profile-waypoint-card) strong { color: var(--color-text); font-weight: var(--font-weight-selected); }
   :where(.base) :global(.map-profile-waypoint-card) span { font-variant-numeric: tabular-nums; }
-  :where(.base) :global(.map-profile-waypoint-card) > :global(.map-profile-coordinates) { border-inline-start: 1px solid var(--color-border); border-radius: 0 var(--radius-control) var(--radius-control) 0; }
   :where(.base) :global(.map-profile-waypoint-card)[data-selected] { border-color: var(--color-selected-border); background: var(--color-selected); color: var(--color-selected-text); }
   :where(.base) :global(.map-profile-waypoint-card) > button:disabled { cursor: default; }
-  :where(.base) :global(.map-profile-chart) { display: block; width: 100%; min-width: calc(260px * var(--module-zoom, 1)); touch-action: none; cursor: crosshair; }
+  :where(.base) :global(.map-profile-chart) { display: block; width: 100%; touch-action: none; cursor: crosshair; }
   :where(.base) :global(.map-profile-chart):focus-visible :global(.map-profile-axis) { stroke: var(--color-text); stroke-width: 2; }
   :where(.base) :global(.map-profile-chart)[aria-disabled="true"] { cursor: default; }
   :where(.base) :global(.map-profile-chart) text { fill: var(--color-text-secondary); font: var(--control-font-size) var(--font-interface); font-variant-numeric: tabular-nums; }
@@ -38,6 +39,11 @@
   :where(.base) :global(.map-profile-selection) { fill: var(--color-accent); stroke: var(--color-accent); stroke-width: 1; }
   :where(.base) :global(.map-profile-selection) circle { stroke: none; }
   :where(.base) :global(.map-profile-selection) path { stroke-dasharray: 3 3; }
+  /* Narrower, by steps: first the PK and the notes of the waypoints go, then the arrows of the tabs. */
+  @container gpx-profile (max-width: 32em) {
+    :where(.base) :global(.map-profile-waypoint-card) span, :where(.base) :global(.map-profile-waypoints) ~ :global(.map-profile-notes) { display: none; }
+  }
+  @container gpx-profile (max-width: 26em) { :where(.base) :global(.map-profile-tabs) > button > svg { display: none; } }
 }
 
 /* No focus frame around the chart (Angie 24-12), same layer as the global focus ring; keyboard focus shows on the axes. */

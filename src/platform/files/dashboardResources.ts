@@ -5,7 +5,7 @@
  * Se escriben al importarlos y nunca se modifican ni se sobrescriben. Solo «Quitar archivos sin usar» (Limpieza) borra los que no usan ni el dashboard ni sus copias.
  */
 import { checkFileBytes } from '../../domain/input/inputBudgets'
-import { cleanDashboardName, DASHBOARDS_FOLDER, UIBOARD_EXTENSION } from './workFolder'
+import { cleanDashboardName, DASHBOARDS_FOLDER, takeName, UIBOARD_EXTENSION } from './workFolder'
 import type { WorkDirectoryHandle, WorkFileHandle } from './workFolder'
 import { BACKUPS_FOLDER } from './workFolderBackups'
 
@@ -44,7 +44,10 @@ export function resourceFileName(name: string, type: string): { base: string; ex
 /** Huellas ya calculadas de los archivos de una carpeta (mientras no cambien): se leen enteros una sola vez. */
 const known = new WeakMap<WorkDirectoryHandle, Map<string, { stamp: string; hash: Promise<string> }>>()
 async function hashOf(owner: WorkDirectoryHandle, folderName: string, file: WorkFileHandle) {
-  const content = await file.getFile(), stamp = content.size + '·' + content.lastModified, key = folderName + '/' + file.name
+  const content = await file.getFile()
+  // Uno mayor que lo que la app admite no es suyo: no se lee.
+  checkFileBytes(content.size, folderName === IMAGES_FOLDER ? 'image' : 'gpx')
+  const stamp = content.size + '·' + content.lastModified, key = folderName + '/' + file.name
   const cache = known.get(owner) ?? new Map<string, { stamp: string; hash: Promise<string> }>()
   known.set(owner, cache)
   const entry = cache.get(key)
@@ -68,7 +71,10 @@ async function findFile(dashboard: WorkDirectoryHandle, folderName: string, hash
 }
 
 /** Escribe el original con su nombre si su contenido aún no está. Nunca sobrescribe. Devuelve si lo escribió. */
-async function writeOnce(dashboard: WorkDirectoryHandle, folderName: string, hash: string, name: string, type: string, blob: Blob) {
+function writeOnce(dashboard: WorkDirectoryHandle, folderName: string, hash: string, name: string, type: string, blob: Blob) {
+  return takeName(`${dashboard.name}/${folderName}`, alone => writeFree(dashboard, folderName, hash, name, type, blob, alone))
+}
+async function writeFree(dashboard: WorkDirectoryHandle, folderName: string, hash: string, name: string, type: string, blob: Blob, alone: boolean) {
   const parts = resourceFileName(name, type)
   if (!parts || await findFile(dashboard, folderName, hash)) return false
   const folder = await dashboard.getDirectoryHandle(folderName, { create: true })
@@ -81,7 +87,8 @@ async function writeOnce(dashboard: WorkDirectoryHandle, folderName: string, has
     catch (error) { try { await stream.abort() } catch { /* Conserva el error original. */ } throw error }
     if ((await file.getFile()).size !== blob.size) throw new Error(`No se pudo guardar «${free}» completo.`)
   } catch (error) {
-    try { await folder.removeEntry(free) } catch { /* Se repetirá en el siguiente intento. */ }
+    // Sin turno, ese nombre podría ser ya de otra pestaña: solo se quita si sigue vacío.
+    try { if (alone || (await file.getFile()).size === 0) await folder.removeEntry(free) } catch { /* Se repetirá en el siguiente intento. */ }
     throw error
   }
   return true

@@ -10,12 +10,14 @@ import type { TimerInstant } from './timerClock'
 
 type TimerAction = (timers: TimerRecord[], now: number) => TimerRecord[]
 const RETRY_MS = 30_000
+/** Un guardado que no contesta cuenta como fallo: nada espera por él. Si llega tarde, se mezcla igual. */
+const STORAGE_WAIT_MS = 5000
 
 /**
  * Manda lo que hay en memoria: cada orden y cada alarma se aplican al momento, y guardar va por detrás. Un fallo al
  * guardar, la carpeta sin permiso u otra pestaña nunca paran el Reloj ni callan una alarma.
  */
-export function createTimerStore(repository: InternalTimerRepository, alarm: AlarmController) {
+export function createTimerStore(repository: InternalTimerRepository, alarm: AlarmController, storageWait = STORAGE_WAIT_MS) {
   const clock = new TimerClock(), initial = clock.read()
   let state = { timers: [] as TimerRecord[], ready: false, storageUnavailable: false, damagedRecords: 0 }
   let time = initial
@@ -25,7 +27,9 @@ export function createTimerStore(repository: InternalTimerRepository, alarm: Ala
   let initialization: Promise<void> | undefined
   /** Lo último igual en memoria y en el navegador. */
   let base: TimerRecord[] = []
-  let scopeOpen = false
+  let scopeOpen = false, openScope: string | null = null
+  /** Lo que no se pudo guardar de otros UIBoard: espera aquí a que se reabran o a que se pueda guardar. */
+  const unsaved = new Map<string, { base: TimerRecord[]; timers: TimerRecord[] }>()
   let lastAttempt = 0
   let operations = Promise.resolve()
   let queuedSync: Promise<void> | undefined
@@ -103,6 +107,22 @@ export function createTimerStore(repository: InternalTimerRepository, alarm: Ala
     operations = operations.then(operation).catch(() => { update({ storageUnavailable: true }) })
     return operations
   }
+  function limited<T>(operation: Promise<T>): Promise<T> {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        reject(new Error('El guardado de los temporizadores no responde.'))
+        operation.then(() => { void sync() }, () => { /* Ya cuenta como fallo; lo reintenta el pulso. */ })
+      }, storageWait)
+      void operation.then(resolve, reject).finally(() => clearTimeout(timer))
+    })
+  }
+  async function saveOthers() {
+    for (const [scope, kept] of unsaved) {
+      const { changed } = await limited(repository.exchange(kept.base, kept.timers, scope))
+      unsaved.delete(scope)
+      if (changed) announceChange()
+    }
+  }
   function announceChange() {
     // A closed/unavailable notification channel must not turn a commit into a failure.
     try { channel?.postMessage('changed') } catch { /* The other tabs also read on focus and before saving. */ }
@@ -112,7 +132,7 @@ export function createTimerStore(repository: InternalTimerRepository, alarm: Ala
     lastAttempt = performance.now()
     const started = settle().now, mine = clock.store(state.timers, started)
     let result
-    try { result = await repository.exchange(base, mine) }
+    try { result = await limited(repository.exchange(base, mine)) }
     catch { update({ storageUnavailable: true }); return false }
     const { now } = settle()
     const merged = mergeTimers(mine, clock.store(state.timers, now), result.timers)
@@ -122,6 +142,7 @@ export function createTimerStore(repository: InternalTimerRepository, alarm: Ala
     if (result.changed) announceChange()
     if (clockNeedsSave) { clockNeedsSave = false; clock.reanchor() }
     if (!sameItems(clock.store(state.timers, now), base)) void sync()
+    try { await saveOthers() } catch { update({ storageUnavailable: true }) }
     return true
   }
   function sync(): Promise<void> {
@@ -138,18 +159,27 @@ export function createTimerStore(repository: InternalTimerRepository, alarm: Ala
   function tick() {
     const { now, changed } = settle()
     if (!changed) updateTime(now)
+    alarm.keepSounding()
     if (state.storageUnavailable ? performance.now() - lastAttempt >= RETRY_MS : changed || clockNeedsSave) void sync()
   }
   /** Cada dashboard tiene sus temporizadores (25-12): lo pendiente termina en el anterior y se lee el nuevo. */
   async function switchScope(scope: string | null, carry: boolean) {
     let adopted = 0
     await enqueue(async () => {
-      if (scopeOpen) await exchange()
+      const saved = !scopeOpen || await exchange()
+      if (!saved && !carry && openScope !== null) unsaved.set(openScope, { base, timers: clock.store(state.timers, settle().now) })
       // Sin dashboard anterior, lo ya puesto en el Reloj pasa al que se abre.
       if (scopeOpen && !carry) replace([], readTime())
-      scopeOpen = scope !== null
+      scopeOpen = scope !== null; openScope = scope
       base = []
-      try { adopted = await repository.openScope(scope, carry) } catch { /* `exchange` lo reintenta y avisa. */ }
+      const kept = scope !== null && !carry ? unsaved.get(scope) : undefined
+      if (kept) {
+        unsaved.delete(scope!)
+        const now = readTime()
+        base = kept.base
+        replace([...state.timers, ...clock.restore(kept.timers, now).map(timer => settleTimer(timer, now.monotonic))], now)
+      }
+      try { adopted = await limited(repository.openScope(scope, carry)) } catch { /* `exchange` lo reintenta y avisa. */ }
       await exchange()
     })
     if (adopted) announceChange()
@@ -160,7 +190,7 @@ export function createTimerStore(repository: InternalTimerRepository, alarm: Ala
     let merged: TimerRecord[] | null = null
     await enqueue(async () => {
       if (!scopeOpen || !await exchange()) return
-      const { items, changed } = await repository.mergeTimers(run)
+      const { items, changed } = await limited(repository.mergeTimers(run))
       merged = items
       if (changed) { await exchange(); announceChange() }
     })
@@ -245,6 +275,12 @@ export function createTimerStore(repository: InternalTimerRepository, alarm: Ala
     },
     activateSound: () => alarm.activateSound(),
     flush: () => operations,
+    /** Antes de recargar: guarda lo último y dice si está todo a salvo. Nunca espera más que el límite del guardado. */
+    async secure() {
+      if (!state.timers.length && !base.length && !unsaved.size) return true
+      try { await limited(sync().then(() => operations)) } catch { return false }
+      return !state.storageUnavailable && !unsaved.size
+    },
   }
 }
 export type TimerStore = ReturnType<typeof createTimerStore>

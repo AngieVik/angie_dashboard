@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ClipboardEvent, KeyboardEvent, PointerEvent } from 'react'
 import { ClipboardList, Clock3, Heading, ListChecks, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -10,7 +10,11 @@ import { focusField } from '@/platform/touchInput'
 import toolbarStyles from '@/layout/moduleToolbar.module.css'
 import type { DocumentCommand } from '../../domain/document/documentCommand'
 import { ModuleSizeContext } from '../../layout/ModuleSizeContext'
+import { useModuleZoom } from '../../layout/ModuleZoomContext'
 import { useViewportInteraction } from '../../layout/ViewportContext'
+import { sizesWithWheel, wheelFactor } from '../../layout/wheelSize'
+import { VIEWPORT_ZOOM_MAX, VIEWPORT_ZOOM_MIN } from '../../layout/viewportMath'
+import { PointerFeedback } from '../../layout/ZoomFeedback'
 import { useConfirmDialog } from '../dialogs/useConfirmDialog'
 import type { DocumentStore } from '../document/documentStore'
 import { useDocumentStore } from '../document/documentStore'
@@ -42,6 +46,7 @@ function NotebookContent({ store }: { store: DocumentStore }) {
   const { document } = useDocumentStore(store)
   const { settings } = useSettings()
   const { blocked, blockedRef } = useViewportInteraction()
+  const { scale, changeScale } = useModuleZoom()
   const requestSpace = useContext(ModuleSizeContext)
   const [, setError] = useValidationNotice()
   const [confirmation, confirm] = useConfirmDialog()
@@ -52,6 +57,22 @@ function NotebookContent({ store }: { store: DocumentStore }) {
   const list = useRef<HTMLOListElement>(null), searchControl = useRef<HTMLButtonElement>(null), searchField = useRef<HTMLInputElement>(null)
   const pendingFocus = useRef<{ target: LineFocus; typing: boolean } | null>(null)
   const contentHeight = useRef<number | null>(null)
+  // Shift + wheel changes the size of the text, which is the window's zoom (Angie, 1-1).
+  const size = useRef(scale)
+  useLayoutEffect(() => { size.current = scale }, [scale])
+  useEffect(() => {
+    const node = list.current
+    if (!node) return
+    function wheel(event: WheelEvent) {
+      if (!sizesWithWheel(event)) return
+      event.preventDefault(); event.stopPropagation()
+      if (blockedRef.current) return
+      size.current = Math.min(VIEWPORT_ZOOM_MAX, Math.max(VIEWPORT_ZOOM_MIN, size.current * wheelFactor(event, node!.clientHeight)))
+      changeScale?.(size.current)
+    }
+    node.addEventListener('wheel', wheel, { passive: false })
+    return () => node.removeEventListener('wheel', wheel)
+  }, [blockedRef, changeScale])
   const lines = readSheet(document.notebook)
   const current = lines.find(line => line.id === caret?.id)
   const row = current && caret ? rowAt(current, Math.min(caret.at, current.text.length)).text.trim() : ''
@@ -229,12 +250,12 @@ function NotebookContent({ store }: { store: DocumentStore }) {
         <Button aria-label="Cerrar la búsqueda" onClick={closeSearch}><X aria-hidden="true" /></Button>
       </>}
     </div>
-    <ol className="notebook-list" aria-label="Hoja del Cuaderno" ref={list} data-drop-end={reorder.preview?.beforeId === null || undefined} onPointerDown={writeAtEnd}>
+    <ol className="notebook-list" data-wheel-size aria-label="Hoja del Cuaderno" ref={list} data-drop-end={reorder.preview?.beforeId === null || undefined} onPointerDown={writeAtEnd}>
       {shown.map(line => <SheetRow key={line.id} line={line} folded={folded.has(line.id)} searching={search !== null} blocked={blocked}
         dragging={reorder.preview?.id === line.id} dropTarget={reorder.preview?.beforeId === line.id}
         foldAll={line.kind === 'title' && titles.length > 1 && titles.some(title => !folded.has(title.id))}
         unfoldAll={line.kind === 'title' && titles.length > 1 && titles.some(title => folded.has(title.id))} actions={rowActions} />)}
     </ol>
-    {confirmation}
+    {confirmation}<PointerFeedback value={scale} text={Math.round(scale * 100) + ' %'} />
   </div>
 }

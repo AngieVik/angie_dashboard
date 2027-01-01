@@ -13,10 +13,10 @@ import type { FilePlatform } from '../../platform/files/fileAccess'
 import type { DocumentFile, SaveFileHandle } from '../../platform/files/fileHandleTypes'
 import { RecoveryConflictError, UIBoardRecoveryRepository } from '../../storage/uiBoardRecovery'
 import type { RecoverySnapshot, UIBoardRecovery } from '../../storage/uiBoardRecovery'
-import { gpxResource, releaseGpxOriginals, releaseRemovedGpx, retainGpx } from '../../storage/gpxResources'
+import { gpxResource, releaseGpxOriginals, releaseRemovedGpx, retainGpx, setGpxCopied } from '../../storage/gpxResources'
 import { resetNavigation } from '../../layout/navigationStorage'
 import { resetMapViews } from '../map/mapNavigation'
-import { releaseImage, releaseImages, setImageLoader } from '../../storage/imageResources'
+import { releaseImages, releaseRemovedImages, setImageLoader } from '../../storage/imageResources'
 import { renameDocument } from './documentEdits'
 import type { createDocumentReport } from './documentReport'
 import type { ReportSelection } from './reportSections'
@@ -78,6 +78,11 @@ const RELOAD_BUSY_WAIT_MS = 10_000
 /** Lo que Guardar y cerrar esperan a que se copien las imágenes y los tracks. */
 const ORIGINALS_WAIT_MS = 10_000
 
+const sameImages = (a: AngieDocument, b: AngieDocument) => a.board.images === b.board.images && a.plan?.images === b.plan?.images
+  && a.board.backgroundImage === b.board.backgroundImage
+function imagesOf({ board, plan }: AngieDocument) {
+  return new Set([board.backgroundImage?.resourceId, ...[...board.images ?? [], ...plan?.images ?? []].map(image => image.source.resourceId)].filter(id => id !== undefined))
+}
 function createDocumentStore(repository: UIBoardRecovery, context: StoreContext) {
   let state: DocumentSnapshot = {
     document: createEmptyDocument(), documentGeneration: 0, active: false, ready: false, openModules: [],
@@ -129,6 +134,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
       originalsNoticeGeneration = state.documentGeneration; notify('resourceStoreFailed')
     } })
   setImageLoader(originals.image)
+  setGpxCopied(originals.copied)
   /** Con el permiso de la carpeta recién dado, el archivo se vuelve a tomar desde ella: así hereda su permiso. */
   let rebinding: Promise<void> | null = null
   function rebindFile() {
@@ -203,8 +209,8 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
       const next = new Set(patch.document.map?.gpx.map(item => item.fingerprint) ?? [])
       releaseRemovedGpx((state.document.map?.gpx ?? []).filter(item => !next.has(item.fingerprint)).map(item => item.fingerprint),
         () => new Set(state.document.map?.gpx.map(item => item.fingerprint) ?? []))
-      const previousImage = state.document.board.backgroundImage?.resourceId
-      if (previousImage && previousImage !== patch.document.board.backgroundImage?.resourceId) releaseImage(previousImage)
+      const images = sameImages(state.document, patch.document) ? null : imagesOf(patch.document)
+      releaseRemovedImages(images ? [...imagesOf(state.document)].filter(id => !images.has(id)) : [], () => imagesOf(state.document))
     }
     if ('fileMessage' in patch && !('fileDetail' in patch)) patch = { ...patch, fileDetail: null }
     state = { ...state, ...patch }

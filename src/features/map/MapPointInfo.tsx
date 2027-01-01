@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { MapPoint } from './mapPoints'
+import type { MapPoint } from './mapPointData'
 import { withTimeout } from './terrainElevation'
 
 const ACCESS: Record<string, string> = { yes: 'Público', public: 'Público', permissive: 'Permitido', customers: 'Clientes', private: 'Privado', no: 'No accesible' }

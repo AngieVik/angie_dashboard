@@ -82,7 +82,11 @@ export function SolarModule({ generation, radarActive, radarPoint, calendar }: {
     if (!ready || !node) return
     const rows = node.querySelectorAll('tr').length, previous = shownRows.current
     shownRows.current = rows
-    if (previous !== null && rows !== previous) requestSpace({ heightDelta: (rows - previous) * (node.firstElementChild as HTMLElement).offsetHeight })
+    if (previous === null || rows === previous) return
+    const change = (rows - previous) * (node.firstElementChild as HTMLElement).offsetHeight
+    // New rows first take the free height there was under the others.
+    const missing = node.scrollHeight - node.clientHeight
+    requestSpace({ contentDelta: { width: 0, height: change > 0 ? Math.min(change, missing) : change } })
   }, [hideTwilights, hideLight, hidePosition, hideGolden, hideEquinoctial, ready, requestSpace])
 
   const receiving = radarActive && radarPoint !== null

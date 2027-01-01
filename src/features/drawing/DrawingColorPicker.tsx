@@ -33,7 +33,7 @@ export function DrawingColorPicker({ value, disabled, apply, opacity, applyOpaci
   /** Shows the opacity on the canvas while its slider moves (without saving). */
   previewOpacity?: (opacity: number) => void
 }) {
-  const id = useId(), pointer = useRef<number | null>(null)
+  const id = useId(), pointer = useRef<{ id: number; from: HSV } | null>(null)
   const original = parseHex(value) ?? tokenColor('--color-default-stroke')
   const [hsv, setHSV] = useState(() => fromHex(original, 0))
   const [hex, setHex] = useState(original)
@@ -51,11 +51,11 @@ export function DrawingColorPicker({ value, disabled, apply, opacity, applyOpaci
     <div className={styles.plane} style={{ backgroundColor: 'hsl(' + hsv.h + ' 100% 50%)' }} tabIndex={disabled ? -1 : 0}
       role="group" aria-label="Saturación y brillo" aria-describedby={id} onPointerDown={e => {
         if (disabled || !e.isPrimary || e.button !== 0) return
-        pointer.current = e.pointerId; e.currentTarget.focus(); e.currentTarget.setPointerCapture(e.pointerId); pick(e)
-      }} onPointerMove={e => { if (pointer.current === e.pointerId) pick(e) }} onPointerUp={e => {
-        if (pointer.current === e.pointerId) { pick(e); pointer.current = null; const rect = e.currentTarget.getBoundingClientRect()
+        pointer.current = { id: e.pointerId, from: hsv }; e.currentTarget.focus(); e.currentTarget.setPointerCapture(e.pointerId); pick(e)
+      }} onPointerMove={e => { if (pointer.current?.id === e.pointerId) pick(e) }} onPointerUp={e => {
+        if (pointer.current?.id === e.pointerId) { pick(e); pointer.current = null; const rect = e.currentTarget.getBoundingClientRect()
           if (rect.width && rect.height) commit({ ...hsv, s: clamp((e.clientX - rect.left) / rect.width), v: clamp(1 - (e.clientY - rect.top) / rect.height) }) }
-      }} onLostPointerCapture={() => { pointer.current = null }} onKeyDown={e => {
+      }} onLostPointerCapture={() => { if (pointer.current) change(pointer.current.from); pointer.current = null }} onKeyDown={e => {
         if (disabled || !['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)) return
         e.preventDefault(); const step = e.shiftKey ? .1 : .01
         change({ ...hsv, s: clamp(hsv.s + (e.key === 'ArrowRight' ? step : e.key === 'ArrowLeft' ? -step : 0)),

@@ -190,6 +190,23 @@ export function nextDashboardName(title: string, existing: readonly string[]) {
   }
 }
 
+/** Espera máxima al turno de otra pestaña: guardar nunca se queda parado por ella. */
+const TURN_WAIT_MS = 5_000
+/**
+ * Elegir un nombre libre y crear el archivo van juntos, de uno en uno entre todas las pestañas: a la vez, dos elegirían el
+ * mismo. `alone` es false si no hay turnos en este navegador o la otra pestaña no lo suelta: se sigue igualmente.
+ */
+export async function takeName<T>(folder: string, run: (alone: boolean) => Promise<T>): Promise<T> {
+  if (!navigator.locks) return run(false)
+  let started = false
+  try {
+    return await navigator.locks.request(`angie.nombres:${folder}`, { signal: AbortSignal.timeout(TURN_WAIT_MS) }, () => { started = true; return run(true) })
+  } catch (error) {
+    if (started) throw error
+    return run(false)
+  }
+}
+
 async function childNames(folder: WorkDirectoryHandle) {
   const names: string[] = []
   for await (const entry of folder.values()) names.push(entry.name)
@@ -199,10 +216,12 @@ async function childNames(folder: WorkDirectoryHandle) {
 /** Crea `dashboards/<nombre>/<nombre>.uiboard.json` (vacío) y devuelve el archivo y el nombre elegido. */
 export async function createDashboardFile(root: WorkDirectoryHandle, title: string) {
   const dashboards = await root.getDirectoryHandle(DASHBOARDS_FOLDER, { create: true })
-  const name = nextDashboardName(title, await childNames(dashboards))
-  const folder = await dashboards.getDirectoryHandle(name, { create: true })
-  const file = await folder.getFileHandle(name + UIBOARD_EXTENSION, { create: true })
-  return { name, file }
+  return takeName(DASHBOARDS_FOLDER, async () => {
+    const name = nextDashboardName(title, await childNames(dashboards))
+    const folder = await dashboards.getDirectoryHandle(name, { create: true })
+    const file = await folder.getFileHandle(name + UIBOARD_EXTENSION, { create: true })
+    return { name, file }
+  })
 }
 
 /** Primer dashboard libre: el nombre que tendría un UIBoard nuevo sin título. */
@@ -290,7 +309,7 @@ export function sessionConfirmed(state: SessionState) { return state === 'Activa
 /** Identificador corto y legible de una sesión. */
 export function sessionLabel(session: string) { return session.replace(/[^0-9a-z]/gi, '').slice(0, 8).toUpperCase() }
 
-const SESSION_FILE_LIMIT = 4096
+export const SESSION_FILE_LIMIT = 4096
 const SESSION_COUNT_LIMIT = 500
 export async function readSessions(dashboard: WorkDirectoryHandle): Promise<SessionRecord[]> {
   const folder = await childFolder(dashboard, SESSIONS_FOLDER)

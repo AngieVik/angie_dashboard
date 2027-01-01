@@ -22,3 +22,20 @@ export function TrackUnsavedDialog({ savable, busy, onSave, onDiscard, onCancel 
     </FileDialogContent>
   </AlertDialog>
 }
+
+/** Guardar un track que entretanto ha cambiado en la otra ventana (Mapa o Plano): nada se pisa sin preguntar. */
+export function TrackChangedDialog({ onSaveNew, onReplace, onCancel }: { onSaveNew: () => void; onReplace: () => void; onCancel: () => void }) {
+  const saveNew = useRef<HTMLButtonElement>(null)
+  const { titulo, texto, tipo } = DIALOGOS.trackChanged
+  return <AlertDialog open onOpenChange={open => { if (!open) onCancel() }}>
+    <FileDialogContent fitToContent title={titulo} icon={DialogIcon(tipo)} onClose={onCancel}
+      onOpenAutoFocus={event => { event.preventDefault(); saveNew.current?.focus() }}>
+      <p className={dialogStyles.text}>{texto}</p>
+      <AlertDialogFooter className={dialogStyles.footer}>
+        <Button ref={saveNew} onClick={onSaveNew}>Guardar como nuevo</Button>
+        <Button onClick={onReplace}>Sustituir</Button>
+        <AlertDialogCancel asChild><Button>Cancelar</Button></AlertDialogCancel>
+      </AlertDialogFooter>
+    </FileDialogContent>
+  </AlertDialog>
+}

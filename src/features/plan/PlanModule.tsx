@@ -34,11 +34,14 @@ import { ObjectTools } from '../drawing/ObjectTools'
 import { InfoTools } from '../drawing/InfoTools'
 import { PinNameField } from '../elements/PinEditor'
 import { DrawingPanel } from '../drawing/DrawingPanel'
+import { DrawingTools } from '../drawing/DrawingTools'
+import { NodeTypeTools } from '../drawing/NodeTypeTools'
+import { LineStyleLists } from '../drawing/ShapeStyleEditor'
 import type { Layers } from '../drawing/GroupTree'
 import { SelectionEditor } from '../drawing/SelectionEditor'
 import { stacked } from '../drawing/drawingOrder'
 import type { ImageMode, ImageActions } from '../drawing/DrawingImages'
-import { useDrawingTools } from '../drawing/useDrawingTools'
+import { useBaseTool, useDrawingTools } from '../drawing/useDrawingTools'
 import { drawingMembers, groupVisible, objectOpacity, type Projection } from '../drawing/shapeGeometry'
 import { useDrawingSelection } from '../drawing/useDrawingSelection'
 import { fromPlanInk, planInk } from './planInk'
@@ -77,7 +80,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
   const [color, setColor] = useState(() => tokenColor('--color-default-stroke'))
   const [width, setWidth] = useState(3), [opacity, setOpacity] = useState(1), [newLabel, setNewLabel] = useState<string | null>(null)
   const workspace = useRef<HTMLDivElement>(null)
-  const tools = useDrawingTools(workspace)
+  const tools = useDrawingTools(workspace), baseTool = useBaseTool(mode)
   const mapItems: { current: ((client: { clientX: number; clientY: number }) => MapMenuItem[]) | null } = useRef(null)
   const canvas = useRef<PlanSurfaceActions>(null), notes = useRef<{ add: (at?: Position, box?: { width: number; height: number }) => void }>(null)
   const [srcPanel, setSrcPanel] = useState<HTMLElement | null>(null)
@@ -246,9 +249,10 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
     if (!mounted.current || store.getSnapshot().documentGeneration !== documentGeneration) return
     if (!copied) notify('planCopy', {}, { id: noticeId })
   }
+  const chosenShapes = (plan.shapes ?? []).filter(s => tools.selection.includes(s.id))
   return <div className={`plan-module ${styles.base}`} data-mode={mode} onKeyDown={selectionKeys} style={{ '--selection-opacity': selectionOpacity / 100, ...canvasColorVars(settings.drawing.canvas) } as CSSProperties}>
-    <DrawingToolbar module="plan" location={location} mode={mode} fixed={shownFixed} onFixed={chooseUnit} panels={tools.panels} toggle={tools.toggle} toggleColumn={tools.toggleColumn} onMode={chooseTool} replay={replay}
-      canUndo={trackHistory ? trackHistory.canUndo : !!history.undo.length} canRedo={trackHistory ? trackHistory.canRedo : !!history.redo.length} color={shownColor} width={shownWidth} opacity={shownOpacity} blocked={blocked} onWidth={width => restyle({ width })} onColor={color => restyle({ color })} onOpacity={strokeOpacity => restyle({ strokeOpacity })} />
+    <DrawingToolbar module="plan" fixed={shownFixed} onFixed={chooseUnit} location={location} mode={mode} panels={tools.panels} toggle={tools.toggle} toggleColumn={tools.toggleColumn} onMode={chooseTool} replay={replay}
+      canUndo={trackHistory ? trackHistory.canUndo : !!history.undo.length} canRedo={trackHistory ? trackHistory.canRedo : !!history.redo.length} blocked={blocked} />
     <div className={drawingStyles.workspace} ref={workspace}>
     {/* Double click no longer opens Edición (Angie, 14-12); on a marker it still opens its list (Marcadores). */}
     <div className={styles.mapArea} onPointerDownCapture={() => { chosenAtPress.current = chosen.current() }} onDoubleClick={event => {
@@ -300,13 +304,17 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
       retire={id => apply(d => removePlanPin(d, id))}
       groups={plan.groups ?? []} layers={plan} saveLayers={patch => change(patch)} previewLayers={setLayerDraft} locked={plan.locked} lock={lock} arrange={arrange} arrangeBeside={arrangeBeside}
       members={[...drawingMembers(plan), ...stacked(document.elements.filter(e => placed.has(e.id)), plan.stack, e => e.id).map(e => ({ id: e.id, name: e.name, kind: 'pin' as const }))]}
-      editor={<><SelectionEditor surface="plan" pointStore={pointStore} ink={{ color: shownColor, width: shownWidth, opacity: shownOpacity, restyle }} selection={tools.selection} key={tools.selection.join() || selectedId} objects={plan} selected={tools.selected} focusText={!!newLabel && newLabel === tools.selected} textFocused={() => setNewLabel(null)} pin={selected} clear={() => selectObject(null)}
+      editor={<><SelectionEditor surface="plan" ink={{ color: shownColor, width: shownWidth, opacity: shownOpacity, restyle }} selection={tools.selection} key={tools.selection.join() || selectedId} objects={plan} selected={tools.selected} focusText={!!newLabel && newLabel === tools.selected} textFocused={() => setNewLabel(null)} pin={selected} clear={() => selectObject(null)}
         change={change} previewShapes={setShapeDraft} flip={flipChosen} turn={turnChosen}
         crop={{ active: imageMode === 'crop', toggle: () => { activate('select'); setCroppedId(tools.selected); setImageMode(value => value === 'crop' ? 'move' : 'crop') } }}
         updatePin={patch => !!selected && apply(d => updatePlanPin(d, selected.id, patch))} /></>}
       pinName={element => { const pin = planElements.find(item => item.id === element.id) ?? element
         return <PinNameField pin={pin} disabled={blocked} fixedLook={!placed.has(pin.id)} updatePin={patch => apply(d => updatePlanPin(d, pin.id, patch))}
           previewPin={patch => { if (!blockedRef.current && placed.has(pin.id)) store.applyDocumentCommand(d => updatePlanPin(d, pin.id, patch)) }} /> }}
+      tools={<DrawingTools mode={mode} base={baseTool} onMode={chooseTool} blocked={blocked}
+        nodes={<NodeTypeTools shapes={plan.shapes ?? []} chosen={chosenShapes} pointStore={pointStore} change={shapes => change({ shapes })} blocked={blocked} />}
+        lines={<LineStyleLists shapes={plan.shapes ?? []} chosen={chosenShapes} change={shapes => change({ shapes })} blocked={blocked} />}
+        color={shownColor} onColor={color => restyle({ color })} width={shownWidth} onWidth={width => restyle({ width })} opacity={shownOpacity} onOpacity={strokeOpacity => restyle({ strokeOpacity })} />}
       geometry={<ObjectTools mode={mode} onMode={chooseTool} blocked={blocked} onAddNote={() => activate(mode === 'note' ? 'select' : 'note')} />}
       info={<InfoTools shapes={plan.shapes ?? []} selected={tools.selected} draftStore={draftStore}
         measure={s => { const p = canvas.current?.projection(); return p ? describeFigure(s, p, ruler) : null }}

@@ -28,7 +28,7 @@ export function forwardPreviewContextMenu(node: HTMLIFrameElement, doc: Document
   doc.addEventListener('pointercancel', end)
   // Lifting the finger would move the focus to the preview, which closes the menu just opened.
   doc.addEventListener('touchend', event => { if (opened && event.cancelable) event.preventDefault() }, { passive: false })
-  // Alt + wheel moves the desktop, also over the sheet.
+  // Alt + wheel zooms the desktop, also over the sheet.
   doc.addEventListener('wheel', event => {
     if (!event.altKey || event.ctrlKey) return
     event.preventDefault(); node.dispatchEvent(new WheelEvent('wheel', event))

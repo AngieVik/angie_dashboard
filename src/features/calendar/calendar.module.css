@@ -20,7 +20,7 @@
   /* Letters and numbers start at the common 13px and grow with the grid at a slower pace, up to double (specific, Angie, 30-12).
      The units follow the month or the week, which are the containers; both have their own minimum size. */
   .dates { --calendar-font-size: clamp(var(--font-size-body), calc(.6 * var(--font-size-body) + min(3.5cqi, 3.4cqh)), calc(2 * var(--font-size-body))); font-weight: 600; grid-area: dates; display: flex; min-width: 0; min-height: 0; overflow: auto; }
-  .dates :global(.rdp-root) { --rdp-accent-color: var(--color-accent); container-type: size; display: flex; flex: 1; min-width: calc(136px * var(--module-zoom, 1)); min-height: calc(150px * var(--module-zoom, 1)); }
+  .dates :global(.rdp-root) { --rdp-accent-color: var(--color-accent); container-type: size; display: flex; flex: 1; min-width: calc(136px * var(--module-zoom, 1)); min-height: calc(112px * var(--module-zoom, 1)); }
   .dates :is(:global(.rdp-months), :global(.rdp-month), :global(.rdp-month_grid), :global(.rdp-weeks)) { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; width: 100%; max-width: none; }
   .dates :global(.rdp-months) { flex-wrap: nowrap; }
   .dates :is(:global(.rdp-week), :global(.rdp-weekdays)) { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
@@ -32,8 +32,8 @@
   .dots { position: absolute; bottom: 1px; left: 50%; display: flex; gap: .15em; transform: translateX(-50%); }
   .dots i { width: .23em; height: .23em; border-radius: 50%; }
   /* Week: one line per day, as in Registro. */
-  .week { container-type: size; display: flex; flex: 1; flex-direction: column; width: 100%; min-width: calc(136px * var(--module-zoom, 1)); min-height: calc(141px * var(--module-zoom, 1)); border-top: 1px solid var(--color-border); }
-  .weekRow { font-size: var(--calendar-font-size); display: flex; flex: 1; align-items: stretch; min-width: 0; min-height: calc(20px * var(--module-zoom, 1)); border-bottom: 1px solid var(--color-border); }
+  .week { container-type: size; display: flex; flex: 1; flex-direction: column; width: 100%; min-width: calc(136px * var(--module-zoom, 1)); min-height: calc(113px * var(--module-zoom, 1)); border-top: 1px solid var(--color-border); }
+  .weekRow { font-size: var(--calendar-font-size); display: flex; flex: 1; align-items: stretch; min-width: 0; min-height: calc(16px * var(--module-zoom, 1)); border-bottom: 1px solid var(--color-border); }
   .weekDay time { font-size: inherit; width: 2ch; text-align: center; font-variant-numeric: tabular-nums; }
   .weekInitial { width: 1.4ch; text-align: center; }
   /* Room for three dots, always reserved: they separate the day from its events. */
@@ -110,8 +110,6 @@
   .dates :global(.rdp-selected) { font-weight: inherit; font-size: inherit; }
   :global(.module-scaled-content):is([data-measuring="true"], [data-measuring="minimum-width"]) > .base .layout { grid-template-rows: none; }
   :global(.module-frame)[data-fitting] .base .layout { grid-template-rows: none; }
+  /* It opens roomier than it can shrink to. */
+  :is(:global(.module-scaled-content)[data-opening], :global(.module-frame)[data-fitting]) .base .dates :is(:global(.rdp-root), .week) { min-height: calc(150px * var(--module-zoom, 1)); }
 }
-
-/* The module, its dates and its agenda show their scrollbar whenever they are clipped. */
-:global(.app-shell) :global(.module-frame) :is(.base, .dates, .agenda) { scrollbar-width: var(--module-scrollbar-width); scrollbar-color: var(--module-scrollbar-color); }
-:global(.app-shell) :global(.module-frame) :is(.base, .dates, .agenda)::-webkit-scrollbar { display: block; width: var(--scrollbar-size); height: var(--scrollbar-size); }

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, PointerEvent, RefObject, TouchEvent as ReactTouchEvent } from 'react'
 import type { Size, ViewportState } from './layoutTypes'
 import { pan, zoomAt } from './viewportMath'
+import { sizesWithWheel, wheelFactor } from './wheelSize'
 import { getSettingsStore } from '@/features/settings/settingsStore'
 import type { ModuleGesture, ModuleNavigation } from './ViewportContext'
 
@@ -16,15 +17,14 @@ function middleMovesDesktop(target: EventTarget | null, root: HTMLElement | null
   return target instanceof Element && root?.contains(target) && !target.closest(alt ? '.viewport-scrollbar' : '.board-area,[data-map-surface],[data-drawing-surface],.viewport-scrollbar')
 }
 
-// Wheel (Angie, 30-12): with Alt it always moves the desktop. Without it, the canvases zoom and what can scroll scrolls; the desktop
-// takes the background, the title bars and the windows with nothing to scroll under the pointer.
+// Wheel without Alt (Angie, 30-12): the canvases zoom and what can scroll scrolls; the desktop takes the background, the title bars
+// and the windows with nothing to scroll under the pointer. With Shift, `data-wheel-size` (the Cuaderno's sheet) changes its size.
 function wheelMovesDesktop(event: WheelEvent) {
   const target = event.target
   if (!(target instanceof Element) || target.closest('.viewport-scrollbar')) return false
-  if (event.altKey) return true
   const frame = target.closest('[data-module],[data-slot="module-frame"]')
   if (!frame || target.closest('.module-header')) return true
-  if (target.closest('.board-area,.map-area,[data-map-surface]')) return false
+  if (target.closest('.board-area,.map-area,[data-map-surface]') || (sizesWithWheel(event) && target.closest('[data-wheel-size]'))) return false
   for (let node: Element | null = target; node && node !== frame; node = node.parentElement) {
     const style = getComputedStyle(node)
     if ((/auto|scroll/.test(style.overflowY) && node.scrollHeight > node.clientHeight) || (/auto|scroll/.test(style.overflowX) && node.scrollWidth > node.clientWidth)) return false
@@ -114,6 +114,12 @@ export function useViewportGestures(state: ViewportState, size: Size, bounds: Si
         drag.current = { pointerId: event.pointerId, point: point(event), state, button: middle ? 1 : 0 }
         element.current?.setPointerCapture?.(event.pointerId)
       }
+    }
+    // A window already being moved or resized belongs to the pointer that took it: a hand or another finger resting on the
+    // screen neither drops it nor zooms the desktop. Only pressing the title bar is not moving it: two fingers there still zoom.
+    if (pointers.current.size === 1 && !pointers.current.has(event.pointerId) && !blockedRef.current && element.current.querySelector('.react-grid-item:is(.resizing, [style*="--module-drag-x"])')) {
+      event.preventDefault(); event.stopPropagation()
+      return
     }
     pointers.current.set(event.pointerId, point(event))
     if (pointers.current.size >= 2) {
@@ -239,9 +245,18 @@ export function useViewportGestures(state: ViewportState, size: Size, bounds: Si
     }
     function altPress(event: globalThis.PointerEvent) { if (event.altKey) altUsed = true }
     function wheel(event: WheelEvent) {
+      // Alt + wheel zooms the desktop anywhere (Angie, 1-1), as the wheel does on the canvases; Alt + middle button moves it.
+      if (event.altKey && !event.ctrlKey && event.target instanceof Element && !event.target.closest('.viewport-scrollbar')) {
+        event.preventDefault(); event.stopPropagation()
+        altUsed = true
+        if (blockedRef.current || pointers.current.size) return
+        const settings = latest.current
+        current.current = zoomAt(current.current, current.current.scale * wheelFactor(event, settings.size.height), { x: 0, y: 0 }, settings.size, settings.bounds)
+        settings.onChange(current.current)
+        return
+      }
       if (!wheelMovesDesktop(event)) return
       event.preventDefault(); event.stopPropagation()
-      if (event.altKey) altUsed = true
       if (blockedRef.current || pointers.current.size) return
       const settings = latest.current
       const unit = event.deltaMode === 1 ? 16 : 1

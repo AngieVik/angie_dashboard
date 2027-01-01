@@ -56,7 +56,7 @@ export function useGpxFiles(store: DocumentStore, generation: number, references
   }, [cache, consumer, readGeometry, folderReady])
   const withGpxFiles = useCallback(<T,>(needed: readonly MapGpxReference[], run: (files: LoadedGpx[]) => Promise<T>) => cache.withFiles(needed, readGeometry, run), [cache, readGeometry])
   const admitGpx = useCallback((loaded: Pick<LoadedGpx, 'fingerprint' | 'data'>[]) => cache.check(loaded), [cache])
-  const withGpxAdmission = useCallback(<T,>(run: (allowance: GpxAllowance) => Promise<T>) => cache.withAdmission(run), [cache])
+  const withGpxAdmission = useCallback(<T,>(run: (allowance: GpxAllowance) => Promise<T>, replaced?: string) => cache.withAdmission(run, replaced), [cache])
   const getGpxGeometry = useCallback((fingerprint: string) => cache.get(fingerprint), [cache])
   return { files, onFilesChange, loadGpx, admitGpx, withGpxFiles, withGpxAdmission, getGpxGeometry }
 }

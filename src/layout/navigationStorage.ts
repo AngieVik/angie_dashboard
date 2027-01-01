@@ -1,9 +1,11 @@
 import type { ModuleId, ViewportState } from './layoutTypes'
+import type { ContentGrowth } from './contentGrowth'
 import { MODULE_REGISTRY } from './moduleRegistry'
 import { VIEWPORT_ZOOM_MAX, VIEWPORT_ZOOM_MIN } from './viewportMath'
 
 interface NavigationState extends ViewportState {
   scrolls?: Record<string, { left: number; top: number }>
+  growth?: ContentGrowth | null
 }
 const navigation = new Map<string, NavigationState>()
 const empty = (): NavigationState => ({ scale: 1, offsetX: 0, offsetY: 0 })

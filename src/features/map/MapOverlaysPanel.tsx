@@ -6,18 +6,22 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
+import { notify } from '@/components/ui/sonner'
 import styles from './mapOverlays.module.css'
 import { PointerFeedback } from '@/layout/ZoomFeedback'
 import type { MapOverlay } from '@/domain/document/types'
 import { overlayLayer } from './mapOverlays'
-import { PointsLayer, type MapPoint } from './mapPoints'
+import type { MapPoint } from './mapPointData'
+import { PointsLayer } from './mapPoints'
 import { MAP_BACKGROUNDS, type MapBackground } from './mapBackgrounds'
 import { MAP_LEVEL_MAX, stackOpacities, type MapStack } from './mapNavigation'
 import { MapInfo, ThemeInfo } from './MapLegend'
 import { MapInfoPanel, type InfoPlace } from './MapInfoPanel'
 
-export function ActiveOverlay({ mapRef, source, onError, interactive = false, selectedPoint = null, onSelectPoint }: {
-  mapRef: RefObject<L.Map | null>; source: MapOverlay; onError: (name: string, kind?: 'points' | 'backup') => void
+/** Sin valor: no se han cargado sus teselas. */
+export type LayerStatus = 'points' | 'backup' | 'loading' | 'ready'
+export function ActiveOverlay({ mapRef, source, onStatus, interactive = false, selectedPoint = null, onSelectPoint }: {
+  mapRef: RefObject<L.Map | null>; source: MapOverlay; onStatus: (name: string, status?: LayerStatus) => void
   /** Points of interest only: clickable, the selected one, and what a click selects. */
   interactive?: boolean; selectedPoint?: string | null; onSelectPoint?: (source: string, point: MapPoint) => void
 }) {
@@ -27,12 +31,13 @@ export function ActiveOverlay({ mapRef, source, onError, interactive = false, se
     const map = mapRef.current
     if (!map) return
     const tile = overlayLayer(map, { id, name, type, url, layer, matrix, style, format, minZoom, attribution, version, opacity: 100, active: true })
-    const failed = () => onError(name)
-    const pointsFailed = () => onError(name, 'points'), backup = () => onError(name, 'backup')
-    tile.once('tileerror', failed).on('pointserror', pointsFailed).on('pointsbackup', backup).addTo(map)
+    const failed = () => onStatus(name)
+    const points: Record<string, () => void> = { pointserror: () => onStatus(name, 'points'), pointsbackup: () => onStatus(name, 'backup'),
+      pointsloading: () => onStatus(name, 'loading'), pointsready: () => onStatus(name, 'ready') }
+    tile.once('tileerror', failed).on(points).addTo(map)
     setTiles(tile)
-    return () => { tile.off('tileerror', failed).off('pointserror', pointsFailed).off('pointsbackup', backup); tile.remove() }
-  }, [mapRef, id, type, url, layer, name, matrix, style, format, minZoom, attribution, version, onError])
+    return () => { tile.off('tileerror', failed).off(points); tile.remove() }
+  }, [mapRef, id, type, url, layer, name, matrix, style, format, minZoom, attribution, version, onStatus])
   useEffect(() => { tiles?.setOpacity(opacity / 100) }, [tiles, opacity])
   useEffect(() => {
     if (!(tiles instanceof PointsLayer)) return
@@ -102,6 +107,10 @@ export function MapOverlaysPanel({ stack, onStack, themes, saveThemes, zoom }: {
   const slotMap = openSlot && stack[openSlot]
   const openTheme = info && !openSlot ? themes.find(theme => theme.id === info.id) : undefined
   const update = (id: string, patch: Partial<MapOverlay>) => saveThemes(themes.map(theme => theme.id === id ? { ...theme, ...patch } : theme))
+  // Con el mapa lejos no se dibuja nada: se dice al activarla, porque su etiqueta solo sale con el ratón.
+  const activate = (theme: MapOverlay, active: boolean) => {
+    if (update(theme.id, { active }) && active && theme.minZoom && zoom < theme.minZoom) notify('mapThemeZoom', { nombre: theme.name, minimo: String(theme.minZoom), actual: zoom.toLocaleString('es-ES') })
+  }
   // The three lists hold every map in the same order; the optional layers start with «Ninguno».
   const mapOptions = maps.map(id => ({ value: id, label: MAP_BACKGROUNDS[id].name }))
   const optional = [{ value: NONE, label: 'Ninguno' }, ...mapOptions]
@@ -136,7 +145,7 @@ export function MapOverlaysPanel({ stack, onStack, themes, saveThemes, zoom }: {
     {themes.map(theme => <div className={`${styles.layer} ${styles.row}`} key={theme.id}>
       <Opacity label={theme.name} value={theme.opacity} disabled={!theme.active} onChange={opacity => update(theme.id, { opacity })} />
       <label className={styles.layerName} title={theme.minZoom ? `${theme.name}: visible desde el zoom ${theme.minZoom}` : theme.name}>
-        <span>{theme.name}</span><Checkbox aria-label={theme.name} checked={theme.active} onCheckedChange={active => update(theme.id, { active })} /></label>
+        <span>{theme.name}</span><Checkbox aria-label={theme.name} checked={theme.active} onCheckedChange={active => activate(theme, active)} /></label>
       <InfoButton label={theme.name} open={info?.id === theme.id} onToggle={trigger => toggleInfo(theme.id, trigger)} />
     </div>)}
     {info && (openSlot || openTheme) && <MapInfoPanel place={info.place} onMove={place => setInfo(current => current && { ...current, place })} onClose={() => setInfo(null)}

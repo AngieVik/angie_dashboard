@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode, type Ref } from 'react'
-import { Circle, Hand, Shapes, Earth, SplinePointer, Undo, Redo, Pencil, PencilRuler, Eraser, ImagePlus, Pin, Group, SquarePi, Flag, Route, PanelRightClose, PanelRightOpen, Unplug, Grid3x3, Slice, Square, Triangle, Pentagon, Hexagon, Octagon, DraftingCompass, Download, FolderOpen, Info } from 'lucide-react'
+import { Circle, Hand, Shapes, Earth, SplinePointer, Undo, Redo, Pencil, PencilRuler, Eraser, ImagePlus, Pin, Group, SquarePi, Flag, Route, PanelRightClose, PanelRightOpen, Unplug, Grid3x3, Slice, Square, Triangle, Pentagon, Hexagon, Octagon, DraftingCompass, Download, FolderOpen, Info, ToolCase } from 'lucide-react'
 import { PersonEllipse } from '@/components/PersonEllipseIcon'
 import { LabelTagAngle, LabelTagArea, LabelTagLength, LabelTagPerimeter, LabelTagSide, LabelTagText } from '@/components/labelTagIcons'
 import { Select } from '@/components/ui/select'
@@ -7,7 +7,6 @@ import { Input } from '@/components/ui/input'
 import { InputGroup } from '@/components/ui/input-group'
 import { Button } from '@/components/ui/button'
 import toolbar from '@/layout/moduleToolbar.module.css'
-import { DrawingControls } from './DrawingControls'
 import { ZoomControl } from '@/layout/ZoomControl'
 import styles from './drawing.module.css'
 import type { SaveTarget } from '../board/boardExport'
@@ -35,19 +34,15 @@ const tools = [
   { mode: 'unplug', name: 'Conexión', icon: Unplug },
 ] as const
 export type DrawingTool = typeof tools[number]['mode']
-// Pressed again, these tools give way to the last of Plumín or Seleccionar.
-const toggles = new Set<string>(['unplug', 'measure', 'eraser', 'circle', 'square', 'triangle', 'pentagon', 'hexagon', 'octagon', 'compass', 'pen', 'areaLabel', 'perimeterLabel', 'lengthLabel', 'sideLabel', 'angleLabel'])
-// Tools by their mode, so adding one does not move the others.
-const toolOf = (mode: DrawingTool) => tools.find(item => item.mode === mode)!
-// Buttons in the order of the column (Angie, 14-12 and 15-12): «Objetos y formas» (with Edición), «Información» (measures
+// Buttons in the order of the column (Angie, 14-12, 15-12 and 1-1): «Herramientas», «Objetos y formas» (with Edición), «Información» (measures
 // and data), Grupos, then the Plano's Marcadores, Pines, its map layers and GPX, and Importar y exportar last.
-const panels = [{ id: 'geometry', name: 'Objetos y formas', icon: Shapes }, { id: 'info', name: 'Información', icon: Info }, { id: 'groups', name: 'Grupos', icon: Group },
+const panels = [{ id: 'tools', name: 'Herramientas', icon: ToolCase }, { id: 'geometry', name: 'Objetos y formas', icon: Shapes }, { id: 'info', name: 'Información', icon: Info }, { id: 'groups', name: 'Grupos', icon: Group },
   // Plan only: the map's markers and GPX open in the same column.
   { id: 'markers', name: 'Marcadores', icon: Flag, map: true }, { id: 'resources', name: 'Pines', icon: Pin }, { id: 'src', name: 'SRC', icon: SquarePi },
   { id: 'gpx', name: 'GPX', icon: Route, map: true }, { id: 'export', name: 'Importar y exportar', icon: Download }] as const
 export type Panel = typeof panels[number]['id']
-export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<typeof DrawingControls> & {
-  toolbarRef?: Ref<HTMLDivElement>; module: 'plan' | 'board'; mode: string
+export function DrawingToolbar({ toolbarRef, ...props }: {
+  toolbarRef?: Ref<HTMLDivElement>; module: 'plan' | 'board'; mode: string; blocked: boolean
   fixed: boolean | null; onFixed: (fixed: boolean) => void
   /** Unit of sizes at scale: the Pizarra's (mm, cm or m); the Plano's is metres. */
   worldUnit?: string
@@ -73,15 +68,7 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
     const next = cursorActive ? (cursor === 'pan' ? 'select' : 'pan') : cursor
     setLastCursor(next); props.onMode(next)
   }
-  // The last of Plumín or Seleccionar: pressing an active tool again goes back to it.
-  const [lastBase, setLastBase] = useState<'polyline' | 'select'>(props.mode === 'polyline' ? 'polyline' : 'select')
-  if ((props.mode === 'polyline' || props.mode === 'select') && props.mode !== lastBase) setLastBase(props.mode)
-  function tool(item: typeof tools[number]) {
-    const Icon = item.icon
-    const setting = item.mode === 'eraser' ? 'Pasa por encima para borrar; un clic sobre lo elegido (en rojo) lo borra' : item.mode === 'pan' ? 'Solo mueve la vista; ignora figuras, pines y notas' : undefined
-    return <Button key={item.mode} data-board-mode={item.mode} aria-label={item.name} title={item.name}
-      aria-description={setting} disabled={props.blocked} aria-pressed={props.mode === item.mode} onClick={() => props.onMode(props.mode === item.mode && toggles.has(item.mode) ? lastBase : item.mode)}><Icon /></Button>
-  }
+  const unit = props.fixed ? 'Unidad: píxeles de pantalla' : `Unidad: ${props.worldUnit ?? 'm'} a escala`
   return <div ref={toolbarRef} data-drawing-toolbar className={props.module + '-toolbar ' + toolbar.base + ' ' + styles.toolbar}
     role="toolbar" aria-label={props.module === 'board' ? 'Herramientas de Pizarra' : 'Herramientas del Plano operativo'}
     // No browser menu on the toolbar (its text fields keep theirs).
@@ -94,7 +81,7 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
       const next = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1 : (at + (e.key === 'ArrowLeft' ? -1 : 1) + buttons.length) % buttons.length
       buttons[next]?.focus()
     }}>
-    {/* Order (10-12): Historial · Cursor · Dibujar · Modificar · Estilo · Ayudas · Vista · Columna. */}
+    {/* Order (1-1): Historial · Cursor · Ayudas · Vista · Unidad · Paneles · Columna; the drawing tools are in «Herramientas» (DrawingTools). */}
     <div className={styles.toolGroup} role="group" aria-label="Historial">
       <Button disabled={props.blocked || !props.canUndo} aria-label="Deshacer" title="Deshacer" onClick={() => props.replay('undo')}><Undo /></Button>
       <Button disabled={props.blocked || !props.canRedo} aria-label="Rehacer" title="Rehacer" onClick={() => props.replay('redo')}><Redo /></Button>
@@ -106,19 +93,6 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
       {props.location && <Button aria-label={props.location.shown ? 'Ocultar ubicación' : 'Ver ubicación'} title={props.location.shown ? 'Ocultar ubicación' : 'Ver ubicación'} aria-pressed={props.location.shown}
         disabled={props.blocked} onClick={() => props.location?.show(!props.location.shown)}><PersonEllipse /></Button>}
     </div>
-    <div className={styles.toolGroup} role="group" aria-label="Dibujar">
-      {/* Cuadro, Circunferencia and Regla live in «Objetos y formas». */}
-      {(['polyline', 'pen'] as const).map(mode => tool(toolOf(mode)))}
-    </div>
-    <div className={styles.toolGroup} role="group" aria-label="Modificar">
-      {(['eraser', 'unplug'] as const).map(mode => tool(toolOf(mode)))}
-    </div>
-    <div className={styles.toolGroup} role="group" aria-label="Estilo">
-      <DrawingControls {...props} />
-      {/* Size unit of Trazo, Plumín and Circunferencia. */}
-      <Button variant="icon" className={styles.unit} disabled={props.blocked} aria-label={props.fixed ? 'Unidad: píxeles de pantalla' : `Unidad: ${props.worldUnit ?? 'm'} a escala`}
-        title={props.fixed ? 'Unidad: píxeles de pantalla' : `Unidad: ${props.worldUnit ?? 'm'} a escala`} onClick={() => props.onFixed(!props.fixed)}>{props.fixed ? 'px' : props.worldUnit ?? 'm'}</Button>
-    </div>
     {props.onGridSnap && <div className={styles.toolGroup} role="group" aria-label="Ayudas">
       <Button disabled={props.blocked} aria-label="Imán a la malla" title="Imán a la malla" aria-pressed={props.gridSnap}
         onClick={() => props.onGridSnap?.(!props.gridSnap)}><Grid3x3 /></Button>
@@ -126,7 +100,11 @@ export function DrawingToolbar({ toolbarRef, ...props }: React.ComponentProps<ty
     {props.zoom && <div className={styles.toolGroup} role="group" aria-label="Zoom del lienzo">
       <ZoomControl valueButton label="Zoom del lienzo" scale={props.zoom.scale} min={props.zoom.min} max={props.zoom.max} logarithmic={props.zoom.logarithmic} disabled={props.blocked} onChange={props.zoom.onChange} />
     </div>}
-    <div className={`${styles.toolGroup} ${styles.panelGroup}`} role="group" aria-label="Paneles">
+    {/* Size unit of what is drawn: for the whole surface, left of the groups' buttons (Angie, 1-1). */}
+    <div className={`${styles.toolGroup} ${styles.panelGroup}`} role="group" aria-label="Unidad">
+      <Button variant="icon" className={styles.unit} disabled={props.blocked} aria-label={unit} title={unit} onClick={() => props.onFixed(!props.fixed)}>{props.fixed ? 'px' : props.worldUnit ?? 'm'}</Button>
+    </div>
+    <div className={styles.toolGroup} role="group" aria-label="Paneles">
       {/* SRC only exists in the Plano (as MapEngine); markers and GPX too. */}
       {panels.filter(panel => props.module === 'plan' || !('map' in panel) && panel.id !== 'src').map(({ id, name, icon }) => {
         // In the plan the «src» column holds the map layers: MapEngine.

@@ -4,6 +4,7 @@ import type { Position } from '../../domain/document/types'
 import type { Size } from '../../layout/layoutTypes'
 import { useViewportInteraction } from '../../layout/ViewportContext'
 import { useModuleZoom } from '../../layout/ModuleZoomContext'
+import { wheelFactor } from '../../layout/wheelSize'
 import { panBoard, zoomBoardAt } from './boardViewport'
 import type { BoardBounds, BoardViewportState } from './boardViewport'
 
@@ -49,13 +50,11 @@ export function useBoardViewportGestures(view: BoardViewportState, size: Size, b
   useEffect(() => {
     const node = surfaceRef.current
     if (!node) return
-    // The wheel zooms the canvas with any tool, also over a note being edited (Ctrl + wheel stays with the desktop zoom).
+    // The wheel zooms the canvas with any tool, also over a note being edited (Ctrl + wheel stays with the browser's zoom).
     function wheel(event: WheelEvent) {
       if (event.ctrlKey || !event.deltaY) return
       event.preventDefault(); event.stopPropagation()
-      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? node!.clientHeight : 1
-      // One notch of the wheel (100 px) is a tenth more or less (Angie, 26-12: it jumped 22 %).
-      zoomBy(1.1 ** (-event.deltaY * unit / 100), { x: event.clientX, y: event.clientY })
+      zoomBy(wheelFactor(event, node!.clientHeight), { x: event.clientX, y: event.clientY })
     }
     node.addEventListener('wheel', wheel, { passive: false })
     return () => node.removeEventListener('wheel', wheel)

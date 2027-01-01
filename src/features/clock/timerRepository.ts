@@ -8,7 +8,8 @@ import { mergeTimers } from './timerMerge'
 /** `changed`: se ha escrito; `damaged`: lo guardado no se podía leer y se ha apartado. */
 interface TimerExchange { timers: TimerRecord[]; changed: boolean; damaged: boolean }
 export interface InternalTimerRepository {
-  exchange(base: TimerRecord[], mine: TimerRecord[]): Promise<TimerExchange>
+  /** `scope`: otro dashboard que quedó sin guardar; sin él, el abierto. */
+  exchange(base: TimerRecord[], mine: TimerRecord[], scope?: string): Promise<TimerExchange>
   openScope(scope: string | null, carry: boolean): Promise<number>
   mergeTimers(run: (items: TimerRecord[], base: TimerRecord[]) => TimerRecord[]): Promise<{ items: TimerRecord[]; changed: boolean }>
   saveBase(scope: string, items: TimerRecord[]): Promise<void>
@@ -36,8 +37,8 @@ export class TimerRepository implements InternalTimerRepository {
     await this.db.table<RescuedTimerRecord, string>('timers').add({ key: `rescued:${crypto.randomUUID()}`, savedAt: new Date().toISOString(), record })
   }
   /** Lee, mezcla y guarda en una sola transacción: dos pestañas nunca se pisan. Sin registro o dañado, vale lo de esta pestaña. */
-  async exchange(base: TimerRecord[], mine: TimerRecord[]): Promise<TimerExchange> {
-    const key = this.key
+  async exchange(base: TimerRecord[], mine: TimerRecord[], scope?: string): Promise<TimerExchange> {
+    const key = scope === undefined ? this.key : 'dashboard:' + scope
     if (key === null) return { timers: mine, changed: false, damaged: false }
     if (!this.db.isOpen()) await this.db.open()
     const table = this.db.table<LocalTimerRecord, string>('timers')

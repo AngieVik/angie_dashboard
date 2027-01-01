@@ -1,12 +1,37 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { EDGE_RESISTANCE, edgeReturnSpeed, edgeSpeed, squeezeMinimum, squeezeWidth } from '../../src/layout/edgeDrag.ts'
+import { createEdgePush, EDGE_DELAY, EDGE_ZONE, edgePull, squeezeMinimum, squeezeWidth } from '../../src/layout/edgeDrag.ts'
 import { findVisiblePlacement } from '../../src/layout/findModulePlacement.ts'
 
-test('rozar un borde no mueve el escritorio; pasarlo, sí, con un tope', () => {
-  assert.equal(edgeSpeed(EDGE_RESISTANCE), 0)
-  assert.ok(edgeSpeed(EDGE_RESISTANCE + 10) > 0)
-  assert.equal(edgeSpeed(5000), edgeSpeed(10000))
+test('manda el puntero: el borde tira solo cuando él llega a su franja, más cuanto más adentro', () => {
+  assert.equal(edgePull(500, 0, 1000), 0)
+  assert.equal(edgePull(EDGE_ZONE, 0, 1000), 0)
+  assert.equal(edgePull(1000 - EDGE_ZONE, 0, 1000), 0)
+  assert.ok(edgePull(0, 0, 1000) < 0)
+  assert.ok(edgePull(1000, 0, 1000) > 0)
+  assert.ok(edgePull(1030, 0, 1000) > edgePull(1000, 0, 1000))
+})
+test('pasar un momento por el borde no mueve el escritorio; quedarse en él, sí, con un tope', () => {
+  const push = createEdgePush(0)
+  assert.equal(push(6, 1000), 0)
+  assert.equal(push(6, 1000 + EDGE_DELAY - 1), 0)
+  assert.ok(push(6, 1000 + EDGE_DELAY) > 0)
+  assert.ok(push(-6, 1000 + 2 * EDGE_DELAY) === 0)
+  assert.ok(push(-6, 1000 + 4 * EDGE_DELAY) < 0)
+  assert.equal(push(0, 5000), 0)
+  assert.equal(push(6, 5010), 0)
+  push(5000, 6000)
+  assert.equal(push(5000, 7000), push(10000, 7000))
+})
+test('un gesto que empieza junto al borde no mueve el escritorio hasta que va hacia él', () => {
+  const push = createEdgePush(5)
+  assert.equal(push(5, 0), 0)
+  assert.equal(push(6, 5000), 0)
+  push(12, 5010)
+  assert.ok(push(12, 5010 + EDGE_DELAY) > 0)
+  const back = createEdgePush(5)
+  back(0, 0); back(5, 10)
+  assert.ok(back(5, 10 + EDGE_DELAY) > 0)
 })
 test('contra la izquierda se estrechan las ventanas grandes hasta su mínimo; las pequeñas, no', () => {
   assert.equal(squeezeWidth(400, 100, 90), 300)
@@ -25,12 +50,6 @@ test('una ventana abierta a mano queda entera a la vista, haya hueco o no', () =
 test('una ventana mayor que lo visible se abre en su esquina', () => {
   const { x, y } = findVisiblePlacement({ id: 'board', size: { width: 900, height: 900 }, origin: { x: 10, y: 20 } }, [], { width: 500, height: 400 }).layout
   assert.deepEqual([x, y], [10, 20])
-})
-test('hacia la izquierda y arriba el escritorio vuelve con el puntero junto al borde, no al rozarlo', () => {
-  assert.equal(edgeReturnSpeed(0, 0), 0)
-  assert.equal(edgeReturnSpeed(3, 10), 0)
-  assert.ok(edgeReturnSpeed(12, 0) > 150)
-  assert.ok(edgeReturnSpeed(12, -20) > edgeReturnSpeed(12, 0))
 })
 test('Pizarra y Plano se estrechan aunque no quepan todos sus botones; el resto respeta su contenido', () => {
   assert.equal(squeezeMinimum('board', 464), 240)

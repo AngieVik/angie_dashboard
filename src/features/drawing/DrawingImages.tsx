@@ -4,7 +4,7 @@ import type { DrawingImage, DrawingObjects, Position } from '@/domain/document/t
 import { setGrabbing } from '@/components/iconCursors'
 import { useWorkFolderReady } from '../document/useWorkFolderAccess'
 import { loadBoardImage } from '../board/imageLoader'
-import { loadImageBlob, registerImage } from '@/storage/imageResources'
+import { loadImageBlob, registerImage, releaseRemovedImages } from '@/storage/imageResources'
 import { groupVisible, objectOpacity, type Projection } from './shapeGeometry'
 import { visibleFrame, withVisibleFrame } from './imageFrame'
 import { RotateHandle, ScaleFrame, type Turn } from './SelectionBox'
@@ -86,6 +86,7 @@ export function DrawingImages({ images, layers, selected, select, enabled, mode,
         corners: [projection.world({ x: x - dx, y: y - dy }), projection.world({ x: x + dx, y: y + dy })], crop: { left: 0, top: 0, right: 0, bottom: 0 } }
       pixels.set(item.source, blob)
       if (save([...images, item])) select(item.id)
+      else releaseRemovedImages([resourceId])
     } catch { if (root.current) warn('No se pudo insertar la imagen.') }
     finally { pending.current = false }
   } }))

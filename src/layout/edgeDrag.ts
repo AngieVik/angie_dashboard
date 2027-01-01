@@ -1,28 +1,34 @@
 import type { ModuleId } from './layoutTypes'
-import { SCROLLBAR_SIZE } from './workspaceExtent'
 
-/** Screen pixels a window must be pushed past an edge before the desktop moves or the window narrows: brushing it does nothing. */
-export const EDGE_RESISTANCE = 24
-/** Screen pixels per second for each pixel past the resistance, and the fastest it goes. */
-const EDGE_ACCELERATION = 6, EDGE_SPEED_MAX = 900
+/** The pointer moves the desktop from this many screen pixels before its edge (Angie, 1-1: the pointer decides, not the window's edge).
+    Less than half a title bar, so that a window can be left against the top. */
+export const EDGE_ZONE = 12
+/** Time in the strip, in milliseconds, before the desktop starts: going by does nothing. */
+export const EDGE_DELAY = 150
+/** Screen pixels per second for each pixel inside the strip, and the fastest it goes. */
+const EDGE_ACCELERATION = 60, EDGE_SPEED_MAX = 900
+/** A gesture that starts inside the strip (a handle beside the edge) has to go this much further in. */
+const EDGE_START_MARGIN = 4
+/** Screen pixels a window must be pushed past the start of the desktop before it narrows: leaving it against the left is not enough. */
+export const SQUEEZE_RESISTANCE = 64
 /** Only windows wider than this narrow against the left edge (the opening width of Registro, Información and Reloj). */
 const LARGE_WINDOW = 240
 
-type Box = Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>
-
-/** How far out of view a window already is when it is picked up (left and top, in desktop pixels; the rest, in screen pixels). */
-export function edgeOvershoot(box: Box, view: Box, scale: number) {
-  return { left: Math.max(0, view.left - box.left) / scale, top: Math.max(0, view.top - box.top) / scale, right: Math.max(0, box.right - (view.right - SCROLLBAR_SIZE)), bottom: Math.max(0, box.bottom - (view.bottom - SCROLLBAR_SIZE)) }
+/** How far the pointer is inside the strip of an edge: negative towards `low` (left, top), positive towards `high`, 0 outside both. */
+export function edgePull(pointer: number, low: number, high: number): number {
+  return Math.max(0, pointer - (high - EDGE_ZONE)) - Math.max(0, low + EDGE_ZONE - pointer)
 }
 
-/** Desktop speed, in screen pixels per second, for a window `past` pixels out of view. */
-export function edgeSpeed(past: number): number {
-  return Math.min(EDGE_SPEED_MAX, Math.max(0, past - EDGE_RESISTANCE) * EDGE_ACCELERATION)
-}
-
-/** Desktop speed back to the left or up. There the pointer reaches the screen edge almost at once, so being close to it also counts. */
-export function edgeReturnSpeed(past: number, pointer: number): number {
-  return past <= 0 ? 0 : edgeSpeed(past + 4 * Math.max(0, EDGE_RESISTANCE / 2 - pointer))
+/** One axis of a gesture, from the pull it starts with: desktop speed in screen pixels per second for each later pull. */
+export function createEdgePush(start: number): (pull: number, now: number) => number {
+  let held = start, side = 0, since = 0
+  return (pull, now) => {
+    if (held && (Math.sign(pull) !== Math.sign(held) || Math.abs(pull) > Math.abs(held) + EDGE_START_MARGIN)) held = 0
+    const next = held ? 0 : Math.sign(pull)
+    if (next !== side) { side = next; since = now }
+    if (!side || now - since < EDGE_DELAY) return 0
+    return side * Math.min(EDGE_SPEED_MAX, Math.abs(pull) * EDGE_ACCELERATION)
+  }
 }
 
 /** Pizarra and Plano also narrow, leaving out of view the toolbar buttons that do not fit (Angie, 30-12). `content`: the width that shows them all. */

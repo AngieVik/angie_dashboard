@@ -1,6 +1,8 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useModuleZoom } from '../../layout/ModuleZoomContext'
 import { measureWork } from '../../platform/workMetrics'
 import type { GpxPoint, LoadedGpx, GpxWaypointView } from './gpx'
@@ -32,8 +34,8 @@ export function GpxElevationProfile({ file, selected, disabled, open, onClose, o
   disabled: boolean
   open: boolean
   onClose: () => void
-  onSelect: (sample: GpxProfileSample) => void
-  /** Copies a point's coordinates in the app's format (the «Coords.» of a waypoint card). */
+  onSelect: (sample: GpxProfileSample | null) => void
+  /** Copies a point's coordinates in the app's format (right click on a waypoint card). */
   onCopy: (point: GpxPoint) => void
 }) {
   return open ? <section className={`map-profile ${styles.base}`} aria-label={'Perfil GPX de ' + file.name}
@@ -70,13 +72,44 @@ function placeWaypoints(profile: GpxProfile, waypoints: GpxWaypointView[]): Plac
     return { point, sample: profile.samples[best]!, offsetMeters: Math.sqrt(bestDistance) * 111_195 }
   }).sort((a, b) => a.sample.distanceMeters - b.sample.distanceMeters)
 }
-const coordinateText = (point: GpxPoint) => `${point.latitude.toFixed(5)}, ${point.longitude.toFixed(5)}`
+
+/** The waypoint cards on one line, without a scrollbar: the chevrons, always there, bring the hidden ones one by one (Angie, 1-1). */
+function WaypointStrip({ children }: { children: ReactNode }) {
+  const strip = useRef<HTMLDivElement>(null)
+  const [hidden, setHidden] = useState({ left: false, right: false })
+  useLayoutEffect(() => {
+    const node = strip.current
+    if (!node) return
+    const check = () => {
+      const left = node.scrollLeft > 1, right = node.scrollLeft + node.clientWidth < node.scrollWidth - 1
+      setHidden(current => current.left === left && current.right === right ? current : { left, right })
+    }
+    check()
+    node.addEventListener('scroll', check, { passive: true })
+    const observer = new ResizeObserver(check)
+    for (const item of [node, ...node.children]) observer.observe(item)
+    return () => { node.removeEventListener('scroll', check); observer.disconnect() }
+  }, [children])
+  function move(direction: -1 | 1) {
+    const node = strip.current
+    if (!node) return
+    const view = node.getBoundingClientRect(), cards = [...node.children]
+    const card = direction > 0 ? cards.find(item => item.getBoundingClientRect().right > view.right + 1)
+      : cards.findLast(item => item.getBoundingClientRect().left < view.left - 1)
+    card?.scrollIntoView({ block: 'nearest', inline: direction > 0 ? 'end' : 'start' })
+  }
+  return <>
+    <Button appearance="integrated" aria-label="Waypoints anteriores" disabled={!hidden.left} onClick={() => move(-1)}><ChevronLeft aria-hidden="true" /></Button>
+    <div ref={strip} className="map-profile-waypoints" role="group" aria-label="Inicio, waypoints y final del track">{children}</div>
+    <Button appearance="integrated" aria-label="Waypoints siguientes" disabled={!hidden.right} onClick={() => move(1)}><ChevronRight aria-hidden="true" /></Button>
+  </>
+}
 
 function ProfileContent({ file, selected, disabled, onSelect, onCopy }: {
   file: LoadedGpx
   selected?: GpxLocation
   disabled: boolean
-  onSelect: (sample: GpxProfileSample) => void
+  onSelect: (sample: GpxProfileSample | null) => void
   onCopy: (point: GpxPoint) => void
 }) {
   const { scale } = useModuleZoom()
@@ -148,8 +181,9 @@ function ProfileContent({ file, selected, disabled, onSelect, onCopy }: {
     const node = event.currentTarget, startY = event.clientY, start = height
     node.setPointerCapture(event.pointerId)
     const move = (next: PointerEvent) => setHeight(Math.round(Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, start + (startY - next.clientY) / scale))))
-    const end = () => { node.removeEventListener('pointermove', move); node.removeEventListener('lostpointercapture', end) }
-    node.addEventListener('pointermove', move); node.addEventListener('lostpointercapture', end)
+    const cancel = () => setHeight(start)
+    const end = () => { node.removeEventListener('pointermove', move); node.removeEventListener('pointercancel', cancel); node.removeEventListener('lostpointercapture', end) }
+    node.addEventListener('pointermove', move); node.addEventListener('pointercancel', cancel); node.addEventListener('lostpointercapture', end)
   }
   const cell = (label: string, value: string | undefined, title?: string) =>
     <div className="map-profile-cell" title={title}><dt>{label}</dt><dd>{value ?? '—'}</dd></div>
@@ -159,14 +193,14 @@ function ProfileContent({ file, selected, disabled, onSelect, onCopy }: {
   }
   const startSample = profile.samples[0], endSample = profile.samples.at(-1)
   const nearWaypoints = waypoints.filter(item => item.offsetMeters <= NEAR_TRACK)
-  // One line per card (Angie, 24-12): |Inicio PK 0 km Coords.|; «Coords.» shows them on hover and copies them.
+  // One line per card: |Inicio PK 0 km|. The coordinates, with the right click (Angie, 1-1).
   const waypointCard = (key: string, title: string, point: GpxWaypointView, target: GpxProfileSample, offsetMeters = 0) =>
-    <span key={key} className="map-profile-waypoint-card" data-selected={sample === target || undefined}>
+    <ContextMenu key={key}><ContextMenuTrigger asChild disabled={disabled}><span className="map-profile-waypoint-card" data-selected={sample === target || undefined}>
       <button type="button" disabled={disabled} aria-pressed={sample === target} title={`Ir a ${title}` + (offsetMeters > NEAR_TRACK ? ` (a ${distanceText(offsetMeters)} del track)` : '')}
-        onClick={() => onSelect(target)}><strong>{title}</strong> <span>{positionLabel} {distanceText(target.distanceMeters)}</span></button>
-      <button type="button" className="map-profile-coordinates" title={coordinateText(point) + ' · Clic: copiar'} aria-label={`Copiar coordenadas de ${title}: ${coordinateText(point)}`}
-        onClick={() => onCopy(point)}>Coords.</button>
-    </span>
+        onClick={() => onSelect(sample === target ? null : target)}><strong>{title}</strong> <span>{positionLabel} {distanceText(target.distanceMeters)}</span></button>
+    </span></ContextMenuTrigger>
+      <ContextMenuContent aria-label={title}><ContextMenuItem onSelect={() => onCopy(point)}>Copiar coordenadas</ContextMenuItem></ContextMenuContent>
+    </ContextMenu>
   const panels: Record<ProfileTab, () => ReactNode> = {
     distancia: () => <><dl className="map-profile-cells">
       {cell('Total', distanceText(profile.totalMeters))}
@@ -192,11 +226,11 @@ function ProfileContent({ file, selected, disabled, onSelect, onCopy }: {
       {cell('Vel. media', realTimes && time.movingSpeed !== undefined ? speedText(time.movingSpeed, units) : undefined)}
     </dl>{notes([time.reason && `Sin tiempos · ${TIME_LABELS[time.quality]}`], time.reason)}</>,
     waypoints: () => <>
-      <div className="map-profile-waypoints" role="group" aria-label="Inicio, waypoints y final del track">
+      <WaypointStrip>
         {startSample && waypointCard('inicio', 'Inicio', startSample.point, startSample)}
         {waypoints.map((item, index) => waypointCard('w' + index, item.point.name || `Waypoint ${index + 1}`, item.point, item.sample, item.offsetMeters))}
         {endSample && endSample !== startSample && waypointCard('final', 'Final', endSample.point, endSample)}
-      </div>
+      </WaypointStrip>
       {notes([waypoints.length ? `${waypoints.length} ${waypoints.length === 1 ? 'waypoint' : 'waypoints'}` : 'Sin waypoints',
         waypoints.length > nearWaypoints.length && `${waypoints.length - nearWaypoints.length} a más de ${distanceText(NEAR_TRACK)} del track (no salen en el perfil)`])}
     </>,

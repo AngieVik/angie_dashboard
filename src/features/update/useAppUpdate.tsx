@@ -33,8 +33,8 @@ export function useAppUpdate(store: DocumentStore, formats: FormatPreferences) {
   }, [])
 
   async function losses() {
-    const timers = getTimerStore().getSnapshot()
-    return [...await store.prepareReload(), ...unsavedWork(), ...(timers.storageUnavailable && timers.timers.length ? ['timers' as const] : [])]
+    const [board, timersSafe] = await Promise.all([store.prepareReload(), getTimerStore().secure()])
+    return [...board, ...unsavedWork(), ...(timersSafe ? [] : ['timers' as const])]
   }
   function ask(version: string, lost: Awaited<ReturnType<typeof losses>>) {
     confirm(lost.length ? 'appUpdateUnsaved' : 'appUpdate', () => { void refresh(version, lost) },

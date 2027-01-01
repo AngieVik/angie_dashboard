@@ -1,3 +1,4 @@
+import { clickSelection } from '@/hooks/clickSelection'
 import { listKeyDown } from '@/hooks/listKeys'
 import { touchPointer } from '@/platform/touchInput'
 import { useUnsavedWork } from '@/platform/unsavedWork'
@@ -212,7 +213,7 @@ function TimelineContent({ store }: { store: DocumentStore }) {
             if (blockedRef.current) return
             // Mayús or Ctrl + click: multiple selection, adding the entry or taking it out.
             if (event.shiftKey || event.ctrlKey || event.metaKey) { toggleChecked(entry.id); return }
-            setSelectedId(entry.id)
+            setSelectedId(clickSelection(selectedId, entry.id, event.detail))
           }}
           onDoubleClick={() => edit([entry])}>
           <time className="technical-data" dateTime={entry.occurredAt}>{formatTimelineTime(entry.occurredAt, settings.formats)}</time>

@@ -195,6 +195,12 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "El guardado de los temporizadores no responde.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "El mapa aún no está listo.",
     "levels": [
       "error"
@@ -621,6 +627,18 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
     ]
   },
   {
+    "text": "La respuesta no trae la lista de puntos.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "La respuesta no trae ningún punto.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
     "text": "La selección GPX ya no está activa.",
     "levels": [
       "error"
@@ -658,6 +676,30 @@ export const NOTICE_MESSAGES: readonly { text: string; levels: readonly NoticeLe
   },
   {
     "text": "Los módulos de la vista inicial no son válidos.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "MGRS: como máximo, 5 cifras de Este y 5 de Norte.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "MGRS: el huso debe estar entre 1 y 60.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "MGRS: Este y Norte deben tener la misma longitud.",
+    "levels": [
+      "error"
+    ]
+  },
+  {
+    "text": "MGRS: falta o sobra una cifra; deben ser un número par.",
     "levels": [
       "error"
     ]

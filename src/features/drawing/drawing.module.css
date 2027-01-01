@@ -215,7 +215,7 @@
   .layerEmpty { margin: 0; padding-inline-start: 20px; line-height: var(--field-height); color: var(--color-text-secondary); }
   .layerRow:not([data-selected]):hover:where([data-hover] *) { background: var(--color-row-hover); color: var(--color-row-hover-text); }
   .toolbar .toolGroup { display: flex; flex: none; align-items: center; gap: inherit; }
-  /* Column toggles (Pines, Edición, Grupos and the map panels) sit at the right end of the bar. */
+  /* The unit and the column toggles (Herramientas, Pines, Grupos and the map panels) sit at the right end of the bar. */
   .toolbar .panelGroup { margin-inline-start: auto; }
   /* Between groups: 1px of air, a 1px line 3px shorter than the controls at each end, 1px of air (the toolbar gap gives the first one). */
   .toolGroup + .toolGroup { padding-inline-start: calc(var(--toolbar-gap-base) * var(--module-zoom, 1) + 1px); background: linear-gradient(var(--color-border), var(--color-border)) left center / 1px calc(100% - 6px * var(--module-zoom, 1)) no-repeat; }

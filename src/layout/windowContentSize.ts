@@ -153,6 +153,30 @@ export function constrainWindowContentSize(frame: HTMLElement | null | undefined
   }
 }
 
+/**
+ * `constrainWindowContentSize` for a whole resize. Measuring lays the window out several times, which at every step of the pointer
+ * made it jerky (1-1). The narrowest width does not change meanwhile; the height only goes one way with the width, so two
+ * measured widths that share it give the ones in between. Only the rest is measured.
+ */
+export function createContentSizeLimit(frame: HTMLElement | null | undefined, start: Size, widest: number, sizeMode: ModuleSizeMode) {
+  const measure = (width: number) => constrainWindowContentSize(frame, { width, height: 0 }, sizeMode)
+  const narrowest = measure(0)
+  const known = [narrowest]
+  function learn(width: number) {
+    const size = { width, height: measure(width).height }, at = known.findIndex(other => other.width > width)
+    known.splice(at < 0 ? known.length : at, 0, size)
+    return size.height
+  }
+  if (start.width > narrowest.width) learn(start.width)
+  if (widest > Math.max(start.width, narrowest.width)) learn(widest)
+  return (size: Size): Size => {
+    const width = Math.max(size.width, narrowest.width)
+    const over = known.findIndex(other => other.width >= width), above = known[over], below = known[over - 1]
+    const height = above && (above.width === width || above.height === below?.height) ? above.height : learn(width)
+    return { width, height: Math.max(size.height, height) }
+  }
+}
+
 export function measureModuleAutoSize(frame: HTMLElement, id?: ModuleId): Size {
   const minimum = id ? moduleBaseSize(id) : { width: 27, height: 30 }
   const sizeMode = id ? MODULE_REGISTRY[id].sizeMode : 'specific'

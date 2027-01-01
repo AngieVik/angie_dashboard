@@ -32,6 +32,9 @@ import { InfoTools } from '../drawing/InfoTools'
 import { PinNameField } from '../elements/PinEditor'
 import { boardSvg, canPickLocation, canvasMeasure, chooseSaveTarget, exportName, openExport, pictureToPng, pinIcons, saveExport, type SaveTarget } from './boardExport'
 import { DrawingPanel } from '../drawing/DrawingPanel'
+import { DrawingTools } from '../drawing/DrawingTools'
+import { NodeTypeTools } from '../drawing/NodeTypeTools'
+import { LineStyleLists } from '../drawing/ShapeStyleEditor'
 import type { Layers } from '../drawing/GroupTree'
 import { isLocked, stacked, unlockedOf, withoutLocked } from '../drawing/drawingOrder'
 import { SelectionEditor } from '../drawing/SelectionEditor'
@@ -46,7 +49,7 @@ import { syncFigures } from '../drawing/shapeRing'
 import { turnedPin } from '../elements/pinLook'
 import { distance, drawingMembers, groupVisible, objectOpacity, placePoints, setAnchored, ghostOpacity, type Projection } from '../drawing/shapeGeometry'
 import { useDrawingSelection } from '../drawing/useDrawingSelection'
-import { useDrawingTools } from '../drawing/useDrawingTools'
+import { useBaseTool, useDrawingTools } from '../drawing/useDrawingTools'
 import drawingStyles from '../drawing/drawing.module.css'
 import { Button } from '@/components/ui/button'
 import { DrawingCursor } from '@/components/DrawingCursor'
@@ -129,14 +132,18 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
   const [color, setColor] = useState(() => tokenColor('--color-default-stroke')), [width, setWidth] = useState(4), [opacity, setOpacity] = useState(1)
   const [focusNote, setFocusNote] = useState<string | null>(null), [newLabel, setNewLabel] = useState<string | null>(null)
   const workspace = useRef<HTMLDivElement>(null)
-  const tools = useDrawingTools(workspace)
+  const tools = useDrawingTools(workspace), baseTool = useBaseTool(state.mode)
   const imageActions = useRef<ImageActions>(null)
   const [imageMode, setImageMode] = useState<ImageMode>('move')
   // Recortar ends when another object is chosen.
   const [croppedId, setCroppedId] = useState<string | null>(null)
   if (imageMode === 'crop' && croppedId !== tools.selected) setImageMode('move')
   const toolbar = useRef<HTMLDivElement>(null), noteMeasure = useRef<HTMLDivElement>(null)
-  function focusTool() { toolbar.current?.querySelector<HTMLButtonElement>('[data-board-mode][aria-pressed="true"]')?.focus() }
+  // The tool in use, in the bar or in the column; with its group closed, the bar's cursor.
+  function focusTool() {
+    const bar = toolbar.current
+    ;(bar?.closest('.board-module')?.querySelector<HTMLButtonElement>('[data-board-mode][aria-pressed="true"]') ?? bar?.querySelector<HTMLButtonElement>('[data-board-mode]'))?.focus()
+  }
   const area = useRef<HTMLDivElement>(null), surface = useRef<HTMLDivElement>(null)
   const [inkPreview, setInkPreview] = useState<BoardStroke[] | null>(null)
   // What is being moved, turned or edited, drawn faded under its new version.
@@ -493,11 +500,11 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
     place: p => formatGridValue(p.x * boardMeters(board), unitMetres) + ', ' + formatGridValue(-p.y * boardMeters(board), unitMetres) + ' ' + boardUnit }
   const committed = !blocked && (state.mode === 'eraser' || state.mode === 'select' || state.mode === 'unplug') ? inkPreview ?? board.strokes : board.strokes
   const strokes = state.draft && !blocked ? [...committed, state.draft] : committed
+  const chosenShapes = (board.shapes ?? []).filter(s => tools.selection.includes(s.id))
   return <div className={`board-module ${styles.base}`} data-mode={state.mode} onKeyDown={selectionKeys} style={{ '--selection-opacity': selectionOpacity / 100, ...canvasColorVars(settings.drawing.canvas) } as CSSProperties}>
-    <div className="module-zoom-scope" style={{ '--module-zoom': scale } as CSSProperties}><DrawingToolbar module="board" worldUnit={boardUnit} toolbarRef={toolbar} mode={state.mode} fixed={shownFixed} onFixed={chooseUnit} gridSnap={gridSnap} onGridSnap={setGridSnap} panels={tools.panels} toggle={tools.toggle} toggleColumn={tools.toggleColumn} onMode={chooseTool}
+    <div className="module-zoom-scope" style={{ '--module-zoom': scale } as CSSProperties}><DrawingToolbar module="board" worldUnit={boardUnit} fixed={shownFixed} onFixed={chooseUnit} toolbarRef={toolbar} mode={state.mode} gridSnap={gridSnap} onGridSnap={setGridSnap} panels={tools.panels} toggle={tools.toggle} toggleColumn={tools.toggleColumn} onMode={chooseTool}
       canUndo={!!history.undo.length} canRedo={!!history.redo.length} replay={replay}
-      zoom={{ scale: view.scale, min: BOARD_ZOOM_MIN, max: BOARD_ZOOM_MAX, logarithmic: true, onChange: next => navigation.zoomBy(next / view.scale) }}
-      color={shownColor} onColor={color => restyle({ color })} width={shownWidth} onWidth={width => restyle({ width })} opacity={shownOpacity} onOpacity={strokeOpacity => restyle({ strokeOpacity })} blocked={blocked} /></div>
+      zoom={{ scale: view.scale, min: BOARD_ZOOM_MIN, max: BOARD_ZOOM_MAX, logarithmic: true, onChange: next => navigation.zoomBy(next / view.scale) }} blocked={blocked} /></div>
     <input ref={imageInputRef} hidden type="file" accept="image/png,image/jpeg" onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void imageSession.load(file) }} />
     <div className={drawingStyles.workspace} ref={workspace}>
     {/* Double click no longer opens Edición (Angie, 14-12): Editar is in the right-click menu. */}
@@ -628,13 +635,17 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
       retire={id => apply(d => updateElement(d, id, { position: null }))}
       groups={board.groups ?? []} layers={board} saveLayers={patch => change(patch)} previewLayers={setLayerDraft} locked={board.locked} lock={lock} arrange={arrange} noteId={state.selectedNoteId} arrangeBeside={arrangeBeside}
       members={[...drawingMembers(board), ...stacked(pins, board.stack, e => e.id).map(e => ({ id: e.id, name: e.name, kind: 'pin' as const }))]}
-      editor={<><SelectionEditor surface="board" pointStore={pointStore} ink={{ color: shownColor, width: shownWidth, opacity: shownOpacity, restyle }} selection={tools.selection} key={tools.selection.join() || (state.selectedNoteId ?? selectedId)} objects={board} selected={tools.selected ?? state.selectedNoteId} focusText={!!newLabel && newLabel === tools.selected} textFocused={() => setNewLabel(null)} pin={editPin}
+      editor={<><SelectionEditor surface="board" ink={{ color: shownColor, width: shownWidth, opacity: shownOpacity, restyle }} selection={tools.selection} key={tools.selection.join() || (state.selectedNoteId ?? selectedId)} objects={board} selected={tools.selected ?? state.selectedNoteId} focusText={!!newLabel && newLabel === tools.selected} textFocused={() => setNewLabel(null)} pin={editPin}
         change={change} previewShapes={setShapeDraft} clear={() => selectDrawing(null)} flip={flipChosen} turn={turnChosen}
         crop={{ active: imageMode === 'crop', toggle: () => { activate('select'); setCroppedId(tools.selected); setImageMode(value => value === 'crop' ? 'move' : 'crop') } }}
         updatePin={patch => !!editPin && apply(d => updateElement(d, editPin.id, patch))} />
         {image && <><Button onClick={() => dispatch({ type: 'mode', mode: 'image' })}>Mover imagen de fondo</Button><Button onClick={imageSession.clear}>Retirar imagen de fondo</Button></>}</>}
       pinName={pin => <PinNameField pin={pin} disabled={blocked} updatePin={patch => apply(d => updateElement(d, pin.id, patch))}
         previewPin={patch => { if (!blockedRef.current) store.applyDocumentCommand(d => updateElement(d, pin.id, patch)) }} />}
+      tools={<DrawingTools mode={state.mode} base={baseTool} onMode={chooseTool} blocked={blocked}
+        nodes={<NodeTypeTools shapes={board.shapes ?? []} chosen={chosenShapes} pointStore={pointStore} change={shapes => change({ shapes })} blocked={blocked} />}
+        lines={<LineStyleLists shapes={board.shapes ?? []} chosen={chosenShapes} change={shapes => change({ shapes })} blocked={blocked} />}
+        color={shownColor} onColor={color => restyle({ color })} width={shownWidth} onWidth={width => restyle({ width })} opacity={shownOpacity} onOpacity={strokeOpacity => restyle({ strokeOpacity })} />}
       geometry={<ObjectTools mode={state.mode} onMode={chooseTool} blocked={blocked} onAddNote={() => dispatch({ type: 'mode', mode: state.mode === 'note' ? 'select' : 'note' })} />}
       info={<InfoTools shapes={board.shapes ?? []} selected={tools.selected} draftStore={draftStore}
         measure={s => describeFigure(s, projection, ruler)} data={s => figureData(s, projection, ruler)} guides={guideStore} />}

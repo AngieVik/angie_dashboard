@@ -18,7 +18,8 @@ const weekOf = (day: string) => Math.floor((Date.parse(day) / 86_400_000 + 3) / 
 
 export function createCalendarStore(repository: CalendarStorage) {
   const openingDay = calendarDateKey(new Date())
-  let state = { events: [] as CalendarEvent[], today: openingDay, selectedDate: openingDay, ready: false, busy: false, error: null as CalendarProblem | null }
+  // chosenDate: the day marked in the calendar, if any. selectedDate: the one every module works with, today when none is chosen (Angie, 1-1).
+  let state = { events: [] as CalendarEvent[], today: openingDay, chosenDate: null as string | null, selectedDate: openingDay, ready: false, busy: false, error: null as CalendarProblem | null }
   let initialization: Promise<void> | undefined
   let pendingReload = false
   let channel: BroadcastChannel | undefined
@@ -32,8 +33,8 @@ export function createCalendarStore(repository: CalendarStorage) {
     if (today === state.today) return
     // An event being written in the week keeps its line: a new week waits until it is finished.
     if (writing && weekOf(today) !== weekOf(state.today)) return
-    // Today chosen: it follows the new day. Any other day chosen to look at stays.
-    update({ today, ...(state.selectedDate === state.today ? { selectedDate: today } : {}) })
+    // None chosen, or today: it follows the new day. Any other day chosen to look at stays.
+    update({ today, ...(state.selectedDate === state.today ? { selectedDate: today, chosenDate: state.chosenDate && today } : {}) })
   }
   async function reload() {
     if (state.busy) { pendingReload = true; return }
@@ -80,9 +81,10 @@ export function createCalendarStore(repository: CalendarStorage) {
     },
     getSnapshot: () => state,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener) } },
-    selectDate(selectedDate: string) {
-      if (!isCalendarDate(selectedDate)) return false
-      if (selectedDate !== state.selectedDate) update({ selectedDate })
+    /** null: no day chosen. */
+    selectDate(chosenDate: string | null) {
+      if (chosenDate !== null && !isCalendarDate(chosenDate)) return false
+      if (chosenDate !== state.chosenDate) update({ chosenDate, selectedDate: chosenDate ?? state.today })
       return true
     },
     /** The day changes by itself at 00:00 in the zone of the Reloj; after a sleep, as soon as the app is seen again. */
