@@ -9,6 +9,10 @@ interface SessionContext {
   /** Identificador de esta pestaña; se conserva al recargar (ver `tabSessionId`). */
   session: string | Promise<string>
   origin: string
+  /** Identificador de este navegador; `null` si no se puede recordar. */
+  browser?: string | null
+  /** Sesiones de este navegador cuya pestaña sigue viva; `null` si no se puede saber. */
+  aliveSessions?: () => Promise<ReadonlySet<string> | null>
   now?: () => Date
   /** Visibilidad y foco de esta ventana. */
   presence?: () => { visible: boolean; focused: boolean }
@@ -35,9 +39,25 @@ export function createDashboardSessions(context: SessionContext) {
     const root = await context.root()
     return root ? dashboardFolderOf(root, file) : null
   }
+  /**
+   * Al cerrar la ventana el navegador no suele dar tiempo a anotar el cierre. Si la pestaña era de este navegador se sabe que
+   * ya no existe: se anota ahora. De otro navegador o equipo solo se sabe por su señal.
+   */
+  async function closeDead(target: WorkDirectoryHandle, records: SessionRecord[]): Promise<SessionRecord[]> {
+    const own = (item: SessionRecord) => !item.closedAt && Boolean(context.browser) && item.browser === context.browser
+    const alive = records.some(own) ? await context.aliveSessions?.().catch(() => null) : null
+    if (!alive) return records
+    return Promise.all(records.map(async item => {
+      if (!own(item) || alive.has(item.session)) return item
+      const closed = { ...item, closedAt: item.lastSignal }
+      try { await writeSession(target, closed) } catch { /* Se anotará la próxima vez. */ }
+      return closed
+    }))
+  }
   async function othersIn(target: WorkDirectoryHandle) {
     const time = now().getTime()
-    return (await readSessions(target)).filter(item => item.session !== session)
+    const found = (await readSessions(target)).filter(item => item.session !== session)
+    return (await closeDead(target, found))
       .map(item => ({ record: item, state: sessionState(item, time) }))
       .filter(item => item.state !== 'Cerrada')
       .sort((left, right) => right.record.lastSignal.localeCompare(left.record.lastSignal))
@@ -66,10 +86,12 @@ export function createDashboardSessions(context: SessionContext) {
     if (folder && target && await folder.isSameEntry?.(target)) { await signal(); return }
     await close()
     if (!target) return
+    // Al recargar, la pestaña sigue siendo quien guardó: sin ese dato, su propio guardado parecería un cambio externo en las demás.
+    const previous = (await readSessions(target).catch(() => [])).find(item => item.session === session)
     const time = now().toISOString()
     folder = target
-    record = { session, origin: context.origin, openedAt: time, lastInteraction: time, lastSignal: time,
-      visible: true, focused: true, closedAt: null, savedAt: null, savedFingerprint: null }
+    record = { session, origin: context.origin, ...(context.browser ? { browser: context.browser } : {}), openedAt: time, lastInteraction: time, lastSignal: time,
+      visible: true, focused: true, closedAt: null, savedAt: previous?.savedAt ?? null, savedFingerprint: previous?.savedFingerprint ?? null }
     await signal()
     timer = setInterval(() => { void enqueue(signal) }, SESSION_BEAT_MS)
     // Limpieza automática al abrir: registros ya inútiles de otras sesiones y restos antiguos.
@@ -125,12 +147,13 @@ export function confirmedOthers(others: readonly OtherSession[]) { return others
  * del identificador lo detecta y le da uno nuevo.
  */
 const TAB_SESSION_KEY = 'angie-dashboard-session'
+const tabLock = (id: string) => `${TAB_SESSION_KEY}:${id}`
 export async function tabSessionId(): Promise<string> {
   let stored: string | null = null
   try { stored = sessionStorage.getItem(TAB_SESSION_KEY) } catch { /* Sin sessionStorage, uno nuevo por carga. */ }
   const hold = (id: string) => new Promise<boolean>(resolve => {
     if (!navigator.locks) { resolve(true); return }
-    navigator.locks.request(`${TAB_SESSION_KEY}:${id}`, { ifAvailable: true }, lock => {
+    navigator.locks.request(tabLock(id), { ifAvailable: true }, lock => {
       resolve(Boolean(lock))
       return lock ? new Promise<void>(() => { /* Se retiene mientras viva la pestaña. */ }) : undefined
     }).catch(() => resolve(false))
@@ -141,13 +164,30 @@ export async function tabSessionId(): Promise<string> {
   return id
 }
 
+/** Cada pestaña retiene el Web Lock de su sesión mientras vive: los que hay son las sesiones vivas de este navegador. */
+async function aliveTabSessions() {
+  if (!navigator.locks) return null
+  const { held = [] } = await navigator.locks.query()
+  return new Set(held.flatMap(({ name }) => name?.startsWith(tabLock('')) ? [name.slice(tabLock('').length)] : []))
+}
+const BROWSER_KEY = 'angie-dashboard-browser'
+function browserId(): string | null {
+  try {
+    const stored = localStorage.getItem(BROWSER_KEY)
+    if (stored) return stored
+    const id = crypto.randomUUID()
+    localStorage.setItem(BROWSER_KEY, id)
+    return id
+  } catch { return null }
+}
+
 let browserSessions: DashboardSessions | undefined
 export function getDashboardSessions(): DashboardSessions {
   if (browserSessions) return browserSessions
   const folders = getWorkFolderStore()
   const sessions = browserSessions = createDashboardSessions({
     root: async () => { if (!folders.readyFolder()) await folders.check(); return folders.readyFolder() },
-    session: tabSessionId(), origin: location.origin,
+    session: tabSessionId(), origin: location.origin, browser: browserId(), aliveSessions: aliveTabSessions,
     presence: () => ({ visible: document.visibilityState === 'visible', focused: document.hasFocus() }),
   })
   const presence = () => sessions.presenceChanged()

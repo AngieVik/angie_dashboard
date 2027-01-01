@@ -261,6 +261,7 @@ export const DIALOGOS = {
   fileClose: { tipo: 'confirmacion', titulo: 'Cerrar UIBoard', texto: '¿Cerrar {nombre}?', accion: 'Cerrar' },
   cleanup: { tipo: 'confirmacion', titulo: 'Limpieza', texto: 'Selecciona los módulos y revisa sus efectos antes de confirmar. Puedes incluir módulos cerrados. Las ventanas permanecerán abiertas.', accion: 'Limpiar' },
   // Advertencia.
+  workLost: { tipo: 'advertencia', titulo: 'Cambios sin guardar', texto: 'Se perderá esto: {perdido}.', accion: 'Descartar' },
   appUpdateUnsaved: { tipo: 'advertencia', titulo: 'Actualizar', texto: 'Hay una versión nueva: {version}. Al refrescar la app se perderá esto: {perdido}.', accion: 'Actualizar' },
   sessionConcurrent: { tipo: 'advertencia', titulo: 'Sesión concurrente detectada', accion: 'Abrir igualmente' },
   // Información.

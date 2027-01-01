@@ -3,6 +3,8 @@ import { notify, toast, Toaster } from '@/components/ui/sonner'
 import { DEFAULT_TIME_ZONE } from '@/platform/timeZones'
 import { isAppError } from '@/features/notices/notificaciones'
 import { useSettings } from '@/features/settings/useSettings'
+import { useConfirmDialog } from '@/features/dialogs/useConfirmDialog'
+import { listUnsavedWork, unsavedWork } from '@/platform/unsavedWork'
 import { useSettingsFolder } from '@/features/settings/useSettingsFolder'
 import { validateDesktopViewState } from '@/features/settings/savedDesktopViews'
 import type { DesktopViewState } from '@/features/settings/savedDesktopViews'
@@ -155,6 +157,7 @@ export function App() {
   const [initialArrangementGeneration, setInitialArrangementGeneration] = useState<number | null>(null)
   const [initialReorder, setInitialReorder] = useState(false)
   const [viewRestoreSequence, setViewRestoreSequence] = useState(0)
+  const [workDialog, confirmWork] = useConfirmDialog()
   const initialPreferencesReady = preferences.ready || Boolean(preferences.error && !preferences.loading)
   if (ready && modulesGeneration !== documentGeneration && (initialModulesApplied || initialPreferencesReady)) {
     const applyInitialView = !initialModulesApplied && !(refreshRecovery && boardActive) && preferences.ready
@@ -191,8 +194,12 @@ export function App() {
     }
     setInitialArrangementGeneration(null)
   }
+  // Los primeros módulos de cada UIBoard los pone la app (los guardados o la vista inicial): no son un cambio de Angie.
+  const syncedGeneration = useRef(-1)
   useEffect(() => {
-    if (ready && modulesGeneration === documentGeneration) store.setOpenModules(modules.map(module => module.id), documentGeneration)
+    if (!ready || modulesGeneration !== documentGeneration) return
+    store.setOpenModules(modules.map(module => module.id), documentGeneration, syncedGeneration.current !== documentGeneration)
+    syncedGeneration.current = documentGeneration
   }, [ready, modulesGeneration, documentGeneration, modules, store])
   const [magnet, setMagnet] = useState<boolean | null>(null)
   if (preferences.ready && magnet === null) setMagnet(preferences.settings.magnetByDefault)
@@ -356,7 +363,9 @@ export function App() {
     })
   }
 
-  function close(id: ModuleId) {
+  function close(id: ModuleId, discardWork = false) {
+    const lost = unsavedWork([id])
+    if (lost.length && !discardWork) { confirmWork('workLost', () => close(id, true), { perdido: listUnsavedWork(lost) }); return }
     setGrowth(null)
     if (locationHighlight?.id === id) setLocationHighlight(null)
     modulesTrigger.current?.focus()
@@ -433,8 +442,13 @@ export function App() {
       active: active && modules.some(module => module.id === active) ? active : null,
     }
   }
-  function restoreDesktopView(candidate: DesktopViewState) {
+  function restoreDesktopView(candidate: DesktopViewState, discardWork = false): boolean {
     if (!canRestoreView || store.getSnapshot().replacing) return false
+    const lost = unsavedWork(modules.filter(module => !candidate.modules.some(kept => kept.id === module.id)).map(module => module.id))
+    if (lost.length && !discardWork) {
+      confirmWork('workLost', () => { if (restoreDesktopView(candidate, true)) notify('viewRestored') }, { perdido: listUnsavedWork(lost) })
+      return false
+    }
     try {
       const desktop = validateDesktopViewState(candidate)
       const visible = { width: Math.ceil(viewport.size.width / desktop.viewport.scale), height: Math.ceil(viewport.size.height / desktop.viewport.scale) }
@@ -506,6 +520,6 @@ export function App() {
         </MobileViewport>
         </div>
       </main>
-    </div><Toaster /><ZoomFeedback scale={viewport.state.scale} /></>
+    </div>{workDialog}<Toaster /><ZoomFeedback scale={viewport.state.scale} /></>
   )
 }

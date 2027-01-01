@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { notify, toast } from '@/components/ui/sonner'
-import { unsavedWork } from '@/platform/unsavedWork'
+import { UNSAVED_WORK_LABELS, unsavedWork } from '@/platform/unsavedWork'
 import type { UnsavedWork } from '@/platform/unsavedWork'
 import { useConfirmDialog } from '../dialogs/useConfirmDialog'
 import { getTimerStore } from '../clock/timerStore'
@@ -11,12 +11,11 @@ import { APP_VERSION, applyUpdate, checkForUpdate, onUpdatedElsewhere, takeUpdat
 
 const NOTICE = 'app-update'
 const LOSSES: Record<ReloadLoss | UnsavedWork | 'timers', string> = {
+  ...UNSAVED_WORK_LABELS,
   busy: 'la operación de archivo en curso',
   board: 'los cambios del UIBoard sin guardar en su archivo',
   note: 'el texto de la nota rápida abierta',
   resources: 'las imágenes y los tracks que no están en la carpeta de trabajo',
-  track: 'los cambios del track en edición',
-  settings: 'los cambios sin guardar de Configuración',
   timers: 'los temporizadores, que no se han podido guardar',
 }
 function versionLabel(version: string, formats: FormatPreferences) {

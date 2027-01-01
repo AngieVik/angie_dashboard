@@ -1,5 +1,6 @@
 import { listKeyDown } from '@/hooks/listKeys'
 import { touchPointer } from '@/platform/touchInput'
+import { listUnsavedWork, useUnsavedWork } from '@/platform/unsavedWork'
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ComponentProps, CSSProperties } from 'react'
 import { addDays, addMonths, format, isSameDay, isSameMonth, parseISO, startOfWeek } from 'date-fns'
@@ -76,6 +77,8 @@ function WeekRow({ date, today, initial, events, selected, disabled, writable, o
   const saving = useRef(false), refocus = useRef(false)
   const writing = draft !== null
   useEffect(() => writing ? onWriting() : undefined, [writing, onWriting])
+  // Cerrar la ventana saca del campo, y eso ya lo guarda: solo se pierde al recargar.
+  useUnsavedWork('event', Boolean(draft?.trim()))
   const day = dateKey(date)
   const titles = events.map(event => [event.time && formatClockTime(event.time, settings.formats.time), eventLine(event.title)].filter(Boolean).join(' ')).join(' · ')
   function close(keyboard: boolean) { refocus.current = keyboard; setDraft(null) }
@@ -146,6 +149,8 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
   const [view, setView] = useState<'month' | 'week'>('month')
   const [showEvents, setShowEvents] = useState(false)
   const [editing, setEditing] = useState<{ original: CalendarEvent | null; input: CalendarEventInput } | null>(null)
+  const eventUnsaved = editing !== null && (editing.original ? JSON.stringify(editing.input) !== JSON.stringify(editing.original) : Boolean(editing.input.title.trim()))
+  useUnsavedWork('event', eventUnsaved, 'calendar')
   const [deleteDialog, confirmDelete] = useConfirmDialog()
   const [, notice] = useValidationNotice()
   const disabled = blocked || !ready || busy
@@ -217,8 +222,9 @@ export function CalendarModule({ store }: { store: CalendarStore }) {
   }
   // Context menu of a day (month or week): Nuevo evento on that day, showing the agenda if it is hidden.
   const [menuDay, setMenuDay] = useState<string | null>(null)
-  function newEventOn(day: string) {
+  function newEventOn(day: string, discard = false) {
     if (blockedRef.current) return
+    if (eventUnsaved && !discard) { confirmDelete('workLost', () => newEventOn(day, true), { perdido: listUnsavedWork(['event']) }); return }
     choose(parseISO(day))
     if (!showEvents) toggleEvents(true)
     edit(undefined, day)

@@ -1,4 +1,5 @@
 import type { GpxPoint } from './gpx'
+import { withTimeout } from './terrainElevation'
 
 /**
  * Enrutado (paso 7 del planteamiento GPX, 25-12): una interfaz común de proveedor (decisión D3) para poder cambiar de motor sin
@@ -47,6 +48,8 @@ export interface RoutingProvider {
 /** Límite del servicio: 40 por minuto; se dejan dos de margen. Compartido entre módulos: la cuota es de la clave. */
 const ORS_PER_MINUTE = 38, MINUTE = 60_000
 const recent: number[] = []
+/** Una ruta tarda un par de segundos; una conexión colgada no puede dejar la edición esperando. */
+const ROUTE_TIMEOUT_MS = 30_000
 const ORS_URL = 'https://api.heigit.org/openrouteservice/v2/directions/'
 const MESSAGES: Record<RoutingFailure, string> = {
   sinClave: 'Falta la clave de openrouteservice (Configuración › Mapa).',
@@ -58,7 +61,7 @@ const MESSAGES: Record<RoutingFailure, string> = {
 }
 export const routingMessage = (reason: RoutingFailure) => MESSAGES[reason]
 
-export function openRouteService(key: string, fetcher: typeof fetch = (...args) => fetch(...args)): RoutingProvider {
+export function openRouteService(key: string, fetcher: typeof fetch = (...args) => fetch(...args), timeout = ROUTE_TIMEOUT_MS): RoutingProvider {
   return {
     pause() {
       const now = Date.now()
@@ -69,21 +72,24 @@ export function openRouteService(key: string, fetcher: typeof fetch = (...args) 
       if (!key.trim()) throw new RoutingError('sinClave', MESSAGES.sinClave)
       if (positions.length < 2 || positions.length > ORS_MAX_POINTS) throw new RoutingError('servicio', `Una ruta va de 2 a ${ORS_MAX_POINTS} puntos.`)
       recent.push(Date.now())
-      let response: Response
+      let response: Response, body: unknown
       try {
-        response = await fetcher(ORS_URL + profile + '/geojson', {
-          method: 'POST', signal,
-          headers: { Authorization: key.trim(), 'Content-Type': 'application/json', Accept: 'application/geo+json, application/json' },
-          // Con altitud (Angie, 25-12): la del servicio vale de entrada; el MDT05 la corregirá después (paso 8).
-          body: JSON.stringify({ coordinates: positions.map(p => [p.longitude, p.latitude]), instructions: false, elevation: true,
-            ...(options?.preference ? { preference: options.preference } : {}) }),
+        [response, body] = await withTimeout(signal ?? new AbortController().signal, timeout, async requestSignal => {
+          const answer = await fetcher(ORS_URL + profile + '/geojson', {
+            method: 'POST', signal: requestSignal,
+            headers: { Authorization: key.trim(), 'Content-Type': 'application/json', Accept: 'application/geo+json, application/json' },
+            // Con altitud (Angie, 25-12): la del servicio vale de entrada; el MDT05 la corregirá después (paso 8).
+            body: JSON.stringify({ coordinates: positions.map(p => [p.longitude, p.latitude]), instructions: false, elevation: true,
+              ...(options?.preference ? { preference: options.preference } : {}) }),
+          })
+          const data: unknown = await answer.json().catch((error: unknown) => { if (requestSignal.aborted) throw error; return null })
+          return [answer, data]
         })
       } catch (error) {
         if (signal?.aborted) throw error
         throw new RoutingError('sinRed', MESSAGES.sinRed)
       }
       const remaining = Number(response.headers.get('X-Ratelimit-Remaining') ?? NaN)
-      const body: unknown = await response.json().catch(() => null)
       if (!response.ok) {
         const code = Number((body as { error?: { code?: unknown } } | null)?.error?.code)
         const reason: RoutingFailure = response.status === 401 || response.status === 403 ? 'claveInvalida' : response.status === 429 ? 'cuota'

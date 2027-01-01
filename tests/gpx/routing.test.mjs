@@ -1,4 +1,4 @@
-/* global Response */
+/* global Headers, Response */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { openRouteService, readGeoJsonRoute, RoutingError } from '../../src/features/map/routingProvider.ts'
@@ -33,4 +33,9 @@ test('openRouteService: cada fallo con su motivo', async () => {
   assert.equal(await reason(reply(500, {})), 'servicio')
   assert.equal(await reason(async () => { throw new TypeError('Failed to fetch') }), 'sinRed')
   assert.equal(await (async () => { try { await openRouteService('', reply(200, answer)).route(points, 'foot-walking') } catch (error) { return error.reason } })(), 'sinClave')
+})
+test('openRouteService: una conexión colgada, también a mitad de la respuesta, acaba como «sin red»', async () => {
+  const hang = signal => new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
+  const fetchers = [(_, { signal }) => hang(signal), async (_, { signal }) => ({ ok: true, status: 200, headers: new Headers(), json: () => hang(signal) })]
+  for (const fetcher of fetchers) await assert.rejects(openRouteService('k', fetcher, 20).route([{ latitude: 40, longitude: -3 }, { latitude: 40.1, longitude: -3 }], 'foot-walking'), { reason: 'sinRed' })
 })

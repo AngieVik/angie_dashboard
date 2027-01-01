@@ -253,6 +253,8 @@ export const SESSION_SILENT_MS = 5 * 60_000
 export interface SessionRecord {
   session: string
   origin: string
+  /** Navegador que lo escribió: desde él se puede saber si la pestaña sigue viva. No está en los registros antiguos. */
+  browser?: string
   openedAt: string
   lastInteraction: string
   lastSignal: string
@@ -271,6 +273,7 @@ export function parseSession(text: string): SessionRecord | null {
     if (!value || typeof value.session !== 'string' || !/^[\w-]{1,100}$/.test(value.session) || typeof value.origin !== 'string'
       || !isTimestamp(value.openedAt) || !isTimestamp(value.lastSignal)) return null
     return { session: value.session, origin: value.origin.slice(0, 200), openedAt: value.openedAt, lastSignal: value.lastSignal,
+      ...(typeof value.browser === 'string' && /^[\w-]{1,100}$/.test(value.browser) ? { browser: value.browser } : {}),
       lastInteraction: isTimestamp(value.lastInteraction) ? value.lastInteraction : value.openedAt,
       visible: value.visible !== false, focused: value.focused === true, closedAt: optionalTimestamp(value.closedAt),
       savedAt: optionalTimestamp(value.savedAt),

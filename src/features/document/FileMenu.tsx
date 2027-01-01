@@ -5,6 +5,8 @@ import { Popover, PopoverTrigger } from '@/components/ui/popover'
 import { notify, toast } from '@/components/ui/sonner'
 import { useSettings } from '../settings/useSettings'
 import { useAppUpdate } from '../update/useAppUpdate'
+import { useConfirmDialog } from '../dialogs/useConfirmDialog'
+import { listUnsavedWork, unsavedWork } from '@/platform/unsavedWork'
 import { noticeHistoryStore } from '../notices/noticeHistoryStore'
 import { noticeEnabled, noticeText } from '../notices/noticePreferences'
 import type { NoticeId } from '../notices/noticePreferences'
@@ -32,7 +34,7 @@ import { writeTextFile } from '@/platform/files/fileAccess'
 import type { DocumentFile, SaveFileHandle } from '@/platform/files/fileHandleTypes'
 import { getWorkFolderStore } from '@/storage/workFolderStore'
 import type { WorkFolderMessage } from '@/storage/workFolderStore'
-import { getDashboardSessions } from './dashboardLock'
+import { confirmedOthers, getDashboardSessions } from './dashboardLock'
 import type { OtherSession } from './dashboardLock'
 import type { SettingsSection } from '../settings/SettingsDialog'
 import type { FormatPreferences } from '../settings/formatPreferences'
@@ -63,6 +65,7 @@ export function FileMenu({ store = getDocumentStore(), desktopViews }: { store?:
   const { settings } = useSettings()
   const labels = saveLabels(snapshot, settings.formats)
   const appUpdate = useAppUpdate(store, settings.formats)
+  const [workDialog, confirmWork] = useConfirmDialog()
   const trigger = useRef<HTMLButtonElement>(null), input = useRef<HTMLInputElement>(null), nameInput = useRef<HTMLInputElement>(null)
   const [naming, setNaming] = useState<Naming | null>(null)
   const [name, setName] = useState('')
@@ -97,8 +100,14 @@ export function FileMenu({ store = getDocumentStore(), desktopViews }: { store?:
   function cancelFileDialogs() {
     setNaming(null); setPending(null); setClosing(false); setDashboards(null); setInUse(null); setBackups(null); setDialogError(null)
   }
-  async function transition(action: () => Promise<unknown>, onPending?: () => void) {
+  async function transition(action: () => Promise<unknown>, onPending?: () => void, discardWork = false) {
     setDialogError(null)
+    const lost = unsavedWork()
+    if (lost.length && !discardWork) {
+      onPending?.()
+      confirmWork('workLost', () => { void transition(action, undefined, true) }, { perdido: listUnsavedWork(lost) })
+      return
+    }
     const current = store.getSnapshot()
     if (current.active && current.fileDirty) {
       onPending?.()
@@ -148,8 +157,8 @@ export function FileMenu({ store = getDocumentStore(), desktopViews }: { store?:
   }
   async function openDashboard(entry: DashboardEntry, force = false) {
     setDashboards(null); setInUse(null)
-    // Aviso de «en uso» (C3): otra ventana lo tiene abierto; se puede abrir igualmente.
-    const [other] = force ? [] : await getDashboardSessions().inspect(entry.file)
+    // Aviso de «en uso» (C3): otra ventana lo tiene abierto; se puede abrir igualmente. Una «Sin respuesta» no avisa: si vuelve, se sabrá.
+    const [other] = force ? [] : confirmedOthers(await getDashboardSessions().inspect(entry.file))
     if (other) { setInUse({ entry, other }); return }
     try {
       const file = await entry.file.getFile()
@@ -226,6 +235,7 @@ export function FileMenu({ store = getDocumentStore(), desktopViews }: { store?:
       </MenubarContent>
     </MenubarMenu>
     {appUpdate.dialog}
+    {workDialog}
     {configuration && <LazySurface load={loadSettingsDialog} name="Configuración" onClose={closeConfiguration} onCloseFocus={() => trigger.current?.focus()}
       componentProps={{ initialSection: configuration, onClose: closeConfiguration, onCloseFocus: () => trigger.current?.focus(), desktopViews }} />}
     {(naming || pending || closing || dashboards || inUse || backups) && <LazySurface load={loadFileMenuDialogs} name="Archivo" onClose={cancelFileDialogs} onCloseFocus={() => trigger.current?.focus()}

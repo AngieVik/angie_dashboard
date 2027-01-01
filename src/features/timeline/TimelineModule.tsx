@@ -1,5 +1,6 @@
 import { listKeyDown } from '@/hooks/listKeys'
 import { touchPointer } from '@/platform/touchInput'
+import { useUnsavedWork } from '@/platform/unsavedWork'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useOutsideDismiss } from '@/hooks/useOutsideDismiss'
@@ -42,9 +43,10 @@ function TimelineContent({ store }: { store: DocumentStore }) {
   const [selectionMode, setSelectionMode] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const [checkedIds, setCheckedIds] = useState<string[]>([])
-  const [editing, setEditing] = useState<{ entry: TimelineEntry; text: string }[] | null>(null)
+  const [editing, setEditing] = useState<{ entry: TimelineEntry; text: string; initial: string }[] | null>(null)
   const [error, setError] = useValidationNotice()
   const [errorField, setErrorField] = useState<'new' | 'edit' | null>(null)
+  useUnsavedWork('log', Boolean(text.trim()) || Boolean(editing?.some(draft => draft.text !== draft.initial)), 'timeline')
   const list = useRef<HTMLDivElement>(null)
   const newEntryInput = useRef<HTMLInputElement>(null)
   const editControl = useRef<HTMLButtonElement>(null)
@@ -124,7 +126,7 @@ function TimelineContent({ store }: { store: DocumentStore }) {
     if (blockedRef.current || !targets.length) return
     cancelHold(); setError(null)
     listScroll.current = list.current?.scrollTop ?? 0
-    setEditing(targets.map(entry => ({ entry, text: getTimelineEntryLabel(entry) })))
+    setEditing(targets.map(entry => ({ entry, text: getTimelineEntryLabel(entry), initial: getTimelineEntryLabel(entry) })))
   }
   useLayoutEffect(() => {
     const node = list.current

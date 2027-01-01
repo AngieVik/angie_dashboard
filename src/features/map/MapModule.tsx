@@ -101,6 +101,7 @@ import { ReportSelectionResize } from '../document/ReportSelectionResize'
 import type { GpxProfileSample } from './gpxProfile'
 import styles from './map.module.css'
 import { escapeAvailable } from '@/layout/escapeKey'
+import { keyForWindow } from '@/layout/windowKeys'
 import { gpxColors } from '@/styles/tokenColors'
 const gpxColor = (index: number) => { const colors = gpxColors(); return colors[index % colors.length]! }
 const randomGpxColor = () => gpxColor(Math.floor(Math.random() * gpxColors().length))
@@ -164,9 +165,6 @@ function flashSpots(map: L.Map, lines: readonly (readonly GpxPoint[])[]) {
 const RANGE_OPTIONS = (enabled: boolean) => [{ value: 'recta', label: 'Puntos de ruta' }, ...ROUTING_PROFILES.map(item => ({ value: item.id, label: item.label, disabled: !enabled }))]
 const EMPTY_REFERENCES: MapGpxReference[] = []
 const EMPTY_MARKERS: MapMarker[] = []
-
-// Map module that last took a pointer: Esc with focus outside every window goes to it.
-let lastPointedMap: Element | null = null
 
 function fitGpxFiles(map: L.Map | null, files: readonly LoadedGpx[]) {
   if (!map) return
@@ -418,10 +416,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
       const letter = event.key.toLowerCase(), z = letter === 'z' || event.code === 'KeyZ', y = letter === 'y' || event.code === 'KeyY'
       if (!z && !y) return
       if ((event.target as Element | null)?.closest?.('input,textarea,select,[contenteditable="true"]')) return
-      // Same rule as Esc: the Mapa that has the focus, or the last one touched when no window has it.
-      const frame = (element: Element | null | undefined) => element?.closest('.module-frame') ?? null
-      const focusFrame = frame(document.activeElement)
-      if (focusFrame ? focusFrame !== frame(root) : lastPointedMap !== root) return
+      if (!keyForWindow(root!)) return
       event.preventDefault()
       replaying.current(y || event.shiftKey ? 'redo' : 'undo')
     }
@@ -438,9 +433,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     function key(event: KeyboardEvent) {
       if (event.key !== 'Escape' || !escapeAvailable(event)) return
       if ((event.target as Element | null)?.closest?.('input,textarea,select,[contenteditable="true"]')) return
-      const frame = (element: Element | null | undefined) => element?.closest('.module-frame') ?? null
-      const focusFrame = frame(document.activeElement)
-      if (focusFrame ? focusFrame !== frame(root) : lastPointedMap !== root) return
+      if (!keyForWindow(root!)) return
       clearingSelection.current()
     }
     document.addEventListener('keydown', key)
@@ -805,7 +798,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
       setTimeout(() => window.removeEventListener('click', swallow, true), 400)
     }
     function swallow(event: MouseEvent) { event.stopPropagation(); event.preventDefault(); window.removeEventListener('click', swallow, true) }
-    function escape(event: KeyboardEvent) { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setPlacing(false) } }
+    function escape(event: KeyboardEvent) { if (event.key === 'Escape' && keyForWindow(area!)) { event.preventDefault(); event.stopPropagation(); setPlacing(false) } }
     area.addEventListener('pointerdown', down, true)
     document.addEventListener('keydown', escape, true)
     return () => { area.removeEventListener('pointerdown', down, true); document.removeEventListener('keydown', escape, true) }
@@ -1071,17 +1064,19 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
   // Con un cuadro abierto, el teclado es suyo: Esc o Enter no descartan ni guardan la edición de debajo.
   const editorPaused = viewOnly || trackWork === 'guardar' || trackLeaving !== null || trackData !== null
   const planEditor = useTrackEditor({ mapRef, areaRef: mapArea, value: editing?.kind === 'plan' ? editing.plan : null, model: PLAN_MODEL, color: editColor, exclusive: Boolean(column),
-    paused: editorPaused, onSave: () => { void saveTrack() }, onCancel: () => setEditing(null), onPlace: placeOnPlan, onPick: pickOnPlan,
+    paused: editorPaused, onSave: () => { void saveTrack() }, onCancel: () => escapeTrack(), onPlace: placeOnPlan, onPick: pickOnPlan,
     placingMarks: trackTool === 'waypoint', ignoreMarks: trackTool === 'puente', nodeLabel, previewNext: trackTool === 'ruta' })
   const gpxEditor = useTrackEditor({ mapRef, areaRef: mapArea, value: editing?.kind === 'gpx' ? editing.document : null, model: GPX_MODEL, color: editColor, exclusive: Boolean(column),
-    paused: editorPaused, onSave: () => { void saveTrack() }, onCancel: () => setEditing(null), onPlace: placeOnGpx, placingMarks: trackTool === 'waypoint' })
+    paused: editorPaused, onSave: () => { void saveTrack() }, onCancel: () => escapeTrack(), onPlace: placeOnGpx, placingMarks: trackTool === 'waypoint' })
   const editor = editing?.kind === 'gpx' ? gpxEditor : planEditor
   // Una ruta creada desde un GPX ya trae puntos: también es trabajo sin guardar.
   const trackUnsaved = editing !== null && (editor.changed || (editing.kind === 'plan' && Boolean(editing.infoChanged)) || (creating && editor.pointCount > 0))
-  useUnsavedWork('track', trackUnsaved)
+  useUnsavedWork('track', trackUnsaved, noticeSource)
   const trackSavable = editing !== null && (!creating || editor.pointCount >= 2)
   /** Volver a pulsar «Crear track» o «Editar track»: guardar es cosa del botón Guardar. */
   function leaveTrack() { if (trackUnsaved) setTrackLeaving('track'); else setEditing(null) }
+  /** Esc: primero detiene lo que se está pidiendo (ruta o altitudes) y el track sigue como estaba; después sale, preguntando si hay cambios. */
+  function escapeTrack() { if (trackRouting.current) trackRouting.current.abort(); else leaveTrack() }
   // Another tool of the Plano: `placingTool` keeps the previous one until it is known whether the edition ends.
   if (placingTool !== toolMode && !trackLeaving) {
     if (trackUnsaved && trackWork !== 'guardar') setTrackLeaving('tool')
@@ -1191,7 +1186,8 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
       setRoutingProblems([...(outcome.outsideFailed ? ['openrouteservice no ha dado altitudes.'] : []),
         ...(outcome.missing ? [`${count(outcome.missing)} ${outcome.missing === 1 ? 'punto' : 'puntos'} sin datos del terreno; ${outcome.missing === 1 ? 'se queda como estaba' : 'se quedan como estaban'}.`] : [])])
     } catch {
-      if (!controller.signal.aborted) { setElevationNote(null); setRoutingProblems(['No se pudieron obtener las altitudes. El track no ha cambiado.']) }
+      setElevationNote(null)
+      if (!controller.signal.aborted) { setRoutingProblems(['No se pudieron obtener las altitudes. El track no ha cambiado.']) }
     } finally {
       if (trackRouting.current === controller) { trackRouting.current = null; setTrackWork(null) }
     }
@@ -1396,8 +1392,9 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     <div className={styles.panelHeading}><span>Crear tracks</span></div>
     <div className={`${styles.panelActions} map-file-actions`} role="group" aria-label="Herramientas del track">
       {toolButton('ruta', 'Puntos de ruta', Milestone)}
-      <Button className={styles.panelTool} aria-label="Enrutar" title={!orsKey.trim() ? 'Enrutar: pon tu clave de openrouteservice en Configuración › Mapa' : trackWork === 'ruta' ? 'Generando…' : 'Enrutar'}
-        aria-busy={trackWork === 'ruta' || undefined} disabled={blocked || routingTrack || !orsKey.trim() || !waitingLegs} onClick={() => { void routeEditedPlan() }}><Road aria-hidden="true" /></Button>
+      <Button className={styles.panelTool} aria-label={trackWork === 'ruta' ? 'Cancelar ruta' : 'Enrutar'} title={!orsKey.trim() ? 'Enrutar: pon tu clave de openrouteservice en Configuración › Mapa' : trackWork === 'ruta' ? 'Cancelar ruta' : 'Enrutar'}
+        aria-busy={trackWork === 'ruta' || undefined} disabled={blocked || (trackWork !== 'ruta' && (routingTrack || !orsKey.trim() || !waitingLegs))}
+        onClick={() => { if (trackWork === 'ruta') trackRouting.current?.abort(); else void routeEditedPlan() }}><Road aria-hidden="true" /></Button>
       {toolButton('waypoint', 'Waypoints', Astroid)}
       {toolButton('puente', 'Puente', Bridge)}
       <Button className={styles.panelTool} aria-label="Datos" title="Datos" disabled={blocked || trackWork === 'guardar' || editing.kind !== 'plan'}
@@ -1416,8 +1413,9 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
       </DropdownMenu>
       <Button className={styles.panelTool} aria-label="Cortar" title="Cortar en el punto elegido" disabled={blocked || busy || routingTrack || !canCut}
         onClick={() => { void cutEditedTrack() }}><ScissorsLineDashed aria-hidden="true" /></Button>
-      <Button className={styles.panelTool} aria-label="Corregir altitudes" title="Corregir altitudes con el terreno (MDT05 del IGN)" aria-busy={trackWork === 'altitudes' || undefined}
-        disabled={blocked || routingTrack || !editor.pointCount} onClick={() => { void correctElevations() }}><Mountain aria-hidden="true" /></Button>
+      <Button className={styles.panelTool} aria-label={trackWork === 'altitudes' ? 'Cancelar altitudes' : 'Corregir altitudes'} title={trackWork === 'altitudes' ? 'Cancelar altitudes' : 'Corregir altitudes con el terreno (MDT05 del IGN)'} aria-busy={trackWork === 'altitudes' || undefined}
+        disabled={blocked || (trackWork !== 'altitudes' && (routingTrack || !editor.pointCount))}
+        onClick={() => { if (trackWork === 'altitudes') trackRouting.current?.abort(); else void correctElevations() }}><Mountain aria-hidden="true" /></Button>
     </div>
     <p className="map-track-summary">
       {editor.pointCount.toLocaleString('es-ES')} {editor.pointCount === 1 ? 'punto' : 'puntos'} · {distanceText(editor.distanceMeters)}{trackWork === 'ruta' && ' · Generando…'}
@@ -1559,8 +1557,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     }
   }
   const inColumn = (host: HTMLElement | null | undefined, node: ReactNode) => host ? createPortal(node, host) : node
-  return <div ref={moduleRoot} data-slot="map-module" className={`${styles.base} map-module`} aria-busy={busy} style={mapControlVars(mapPreferences)}
-    onPointerDownCapture={event => { lastPointedMap = event.currentTarget }}>
+  return <div ref={moduleRoot} data-slot="map-module" className={`${styles.base} map-module`} aria-busy={busy} style={mapControlVars(mapPreferences)}>
     <MapAttribution html={attribution} slot={statusSlot} disabled={blocked} />
     {own && <div className={`map-toolbar-top ${toolbarStyles.base} ${drawingStyles.toolbar}`} role="toolbar" aria-label="Herramientas del Mapa"
       onContextMenu={event => { if (!(event.target as Element).closest('input,textarea')) event.preventDefault() }}>

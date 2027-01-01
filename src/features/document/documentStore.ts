@@ -5,10 +5,10 @@ import { numberDrawings } from '../../domain/document/drawingNumbers'
 import { latestDocumentTime } from '../../domain/document/documentTime'
 import { captureUIBoard, openUIBoard, sameUIBoardContent } from '../../domain/document/uiBoardData'
 import { serializeDocument } from '../../domain/document/serializeDocument'
-import { checkDocumentBudget } from '../../domain/input/inputBudgets'
+import { checkDocumentBudget, checkFileBytes } from '../../domain/input/inputBudgets'
 import type { DocumentCommand } from '../../domain/document/documentCommand'
 import type { AngieDocument, DocumentModuleId, MapGpxReference, UIBoardData } from '../../domain/document/types'
-import { FileChangedError, createBrowserFilePlatform, isFileCancellation, loadVisibleDocument, suggestFilename, writeTextFile } from '../../platform/files/fileAccess'
+import { FileChangedError, createBrowserFilePlatform, isFileCancellation, loadVisibleDocument, suggestFilename, textFingerprint, writeTextFile } from '../../platform/files/fileAccess'
 import type { FilePlatform } from '../../platform/files/fileAccess'
 import type { DocumentFile, SaveFileHandle } from '../../platform/files/fileHandleTypes'
 import { RecoveryConflictError, UIBoardRecoveryRepository } from '../../storage/uiBoardRecovery'
@@ -24,6 +24,7 @@ import { DEFAULT_REPORT_PAGE } from './reportPageOptions'
 import type { ReportPageOptions } from './reportPageOptions'
 import type { TimerRecord } from '../clock/timerTypes'
 import { measureWork } from '../../platform/workMetrics'
+import { unsavedWork } from '../../platform/unsavedWork'
 import type { DashboardDataTarget } from './dashboardDataSync'
 import { createDashboardFile, DASHBOARDS_FOLDER, dashboardFolderOf, nextDefaultDashboardName } from '../../platform/files/workFolder'
 import type { WorkDirectoryHandle } from '../../platform/files/workFolder'
@@ -71,6 +72,8 @@ interface StoreContext { platform: FilePlatform; now?: () => Date; pending: Pend
 
 const RECOVERY_DELAY_MS = 1000
 const RECOVERY_MAX_WAIT_MS = 5000
+/** Espera máxima al comparar la copia local con su archivo al arrancar. */
+const FILE_CHECK_MS = 5000
 const RELOAD_BUSY_WAIT_MS = 10_000
 /** Lo que Guardar y cerrar esperan a que se copien las imágenes y los tracks. */
 const ORIGINALS_WAIT_MS = 10_000
@@ -171,7 +174,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
     if (previous === folderStatus || folderStatus !== 'ready' || !state.active) return
     if (previous === 'checking') { void originals.sync(); return }
     // A mitad de Guardar, el archivo lo cambia Guardar.
-    void (state.fileBusy ? Promise.resolve() : rebindFile()).then(() => { openSession(fileHandle); void originals.sync() })
+    void (state.fileBusy ? Promise.resolve() : rebindFile()).then(refreshFromFile).then(() => { openSession(fileHandle); void originals.sync() })
   })
   /** Control de escritura, aparte del de concurrencia: una vez el archivo cambió fuera, Guardar queda bloqueado
    * hasta Guardar como, Cambiar nombre (copia independiente) o volver a abrirlo. Que otra sesión se cierre no lo levanta. */
@@ -280,11 +283,44 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
       fileDirty: access?.fileDirty ?? true, fileSavedAt: access?.fileSavedAt ?? null, fileName: access?.fileName ?? null,
       fileMessage: null, downloadStartedAt: null, localSavedAt: access?.savedAt || null, autosaveSaving: false })
   }
+  /** La copia local puede ser anterior al archivo: se guardó después desde otra pestaña, otro navegador u otro equipo. Sin cambios
+   * propios se toma el archivo; seguir con lo antiguo bloquearía Guardar. Si ya tiene lo mismo, solo se anota. Con cambios propios
+   * distintos no se toca nada. Ante cualquier fallo o espera larga, vale la copia local. */
+  async function upToDate(saved: RecoverySnapshot): Promise<RecoverySnapshot> {
+    const handle = saved.fileHandle
+    if (!handle?.getFile || !saved.fileFingerprint) return saved
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const check = async (): Promise<RecoverySnapshot> => {
+      if (await handle.queryPermission({ mode: 'read' }) !== 'granted') return saved
+      const file = await handle.getFile!()
+      checkFileBytes(file.size, 'json')
+      const fingerprint = await textFingerprint(await file.text())
+      if (fingerprint === saved.fileFingerprint) return saved
+      if (fingerprint === await textFingerprint(serializeDocument(saved.data))) return { ...saved, fileFingerprint: fingerprint, fileDirty: false }
+      if (saved.fileDirty) return saved
+      const loaded = await loadVisibleDocument(file, { documentGeneration: state.documentGeneration, signal: controller.signal })
+      return loaded.status === 'loaded' ? { ...saved, data: loaded.data, fileFingerprint: loaded.fingerprint, fileSavedAt: null } : saved
+    }
+    try { return await Promise.race([check(), new Promise<RecoverySnapshot>(resolve => { timer = setTimeout(() => resolve(saved), FILE_CHECK_MS) })]) }
+    catch { return saved }
+    finally { clearTimeout(timer); controller.abort() }
+  }
+  /** Con el permiso recién dado ya se puede comparar con el archivo; solo se cambia lo que se ve si no hay nada a medias. */
+  async function refreshFromFile() {
+    const generation = state.documentGeneration, started = revision
+    const untouched = () => state.active && !state.fileDirty && !state.fileBusy && !state.replacing && !writeBlock && !quickNoteDrafts.size && !unsavedWork().length
+      && generation === state.documentGeneration && started === revision
+    if (!untouched()) return
+    const saved = recoverySnapshot(), fresh = await upToDate(saved)
+    if (fresh === saved || !untouched()) return
+    activate(fresh.data, fresh); scheduleRecovery()
+  }
   async function initialize() {
     update({ ready: false, fileBusy: true })
     try {
-      const saved = await repository.load()
-      if (saved) { activate(saved.data, saved); openSession(saved.fileHandle); void originals.sync() }
+      const local = await repository.load(), saved = local && await upToDate(local)
+      if (saved) { activate(saved.data, saved); openSession(saved.fileHandle); void originals.sync(); if (saved !== local) scheduleRecovery() }
       else update({ ready: true, autosaveUnavailable: false, localProblem: null })
     } catch {
       update({ ready: true, autosaveUnavailable: true, localProblem: 'localUnreadable' })
@@ -422,15 +458,20 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
       if (previous !== next) notify('documentRenamed', { anterior: previous, nuevo: next, hora: clockTime(new Date()) })
       return true
     },
-    setOpenModules(ids: DocumentModuleId[], generation = state.documentGeneration) {
+    /** `byApp`: los abre o recoloca la app, no Angie; se guardan con el siguiente cambio, pero no cuentan como uno. */
+    setOpenModules(ids: DocumentModuleId[], generation = state.documentGeneration, byApp = false) {
       if (!state.ready || !state.active || state.replacing || generation !== state.documentGeneration) return
       const openModules = [...new Set(ids)]
       if (openModules.length === state.openModules.length && openModules.every((id, index) => id === state.openModules[index])) return
+      // El orden solo es el sitio de las ventanas.
+      const silent = byApp || openModules.length === state.openModules.length && openModules.every(id => state.openModules.includes(id))
       const next = captureUIBoard(state.document, openModules, data ? { document: state.document, data } : undefined)
-      next.document.updatedAt = latestDocumentTime(state.document.document.updatedAt, now())
+      if (!silent) next.document.updatedAt = latestDocumentTime(state.document.document.updatedAt, now())
       let text: string
       try { text = serializeDocument(next) } catch (error) { update({ fileMessage: appReason(error, 'documentEditFailed') }); return }
-      data = next; dataText = text; revision++
+      data = next; dataText = text
+      if (silent) { update({ openModules: next.openModules }); return }
+      revision++
       cancelDocumentRead()
       update({ openModules: next.openModules, document: { ...state.document, document: next.document }, fileDirty: true })
       scheduleRecovery()
@@ -597,7 +638,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
       const flush = () => { void flushLocalSave() }
       const visibility = () => { if (document.visibilityState === 'hidden') flush() }
       const beforeUnload = (event: BeforeUnloadEvent) => {
-        if (!reloadAllowed && state.active && (state.fileDirty || state.fileBusy || state.autosaveUnavailable || recoveryPending || recoverySave || originals.unsafe())) {
+        if (!reloadAllowed && (unsavedWork().length > 0 || state.active && (state.fileDirty || state.fileBusy || state.autosaveUnavailable || recoveryPending || recoverySave || originals.unsafe()))) {
           flush(); event.preventDefault(); event.returnValue = ''
         }
       }

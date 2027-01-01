@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { MapPoint } from './mapPoints'
+import { withTimeout } from './terrainElevation'
 
 const ACCESS: Record<string, string> = { yes: 'Público', public: 'Público', permissive: 'Permitido', customers: 'Clientes', private: 'Privado', no: 'No accesible' }
 const YES_NO: Record<string, string> = { yes: 'Sí', no: 'No' }
@@ -35,8 +36,11 @@ export function MapPointInfo({ source, point }: { source: string; point: MapPoin
   useEffect(() => {
     if (!needsDetail) return
     const controller = new AbortController()
-    fetch(`https://api.openstreetmap.org/api/0.6/node/${point.osmId}.json`, { signal: controller.signal })
-      .then(response => { if (!response.ok) throw new Error(String(response.status)); return response.json() as Promise<{ elements?: { tags?: Record<string, string> }[] }> })
+    withTimeout(controller.signal, 12000, async signal => {
+      const response = await fetch(`https://api.openstreetmap.org/api/0.6/node/${point.osmId}.json`, { signal })
+      if (!response.ok) throw new Error(String(response.status))
+      return response.json() as Promise<{ elements?: { tags?: Record<string, string> }[] }>
+    })
       .then(data => setDetail({ key: point.key, tags: data.elements?.[0]?.tags ?? {} }), () => { if (!controller.signal.aborted) setDetail({ key: point.key, failed: true }) })
     return () => controller.abort()
   }, [needsDetail, point.key, point.osmId])

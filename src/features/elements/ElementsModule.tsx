@@ -35,6 +35,7 @@ function ElementsContent({ store, selectedId, onSelect, isUnit = false }: Props)
   const [deleteDialog, confirmDelete] = useConfirmDialog()
   const [, setError] = useValidationNotice()
   const [editor, setEditor] = useState<{ kind: 'create' | 'edit' | 'batch'; id: string | null } | null>(null)
+  const [draftUnsaved, setDraftUnsaved] = useState(false)
   const modifying = editor !== null && editor.kind !== 'create'
   const CreateIcon = isUnit ? ListPlus : PackagePlus
   const SaveIcon = isUnit ? ListCheck : PackageCheck
@@ -65,7 +66,8 @@ function ElementsContent({ store, selectedId, onSelect, isUnit = false }: Props)
   const checked = elements.filter(element => checkedIds.includes(element.id))
   const actionElements = selectionMode ? checked : selected ? [selected] : []
   const edited = editor?.id ? document.elements.find(element => element.id === editor.id && element.isUnit === isUnit) : undefined
-  if (editor?.kind === 'edit' && editor.id !== selected?.id) setEditor(null)
+  // Elegir otra cosa cierra la edición, salvo que tenga cambios a medias: esos los cierra quien los escribe.
+  if (editor?.kind === 'edit' && (!edited || (editor.id !== selected?.id && !draftUnsaved))) setEditor(null)
   if (editor?.kind === 'batch' && !checked.length) setEditor(null)
   const focusList = useRef(false)
   useLayoutEffect(() => {
@@ -199,13 +201,13 @@ function ElementsContent({ store, selectedId, onSelect, isUnit = false }: Props)
         }}><X aria-hidden="true" /></Button>
       </div>}
     </div>
-    {editor?.kind === 'batch' ? <ElementEditor key="batch" element={checked[0]} creating={false} isUnit={isUnit} formId={formId} batchCount={checked.length}
+    {editor?.kind === 'batch' ? <ElementEditor onUnsaved={setDraftUnsaved} key="batch" element={checked[0]} creating={false} isUnit={isUnit} formId={formId} batchCount={checked.length}
       onSaveBatch={(patch, keepOpen) => {
         if (blockedRef.current) return false
         if (Object.keys(patch).length && !mutate(document => updateElements(document, checked.map(element => element.id), patch))) return false
         if (!keepOpen) { focusList.current = true; setEditor(null) }
         return true
-      }} /> : editor ? <ElementEditor key={editor.kind === 'create' ? 'create' : editor.id} element={edited} creating={editor.kind === 'create'} isUnit={isUnit}
+      }} /> : editor ? <ElementEditor onUnsaved={setDraftUnsaved} key={editor.kind === 'create' ? 'create' : editor.id} element={edited} creating={editor.kind === 'create'} isUnit={isUnit}
       formId={formId} onSave={(input, keepOpen) => {
         if (blockedRef.current) return false
         let id: string | null = null

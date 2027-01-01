@@ -1,5 +1,6 @@
 import { touchPointer } from '@/platform/touchInput'
-import { useRef, useState } from 'react'
+import { useUnsavedWork } from '@/platform/unsavedWork'
+import { useEffect, useRef, useState } from 'react'
 import type { AssetId, DocumentElement, ElementVisual, PinNameColor } from '../../domain/document/types'
 import type { CreateElementInput, ElementBatchPatch } from './elementTypes'
 import { getIconIds, ICON_CATALOG } from './iconCatalog'
@@ -12,6 +13,8 @@ import { useViewportInteraction } from '../../layout/ViewportContext'
 
 type ElementEditorProps = {
   element?: DocumentElement; isUnit?: boolean; creating?: boolean; formId: string
+  /** Si hay cambios escritos que aún no se han guardado. */
+  onUnsaved: (unsaved: boolean) => void
 } & ({
   onSave: (input: CreateElementInput, keepOpen: boolean) => boolean; onSaveBatch?: never; batchCount?: never
 } | {
@@ -21,7 +24,7 @@ type ElementEditorProps = {
 // A new pin starts in screen px; size, turn, letter, opacity and flip are set on each surface (Edición of Pizarra and Plano).
 const NEW_PIN_SIZE = { size: PIN_SIZE_RANGE.screen.initial, unit: 'screen' } as const
 
-export function ElementEditor({ element, onSave, onSaveBatch, batchCount, formId, isUnit = false, creating = !element }: ElementEditorProps) {
+export function ElementEditor({ element, onSave, onSaveBatch, batchCount, formId, isUnit = false, creating = !element, onUnsaved }: ElementEditorProps) {
   const { blocked, blockedRef } = useViewportInteraction()
   const changed = useRef(new Set<'nameColor'>())
   const [name, setName] = useState(pinListName(element?.name ?? ''))
@@ -32,6 +35,11 @@ export function ElementEditor({ element, onSave, onSaveBatch, batchCount, formId
   // The icon is chosen on creation; an existing pin keeps its look (also the text pins of older UIBoards).
   const visual: ElementVisual = element?.visual ?? { ...NEW_PIN_SIZE, type: 'asset', assetId }
   const nameColor = draftNameColor ?? element?.nameColor
+  const unsaved = (name.trim() !== pinListName(element?.name ?? '').trim() && !onSaveBatch) || (information !== (element?.information ?? '') && !onSaveBatch)
+    || (draftNameColor !== null && draftNameColor !== element?.nameColor)
+  useUnsavedWork(unit ? 'unit' : 'element', unsaved, unit ? 'dotations' : 'elements')
+  useEffect(() => { onUnsaved(unsaved) }, [onUnsaved, unsaved])
+  useEffect(() => () => onUnsaved(false), [onUnsaved])
   const changeFields: PinFieldChange = patch => {
     if (blockedRef.current) return
     if (patch.name !== undefined) setName(patch.name)

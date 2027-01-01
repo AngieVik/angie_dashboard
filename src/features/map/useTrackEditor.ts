@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { setGrabbing } from '@/components/iconCursors'
+import { keyForWindow } from '@/layout/windowKeys'
 import type { RefObject } from 'react'
 import * as L from 'leaflet'
 import type { TrackPlan } from './gpxPlan'
@@ -380,7 +381,7 @@ export function useTrackEditor<T>({ mapRef, areaRef, value: initial, model, colo
     }
     function key(event: KeyboardEvent) {
       const { value: current, state: now, onSave: save, onCancel: cancel } = latest.current
-      if (current === null || (event.target as Element | null)?.closest('input,textarea,select,[contenteditable="true"]')) return
+      if (current === null || !keyForWindow(area!) || (event.target as Element | null)?.closest('input,textarea,select,[contenteditable="true"]')) return
       const stop = () => { event.preventDefault(); event.stopPropagation() }
       if (event.key === 'Escape') { stop(); cancel() }
       else if (event.key === 'Enter') { stop(); save(current) }
