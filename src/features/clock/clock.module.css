@@ -33,42 +33,27 @@
   :where(.base) :global(.clock-fit) > span:not(:first-child)::before { content: ''; width: 0; height: 100%; }
   :where(.base) :global(.clock-fit) > span > span { display: flex; flex: 1 0 auto; align-items: center; justify-content: center; height: 100%; padding: 0 1px; background: var(--color-field); }
 
-  /* The hour takes the width («00:00:00» = 3.545em, equal-width digits) or the height the row of icons leaves. The Zulu hour always has the
-     common letter size and goes right under the hour, between the icons (Angie, 1-1). Both take only what their digits do, without the
-     empty space a letter keeps above and below. */
+  /* The hour takes the width («00:00:00» = 3.545em, equal-width digits) or the height the bottom row leaves, and always rests on that row: the
+     Zulu hour, with the common letter size, between the icons, which share the rest of the width (Angie, 1-1). */
   :where(.base) :global(.clock-body) {
     --clock-gap: calc(1px * var(--module-zoom, 1));
     --clock-zulu-line: var(--icon-size);
-    /* What the hour takes over its letter size: its digits (.75) and little else; with AM/PM, also the strip where it tucks. */
-    --clock-ink: .8;
-    /* Where the Zulu hour rests over the bottom edge: 0, beside the icons. */
-    --clock-zulu-rest: 0px;
     --clock-row: calc(var(--clock-zulu-line) + var(--clock-gap));
-    --clock-hour: min(100cqi / 3.55, (100cqb - var(--clock-row)) / var(--clock-ink));
-    /* «ZT 00:00:00» takes less than 5.4em: the icons beside it share the rest. */
-    --clock-narrow-button: min(var(--control-height), (100cqi - 5.4 * var(--font-size-body)) / 4);
-    /* The hour stays at the top with the Zulu hour close under it, so the free height is left below the two, never between them; once
-       it is over the icons, they open until they take the whole row. Shrinking undoes it. */
-    --clock-free: max(0px, 100cqb - var(--clock-hour) * var(--clock-ink) - var(--clock-row));
-    --clock-zulu-bottom: calc(var(--clock-zulu-rest) + var(--clock-free));
-    --clock-open: max(0px, 4 * (var(--clock-zulu-bottom) - var(--icon-size) - var(--clock-gap)));
-    --clock-button: min(25cqi, var(--clock-narrow-button) + var(--clock-open));
+    /* What the hour takes over its letter size: its digits (.75) and little else; with AM/PM, also the strip where it tucks. */
+    --clock-strip: 0;
+    --clock-hour: min(100cqi / 3.55, (100cqb - var(--clock-row)) / (.8 + var(--clock-strip)));
     container: clock-body / size;
     display: flex;
     flex: 1 0 auto;
     flex-direction: column;
     min-width: 0;
     /* cqi: here, the width of the display. */
-    min-height: calc(min(64px * var(--module-zoom, 1), 100cqi / 3.55) * var(--clock-ink) + var(--clock-row));
+    min-height: calc(min(64px * var(--module-zoom, 1), 100cqi / 3.55) * (.8 + var(--clock-strip)) + var(--clock-row));
   }
-  :where(.base)[data-time-format="12h"] :global(.clock-body) { --clock-ink: .9; }
-  :where(.base) :global(.clock-body)[data-hide-zulu] { --clock-button: 25cqi; }
-  /* Too narrow for the two: the Zulu hour keeps its size on a line of its own, over the icons. */
-  @container clock (max-width: 9.2em) {
-    :where(.base) :global(.clock-body):not([data-hide-zulu]) { --clock-zulu-rest: calc(var(--icon-size) + var(--clock-gap)); --clock-row: calc(var(--clock-zulu-rest) + var(--clock-zulu-line)); --clock-button: 25cqi; }
-  }
-  :where(.base) :global(.clock-face) { display: flex; flex: 1 1 0; align-items: flex-start; justify-content: center; min-width: 0; min-height: 0; font-family: inherit; font-variant-numeric: tabular-nums; }
-  :where(.base) :global(.clock-esp) { position: relative; z-index: 0; flex: none; line-height: .8; white-space: nowrap; font-family: var(--font-interface); font-size: var(--clock-hour); font-weight: 600; letter-spacing: 0; }
+  :where(.base)[data-time-format="12h"] :global(.clock-body) { --clock-strip: .1; }
+  /* `clip`: a letter keeps empty space above and below its digits; out of its line, it would count as content and bring out the scrollbars. */
+  :where(.base) :global(.clock-face) { display: flex; flex: 1 1 0; align-items: flex-end; justify-content: center; min-width: 0; min-height: 0; overflow: clip; font-family: inherit; font-variant-numeric: tabular-nums; }
+  :where(.base) :global(.clock-esp) { position: relative; z-index: 0; flex: none; margin-bottom: calc(var(--clock-strip) * var(--clock-hour)); line-height: .8; white-space: nowrap; font-family: var(--font-interface); font-size: var(--clock-hour); font-weight: 600; letter-spacing: 0; }
   /* AM/PM: small, out of the flow and behind the digits. It uses the free room on the right, if any; otherwise it tucks under the last digit.
      It never moves the hour nor changes its size. */
   :where(.base) :global(.clock-period) {
@@ -83,8 +68,14 @@
   }
   :global(:root[data-high-contrast="true"]) :where(.base) :global(.clock-period) { opacity: 1; }
   :where(.base) :global(.clock-add-controls) { position: relative; display: flex; flex: none; align-items: flex-end; min-width: 0; height: var(--clock-row); }
-  :where(.base) :global(.clock-zulu) + [data-slot="button"] { margin-left: auto; }
-  :where(.base) :global(.clock-zulu) { container: clock-zulu / inline-size; position: absolute; inset-inline: max(0px, 2 * (var(--clock-narrow-button) - var(--clock-open)) - var(--clock-zulu-rest) * 99); bottom: var(--clock-zulu-bottom); display: flex; align-items: center; justify-content: center; gap: .12em; height: var(--clock-zulu-line); color: var(--color-text-secondary); font-family: var(--font-interface); font-size: var(--font-size-body); font-weight: 600; line-height: 1; white-space: nowrap; }
+  /* «ZT 00:00:00» takes less than 5.4em and always fits; «ZULU TIME» comes out when the icons keep the common width. */
+  :where(.base) :global(.clock-zulu) { container: clock-zulu / inline-size; display: flex; flex: none; align-items: center; justify-content: center; gap: .12em; width: clamp(5.4em, 100cqi - 4 * var(--control-height), 8.6em); height: var(--clock-zulu-line); color: var(--color-text-secondary); font-family: var(--font-interface); font-size: var(--font-size-body); font-weight: 600; line-height: 1; white-space: nowrap; }
+  :where(.base) :global(.clock-body)[data-hide-zulu] :global(.clock-zulu) { display: none; }
+  /* Too narrow for the two: the Zulu hour keeps its size on a line of its own, over the icons. */
+  @container clock (max-width: 9.2em) {
+    :where(.base) :global(.clock-body):not([data-hide-zulu]) { --clock-row: calc(2 * (var(--clock-zulu-line) + var(--clock-gap))); }
+    :where(.base) :global(.clock-zulu) { position: absolute; inset-inline: 0; bottom: calc(var(--icon-size) + var(--clock-gap)); width: auto; }
+  }
   :where(.base) :global(.clock-zulu) output { position: relative; z-index: 0; display: flex; align-items: center; height: 100%; color: var(--color-text); font: inherit; font-variant-numeric: tabular-nums; }
   :where(.base) :global(.clock-zulu) :global(.clock-period) { right: 0; bottom: calc(-1px * var(--module-zoom, 1)); font-size: max(.22em, 5px * var(--module-zoom, 1)); }
   :where(.base) :global(.clock-label-short) { display: none; }
@@ -113,19 +104,19 @@
 @layer overrides {
   :global(.module-scaled-content):has(> .base) { container-type: normal; }
   :global(.module-content):has(> :global(.module-scaled-content) > .base) { container-type: inline-size; overflow-x: auto; }
-  :where(.base) :global(.clock-add-controls) > [data-slot="button"] { flex: none; width: var(--clock-button); min-width: 0; padding: 0; height: var(--control-height); min-height: 0; align-items: flex-end; }
+  :where(.base) :global(.clock-add-controls) > [data-slot="button"] { flex: 1 1 0; width: auto; min-width: 0; padding: 0; height: var(--control-height); min-height: 0; align-items: flex-end; }
 
   .base[data-sizing] :global(.clock-display) { flex: none; }
   /* Ajustar al contenido keeps the wide layout. */
   :global(.module-frame)[data-fitting] .base { min-width: calc(208px * var(--module-zoom, 1) + 2 * var(--card-list-gap)); }
   :global(.module-frame)[data-fitting] .base :global(.clock-display) { container-type: normal; flex: none; }
-  :global(.module-frame)[data-fitting] .base :global(.clock-body) { flex: none; min-height: 0; height: calc(208px * var(--module-zoom, 1) / 3.55 * var(--clock-ink) + var(--clock-row)); }
+  :global(.module-frame)[data-fitting] .base :global(.clock-body) { flex: none; min-height: 0; height: calc(208px * var(--module-zoom, 1) / 3.55 * (.8 + var(--clock-strip)) + var(--clock-row)); }
   .base[data-sizing] :global(.timer-list), :global(.module-frame)[data-fitting] .base :global(.timer-list),
   :global(.module-scaled-content)[data-measuring="true"] .base :global(.timer-list) { flex: none; grid-auto-rows: auto; }
 }
 
 /* The icons never exceed their button; outside the layers, like the shared size of the window icons. */
-.base :global(.clock-add-controls) > [data-slot="button"] > :global(.lucide) { width: min(var(--icon-size), var(--clock-button)); height: min(var(--icon-size), var(--clock-button)); }
+.base :global(.clock-add-controls) > [data-slot="button"] > :global(.lucide) { width: min(var(--icon-size), 100%); height: auto; aspect-ratio: 1; }
 
 /* Preserve scrollbar precedence over the shared window rules. */
 :global(.app-shell) :global(.module-frame)[data-scroll-side="right"] :where(.base) :global(.timer-list) { scrollbar-width: var(--module-scrollbar-width); scrollbar-color: var(--module-scrollbar-color); }

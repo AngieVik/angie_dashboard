@@ -2012,7 +2012,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
   }
   return <>
     <svg ref={root} tabIndex={-1} aria-label="Figuras y etiquetas" className={styles.surface} data-drawing-surface data-tool={mode} data-over-handle={pullNear?.side}
-      style={{ pointerEvents: creating ? 'auto' : 'none', cursor: unplugging ? 'var(--cursor-dot, crosshair)' : creating ? `var(--cursor-tool-${toolCursor}, crosshair)` : undefined }} onPointerDown={down} onPointerUp={up}
+      style={{ pointerEvents: creating ? 'auto' : 'none', cursor: hinted ? 'none' : unplugging ? 'var(--cursor-dot, crosshair)' : creating ? `var(--cursor-tool-${toolCursor}, crosshair)` : undefined }} onPointerDown={down} onPointerUp={up}
       onPointerMove={e => { const p = coords(e), current = drag.current, g = groupDrag.current
         shiftRef.current = e.shiftKey
         // A box being dragged for a quick note shows its outline.
@@ -2278,7 +2278,7 @@ export function ShapeSurface({ mode: tool, suspended = false, color, width, opac
         const item = pointsMove?.find(s => s.id === q.id) ?? shapes.find(s => s.id === q.id), at = item && (pointsMove?.includes(item) || !ghost.has(item.id)) ? screenPoints(item, projection)[anchorIndex(item, q.anchor)] : undefined
         return at && <PointDot key={'chosen-' + q.id + '-' + q.anchor} at={heaped(item!.id, anchorIndex(item!, q.anchor), at)} color={item!.color} width={item!.width} big kind={nodeKind(item!, q.anchor)} />
       })}
-      {mode === 'angleLabel' && hinted && <LabelText label={hinted.label} at={screen(hinted.label.point)} selected={false} ghost pointerEvents="none" />}
+      {hinted && <LabelText label={hinted.label} at={screen(hinted.label.point)} selected={false} ghost ruler={rulerLook(hinted.label, shapes)} pointerEvents="none" />}
       {pointedEnd && <polyline className={styles.endGuide} points={pointedEnd.path.map(q => q.x + ',' + q.y).join(' ')} />}
       {ring && <SnapRing at={ring} />}
       {/* The marker; while a line is drawn and no pointer is near (finger), the point it goes on from. */}

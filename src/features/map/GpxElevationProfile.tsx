@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useModuleZoom } from '../../layout/ModuleZoomContext'
 import { measureWork } from '../../platform/workMetrics'
-import type { GpxPoint, LoadedGpx, GpxWaypointView } from './gpx'
+import type { GpxData, GpxPoint, LoadedGpx, GpxWaypointView } from './gpx'
 import type { GpxLocation } from './gpxMetrics'
 import { getGpxProfile, nearestProfileSample } from './gpxProfile'
 import { getGpxSlopes, SLOPE_WINDOW } from './gpxSlope'
@@ -28,8 +28,10 @@ let openTab: ProfileTab | null = 'distancia'
  * Perfil GPX (24-12): se abre y se cierra con su botón del panel GPX y sigue abierto al elegir otro track.
  * Datos en pestañas plegables (Distancia, Altitud GPX, Tiempos, Waypoints); la barra de arriba cambia la altura del gráfico.
  */
-export function GpxElevationProfile({ file, selected, disabled, open, onClose, onSelect, onCopy }: {
+export function GpxElevationProfile({ file, before, selected, disabled, open, onClose, onSelect, onCopy }: {
   file: LoadedGpx
+  /** The track before correcting its elevations, drawn dashed under the new ones until it is saved (Angie, 1-1). */
+  before?: GpxData
   selected?: GpxLocation
   disabled: boolean
   open: boolean
@@ -41,7 +43,7 @@ export function GpxElevationProfile({ file, selected, disabled, open, onClose, o
   return open ? <section className={`map-profile ${styles.base}`} aria-label={'Perfil GPX de ' + file.name}
     onKeyDown={event => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose() }
-    }}><ProfileContent file={file} selected={selected} disabled={disabled} onSelect={onSelect} onCopy={onCopy} /></section> : null
+    }}><ProfileContent file={file} before={before} selected={selected} disabled={disabled} onSelect={onSelect} onCopy={onCopy} /></section> : null
 }
 
 const TIME_LABELS: Record<GpxTimeQuality, string> = { sinHoras: 'sin horas', reales: '', inventadas: 'horas inventadas', desordenadas: 'horas desordenadas', incoherentes: 'horas incompletas' }
@@ -105,8 +107,9 @@ function WaypointStrip({ children }: { children: ReactNode }) {
   </>
 }
 
-function ProfileContent({ file, selected, disabled, onSelect, onCopy }: {
+function ProfileContent({ file, before, selected, disabled, onSelect, onCopy }: {
   file: LoadedGpx
+  before?: GpxData
   selected?: GpxLocation
   disabled: boolean
   onSelect: (sample: GpxProfileSample | null) => void
@@ -145,7 +148,8 @@ function ProfileContent({ file, selected, disabled, onSelect, onCopy }: {
 
   const left = 55 * scale, right = size.width - 16 * scale, top = 23 * scale, bottom = size.height - 32 * scale
   const width = Math.max(1, right - left), plotHeight = Math.max(1, bottom - top)
-  const minimum = profile.minimum ?? 0, maximum = profile.maximum ?? 1
+  const old = useMemo(() => before && getGpxProfile(before), [before]), compared = old?.minimum !== undefined
+  const minimum = Math.min(profile.minimum ?? 0, old?.minimum ?? Infinity), maximum = Math.max(profile.maximum ?? 1, old?.maximum ?? -Infinity)
   const low = minimum === maximum ? minimum - 1 : minimum, high = minimum === maximum ? maximum + 1 : maximum
   const x = (distance: number) => left + (profile.totalMeters ? distance / profile.totalMeters : .5) * width
   const y = (elevation: number) => bottom - (elevation - low) / (high - low) * plotHeight
@@ -159,6 +163,8 @@ function ProfileContent({ file, selected, disabled, onSelect, onCopy }: {
     buildGpxProfilePaths(profile, { left, top, bottom, width, height: plotHeight, low, high }),
   { samples: profile.samples.length, segments: profile.segments.length, gaps: profile.gaps.length, cuts: profile.cuts.length, width, height: plotHeight }),
   [profile, left, top, bottom, width, plotHeight, low, high])
+  const oldTrace = useMemo(() => old && compared ? buildGpxProfilePaths(old, { left, top, bottom, width, height: plotHeight, low, high }).trace : undefined,
+    [old, compared, left, top, bottom, width, plotHeight, low, high])
   const patternId = useId()
   const valueText = sample ? `${positionLabel} ${distanceText(sample.distanceMeters)} · Altitud GPX ${elevationText(sample.point.elevation)} · Segmento ${sample.segmentIndex + 1}` : 'Sin posición seleccionada'
   const xTicks = profile.totalMeters > 0 ? [0, profile.totalMeters / 2, profile.totalMeters] : [0]
@@ -294,6 +300,11 @@ function ProfileContent({ file, selected, disabled, onSelect, onCopy }: {
         {xTicks.map((tick, index) => <text key={index} x={x(tick)} y={bottom + 14 * scale} textAnchor={index > 0 && index === xTicks.length - 1 ? 'end' : 'middle'}>{distanceInUnits(tick, units).toLocaleString('es-ES', { maximumFractionDigits: 2 })}</text>)}
         <text x={left + width / 2} y={size.height - 3 * scale} textAnchor="middle">Distancia ({units === 'metric' ? 'km' : 'mi'})</text>
         <path d={paths.cuts} className="map-profile-cut" />
+        {oldTrace && <>
+          <path d={oldTrace} className="map-profile-trace map-profile-before" />
+          <path d={`M${right - 54 * scale} ${9 * scale}h${14 * scale}`} className="map-profile-trace map-profile-before" />
+          <text x={right} y={13 * scale} textAnchor="end">Antes</text>
+        </>}
         <path d={paths.trace} className="map-profile-trace" stroke={file.color} />
         {profile.minimum === undefined && <text x={left + width / 2} y={top + plotHeight / 2} textAnchor="middle">Sin alturas GPX</text>}
         {nearWaypoints.map((item, index) => {

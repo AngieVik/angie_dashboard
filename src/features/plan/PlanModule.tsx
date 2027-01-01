@@ -87,7 +87,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
   // Geometría column: where the Regla shows its measure and buttons.
   const [markersPanel, setMarkersPanel] = useState<HTMLElement | null>(null), [gpxPanel, setGpxPanel] = useState<HTMLElement | null>(null)
   const { show: showPanel, hide: hidePanel } = tools
-  // «Importar y exportar» (24-12): the map puts Abrir GPX and Exportar GPX there.
+  // «Importar y exportar» (24-12): the map puts Importar GPX and Exportar GPX there.
   const [gpxImport, setGpxImport] = useState<HTMLElement | null>(null), [gpxExport, setGpxExport] = useState<HTMLElement | null>(null)
   const [profileHost, setProfileHost] = useState<HTMLElement | null>(null)
   const column = useMemo<MapColumn>(() => ({ markers: markersPanel, gpx: gpxPanel, gpxImport, gpxExport, profile: profileHost, show: showPanel, close: hidePanel }), [markersPanel, gpxPanel, gpxImport, gpxExport, profileHost, showPanel, hidePanel])
@@ -97,12 +97,15 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
   if (imageMode === 'crop' && croppedId !== tools.selected) setImageMode('move')
   // A slider of Edición shows its figures before they are saved.
   const [shapeDraft, setShapeDraft] = useState<DrawingShape[] | null>(null)
+  // A text label shows what is being typed in its field (Angie, 1-1); only on the canvas, the editor keeps the saved one.
+  const [labelDraft, setLabelDraft] = useState<{ id: string; text: string } | null>(null)
   // An opacity slider of Grupos shows its change before it is saved.
   const [layerDraft, setLayerDraft] = useState<Layers | null>(null)
   // The figure being drawn, measured live in Edición.
   const [draftStore] = useState(createDraftStore), [pointStore] = useState(createPointStore), [guideStore] = useState(createGuideStore)
   const savedPlan: NonNullable<typeof document.plan> = document.plan ?? EMPTY_PLAN
   const plan = useMemo(() => { const drafted = shapeDraft ? { ...savedPlan, shapes: shapeDraft } : savedPlan; return layerDraft ? { ...drafted, ...layerDraft } : drafted }, [shapeDraft, savedPlan, layerDraft])
+  const typed = useMemo(() => labelDraft ? { ...plan, labels: plan.labels?.map(l => l.id === labelDraft.id ? { ...l, text: labelDraft.text } : l) } : plan, [plan, labelDraft])
   const visiblePins = useMemo(() => stacked(plan.pins.filter(pin => groupVisible(plan, pin.elementId)), plan.stack, pin => pin.elementId), [plan])
   const [inkPreview, setInkPreview] = useState<PlanStroke[] | null>(null)
   // What is being moved, turned or edited, drawn faded under its new version.
@@ -272,7 +275,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
         limits={pinLimits}
         onAnchor={(id, pinAnchor, point) => apply(document => applyDocumentCommands(document, [
           doc => updatePlanPin(doc, id, { pinAnchor }), doc => placePlanPin(doc, id, point)]))} />
-      <PlanShapes emptyItems={client => mapItems.current?.(client) ?? []} onDraft={draftStore.set} pointStore={pointStore} guideStore={guideStore} previewInk={setInkPreview} saved={savedPlan} previewShapes={setShapeDraft} saveInk={(patch, gone) => gone?.length ? eraseObjects(patch, gone) : change(patch)} objects={plan} suspended={blocked || trackHistory !== null} mode={mode} actions={canvas}
+      <PlanShapes emptyItems={client => mapItems.current?.(client) ?? []} onDraft={draftStore.set} pointStore={pointStore} guideStore={guideStore} previewInk={setInkPreview} saved={savedPlan} previewShapes={setShapeDraft} saveInk={(patch, gone) => gone?.length ? eraseObjects(patch, gone) : change(patch)} objects={typed} suspended={blocked || trackHistory !== null} mode={mode} actions={canvas}
         imageMode={imageMode} imageActions={imageActions} saveImages={images => change({ images })} selectImage={id => { selectObject(id); activate('select') }}
         color={color} width={width} opacity={opacity} fixed={tools.fixed} selected={tools.selected} select={selectObject}
         selection={selection} selectMany={chooseMany} pins={pinOutlines} previewPins={previewPins} moveSelection={moveSelection} rotateSelection={rotateSelection} onGhost={setGhost} faded={ghost}
@@ -305,7 +308,7 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
       groups={plan.groups ?? []} layers={plan} saveLayers={patch => change(patch)} previewLayers={setLayerDraft} locked={plan.locked} lock={lock} arrange={arrange} arrangeBeside={arrangeBeside}
       members={[...drawingMembers(plan), ...stacked(document.elements.filter(e => placed.has(e.id)), plan.stack, e => e.id).map(e => ({ id: e.id, name: e.name, kind: 'pin' as const }))]}
       editor={<><SelectionEditor surface="plan" ink={{ color: shownColor, width: shownWidth, opacity: shownOpacity, restyle }} selection={tools.selection} key={tools.selection.join() || selectedId} objects={plan} selected={tools.selected} focusText={!!newLabel && newLabel === tools.selected} textFocused={() => setNewLabel(null)} pin={selected} clear={() => selectObject(null)}
-        change={change} previewShapes={setShapeDraft} flip={flipChosen} turn={turnChosen}
+        change={change} previewShapes={setShapeDraft} previewLabel={setLabelDraft} flip={flipChosen} turn={turnChosen}
         crop={{ active: imageMode === 'crop', toggle: () => { activate('select'); setCroppedId(tools.selected); setImageMode(value => value === 'crop' ? 'move' : 'crop') } }}
         updatePin={patch => !!selected && apply(d => updatePlanPin(d, selected.id, patch))} /></>}
       pinName={element => { const pin = planElements.find(item => item.id === element.id) ?? element
@@ -319,8 +322,8 @@ export function PlanModule({ navigationKey, store, selectedId, onSelect, onCoord
       info={<InfoTools shapes={plan.shapes ?? []} selected={tools.selected} draftStore={draftStore}
         measure={s => { const p = canvas.current?.projection(); return p ? describeFigure(s, p, ruler) : null }}
         data={s => { const p = canvas.current?.projection(); return p ? figureData(s, p, ruler) : null }} guides={guideStore} />}
-      exporting={<ImportExportTools blocked={blocked} onImage={file => imageActions.current?.insert(file)} gpxImport={setGpxImport} gpxExport={setGpxExport}
-        exporting={<ExportTools blocked={blocked} canExportSelection={chosenIds.length > 0} backgrounds={['none']}
+      exporting={<ImportExportTools blocked={blocked} onImage={file => imageActions.current?.insert(file)} gpxImport={setGpxImport}
+        exporting={<ExportTools gpxExport={setGpxExport} blocked={blocked} canExportSelection={chosenIds.length > 0} backgrounds={['none']}
           pickTarget={canPickLocation() ? format => chooseSaveTarget(exportName(exportTitle, format)).catch(error => {
             console.error('Guardar en', error); notify('saveTargetFailed', {}, { id: noticeId }); return null }) : undefined}
           onExport={(options, target) => { void exportPlan(options, target) }} />} />}

@@ -163,6 +163,10 @@ function lineElevations<T extends Position & { elevation?: number }>(points: rea
   return result
 }
 
+// Cómo estaba el track antes de «Corregir altitudes», para enseñar la diferencia hasta guardarlo o hasta el cambio siguiente.
+const corrected = new WeakMap<object, object>()
+export const elevationsBefore = <T extends object>(value: T) => corrected.get(value) as T | undefined
+
 export function applyPlanElevations(plan: TrackPlan, lookup: ElevationLookup, outcome?: ElevationOutcome): TrackPlan {
   const sampled = sampledPlan(plan), line = lineElevations(planGeometry(sampled), lookup)
   let at = 0
@@ -175,7 +179,9 @@ export function applyPlanElevations(plan: TrackPlan, lookup: ElevationLookup, ou
     legs.push({ ...leg, points: leg.mode === 'recta' ? points.filter(item => item.elevation !== undefined) : points })
   })
   const { elevations: before = [], ...rest } = plan
-  return { ...rest, ...originsField(outcome ? originsAfter(before, outcome) : before), controlPoints, legs, ...(plan.waypoints ? { waypoints: plan.waypoints.map(point => withElevation(point, lookup)) } : {}) }
+  const result: TrackPlan = { ...rest, ...originsField(outcome ? originsAfter(before, outcome) : before), controlPoints, legs, ...(plan.waypoints ? { waypoints: plan.waypoints.map(point => withElevation(point, lookup)) } : {}) }
+  corrected.set(result, plan)
+  return result
 }
 
 export function gpxElevationTargets(document: GpxDocument): Position[] {
@@ -183,7 +189,9 @@ export function gpxElevationTargets(document: GpxDocument): Position[] {
 }
 export function applyGpxElevations(document: GpxDocument, lookup: ElevationLookup, outcome?: ElevationOutcome): GpxDocument {
   const before = elevationOrigins(document)
-  return { ...markElevations(document, outcome ? originsAfter(before, outcome) : before), waypoints: document.waypoints.map((point: GpxWaypoint) => withElevation(point, lookup)),
+  const result: GpxDocument = { ...markElevations(document, outcome ? originsAfter(before, outcome) : before), waypoints: document.waypoints.map((point: GpxWaypoint) => withElevation(point, lookup)),
     routes: document.routes.map(route => ({ ...route, points: lineElevations(route.points, lookup) })),
     tracks: document.tracks.map(track => ({ ...track, segments: track.segments.map(segment => ({ ...segment, points: lineElevations(segment.points, lookup) })) })) }
+  corrected.set(result, document)
+  return result
 }

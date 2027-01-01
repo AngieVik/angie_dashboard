@@ -1,7 +1,7 @@
 /* global AbortController, Response */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { applyGpxElevations, applyPlanElevations, gpxElevationTargets, lookupElevations, openRouteElevations, planElevationTargets, positionKey } from '../../src/features/map/trackElevation.ts'
+import { applyGpxElevations, applyPlanElevations, elevationsBefore, gpxElevationTargets, lookupElevations, openRouteElevations, planElevationTargets, positionKey } from '../../src/features/map/trackElevation.ts'
 import { fetchTerrainElevations, insideTerrainModel } from '../../src/features/map/terrainElevation.ts'
 import { createdTrackGpx, joinPlans, movePlanPoint, planGeometry, readPlan, straightPlan } from '../../src/features/map/gpxPlan.ts'
 import { parseGpxDocument, toGpxData } from '../../src/features/map/gpxDocument.ts'
@@ -129,4 +129,12 @@ test('puntos muy juntos: los escalones de la malla de 5 m no inflan el desnivel'
   const source = parseGpxDocument(`<gpx version="1.1" creator="x" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>${points}</trkseg></trk></gpx>`)
   const lookup = new Map(source.tracks[0].segments[0].points.map((point, i) => [positionKey(point), 100 + Math.floor(i / 4) % 2]))
   assert.ok(getGpxStats(toGpxData(applyGpxElevations(source, lookup))).ascent < 8)
+})
+
+test('recuerda cómo estaba el track antes de corregir, hasta el cambio siguiente', async () => {
+  const document = parseGpxDocument(createdTrackGpx(straightPlan(line(3)))), plan = readPlan(document)
+  const outcome = await lookupElevations(planElevationTargets(plan), { terrain: terrain() }, signal())
+  const fixed = applyPlanElevations(plan, outcome.lookup, outcome), fixedGpx = applyGpxElevations(document, outcome.lookup, outcome)
+  assert.equal(elevationsBefore(fixed), plan); assert.equal(elevationsBefore(fixedGpx), document)
+  assert.equal(elevationsBefore(plan), undefined); assert.equal(elevationsBefore({ ...fixed }), undefined)
 })

@@ -15,7 +15,7 @@ import { InkPaletteIcon } from '@/components/InkPaletteIcon'
 import { DRAWING_WIDTH_FINE, DRAWING_WIDTH_FINE_STEP, DRAWING_WIDTH_MAX } from './shapeStyle'
 import { INPUT_BUDGETS } from '@/domain/input/inputBudgets'
 import { DrawingColorPicker } from './DrawingColorPicker'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import styles from './drawing.module.css'
 import { rememberLabelStyle, type LabelSurface } from './labelStyle'
 import { tokenColor } from '@/styles/tokenColors'
@@ -26,28 +26,37 @@ const labelSize = 13
 /** Title of what is chosen, at the top of «Objetos y formas» (Angie, 15-12): its name in a field. Figures, strokes, labels and
  * notes keep their own name (`names`); without one they show the name Grupos gives them; a pin, the element's. No buttons
  * (24-12): letter size, eye and contrast are only in the name fields of Pines, and hiding is in Grupos. */
-function ObjectTitle({ name, placeholder, limit, rename, focus = false, focused }: { name: string; placeholder?: string
+function ObjectTitle({ name, placeholder, limit, rename, typing, focus = false, focused }: { name: string; placeholder?: string
   /** Shortens what is typed (a pin's name). */
   limit?: (name: string) => string
   /** Saves a new name (empty: back to the one of its kind). Without it the field is disabled. */
   rename?: (name: string) => void
+  /** What is being typed, letter by letter (null: no longer typing). */
+  typing?: (text: string | null) => void
   /** Ready to type as it appears (a new label). */
   focus?: boolean; focused?: () => void }) {
   const [text, setText] = useState<string | null>(null)
   const done = useRef(false)
-  const save = () => { if (text === null || !rename) return; const next = text.trim(); setText(null); if (next !== name) rename(next) }
+  // Gone while typing (another object chosen, the panel closed): the canvas shows what is saved.
+  const preview = useRef(typing)
+  useEffect(() => { preview.current = typing })
+  useEffect(() => () => preview.current?.(null), [])
+  const type = (next: string | null) => { setText(next); typing?.(next) }
+  const save = () => { if (text === null || !rename) return; const next = text.trim(); type(null); if (next !== name) rename(next) }
   return <Input ref={input => { if (input && focus) { input.focus({ preventScroll: true }); input.select(); focused?.() } }} className={styles.objectTitle} aria-label="Nombre" title={rename ? 'Nombre' : undefined} placeholder={placeholder ?? 'Nombre'} disabled={!rename} value={text ?? name} maxLength={INPUT_BUDGETS.textCharacters}
-    onFocus={() => { done.current = false }} onChange={e => setText(limit ? limit(e.target.value) : e.target.value)} onBlur={() => { if (!done.current) save() }}
-    onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); save() } if (e.key === 'Escape') { e.stopPropagation(); done.current = true; setText(null); e.currentTarget.blur() } }} />
+    onFocus={() => { done.current = false }} onChange={e => type(limit ? limit(e.target.value) : e.target.value)} onBlur={() => { if (!done.current) save() }}
+    onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); save() } if (e.key === 'Escape') { e.stopPropagation(); done.current = true; type(null); e.currentTarget.blur() } }} />
 }
 
 // Figures and strokes are edited on the canvas and with the toolbar; this panel keeps notes, labels and pins.
-export function SelectionEditor<S extends { id: string }>({ surface, objects, selected, selection = [], pin, updatePin, clear, change, previewShapes, flip, turn, crop, focusText = false, ink, textFocused }: {
+export function SelectionEditor<S extends { id: string }>({ surface, objects, selected, selection = [], pin, updatePin, clear, change, previewShapes, previewLabel, flip, turn, crop, focusText = false, ink, textFocused }: {
   objects: DrawingObjects & { strokes: S[]; quickNotes?: QuickNote[] }; selected: string | null; selection?: string[]; pin?: DocumentElement
   updatePin: (patch: ElementPatch) => boolean; clear: () => void
   change: (patch: Partial<DrawingObjects & { strokes: S[]; quickNotes: QuickNote[] }>) => boolean
   /** Shows the figures as they would be with a slider's value, without saving (null: as saved). */
   previewShapes: (shapes: DrawingShape[] | null) => void
+  /** Shows a text label with what is being typed, without saving (null: as saved). */
+  previewLabel: (label: { id: string; text: string } | null) => void
   /** Mirrors the selected figures, strokes and pins across the horizontal (x) or vertical (y) axis of their mark. */
   flip?: (axis: 'x' | 'y') => void
   /** Turns the selection 90° round the centre of its mark (negative: to the left). */
@@ -113,7 +122,7 @@ export function SelectionEditor<S extends { id: string }>({ surface, objects, se
   // A label has one field (Angie, 25-12): its text; one that measures has the measure, which cannot be typed.
   const measuring = Boolean(label && labelTool(label)) || label?.measure === 'figure'
   const title = label ? <ObjectTitle name={label.text} focus={focusText && !measuring} focused={textFocused}
-    rename={measuring ? undefined : text => { if (text) restyleLabel({ text }) }} /> : objectId && <ObjectTitle name={ownName ?? listedName}
+    typing={measuring ? undefined : text => previewLabel(text === null ? null : { id: label.id, text })} rename={measuring ? undefined : text => { if (text) restyleLabel({ text }) }} /> : objectId && <ObjectTitle name={ownName ?? listedName}
     rename={next => change({ names: [...(objects.names ?? []).filter(item => item.id !== objectId), ...(next && next !== listedName ? [{ id: objectId, name: next }] : [])] } as Partial<DrawingObjects & { strokes: S[]; quickNotes: QuickNote[] }>)} />
   if (drawn) return <div className={styles.objectEditor}>{title}{flipButtons}{styleEditor(shape ? [shape] : [], true)}
   </div>

@@ -1,6 +1,6 @@
 @layer components {
   /* A container: whatever its tabs hold never sets how narrow the window can be (Angie, 1-1). */
-  .base { container: gpx-profile / inline-size; display: flex; flex-direction: column; flex: 0 1 auto; min-width: 0; min-height: 0; max-height: 65%; border-top: 1px solid var(--color-border); background: var(--surface-toolbar); font-size: var(--control-font-size); }
+  .base { container: gpx-profile / inline-size; display: flex; flex-direction: column; flex: 0 1 auto; min-width: 0; min-height: 0; max-height: 65%; border-top: 1px solid var(--color-border); background: var(--color-field); font-size: var(--control-font-size); }
   :where(.base) :global(.map-profile-body) { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 1px 2px; }
   :where(.base) :global(.map-profile-resize) { flex: none; height: 5px; margin-top: -3px; cursor: row-resize; touch-action: none; }
   :where(.base) :global(.map-profile-resize):hover, :where(.base) :global(.map-profile-resize):focus-visible { background: var(--color-accent); }
@@ -36,6 +36,7 @@
   :where(.base) :global(.map-profile-axis) { fill: none; stroke: var(--color-text-secondary); stroke-width: 1; }
   :where(.base) :global(.map-profile-cut) { fill: none; stroke: var(--color-text-secondary); stroke-width: 1; stroke-dasharray: 3 3; }
   :where(.base) :global(.map-profile-trace) { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  :where(.base) :global(.map-profile-before) { stroke: var(--color-text-secondary); stroke-dasharray: 4 3; }
   :where(.base) :global(.map-profile-selection) { fill: var(--color-accent); stroke: var(--color-accent); stroke-width: 1; }
   :where(.base) :global(.map-profile-selection) circle { stroke: none; }
   :where(.base) :global(.map-profile-selection) path { stroke-dasharray: 3 3; }

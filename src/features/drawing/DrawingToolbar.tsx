@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode, type Ref } from 'react'
-import { Circle, Hand, Shapes, Earth, SplinePointer, Undo, Redo, Pencil, PencilRuler, Eraser, ImagePlus, Pin, Group, SquarePi, Flag, Route, PanelRightClose, PanelRightOpen, Unplug, Grid3x3, Slice, Square, Triangle, Pentagon, Hexagon, Octagon, DraftingCompass, Download, FolderOpen, Info, ToolCase } from 'lucide-react'
+import { Circle, Hand, Shapes, Earth, SplinePointer, Undo, Redo, Pencil, PencilRuler, Eraser, ImageDown, ImagePlus, Pin, Group, SquarePi, Flag, Route, PanelRightClose, PanelRightOpen, Unplug, Grid3x3, Slice, Square, Triangle, Pentagon, Hexagon, Octagon, DraftingCompass, Download, FolderOpen, Info, ToolCase } from 'lucide-react'
 import { PersonEllipse } from '@/components/PersonEllipseIcon'
 import { LabelTagAngle, LabelTagArea, LabelTagLength, LabelTagPerimeter, LabelTagSide, LabelTagText } from '@/components/labelTagIcons'
 import { Select } from '@/components/ui/select'
@@ -126,15 +126,18 @@ export type ExportFormat = 'svg' | 'png'
 export type ExportBackground = 'background' | 'grid' | 'none'
 export interface ExportOptions { format: ExportFormat; selection: boolean; background: ExportBackground }
 const FORMAT_OPTIONS = [{ value: 'png', label: 'PNG' }, { value: 'svg', label: 'SVG' }] as const
-// Exportar (Angie, 14-12): three fixed-width lists, «Guardar en» and the button that writes the file.
+// Row of Importar or Exportar (Angie, 1-1): text buttons under their heading; a column narrowed to icons shows their icon instead.
+// The image's share of Exportar: its button, and its options in «Config exportación», three fixed-width lists and «Guardar en».
 // «Guardar en» exports as soon as the file is chosen (Angie, 25-12): the browser leaves it empty until something is written.
-export function ExportTools({ blocked, canExportSelection, backgrounds = ['background', 'none', 'grid'], pickTarget, onExport }: {
+export function ExportTools({ blocked, canExportSelection, backgrounds = ['background', 'none', 'grid'], pickTarget, onExport, gpxExport }: {
   blocked: boolean; canExportSelection: boolean
   /** Fondo choices this surface can draw; the rest stay listed but disabled (the Plano has no map in the file). */
   backgrounds?: readonly ExportBackground[]
   /** Asks the browser for a file (Chrome, Edge, Chrome for Android); missing elsewhere: the file goes to Descargas. */
   pickTarget?: (format: ExportFormat) => Promise<SaveTarget | null>
   onExport: (options: ExportOptions, target: SaveTarget | null) => void
+  /** Plano: where the map puts Exportar GPX, beside the image's. */
+  gpxExport?: (node: HTMLElement | null) => void
 }) {
   const [format, setFormat] = useState<ExportFormat>('png')
   const [selection, setSelection] = useState(false)
@@ -144,7 +147,14 @@ export function ExportTools({ blocked, canExportSelection, backgrounds = ['backg
   const fondo = backgrounds.includes(background) ? background : backgrounds[0] ?? 'none'
   const options: ExportOptions = { format, selection: what === 'selection', background: fondo }
   const place = target?.name ?? (pickTarget ? 'Sin elegir: Descargas' : 'Descargas')
-  return <div className={styles.exportForm}>
+  return <>
+    <span className={styles.subheading}>Exportar</span>
+    <div className={styles.buttonGroup} role="group" aria-label="Exportar">
+      <Button className={styles.transferButton} disabled={blocked} aria-label="Exportar imagen" title="Exportar imagen" onClick={() => onExport(options, target)}><ImageDown />Imagen</Button>
+      {gpxExport && <span className={styles.portal} ref={gpxExport} />}
+    </div>
+    <hr className={styles.divider} />
+    <span className={styles.subheading}>Config exportación</span>
     <div className={styles.exportRow}>
       <Select className={styles.exportList} aria-label="Formato" title="Formato" disabled={blocked} value={format} options={FORMAT_OPTIONS}
         onValueChange={value => { if ((value === 'png' || value === 'svg') && value !== format) { setFormat(value); setTarget(null) } }} />
@@ -160,23 +170,21 @@ export function ExportTools({ blocked, canExportSelection, backgrounds = ['backg
       <Button appearance="integrated" aria-label="Elegir dónde guardar" title={pickTarget ? 'Elegir dónde guardar y exportar' : 'Este navegador guarda en Descargas'}
         disabled={blocked || !pickTarget} onClick={() => { void pickTarget?.(format).then(file => { if (file) { setTarget(file); onExport(options, file) } }) }}><FolderOpen /></Button>
     </InputGroup>
-    <Button disabled={blocked} aria-label="Exportar" title="Exportar" onClick={() => onExport(options, target)}><Download />Exportar</Button>
-  </div>
+  </>
 }
 
-// «Importar y exportar» (Angie, 14-12): Importar (Insertar imagen) and, in the Pizarra, Exportar with its options.
-export function ImportExportTools({ onImage, blocked, exporting, gpxImport, gpxExport }: { onImage: (file: File) => void; blocked: boolean; exporting?: ReactNode
-  /** Plano (24-12): where the map puts Abrir GPX and Exportar GPX. */
-  gpxImport?: (node: HTMLElement | null) => void; gpxExport?: (node: HTMLElement | null) => void }) {
+// «Importar y exportar» (Angie, 14-12 and 1-1): Importar, Exportar (ExportTools) and, under a line, the export options.
+export function ImportExportTools({ onImage, blocked, exporting, gpxImport }: { onImage: (file: File) => void; blocked: boolean; exporting: ReactNode
+  /** Plano (24-12): where the map puts Importar GPX. */
+  gpxImport?: (node: HTMLElement | null) => void }) {
   const file = useRef<HTMLInputElement>(null)
   return <div className={styles.exportForm}>
     <span className={styles.subheading}>Importar</span>
     <div className={styles.buttonGroup} role="group" aria-label="Importar">
-      <Button disabled={blocked} aria-label="Insertar imagen" title="Insertar imagen" onClick={() => file.current?.click()}><ImagePlus /></Button>
+      <Button className={styles.transferButton} disabled={blocked} aria-label="Importar imagen" title="Importar imagen" onClick={() => file.current?.click()}><ImagePlus />Imagen</Button>
       <input type="file" hidden ref={file} accept="image/png,image/jpeg" onChange={e => { const image = e.target.files?.[0]; e.target.value = ''; if (image) onImage(image) }} />
       {gpxImport && <span className={styles.portal} ref={gpxImport} />}
     </div>
-    {(exporting || gpxExport) && <><span className={styles.subheading}>Exportar</span>
-      {gpxExport && <div className={styles.buttonGroup} role="group" aria-label="Exportar GPX" ref={gpxExport} />}{exporting}</>}
+    {exporting}
   </div>
 }

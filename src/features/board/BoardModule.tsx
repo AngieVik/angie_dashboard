@@ -382,11 +382,14 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
   }, [dispatch])
   // A slider of Edición shows its figures before they are saved.
   const [shapeDraft, setShapeDraft] = useState<DrawingShape[] | null>(null)
+  // A text label shows what is being typed in its field (Angie, 1-1); only on the canvas, the editor keeps the saved one.
+  const [labelDraft, setLabelDraft] = useState<{ id: string; text: string } | null>(null)
   // An opacity slider of Grupos shows its change before it is saved.
   const [layerDraft, setLayerDraft] = useState<Layers | null>(null)
   // The figure being drawn, measured live in Edición.
   const [draftStore] = useState(createDraftStore), [pointStore] = useState(createPointStore), [guideStore] = useState(createGuideStore)
   const board = useMemo(() => { const drafted = shapeDraft ? { ...scaledBoard, shapes: shapeDraft } : scaledBoard; return layerDraft ? { ...drafted, ...layerDraft } : drafted }, [scaledBoard, shapeDraft, layerDraft])
+  const typed = useMemo(() => labelDraft ? { ...board, labels: board.labels?.map(l => l.id === labelDraft.id ? { ...l, text: labelDraft.text } : l) } : board, [board, labelDraft])
   const projection = boardProjection(view.scale, view.offsetX, view.offsetY, boardMeters(board))
   // Unified points of figures follow the one that moved (shapeLinks).
   const patchBoard = (d: typeof document, patch: Partial<typeof board>) => replaceBoard(d, { ...d.board, ...patch,
@@ -581,7 +584,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
           commit={(changes, delta, gone = []) => { const patch = { strokes: replaceInk(board.strokes, changes, placeInk), ...inkReferences(scaledBoard, changes, projection, delta) }
             if (gone.length) eraseObjects(patch, gone); else change(patch); if (inkMode === 'unplug') { setInkPreview(null); setShapeDraft(null) } }} />}
         <ShapeSurface onUnplug={setUnplugAt} suspended={blocked} key={'shape-' + state.mode} mode={state.mode} onDraft={draftStore.set} pointStore={pointStore} guideStore={guideStore}
-          color={color} width={width} opacity={opacity} fixed={tools.fixed} objects={board} projection={projection} ink={ink} selection={selection} selectMany={selectDrawings} pins={pinOutlines} previewPins={setMoving} moveSelection={moveSelection} rotateSelection={rotateSelection} onGhost={setGhost}
+          color={color} width={width} opacity={opacity} fixed={tools.fixed} objects={typed} projection={projection} ink={ink} selection={selection} selectMany={selectDrawings} pins={pinOutlines} previewPins={setMoving} moveSelection={moveSelection} rotateSelection={rotateSelection} onGhost={setGhost}
           ownerVisible={id => placed.get(id) !== false}
           anchorAt={p => pins.findLast(e => e.pinVisible && groupVisible(board, e.id) && distance(projection.screen(e.position!), projection.screen(p)) < 12)?.id ?? inkAt(ink, projection, p)}
           selected={tools.selected} select={selectDrawing} change={change} pick={pick} pickBox={pickBox} ruler={ruler} flip={flipChosen} remove={removeSelection} arrange={arrange} lock={lock} clipboard={clipboard} openEdit={() => tools.show('geometry')} gridSnap={pullToGrid} gridGap={gridGap} onLabel={id => { tools.show('geometry'); setNewLabel(id); chooseTool('select') }} warn={(message, detail = '') => notify('boardPoints', { detalle: message, ampliado: detail })} />
@@ -636,7 +639,7 @@ export function BoardModule({ store, imageSession, imageInputRef, selectionReset
       groups={board.groups ?? []} layers={board} saveLayers={patch => change(patch)} previewLayers={setLayerDraft} locked={board.locked} lock={lock} arrange={arrange} noteId={state.selectedNoteId} arrangeBeside={arrangeBeside}
       members={[...drawingMembers(board), ...stacked(pins, board.stack, e => e.id).map(e => ({ id: e.id, name: e.name, kind: 'pin' as const }))]}
       editor={<><SelectionEditor surface="board" ink={{ color: shownColor, width: shownWidth, opacity: shownOpacity, restyle }} selection={tools.selection} key={tools.selection.join() || (state.selectedNoteId ?? selectedId)} objects={board} selected={tools.selected ?? state.selectedNoteId} focusText={!!newLabel && newLabel === tools.selected} textFocused={() => setNewLabel(null)} pin={editPin}
-        change={change} previewShapes={setShapeDraft} clear={() => selectDrawing(null)} flip={flipChosen} turn={turnChosen}
+        change={change} previewShapes={setShapeDraft} previewLabel={setLabelDraft} clear={() => selectDrawing(null)} flip={flipChosen} turn={turnChosen}
         crop={{ active: imageMode === 'crop', toggle: () => { activate('select'); setCroppedId(tools.selected); setImageMode(value => value === 'crop' ? 'move' : 'crop') } }}
         updatePin={patch => !!editPin && apply(d => updateElement(d, editPin.id, patch))} />
         {image && <><Button onClick={() => dispatch({ type: 'mode', mode: 'image' })}>Mover imagen de fondo</Button><Button onClick={imageSession.clear}>Retirar imagen de fondo</Button></>}</>}

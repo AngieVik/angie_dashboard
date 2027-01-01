@@ -52,7 +52,7 @@ import { addPlanRange, bridgePlanRange, pendingLegs, planRanges, removePlanRange
 import type { RangeProfile } from './routePlan'
 import { elevationOrigins } from './gpxElevationSource'
 import type { ElevationOrigin } from './gpxElevationSource'
-import { applyGpxElevations, applyPlanElevations, gpxElevationTargets, lookupElevations, planElevationTargets, trackElevationSources } from './trackElevation'
+import { applyGpxElevations, applyPlanElevations, elevationsBefore, gpxElevationTargets, lookupElevations, planElevationTargets, trackElevationSources } from './trackElevation'
 import { GPX_MODEL, MARK_PATH, PLAN_MODEL, useTrackEditor } from './useTrackEditor'
 import type { NodeLabel } from './useTrackEditor'
 import { gpxPaths, joinGpxDocuments, reverseGpxDocument } from './gpxPointEdit'
@@ -92,6 +92,8 @@ import { useMapSearch } from './useMapSearch'
 import { useDeviceLocation } from './useDeviceLocation'
 import { mapControlVars } from './mapControlStyle'
 import { GpxLayers } from './gpxLayers'
+import { TRACK_REACH, useTrackHover } from './useTrackHover'
+import { useEditedTrack } from './useEditedTrack'
 import { coordinateNearLongitude, geographicEnvelope, longitudeShift } from './longitudeGeometry'
 import type { GeographicBounds } from './longitudeGeometry'
 import { GpxElevationProfile } from './GpxElevationProfile'
@@ -108,6 +110,8 @@ const randomGpxColor = () => gpxColor(Math.floor(Math.random() * gpxColors().len
 
 const coordinateText = (point: GeographicCoordinate) => `${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}`
 
+/** The Perfil of a track being created, which has no file yet. */
+const NEW_TRACK = 'track-nuevo'
 interface MapSelection extends GeographicCoordinate { gpx?: { fileId: string; location: GpxLocation }; poi?: { source: string; point: MapPoint } }
 // The outer tip is (9, 26), matching the marker's geographic anchor.
 const SELECTION_PIN_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="26" viewBox="0 0 18 26" aria-hidden="true" focusable="false"><path d="M9 26S0 15 0 9a9 9 0 0 1 18 0C18 15 9 26 9 26Z" style="fill: var(--color-map-selection-pin-edge)"/><path d="M9 23.5S1.5 13.8 1.5 9a7.5 7.5 0 0 1 15 0C16.5 13.8 9 23.5 9 23.5Z" style="fill: var(--color-map-selection-pin)"/><circle cx="9" cy="9" r="2.5" style="fill: var(--color-map-selection-pin-edge)"/></svg>'
@@ -223,7 +227,7 @@ function stackTiles(map: L.Map, id: MapBackground, zIndex: number, report: (fail
 export interface MapColumn {
   markers: HTMLElement | null
   gpx: HTMLElement | null
-  /** «Importar y exportar» (24-12): where Abrir GPX and Exportar GPX go. */
+  /** «Importar y exportar» (24-12): where Importar GPX and Exportar GPX go. */
   gpxImport?: HTMLElement | null
   gpxExport?: HTMLElement | null
   /** Plano (24-12): under the map and its column, so the Perfil GPX takes the module's whole width as in the Mapa. */
@@ -363,7 +367,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
   // Salir de la edición de un track con cambios sin guardar (su herramienta, otra del Plano o colocar un marcador): se pregunta antes.
   // El track ha cambiado en la otra ventana mientras se editaba aquí: qué hacer si se elige guardar como nuevo o sustituir.
   const [trackChanged, setTrackChanged] = useState<{ saveNew: () => void; replace: () => void } | null>(null)
-  const [trackLeaving, setTrackLeaving] = useState<'track' | 'tool' | 'marker' | null>(null)
+  const [trackLeaving, setTrackLeaving] = useState<'track' | 'tool' | 'marker' | { select: string } | null>(null)
   // Placing a marker: the next click on the map drops it; Esc, another tool or closing the panel cancels.
   const [placing, setPlacing] = useState(false), [placingTool, setPlacingTool] = useState(toolMode)
   if (placing && (!markersOpen || blocked)) setPlacing(false)
@@ -573,8 +577,9 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     if (Math.abs(sample.point.latitude) > MAX_MAP_LATITUDE) { setError('El mapa solo admite latitudes entre −85,05° y 85,05°.'); return }
     resetSearch(); setError(null)
     selectCoordinate({ ...sample.point, gpx: { fileId, location: { point: sample.point, distanceMeters: sample.distanceMeters, offsetMeters: 0, displayLongitude: sample.displayLongitude } } })
-    setSelectedGpxId(fileId); setSelectedMarkerId(null)
-    setInput(coordinateText(sample.point))
+    // A track being created has no file to choose yet.
+    if (fileId !== NEW_TRACK) setSelectedGpxId(fileId)
+    setSelectedMarkerId(null); setInput(coordinateText(sample.point))
     // The view stays put (Angie 24-12): only the marker moves along the track while the profile is dragged.
   }
   const liveTracks = () => new Set(store.getSnapshot().document.map?.gpx.map(reference => reference.fingerprint) ?? [])
@@ -745,7 +750,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
       void selectClosestGpx(snapshotFiles, coordinate, documentGeneration, controller.signal).then(nearest => {
         if (!isCurrent()) return
         const snapped = nearest && map.latLngToContainerPoint(gpxDisplayPoint(map, nearest.location.point,
-          snapshotFiles.find(file => file.id === nearest.fileId), nearest.location.displayLongitude)).distanceTo(map.latLngToContainerPoint(event.latlng)) <= 14
+          snapshotFiles.find(file => file.id === nearest.fileId), nearest.location.displayLongitude)).distanceTo(map.latLngToContainerPoint(event.latlng)) <= TRACK_REACH
         const point = snapped && nearest ? { ...nearest.location.point, gpx: nearest } : coordinate
         setSelected(point)
         publishCoordinate.current?.(point)
@@ -1084,6 +1089,16 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
   const trackSavable = editing !== null && (!creating || editor.pointCount >= 2)
   /** Volver a pulsar «Crear track» o «Editar track»: guardar es cosa del botón Guardar. */
   function leaveTrack() { if (trackUnsaved) setTrackLeaving('track'); else setEditing(null) }
+  /** Elegir otro track en la lista sale de «Crear track» o de la edición (Angie, 1-1), preguntando si hay cambios. */
+  function chooseGpx(id: string) {
+    if (blockedRef.current) return
+    if (editing && editing.id !== id) {
+      if (trackWork === 'guardar') return
+      if (trackUnsaved) { setTrackLeaving({ select: id }); return }
+      setEditing(null)
+    }
+    selectGpx(id)
+  }
   /** Esc: primero detiene lo que se está pidiendo (ruta o altitudes) y el track sigue como estaba; después sale, preguntando si hay cambios. */
   function escapeTrack() { if (trackRouting.current) trackRouting.current.abort(); else leaveTrack() }
   // Another tool of the Plano: `placingTool` keeps the previous one until it is known whether the edition ends.
@@ -1191,6 +1206,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
         if (current.kind === 'plan') planEditor.commit(plan => applyPlanElevations(plan, outcome.lookup, outcome))
         else gpxEditor.commit(document => applyGpxElevations(document, outcome.lookup, outcome))
       }
+      if (outcome.lookup.size) setProfileOpen(true)
       setElevationNote([outcome.terrain > 0 && `${count(outcome.terrain)} altitudes del MDT05 (IGN/CNIG)`, outcome.outside > 0 && `${count(outcome.outside)} de openrouteservice`].filter(Boolean).join(' · ') || null)
       setRoutingProblems([...(outcome.outsideFailed ? ['openrouteservice no ha dado altitudes.'] : []),
         ...(outcome.missing ? [`${count(outcome.missing)} ${outcome.missing === 1 ? 'punto' : 'puntos'} sin datos del terreno; ${outcome.missing === 1 ? 'se queda como estaba' : 'se quedan como estaban'}.`] : [])])
@@ -1418,6 +1434,12 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
   const toolButton = (tool: 'ruta' | 'waypoint' | 'puente', label: string, Icon: typeof Milestone) => <Button className={styles.panelTool} aria-label={label} title={label}
     aria-pressed={trackTool === tool} disabled={blocked || routingTrack || !editing || (editing.kind !== 'plan' && tool !== 'waypoint')}
     onClick={() => { setBridgeStart(null); setViewOnly(false); setTrackTool(current => current === tool ? null : tool) }}><Icon aria-hidden="true" /></Button>
+  // While a track is edited, the Perfil is that of the edition, so corrected elevations are seen before saving (Angie, 1-1).
+  const correctedFrom = !editing ? undefined : editing.kind === 'plan' ? planEditor.value && elevationsBefore(planEditor.value) : gpxEditor.value && elevationsBefore(gpxEditor.value)
+  const edited = useEditedTrack(planEditor.value, editing?.kind === 'plan' ? editing.info : null, gpxEditor.value, editing !== null && (profileOpen || Boolean(correctedFrom)))
+  const climbs = correctedFrom && edited?.before ? [getGpxStats(edited.before), getGpxStats(edited.data)] as const : undefined
+  const climbText = climbs && (['ascent', 'descent'] as const).flatMap(key => climbs[1][key] === undefined ? []
+    : [(key === 'ascent' ? 'D+ ' : 'D− ') + (climbs[0][key] === undefined ? '' : formatElevation(climbs[0][key], formats.units) + ' → ') + formatElevation(climbs[1][key], formats.units)]).join(' · ')
   const trackMenu = editing && <section className="map-track-menu" aria-label="Crear tracks">
     <div className={styles.panelHeading}><span>Crear tracks</span></div>
     <div className={`${styles.panelActions} map-file-actions`} role="group" aria-label="Herramientas del track">
@@ -1450,7 +1472,8 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
     <p className="map-track-summary">
       {editor.pointCount.toLocaleString('es-ES')} {editor.pointCount === 1 ? 'punto' : 'puntos'} · {distanceText(editor.distanceMeters)}{trackWork === 'ruta' && ' · Generando…'}
     </p>
-    {elevationNote && <small className="map-track-note" role="status">{elevationNote}</small>}
+    {elevationNote && (trackWork !== null || correctedFrom) && <small className="map-track-note" role="status">{elevationNote}</small>}
+    {climbText && <small className="map-track-note" role="status">{climbText}</small>}
     {editor.hidden && <small className="map-track-note">Acerca el mapa para ver y editar los puntos</small>}
     {routingProblems.map(problem => <small key={problem} className="map-track-note map-draft-problem">{problem}</small>)}
     {editedPlan && ranges.length > 0 && <div className="map-track-ranges" role="group" aria-label="Rangos">
@@ -1486,7 +1509,9 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
   // Perfil GPX: keeps the last track while a plain location is chosen, and follows the next track that is chosen.
   const [profileId, setProfileId] = useState<string | null>(null)
   if (selectedGpxId && selectedGpxId !== profileId) setProfileId(selectedGpxId)
-  const profileFile = files.find(file => file.id === (selectedGpxId ?? profileId))
+  const savedProfile = files.find(file => file.id === (selectedGpxId ?? profileId))
+  const profileFile: LoadedGpx | undefined = editing && edited ? { size: 0, lastModified: 0, fingerprint: NEW_TRACK, name: 'Track nuevo', visible: true, kilometers: false, kilometerInterval: 1, ...editedReference, id: editing.id ?? NEW_TRACK, color: editColor, data: edited.data } : savedProfile
+  useTrackHover({ mapRef, canvasRef: canvas, filesRef: currentFiles, active: !editing && !placing && !blocked && files.some(file => file.visible) })
   const profileShown = profileOpen && Boolean(profileFile?.data.lines.length)
   /** Exportar GPX: the save dialog opens straight from the click; the original comes from memory or tracks/. */
   async function exportActiveGpx(mode: GpxExportMode) {
@@ -1614,11 +1639,11 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
       </div>
     </div>}
     {srcHost && createPortal(overlayContent, srcHost)}
-    {hosts?.gpxImport && createPortal(<Button aria-label="Abrir GPX" title="Abrir GPX" disabled={blocked || busy} onClick={() => chooseFiles()}><RouteArrowRight aria-hidden="true" /></Button>, hosts.gpxImport)}
+    {hosts?.gpxImport && createPortal(<Button className={drawingStyles.transferButton} aria-label="Importar GPX" title="Importar GPX" disabled={blocked || busy} onClick={() => chooseFiles()}><RouteArrowRight aria-hidden="true" />GPX</Button>, hosts.gpxImport)}
     {hosts?.gpxExport && createPortal(<>
         <DropdownMenu key={'export-' + (activeFile?.id ?? 'none')}>
-            <DropdownMenuTrigger asChild><Button className={styles.panelTool} aria-label={activeFile ? 'Exportar ' + activeFile.name : 'Exportar GPX'} title="Exportar GPX"
-              disabled={blocked || busy || !selectedFile}><Download aria-hidden="true" /></Button></DropdownMenuTrigger>
+            <DropdownMenuTrigger asChild><Button className={drawingStyles.transferButton} aria-label={activeFile ? 'Exportar GPX ' + activeFile.name : 'Exportar GPX'} title="Exportar GPX"
+              disabled={blocked || busy || !selectedFile}><Download aria-hidden="true" />GPX</Button></DropdownMenuTrigger>
             {activeFile && <DropdownMenuContent aria-label={'Exportar ' + activeFile.name} align="start">
               <DropdownMenuItem onSelect={() => { void exportActiveGpx('original') }}>Original sin cambios</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => { void exportActiveGpx('sinHoras') }}>GPX 1.1 sin horas</DropdownMenuItem>
@@ -1653,7 +1678,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
       </FileDialogContent>
     </AlertDialog>}
     {trackLeaving && editing && <TrackUnsavedDialog savable={trackSavable} busy={routingTrack} onSave={() => { setPlacingTool(toolMode); setTrackLeaving(null); void saveTrack() }}
-      onDiscard={() => { setEditing(null); if (trackLeaving === 'marker') { setViewOnly(false); setPlacing(true) } }} onCancel={cancelLeaving} />}
+      onDiscard={() => { setEditing(null); if (trackLeaving === 'marker') { setViewOnly(false); setPlacing(true) } else if (typeof trackLeaving === 'object') selectGpx(trackLeaving.select) }} onCancel={cancelLeaving} />}
     {trackChanged && editing && <TrackChangedDialog onSaveNew={() => { setTrackChanged(null); trackChanged.saveNew() }}
       onReplace={() => { setTrackChanged(null); trackChanged.replace() }} onCancel={() => setTrackChanged(null)} />}
     <input ref={inputFile} type="file" accept=".gpx,application/gpx+xml" multiple hidden onChange={event => { void loadFiles(event) }} />
@@ -1809,7 +1834,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
           <Button className={styles.panelTool} aria-label="Crear ruta desde este GPX" title="Crear ruta desde este GPX"
             disabled={blocked || busy || editing !== null || !selectedFile?.data.lines.length || Boolean(selectedFile.data.info?.controlPoints)} onClick={() => { void startRouteFromGpx() }}><Waypoints aria-hidden="true" /></Button>
           <Button className={styles.panelTool} aria-label={profileOpen ? 'Cerrar Perfil GPX' : 'Abrir Perfil GPX'} title="Perfil GPX" aria-pressed={profileOpen}
-            disabled={blocked || !profileFile?.data.lines.length} onClick={() => setProfileOpen(value => !value)}><ChartLine aria-hidden="true" /></Button>
+            disabled={blocked || !(profileFile?.data.lines.length || editing && editor.pointCount > 1)} onClick={() => setProfileOpen(value => !value)}><ChartLine aria-hidden="true" /></Button>
         </div>
         <ul className="map-files" aria-label="Archivos GPX del mapa">
           {references.map(file => {
@@ -1818,7 +1843,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
             const changeFile = (patch: Partial<MapGpxReference>) => changeReferences(items => items.map(item => item.id === file.id ? { ...item, ...patch } : item))
             return <li key={file.id} data-active={current || undefined}>
               <Button className="map-file-name" data-visible={file.visible && loaded} title={file.name}
-                aria-label={file.name + (loaded ? '' : ' · Pendiente')} aria-pressed={current} disabled={blocked || busy} onClick={() => selectGpx(file.id)}>
+                aria-label={file.name + (loaded ? '' : ' · Pendiente')} aria-pressed={current} disabled={blocked || busy} onClick={() => chooseGpx(file.id)}>
                 <span className="map-file-label">{file.name}</span>{!loaded && ' · Pendiente'}
               </Button>
               <span className="map-file-tools">
@@ -1867,7 +1892,7 @@ export function MapModule({ contextItems, navigationKey, store, overlay, srcPane
       </div>
     </div>
     {profileFile && profileFile.data.lines.length > 0 && (() => {
-      const profile = <GpxElevationProfile key={profileFile.id} file={profileFile} disabled={blocked} open={profileOpen} onClose={() => setProfileOpen(false)}
+      const profile = <GpxElevationProfile key={profileFile.id} file={profileFile} before={editing ? edited?.before : undefined} disabled={blocked} open={profileOpen} onClose={() => setProfileOpen(false)}
         selected={selected?.gpx?.fileId === profileFile.id ? selected.gpx.location : undefined}
         onSelect={sample => selectProfilePoint(profileFile.id, sample)} onCopy={point => { void copyPoint(point) }} />
       return column?.profile ? createPortal(profile, column.profile) : column ? null : profile

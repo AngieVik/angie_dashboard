@@ -51,7 +51,7 @@ interface Props {
   geometry?: ReactNode
   /** «Información» (15-12): the figure's measures and data, or the Lápiz regla's measurer. */
   info?: ReactNode
-  /** «Importar y exportar»: Insertar imagen and (Pizarra) the export options. */
+  /** «Importar y exportar»: Importar, Exportar and the export options. */
   exporting?: ReactNode
   /** Narrowest column in unzoomed px; the plan needs room for its SRC fields. */
   minimum?: number
