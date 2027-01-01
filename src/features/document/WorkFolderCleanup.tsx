@@ -13,6 +13,7 @@ import { appReason } from '../notices/notificaciones'
 import type { NotificacionId } from '../notices/notificaciones'
 import { useConfirmDialog } from '../dialogs/useConfirmDialog'
 import { confirmedOthers, getDashboardSessions } from './dashboardLock'
+import { getDocumentStore } from './documentStore'
 
 const time = () => new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
 const quoted = (text: string) => `«${text}»`
@@ -83,8 +84,12 @@ export function WorkFolderCleanup({ store = getWorkFolderStore() }: { store?: Wo
   const removeUnused = () => confirmUnused('resourcesUnused', () => {
     void run('resourcesRemoveFailed', async () => {
       if (!root) return
-      const count = await removeUnusedResources(root)
-      notify('resourcesRemoved', { cantidad: count === 1 ? '1 archivo' : `${count} archivos`, hora: time() })
+      const sessions = getDashboardSessions()
+      const { removed, skipped } = await removeUnusedResources(root, { unsaved: await getDocumentStore().localData(),
+        inUse: async file => await sessions.holds(file) || confirmedOthers(await sessions.inspect(file)).length > 0 })
+      const cantidad = removed === 1 ? '1 archivo' : `${removed} archivos`
+      if (skipped.length) notify('resourcesRemovedPartial', { cantidad, nombres: skipped.map(quoted).join(', '), hora: time() })
+      else notify('resourcesRemoved', { cantidad, hora: time() })
     })
   })
 

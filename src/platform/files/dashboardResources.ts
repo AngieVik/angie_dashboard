@@ -4,6 +4,7 @@
  * ella se encuentran, se llamen como se llamen: también los de antes del 24-12, que tienen la huella por nombre.
  * Se escriben al importarlos y nunca se modifican ni se sobrescriben. Solo «Quitar archivos sin usar» (Limpieza) borra los que no usan ni el dashboard ni sus copias.
  */
+import { checkFileBytes } from '../../domain/input/inputBudgets'
 import { cleanDashboardName, DASHBOARDS_FOLDER, UIBOARD_EXTENSION } from './workFolder'
 import type { WorkDirectoryHandle, WorkFileHandle } from './workFolder'
 import { BACKUPS_FOLDER } from './workFolderBackups'
@@ -129,39 +130,57 @@ export async function copyResources(from: WorkDirectoryHandle, to: WorkDirectory
   for (const [id, name] of references.tracks) { const blob = await readTrack(from, id); if (blob) await storeTrack(to, id, blob, name) }
 }
 
+/** Solo se fía de un UIBoard: con otro JSON parecería que no usa nada. */
 async function readReferences(file: WorkFileHandle, into: ResourceReferences) {
-  try { referencedResources(JSON.parse(await (await file.getFile()).text()), into) } catch { throw new Error(`No se pudo leer «${file.name}».`) }
+  const content = await file.getFile()
+  checkFileBytes(content.size, 'json')
+  const data: unknown = JSON.parse(await content.text())
+  if (!data || typeof data !== 'object' || (data as { format?: unknown }).format !== 'angie-uiboard') throw new Error(`«${file.name}» no es un UIBoard.`)
+  referencedResources(data, into)
 }
 
+interface CleanupOptions {
+  /** Si alguien tiene abierto ese dashboard: lo que acaba de importar aún no está en el archivo. */
+  inUse?: (file: WorkFileHandle) => Promise<boolean>
+  /** UIBoard que están en la copia local del navegador, quizá sin guardar. */
+  unsaved?: readonly unknown[]
+}
 /**
- * Quita de `imagenes/` y `tracks/` los originales que no usan ni el dashboard ni ninguna de sus copias de seguridad.
- * Si algún archivo de ese dashboard no se puede leer, ese dashboard no se toca. Devuelve cuántos archivos quitó.
+ * Quita de `imagenes/` y `tracks/` los originales que no usan ni el dashboard, ni ninguna de sus copias de seguridad, ni la copia
+ * local del navegador. Un dashboard abierto, sin UIBoard o con algún archivo ilegible no se toca (`skipped`).
  */
-export async function removeUnusedResources(root: WorkDirectoryHandle): Promise<number> {
-  const dashboards = await childFolder(root, DASHBOARDS_FOLDER)
-  if (!dashboards) return 0
-  const backups = await childFolder(root, BACKUPS_FOLDER)
+export async function removeUnusedResources(root: WorkDirectoryHandle, { inUse, unsaved = [] }: CleanupOptions = {}): Promise<{ removed: number; skipped: string[] }> {
+  const skipped: string[] = []
   let removed = 0
+  const dashboards = await childFolder(root, DASHBOARDS_FOLDER)
+  if (!dashboards) return { removed, skipped }
+  const backups = await childFolder(root, BACKUPS_FOLDER)
   for await (const dashboard of dashboards.values()) {
     if (dashboard.kind !== 'directory') continue
-    const used: ResourceReferences = { images: new Map(), tracks: new Map() }
+    const used: ResourceReferences = { images: new Map(), tracks: new Map() }, boards: WorkFileHandle[] = []
+    for (const data of unsaved) referencedResources(data, used)
+    const open = async () => { for (const board of boards) if (await inUse?.(board)) return true; return false }
     try {
-      for await (const item of dashboard.values()) if (item.kind === 'file' && item.name.toLowerCase().endsWith(UIBOARD_EXTENSION)) await readReferences(item, used)
+      for await (const item of dashboard.values()) if (item.kind === 'file' && item.name.toLowerCase().endsWith(UIBOARD_EXTENSION)) boards.push(item)
+      if (!boards.length || await open()) { skipped.push(dashboard.name); continue }
+      for (const board of boards) await readReferences(board, used)
       const copies = backups && await childFolder(backups, dashboard.name)
       if (copies) for await (const item of copies.values()) if (item.kind === 'file' && item.name.toLowerCase().endsWith(UIBOARD_EXTENSION)) await readReferences(item, used)
-    } catch { continue }
+    } catch { skipped.push(dashboard.name); continue }
     const hashes = new Set([...[...used.images.keys()].map(id => IMAGE_ID.exec(id)?.[1]), ...used.tracks.keys()])
+    const unused: { folder: WorkDirectoryHandle; name: string }[] = []
     for (const folderName of [IMAGES_FOLDER, TRACKS_FOLDER]) {
       const folder = await childFolder(dashboard, folderName)
       if (!folder) continue
-      const names: string[] = []
       // Solo imágenes y GPX: cualquier otro archivo que haya ahí no es de la app.
       for await (const item of folder.values()) {
         if (item.kind !== 'file' || !typeOf(item.name)) continue
-        try { if (!hashes.has(await hashOf(dashboard, folderName, item))) names.push(item.name) } catch { /* Ilegible: se deja. */ }
+        try { if (!hashes.has(await hashOf(dashboard, folderName, item))) unused.push({ folder, name: item.name }) } catch { /* Ilegible: se deja. */ }
       }
-      for (const name of names) { try { await folder.removeEntry(name); removed++ } catch { /* Se intentará la próxima vez. */ } }
     }
+    // Calcular las huellas puede tardar: por si se ha abierto mientras tanto.
+    if (unused.length && await open()) { skipped.push(dashboard.name); continue }
+    for (const { folder, name } of unused) { try { await folder.removeEntry(name); removed++ } catch { /* Se intentará la próxima vez. */ } }
   }
-  return removed
+  return { removed, skipped }
 }

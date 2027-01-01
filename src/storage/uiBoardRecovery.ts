@@ -43,6 +43,7 @@ export interface UIBoardRecovery {
   load(): Promise<RecoverySnapshot | null>
   save(snapshot: RecoverySnapshot): Promise<void>
   clear(): Promise<void>
+  allData(): Promise<unknown[]>
 }
 
 /** Coordinación entre pestañas: sessionStorage sobrevive a la recarga de la misma pestaña; Web Locks dice qué ranuras están vivas. */
@@ -145,6 +146,9 @@ export class UIBoardRecoveryRepository implements UIBoardRecovery {
     })
     this.expectedToken = token
   }
+
+  /** Los UIBoard de todas las pestañas, sin validar: la limpieza respeta lo que usan aunque esté sin guardar. */
+  async allData(): Promise<unknown[]> { return (await this.table.toArray()).map(record => record.data) }
 
   async clear(): Promise<void> {
     const key = await this.slot()

@@ -16,7 +16,7 @@ import type { RecoverySnapshot, UIBoardRecovery } from '../../storage/uiBoardRec
 import { gpxResource, releaseGpxOriginals, releaseRemovedGpx, retainGpx } from '../../storage/gpxResources'
 import { resetNavigation } from '../../layout/navigationStorage'
 import { resetMapViews } from '../map/mapNavigation'
-import { imageBlob, releaseImage, releaseImages, setImageLoader } from '../../storage/imageResources'
+import { releaseImage, releaseImages, setImageLoader } from '../../storage/imageResources'
 import { renameDocument } from './documentEdits'
 import type { createDocumentReport } from './documentReport'
 import type { ReportSelection } from './reportSections'
@@ -26,10 +26,12 @@ import type { TimerRecord } from '../clock/timerTypes'
 import { measureWork } from '../../platform/workMetrics'
 import type { DashboardDataTarget } from './dashboardDataSync'
 import { createDashboardFile, DASHBOARDS_FOLDER, dashboardFolderOf, nextDefaultDashboardName } from '../../platform/files/workFolder'
-import { readImage, readTrack, referencedResources, storeImage, storeTrack } from '../../platform/files/dashboardResources'
 import type { WorkDirectoryHandle } from '../../platform/files/workFolder'
 import { getWorkFolderStore } from '../../storage/workFolderStore'
 import type { WorkFolderStore } from '../../storage/workFolderStore'
+import { PendingOriginalsRepository } from '../../storage/pendingOriginals'
+import type { PendingOriginals } from '../../storage/pendingOriginals'
+import { createDocumentOriginals } from './documentOriginals'
 import { confirmedOthers, getDashboardSessions } from './dashboardLock'
 import type { DashboardSessions, OtherSession } from './dashboardLock'
 import { sessionLabel } from '../../platform/files/workFolder'
@@ -65,11 +67,13 @@ export interface DocumentSnapshot {
 /** What reloading the page would lose of the open UIBoard. */
 export type ReloadLoss = 'busy' | 'board' | 'note' | 'resources'
 interface GeneratedReport { report: ReturnType<typeof createDocumentReport> }
-interface StoreContext { platform: FilePlatform; now?: () => Date; workFolder?: Pick<WorkFolderStore, 'supported' | 'ensure' | 'pickAndAdopt' | 'check' | 'getSnapshot' | 'readyFolder' | 'subscribe'>; sessions?: Pick<DashboardSessions, 'open' | 'close' | 'onChange' | 'whoSaved' | 'saved'> }
+interface StoreContext { platform: FilePlatform; now?: () => Date; pending: PendingOriginals; workFolder?: Pick<WorkFolderStore, 'supported' | 'ensure' | 'pickAndAdopt' | 'check' | 'getSnapshot' | 'readyFolder' | 'refresh' | 'subscribe'>; sessions?: Pick<DashboardSessions, 'open' | 'close' | 'onChange' | 'whoSaved' | 'saved'> }
 
 const RECOVERY_DELAY_MS = 1000
 const RECOVERY_MAX_WAIT_MS = 5000
 const RELOAD_BUSY_WAIT_MS = 10_000
+/** Lo que Guardar y cerrar esperan a que se copien las imágenes y los tracks. */
+const ORIGINALS_WAIT_MS = 10_000
 
 function createDocumentStore(repository: UIBoardRecovery, context: StoreContext) {
   let state: DocumentSnapshot = {
@@ -114,41 +118,35 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
   function openSession(handle: SaveFileHandle | undefined) {
     void context.sessions?.open(workFolder && handle ? handle as unknown as WorkFileHandle : null)
   }
-  /** Imágenes y tracks en la carpeta del dashboard (17-12): se guardan al importarlos y se leen de ahí al reabrir. */
-  let resourceFolder: { file: SaveFileHandle; folder: WorkDirectoryHandle } | null = null
-  /** Carpeta del dashboard anterior tras Guardar como: de ahí se copian los originales que no están en memoria. */
-  let previousResourceFolder: WorkDirectoryHandle | null = null
-  const storedResources = new Set<string>()
-  let resourceQueue = Promise.resolve(), resourceNoticeGeneration = -1
-  async function dashboardFolder(): Promise<WorkDirectoryHandle | null> {
-    const root = workFolder?.readyFolder() as WorkDirectoryHandle | null | undefined, file = fileHandle
-    if (!root || !file) return null
-    if (resourceFolder?.file === file) return resourceFolder.folder
-    const folder = await dashboardFolderOf(root, file as unknown as WorkFileHandle).catch(() => null)
-    if (!folder || file !== fileHandle) return null
-    if (resourceFolder) previousResourceFolder = resourceFolder.folder
-    resourceFolder = { file, folder }; storedResources.clear()
-    return folder
+  /** Imágenes y tracks: en la carpeta del dashboard o, mientras no se pueda, en el navegador. */
+  let originalsNoticeGeneration = -1
+  const originals = createDocumentOriginals({ workFolder, pending: context.pending, session: () => ({ data, file: fileHandle }),
+    onFailure: () => {
+      if (originalsNoticeGeneration === state.documentGeneration) return
+      originalsNoticeGeneration = state.documentGeneration; notify('resourceStoreFailed')
+    } })
+  setImageLoader(originals.image)
+  /** Con el permiso de la carpeta recién dado, el archivo se vuelve a tomar desde ella: así hereda su permiso. */
+  let rebinding: Promise<void> | null = null
+  function rebindFile() {
+    return rebinding ??= (async () => {
+      const root = workFolder?.readyFolder(), file = fileHandle
+      if (!root || !file) return
+      try {
+        const folder = await dashboardFolderOf(root, file as unknown as WorkFileHandle)
+        const fresh = folder && file.name ? await folder.getFileHandle(file.name) as unknown as SaveFileHandle : null
+        if (fresh && file === fileHandle) { originals.rebound(file, fresh); fileHandle = fresh }
+      } catch { /* Sigue con el que tenía. */ }
+    })().finally(() => { rebinding = null })
   }
-  function forgetResourceFolders() { resourceFolder = null; previousResourceFolder = null; storedResources.clear() }
-  function syncResources() {
-    const generation = state.documentGeneration
-    resourceQueue = resourceQueue.then(async () => {
-      if (!data || generation !== state.documentGeneration) return
-      const folder = await dashboardFolder()
-      if (!folder || !data) return
-      const used = referencedResources(data), previous = previousResourceFolder
-      let failed = false
-      const store = async (key: string, blob: () => Promise<Blob | null | undefined>, write: (blob: Blob) => Promise<boolean>) => {
-        if (storedResources.has(key)) return
-        try { const found = await blob(); if (found) { await write(found); storedResources.add(key) } } catch { failed = true }
-      }
-      for (const [id, name] of used.images) await store('i:' + id, async () => imageBlob(id) ?? (previous ? readImage(previous, id) : null), blob => storeImage(folder, id, blob, name))
-      for (const [id, name] of used.tracks) await store('t:' + id, async () => gpxResource(id)?.blob ?? (previous ? readTrack(previous, id) : null), blob => storeTrack(folder, id, blob, name))
-      if (failed && resourceNoticeGeneration !== generation) { resourceNoticeGeneration = generation; notify('resourceStoreFailed') }
-    }).catch(() => { /* Se reintenta en el siguiente cambio. */ })
+  /** Guardar pide el permiso de la carpeta de trabajo, no solo el del archivo, si el archivo es de ella. */
+  async function requestFolderPermission() {
+    if (!workFolder || !fileHandle) return
+    await workFolder.refresh()
+    const { status, folder } = workFolder.getSnapshot()
+    if (status !== 'permission' || !folder || !await folder.handle.resolve(fileHandle as unknown as WorkFileHandle).catch(() => null)) return
+    if (await workFolder.ensure()) await rebindFile()
   }
-  setImageLoader(async id => { const folder = await dashboardFolder(); return folder ? readImage(folder, id) : null })
   /** Dónde van la agenda y los temporizadores del dashboard abierto. Dos dashboards pueden llevar el mismo documento (Guardar como)
    * y un nombre de carpeta puede volver a usarse: los distinguen la carpeta de trabajo, la del dashboard y el documento. */
   async function dataTarget(): Promise<DashboardDataTarget | null> {
@@ -165,12 +163,15 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
     }
     return { scope: 'd:' + id, folder: null }
   }
-  /** Al recuperar el permiso de la carpeta con un UIBoard abierto: vuelve su registro de sesión y se guardan los originales pendientes. */
+  /** Al volver la carpeta con un UIBoard abierto: vuelve su registro de sesión y se guardan los originales pendientes. */
   let folderStatus = workFolder?.getSnapshot().status
   workFolder?.subscribe(() => {
     const previous = folderStatus
     folderStatus = workFolder.getSnapshot().status
-    if (previous === 'permission' && folderStatus === 'ready' && state.active) { openSession(fileHandle); syncResources() }
+    if (previous === folderStatus || folderStatus !== 'ready' || !state.active) return
+    if (previous === 'checking') { void originals.sync(); return }
+    // A mitad de Guardar, el archivo lo cambia Guardar.
+    void (state.fileBusy ? Promise.resolve() : rebindFile()).then(() => { openSession(fileHandle); void originals.sync() })
   })
   /** Control de escritura, aparte del de concurrencia: una vez el archivo cambió fuera, Guardar queda bloqueado
    * hasta Guardar como, Cambiar nombre (copia independiente) o volver a abrirlo. Que otra sesión se cierre no lo levanta. */
@@ -253,6 +254,8 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
     if (generation === state.documentGeneration) update({ autosaveSaving: recoveryPending && saved })
     return saved
   }
+  /** Antes de dejar el UIBoard: termina de copiar sus originales y quita del navegador los que no llegó a guardar. */
+  async function leaveOriginals() { await originals.settle(ORIGINALS_WAIT_MS); await originals.discard() }
   async function settleRecovery() {
     clearRecoveryTimers()
     if (recoverySave) await recoverySave
@@ -271,7 +274,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
     quickNoteDrafts.clear()
     data = canonical; dataText = text; revision++
     fileHandle = access?.fileHandle; fileFingerprint = access?.fileFingerprint ?? null; writeBlock = null
-    forgetResourceFolders()
+    originals.opened(access?.fileDirty === false ? canonical : null)
     update({ document, openModules: [...canonical.openModules], documentGeneration: state.documentGeneration + 1,
       ready: true, active: true, replacing: false, fileBusy: false, documentReading: false,
       fileDirty: access?.fileDirty ?? true, fileSavedAt: access?.fileSavedAt ?? null, fileName: access?.fileName ?? null,
@@ -281,7 +284,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
     update({ ready: false, fileBusy: true })
     try {
       const saved = await repository.load()
-      if (saved) { activate(saved.data, saved); openSession(saved.fileHandle) }
+      if (saved) { activate(saved.data, saved); openSession(saved.fileHandle); void originals.sync() }
       else update({ ready: true, autosaveUnavailable: false, localProblem: null })
     } catch {
       update({ ready: true, autosaveUnavailable: true, localProblem: 'localUnreadable' })
@@ -315,7 +318,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
     cancelDocumentRead()
     update({ document: candidate, fileDirty: true, fileMessage: null })
     scheduleRecovery()
-    syncResources()
+    void originals.sync()
     return true
   }
   function applyDocumentCommand(command: DocumentCommand) {
@@ -331,7 +334,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
     if (!saveAs && !copy && fileHandle && writeBlock) { update(writeBlock); return false }
     noticeUnsupportedFolder()
     cancelDocumentRead()
-    const generation = state.documentGeneration, capturedRevision = revision, text = dataText
+    const generation = state.documentGeneration, capturedRevision = revision, text = dataText, captured = data
     update({ fileBusy: true, fileMessage: null })
     const previousName = state.fileName ?? data.document.title
     const ownFile = !saveAs && !copy && fileHandle !== undefined
@@ -352,8 +355,11 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
         }
         target = await context.platform.pickSave(filename)
       } else {
+        await rebinding
+        await requestFolderPermission()
         target = fileHandle
-        const permission = target.requestPermission ? await target.requestPermission({ mode: 'readwrite' }) : await target.queryPermission({ mode: 'readwrite' })
+        // Ya concedido con el de la carpeta, no vuelve a preguntar.
+        const permission = await (target.requestPermission ? target.requestPermission({ mode: 'readwrite' }) : target.queryPermission({ mode: 'readwrite' })).catch(() => 'denied')
         if (permission !== 'granted') throw new Error(textoNotificacion('fileNoPermission'))
         // C4: copia de la versión anterior antes de sobrescribirla. Si falla, se avisa y el guardado sigue.
         const root = workFolder?.readyFolder()
@@ -368,17 +374,21 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
       if (generation !== state.documentGeneration) return false
       const newFile = fileHandle !== target
       // Guardar como: se anota la carpeta actual para copiar de ella los originales al dashboard nuevo.
-      if (newFile) await dashboardFolder()
+      if (newFile) await originals.folder()
       if (newFile) { openSession(target); writeBlock = null }
       fileHandle = target; fileFingerprint = fingerprint
       if (workFolder) void context.sessions?.saved(fingerprint)
-      syncResources()
+      originals.saved(captured)
       const name = target.name ?? filename, time = clockTime(new Date())
       update({ fileSavedAt: now(), fileName: name, fileDirty: capturedRevision !== revision, downloadStartedAt: null, fileMessage: 'Guardado' })
-      if (saveAs || copy) notify('documentSavedAs', { original: previousName, nuevo: name, hora: time })
-      else notify('documentSaved', { nombre: name, hora: time })
       scheduleRecovery()
       await flushLocalSave()
+      // El archivo ya está guardado; el aviso espera a las imágenes y los tracks para decir la verdad.
+      await originals.settle(ORIGINALS_WAIT_MS)
+      if (generation !== state.documentGeneration) return true
+      if (originals.uncopied()) notify('documentSavedPartial', { nombre: name, hora: time })
+      else if (saveAs || copy) notify('documentSavedAs', { original: previousName, nuevo: name, hora: time })
+      else notify('documentSaved', { nombre: name, hora: time })
       return true // The file and the local copy have independent outcomes.
     } catch (error) {
       if (generation === state.documentGeneration && !isFileCancellation(error)) {
@@ -438,6 +448,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
       cancelDocumentRead(); update({ replacing: true, fileBusy: true, fileMessage: null })
       try {
         const name = requested || (root ? await nextDefaultDashboardName(root) : 'dashboard_1')
+        await leaveOriginals()
         await settleRecovery()
         activate(captureUIBoard(createEmptyDocument(name), []))
         openSession(undefined)
@@ -447,7 +458,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
             const { file } = await createDashboardFile(root, name)
             const fingerprint = await writeTextFile(file, text)
             if (generation === state.documentGeneration) {
-              fileHandle = file; fileFingerprint = fingerprint
+              fileHandle = file; fileFingerprint = fingerprint; originals.saved(JSON.parse(text))
               openSession(file)
               update({ fileSavedAt: now(), fileName: file.name, fileDirty: capturedRevision !== revision, fileMessage: 'Guardado' })
             }
@@ -480,10 +491,12 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
         if (loaded.status === 'error') { update({ fileMessage: loaded.message }); return false }
         pendingRead = null; replacingThisRead = true
         update({ replacing: true, fileBusy: true })
+        await leaveOriginals()
         await settleRecovery()
         activate(loaded.data, { data: loaded.data, savedAt: '', fileHandle: handle,
           fileFingerprint: handle ? loaded.fingerprint : null, fileName: handle?.name ?? source.name ?? null, fileSavedAt: null, fileDirty: false })
         openSession(handle)
+        void originals.sync()
         scheduleRecovery(); await flushLocalSave()
         return true
       } catch (error) {
@@ -509,11 +522,13 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
       if (!state.active || state.fileBusy) return false
       cancelDocumentRead(); update({ replacing: true, fileBusy: true })
       try {
+        await leaveOriginals()
         await settleRecovery(); await repository.clear()
         void context.sessions?.close()
         resetNavigation(); resetMapViews(); releaseImages(); releaseGpxOriginals(state.document.map?.gpx.map(item => item.fingerprint) ?? [])
         quickNoteDrafts.clear()
         data = null; dataText = ''; fileHandle = undefined; fileFingerprint = null; revision++
+        originals.opened(null)
         update({ document: createEmptyDocument(), active: false, documentGeneration: state.documentGeneration + 1, openModules: [],
           fileDirty: false, fileSavedAt: null, fileName: null, localSavedAt: null, fileMessage: null, downloadStartedAt: null,
           autosaveSaving: false, autosaveUnavailable: false, localProblem: null, storageConflict: false })
@@ -527,6 +542,8 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
       recoveryPending = true; await flushLocalSave()
     },
     flushLocalSave,
+    /** UIBoard de la copia local, al día, de todas las pestañas. */
+    async localData() { await flushLocalSave(); return repository.allData() },
     /** Leaves the local copy and the originals of the folder up to date before a reload and says what would still be lost. */
     async prepareReload(): Promise<ReloadLoss[]> {
       const deadline = Date.now() + RELOAD_BUSY_WAIT_MS
@@ -535,10 +552,8 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
       if (!state.active || !data) return losses
       if (!await flushLocalSave() && state.fileDirty) losses.push('board')
       if (quickNoteDrafts.size) losses.push('note')
-      syncResources(); await resourceQueue
-      const used = referencedResources(data)
-      if ([...used.images.keys()].some(id => imageBlob(id) && !storedResources.has('i:' + id))
-        || [...used.tracks.keys()].some(id => gpxResource(id) && !storedResources.has('t:' + id))) losses.push('resources')
+      await originals.settle(ORIGINALS_WAIT_MS)
+      if (originals.unsafe()) losses.push('resources')
       return losses
     },
     /** The person has already accepted the reload: the browser does not ask again. */
@@ -548,10 +563,9 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
       try {
         let blob = gpxResource(reference.fingerprint)?.blob
         if (!blob) {
-          // Al reabrir, el original está en tracks/ del dashboard.
-          const folder = await dashboardFolder()
-          blob = (folder ? await readTrack(folder, reference.fingerprint) : null) ?? undefined
-          if (blob && generation === state.documentGeneration) { try { retainGpx({ fingerprint: reference.fingerprint, blob }) } catch { /* Solo memoria: el archivo sigue en la carpeta. */ } }
+          // Al reabrir, el original está en tracks/ del dashboard o pendiente de copiar en el navegador.
+          blob = await originals.track(reference.fingerprint) ?? undefined
+          if (blob && generation === state.documentGeneration) { try { retainGpx({ fingerprint: reference.fingerprint, blob }) } catch { /* Solo memoria: el original sigue donde estaba. */ } }
         }
         if (!blob || generation !== state.documentGeneration) return null
         return new File([blob], reference.name, { type: 'application/gpx+xml' })
@@ -583,7 +597,7 @@ function createDocumentStore(repository: UIBoardRecovery, context: StoreContext)
       const flush = () => { void flushLocalSave() }
       const visibility = () => { if (document.visibilityState === 'hidden') flush() }
       const beforeUnload = (event: BeforeUnloadEvent) => {
-        if (!reloadAllowed && state.active && (state.fileDirty || state.fileBusy || state.autosaveUnavailable || recoveryPending || recoverySave)) {
+        if (!reloadAllowed && state.active && (state.fileDirty || state.fileBusy || state.autosaveUnavailable || recoveryPending || recoverySave || originals.unsafe())) {
           flush(); event.preventDefault(); event.returnValue = ''
         }
       }
@@ -614,6 +628,6 @@ function saveFailure(error: unknown, ownFile: boolean) {
 export type DocumentStore = ReturnType<typeof createDocumentStore>
 let browserStore: DocumentStore | undefined
 export function getDocumentStore(): DocumentStore {
-  return browserStore ??= createDocumentStore(new UIBoardRecoveryRepository(), { platform: createBrowserFilePlatform(), workFolder: getWorkFolderStore(), sessions: getDashboardSessions() })
+  return browserStore ??= createDocumentStore(new UIBoardRecoveryRepository(), { platform: createBrowserFilePlatform(), pending: new PendingOriginalsRepository(), workFolder: getWorkFolderStore(), sessions: getDashboardSessions() })
 }
 export function useDocumentStore(store: DocumentStore = getDocumentStore()) { return useSyncExternalStore(store.subscribe, store.getSnapshot) }

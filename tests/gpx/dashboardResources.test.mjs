@@ -45,10 +45,31 @@ test('Guardar como copia con el nombre del UIBoard; el fondo, con el del archivo
   assert.deepEqual(names(to, 'imagenes'), ['foto.png', 'plano.png']); assert.deepEqual(names(to, 'tracks'), ['ruta.gpx'])
   assert.equal(await (await readTrack(to, t)).text(), 'gpx')
 })
+const board = (...ids) => JSON.stringify({ format: 'angie-uiboard', board: { images: ids.map(id => ({ resourceId: 'sha256:' + id, name: 'foto.png' })) } })
+const cleanup = (dashboards, options) => removeUnusedResources(folder('raiz', { dashboards: folder('dashboards', dashboards) }), options)
 test('Quitar archivos sin usar respeta los usados y los que no son de la app', async () => {
-  const a = await hash('uno'), d = folder('d', { 'd.uiboard.json': file('d.uiboard.json', JSON.stringify({ board: { images: [{ resourceId: 'sha256:' + a, name: 'foto.png' }] } })) })
+  const a = await hash('uno'), d = folder('d', { 'd.uiboard.json': file('d.uiboard.json', board(a)) })
   await storeImage(d, 'sha256:' + a, png('uno'), 'foto.png'); await storeImage(d, 'sha256:' + await hash('dos'), png('dos'), 'vieja.png')
   d.map.get('imagenes').map.set('notas.txt', file('notas.txt', 'mío'))
-  assert.equal(await removeUnusedResources(folder('raiz', { dashboards: folder('dashboards', { d }) })), 1)
+  assert.deepEqual(await cleanup({ d }), { removed: 1, skipped: [] })
   assert.deepEqual(names(d, 'imagenes'), ['foto.png', 'notas.txt'])
+})
+test('Quitar archivos sin usar no toca un UIBoard abierto, aunque se abra mientras se revisa', async () => {
+  const d = folder('d', { 'd.uiboard.json': file('d.uiboard.json', board()) })
+  await storeImage(d, 'sha256:' + await hash('uno'), png('uno'), 'foto.png')
+  assert.deepEqual(await cleanup({ d }, { inUse: async () => true }), { removed: 0, skipped: ['d'] })
+  let asked = 0
+  assert.deepEqual(await cleanup({ d }, { inUse: async () => ++asked > 1 }), { removed: 0, skipped: ['d'] })
+  assert.deepEqual(names(d, 'imagenes'), ['foto.png'])
+})
+test('Quitar archivos sin usar respeta lo que usa la copia local sin guardar', async () => {
+  const a = await hash('uno'), d = folder('d', { 'd.uiboard.json': file('d.uiboard.json', board()) })
+  await storeImage(d, 'sha256:' + a, png('uno'), 'foto.png')
+  assert.deepEqual(await cleanup({ d }, { unsaved: [JSON.parse(board(a))] }), { removed: 0, skipped: [] })
+})
+test('Quitar archivos sin usar no se fía de un UIBoard dañado o ausente', async () => {
+  const damaged = folder('damaged', { 'x.uiboard.json': file('x.uiboard.json', '{}') }), empty = folder('empty')
+  for (const d of [damaged, empty]) await storeImage(d, 'sha256:' + await hash('uno'), png('uno'), 'foto.png')
+  assert.deepEqual(await cleanup({ damaged, empty }), { removed: 0, skipped: ['damaged', 'empty'] })
+  assert.deepEqual(names(empty, 'imagenes'), ['foto.png'])
 })
